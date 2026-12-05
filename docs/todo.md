@@ -34,16 +34,16 @@
   - [x] `docs/schema-design.md`
   - [x] `docs/event-contracts.md`
   - [x] `docs/api-contracts.md`
-- [ ] **仓库协作规范**
-  - [ ] 参照 `HyperLLM` 编写根目录 `AGENTS.md`、`CONTRIBUTING.md`、`.env.example`
-- [ ] **基础设施 Compose 与初始化脚本**
-  - [ ] 编写 `docker-compose.yaml`：`postgres`、`redis`、`kafka`（KRaft）、`clickhouse`、`rustfs`、`temporal`、`temporal-ui`、`elasticsearch`（含 IK 初始化）
-  - [ ] 编写 `infra/clickhouse/init.sql`（`llm_span_log`、`tool_call_log`、`audit_log` + 小时级成本物化视图 + RustFS 归档指针）
-  - [ ] 编写 `infra/elasticsearch/mappings/`（全局 `episodic`、`summary`、`context` 索引映射与别名脚本）
-- [ ] **Maven 多模块底座**
-  - [ ] 升级 `backend/pom.xml` 继承 `spring-boot-starter-parent:4.1.1`，统一管理 10 个子模块与 BOM（jOOQ、AWS SDK v2、Temporal SDK、Resilience4j、gRPC、Testcontainers）
-  - [ ] 添加 Maven Wrapper（`backend/mvnw`、`backend/mvnw.cmd`）
-  - [ ] 为 `backend/persistence/pom.xml` 配置 `jooq-codegen` Profile（直连 PG 反向工程至 `persistence/jooq`）
+- [x] **仓库协作规范**
+  - [x] 参照 `HyperLLM` 编写根目录 `AGENTS.md`、`CONTRIBUTING.md`、`.env.example`
+- [x] **基础设施 Compose 与初始化脚本**
+  - [x] 编写 `docker-compose.yaml`：`postgres`、`redis`、`kafka`（KRaft）、`clickhouse`、`rustfs`、`temporal`、`temporal-ui`、`elasticsearch`（含 IK 初始化）
+  - [x] 编写 `infra/clickhouse/init.sql`（`llm_span_log`、`tool_call_log`、`audit_log` + 小时级成本物化视图 + RustFS 归档指针）
+  - [x] 编写 `infra/elasticsearch/mappings/`（全局 `episodic`、`summary`、`context` 索引映射与别名脚本）
+- [x] **Maven 多模块底座**
+  - [x] 升级 `backend/pom.xml` 继承 `spring-boot-starter-parent:4.1.1`，统一管理 10 个子模块与 BOM（jOOQ、AWS SDK v2、Temporal SDK、Resilience4j、gRPC、Testcontainers）
+  - [x] 添加 Maven Wrapper（`backend/mvnw`、`backend/mvnw.cmd`）
+  - [x] 为 `backend/persistence/pom.xml` 配置 `jooq-codegen` Profile（直连 PG 反向工程至 `persistence/jooq`）
 
 **验收标准**：`docker compose up -d` 全部依赖容器健康；`./mvnw validate` 通过。
 
