@@ -114,14 +114,23 @@
   - `billable (BOOLEAN)`, `delta_micros (BIGINT NOT NULL)`（负数为扣费，正数为充值/退款）
   - `balance_after_micros (BIGINT NOT NULL)`, `metadata_json (JSONB)`, `occurred_at`
 
-### 1.7 风控、审计、Outbox 与云桌面预留
+### 1.7 风控、审计、Debezium CDC Outbox 与云桌面预留
 - **`risk_policies`**：`version (BIGSERIAL PK)`, `active (BOOLEAN)`, `spec_json (JSONB NOT NULL)`, `note`, `created_by`, `created_at`
-- **`audit_events`**：核心高优先级审计索引表（全量高频明细进 ClickHouse + RustFS）
-- **`outbox_events`**：
-  - `id (UUID PK)`, `aggregate_type`, `aggregate_id`, `event_type`, `target (temporal_signal / kafka)`
-  - `topic_or_queue (TEXT NOT NULL)`, `partition_key (TEXT NOT NULL)`, `payload_json (JSONB NOT NULL)`
-  - `next_attempt_at (TIMESTAMPTZ NOT NULL DEFAULT now())`, `attempts (INT NOT NULL DEFAULT 0)`, `last_error (TEXT DEFAULT '')`, `dead_lettered_at (NULLABLE TIMESTAMPTZ)`, `processed_at (NULLABLE TIMESTAMPTZ)`, `created_at`
-  - 部分索引：`(target, next_attempt_at ASC, created_at ASC) WHERE processed_at IS NULL AND dead_lettered_at IS NULL`
+- **`audit_events`**：核心高优先级审计索引表（全量高频明细直发 Kafka 进 ClickHouse + RustFS）
+- **`outbox_events`**（Debezium Outbox Event Router 专用表，采用**同事务 `INSERT + DELETE` 零膨胀模式**，仅由 PostgreSQL `pgoutput` WAL 捕获，应用层不轮询）：
+  - `id (UUID PK)`（映射为 Kafka Header `id`，供消费端幂等去重）
+  - `aggregate_type (TEXT NOT NULL)`（Debezium `route.by.field`，路由至 `yuki.${aggregate_type}`，取值：`conversation.dispatch` / `memory.index` / `channel.outbound`）
+  - `aggregate_id (TEXT NOT NULL)`
+  - `partition_key (TEXT NOT NULL)`（Debezium `table.field.event.key`，控制 Kafka 分区有序）
+  - `event_type (TEXT NOT NULL)`
+  - `schema_version (INT NOT NULL DEFAULT 1)`（写入 Header `x-yuki-schema-version`）
+  - `user_id (UUID)`（写入 Header `x-yuki-user-id`）
+  - `trace_id (TEXT DEFAULT '')`（写入 Header `traceparent`，打通全链路追踪）
+  - `payload (TEXT NOT NULL)`（UTF-8 JSON 字符串，配合 `StringConverter` 无二次转义透传 Kafka）
+  - `created_at (TIMESTAMPTZ NOT NULL DEFAULT now())`
+- **`debezium_heartbeat`**（推进逻辑复制槽 LSN，避免 `outbox_events` 低峰期 WAL 槽位停滞）：
+  - `id (INT PK)`, `updated_at (TIMESTAMPTZ NOT NULL)`
+  - 配合 PostgreSQL `max_slot_wal_keep_size=1024MB` 防止 Debezium 停机时撑爆主库磁盘。
 - **`desktop_sandboxes`**（Phase 8 预留）：`id`, `user_id (UNIQUE)`, `external_id`, `template_id`, `status (cold / running / paused / destroyed)`, `dek_wrapped`, `envd_token_enc`, `traffic_token_enc`, `paused_at`, `created_at`, `updated_at`
 
 ---

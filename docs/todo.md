@@ -12,7 +12,7 @@
 ## 技术栈与架构红线
 
 - **后端底座**：Java 21（虚拟线程）+ Spring Boot `4.1.1` + Jackson 3 + jOOQ `3.21.5`（从真实 PostgreSQL 反向工程）+ Flyway + Testcontainers
-- **基础设施**：PostgreSQL 17 + Redis 7 + Apache Kafka（KRaft）+ ClickHouse `25.8` + Elasticsearch 8（IK + kNN）+ Temporal + RustFS（S3 兼容）
+- **基础设施**：PostgreSQL 17（`wal_level=logical`）+ Debezium CDC（Outbox Event Router）+ Redis 7 + Apache Kafka（KRaft）+ ClickHouse `25.8` + Elasticsearch 8（IK + kNN）+ Temporal + RustFS（S3 兼容）
 - **10 模块严格 DAG**：
   - `common`（零框架，仅 JDK + slf4j）
   - `domain`（零框架，仅依赖 `common`）
@@ -37,7 +37,8 @@
 - [x] **仓库协作规范**
   - [x] 参照 `HyperLLM` 编写根目录 `AGENTS.md`、`CONTRIBUTING.md`、`.env.example`
 - [x] **基础设施 Compose 与初始化脚本**
-  - [x] 编写 `docker-compose.yaml`：`postgres`、`redis`、`kafka`（KRaft）、`clickhouse`、`rustfs`、`temporal`、`temporal-ui`、`elasticsearch`（含 IK 初始化）
+  - [x] 编写 `docker-compose.yaml`：`postgres`（`wal_level=logical` + `max_slot_wal_keep_size`）、`redis`、`kafka`（KRaft）、`debezium`（Kafka Connect）、`clickhouse`、`rustfs`、`temporal`、`temporal-ui`、`elasticsearch`（含 IK 初始化）
+  - [x] 编写 `infra/debezium/outbox-connector.json` 与 `infra/debezium/register-connector.sh`（Outbox EventRouter SMT + `debezium_heartbeat`）
   - [x] 编写 `infra/clickhouse/init.sql`（`llm_span_log`、`tool_call_log`、`audit_log` + 小时级成本物化视图 + RustFS 归档指针）
   - [x] 编写 `infra/elasticsearch/mappings/`（全局 `episodic`、`summary`、`context` 索引映射与别名脚本）
 - [x] **Maven 多模块底座**
@@ -65,14 +66,14 @@
   - [ ] 全局记忆（按 `user_id`）：`core_memory_sections`、`core_memory_entries`、`core_memory_revisions`、`episodic_memories`、`epoch_summaries`、`epoch_summary_chunks`
   - [ ] 工作区与外部扩展：`workspace_nodes`、`channel_bindings`、`media_assets`、`mcp_servers`
   - [ ] 计费与 TCC 预冻结：`credit_accounts`、`credit_reservations`、`credit_ledger`、`model_providers`、`model_prices`
-  - [ ] 风控、审计与 Outbox：`risk_policies`、`audit_events`、`outbox_events`
+  - [ ] 风控、审计与 Debezium CDC Outbox：`risk_policies`、`audit_events`、`outbox_events`（同事务 `INSERT + DELETE` 零膨胀）、`debezium_heartbeat`
   - [ ] 云桌面预留：`desktop_sandboxes`
 - [ ] **`domain`（仅依赖 `common`）**
   - [ ] `domain/shared`：`WireEnum`、`WireEnums`、`DomainPreconditions`、`Money`（微美元）、`TokenUsage`、`ReasoningEffort`、`JsonObject`
   - [ ] 各子域 `record`、`New*` 命令与 `*Repository` / Port 接口：`account`、`conversation`、`agent`、`tool`、`memory`、`workspace`、`channel`、`billing`、`catalog`、`risk`、`audit`、`desktop`
 - [ ] **`persistence`（jOOQ）**
   - [ ] 对真实 PG 执行 Flyway 后运行 `./mvnw -Pjooq-codegen -pl persistence generate-sources`
-  - [ ] 实现 `JooqSupport` 与各 `Jooq*Repository`（含 `FOR UPDATE SKIP LOCKED` Outbox、TCC 冻结行锁、`workspace_nodes` 树查询）
+  - [ ] 实现 `JooqSupport` 与各 `Jooq*Repository`（含 `OutboxRepository` 的同事务 `INSERT + DELETE` 零膨胀写入、TCC 冻结行锁、`workspace_nodes` 树查询）
   - [ ] 补齐 PostgreSQL Testcontainers 集成测试
 
 **验收标准**：`./mvnw -pl common,migrations,domain,persistence test` 全部通过。
@@ -106,7 +107,7 @@
   - [ ] `AgentLoopEngine`（Step 4–6：流式推字，经 `domain.tool.ToolDispatcher` 派发工具，原子持久化结构化消息与上下文）
 - [ ] **Temporal Durable Workflow（`worker`）**
   - [ ] 实现 `ConversationLoopWorkflow`（`conversation-loop:{uid}:{convId}`）：插话 Signal 缓冲、取消 Signal、2s Heartbeat、80 步 `ContinueAsNew`、15m 空闲休眠
-  - [ ] 实现 PG Outbox → Temporal `SignalWithStart` 可靠派发循环
+  - [ ] 实现 Kafka `yuki.conversation.dispatch` Consumer → Temporal `SignalWithStart` 幂等派发（承接 Debezium WAL 推送）
 - [ ] **POST + SSE 推流与断点续传（`api`）**
   - [ ] 实现文件夹/会话 CRUD、`POST /conversations/{id}/messages`、`POST /runs/{runId}/cancel`
   - [ ] 实现 `GET /conversations/{id}/runs/{runId}/stream` 与 `GET /events/stream`（虚拟线程 `SseEmitter`）
@@ -138,9 +139,9 @@
 
 ## Phase 5：全局记忆（L1–L3）+ Kafka 管线 + 日程与外部渠道推送
 
-- [ ] **Outbox Relay → Kafka 骨干（`worker`）**
-  - [ ] 实现 `OutboxKafkaRelay`（按 `user_id` 分区有序、幂等键、重试与 DLQ）
-  - [ ] 启用 Topics：`yuki.memory.index`、`yuki.channel.outbound`、`yuki.telemetry.raw`
+- [ ] **Debezium CDC → Kafka 异步骨干（`infra` + `worker`）**
+  - [ ] 执行 `infra/debezium/register-connector.sh` 验证 `outbox_events` WAL 事件经 EventRouter 自动分发至 `yuki.conversation.dispatch`、`yuki.memory.index`、`yuki.channel.outbound`
+  - [ ] 配置消费端幂等去重、退避重试与 DLQ 死信路由
 - [ ] **全局记忆与混合检索（`memory` + `agent` + `execution` + `worker`）**
   - [ ] 全局 L1 Core Memory CRUD + `rev` 增量追踪 + 可选工作区 `MEMORY.md` / `PROFILES.md` 投影
   - [ ] 全局 L2 Episodic Memory + 回合结束 Temporal 异步 `CurateGlobalMemoryActivity`（PG 咨询锁防并发覆盖 + Top-30 标签复用 + `supersedes_id` 冲突更新）

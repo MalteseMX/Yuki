@@ -9,7 +9,7 @@ Yuki 是一个可自部署、长期在线的个人 AI Workspace 后端与 Web �
 - **多 Agent 编排**：基于 Temporal `ChildWorkflow` 的主从编排（Lead Agent + Specialist Sub-Agents），支持并行扇出/扇入、独立上下文隔离、级联取消与前端树状进度可视化。
 - **持久化工作区文件树**：每个用户拥有独立的工作区目录树（如 `AGENTS.md`、`MEMORY.md`、`weekly-plan.md`、`skills/` 等），Web 左侧栏毫秒级浏览、主区多 Tab 预览编辑，Agent 写文件实时热刷新。
 - **外部渠道触达**：`send_message` 工具专职向用户绑定的 Telegram / Discord 推送通知、日程简报与工作区产物。
-- **生产级稳定性与可观测**：Transactional Outbox + Kafka 异步解耦、TCC 预扣计费账本、RPM/TPM 双层限流与多 Provider 熔断降级、双层风控（静态 AVC + 动态 Review Agent）、ClickHouse 冷热分层分析与 OpenTelemetry 全链路追踪。
+- **生产级稳定性与可观测**：PostgreSQL WAL + Debezium CDC Outbox Event Router → Kafka 零丢数据异步解耦、TCC 预扣计费账本、RPM/TPM 双层限流与多 Provider 熔断降级、双层风控（静态 AVC + 动态 Review Agent）、ClickHouse 冷热分层分析与 OpenTelemetry 全链路追踪。
 
 ### 当前非范围（Phase 0–7 暂不实现，但保留接口与数据位）
 - **云桌面执行（E2B + Restic + Xray）与独立热点转发网关（`desktop-gateway`）**：在 Phase 0–7 仅保留 `domain/desktop` 契约、`execution` 中的 `DisabledDesktopProvider` 占位以及 `desktop_sandboxes` 表结构，待 Phase 8 启用。
@@ -64,7 +64,7 @@ Yuki 是一个可自部署、长期在线的个人 AI Workspace 后端与 Web �
 | `execution` | `domain` + gRPC + S3 + MCP | **全部工具调度与执行**：`DefaultToolDispatcher`、JSON Schema/AVC/Review 门控、PTC `ProgramJournal`、`sandbox/js_runtime` gRPC 双向流、`ManagedWorkspaceFileSystem` + 工作区工具、Telegram/Discord 渠道适配器、`delegate_tasks`、`memory_search` 代理、MCP/Tavily、`DisabledDesktopProvider` |
 | `agent` | `domain` + Resilience4j + Redis | **纯认知循环与 LLM 层**：6 步 `AgentLoopEngine`、`ContextAssembler`、`ReminderBuilder`、`ContextCompactor`、LLM Gateway（Responses SSE + 熔断/降级 + RPM/TPM 限流 + TCC 计费装饰器）、`LlmToolReviewer`、`MemoryCurator` |
 | `api` | 聚合模块 + Spring Web | 独立持有 `error`/`response`/`exception`/`web`；JWT 鉴权、全部业务 REST 接口、**POST + HTTP SSE** 流式推流（Redis Stream + `Last-Event-ID`） |
-| `worker` | 聚合模块 + Temporal + Kafka | Temporal Workflows/Activities、PG Outbox Relay → Kafka、Kafka Consumers（记忆索引、ClickHouse 遥测、TG/Discord 推送）、TCC 超期冻结对账 |
+| `worker` | 聚合模块 + Temporal + Kafka | Temporal Workflows/Activities、Kafka Consumers（对话派发 Signal Temporal、全局记忆索引、ClickHouse 遥测、TG/Discord 推送）、TCC 超期冻结对账 |
 
 ### 跨语言侧边执行组件
 - `sandbox/js_runtime`（Rust + Deno/V8，运行于 gVisor `runsc`）：无网无盘隔离 JS 沙箱，通过 gRPC 双向流 `ExecuteProgram` 与 `execution` 协同完成 PTC。
@@ -75,8 +75,8 @@ Yuki 是一个可自部署、长期在线的个人 AI Workspace 后端与 Web �
 ## 4. 核心运行链路
 
 ### 4.1 对话主循环与 POST + SSE 推流
-1. 前端 `POST /api/v1/conversations/{id}/messages` → `api` 在同一 PG 事务内写入 `messages` + `outbox_events` 并返回 `message_id` / `run_id`。
-2. `worker` 的消息派发循环通过 `FOR UPDATE SKIP LOCKED` 领取并调用 Temporal `SignalWithStart(WorkflowID = conversation-loop:{uid}:{convId})`。
+1. 前端 `POST /api/v1/conversations/{id}/messages` → `api` 在同一 PG 事务内写入 `messages`，并对 `outbox_events` 执行 **同事务 `INSERT + DELETE`**（`aggregate_type = 'conversation.dispatch'`，WAL 捕获插入事件且表保持 0 行零膨胀），返回 `message_id` / `run_id`。
+2. Debezium PostgreSQL 连接器（`pgoutput` 逻辑复制）从 WAL 毫秒级捕获该事件，经 Outbox `EventRouter` SMT 路由至 Kafka `yuki.conversation.dispatch`（按 `conversation_id` 分区有序）；`worker` 消费后幂等调用 Temporal `SignalWithStart(WorkflowID = conversation-loop:{uid}:{convId})`。
 3. `ConversationLoopWorkflow` 执行 6 步循环；Step 4/5 产生的流式增量（`reasoning.delta`、`message.delta`、`tool.*`、`subagent.*`）实时写入短期 **Redis Stream** 并向节点级 Redis Pub/Sub 通道发唤醒信号。
 4. 前端通过 `GET /api/v1/conversations/{id}/runs/{runId}/stream`（HTTP SSE）消费事件；断网重连带 `Last-Event-ID` 从 Redis Stream 断点续读，保证零丢字。
 5. 全局事件（如 `workspace.tree.changed`）通过用户级轻量 SSE `GET /api/v1/events/stream` 推送，基于 HTTP/2 与对话流共享连接。
@@ -104,15 +104,18 @@ Yuki 是一个可自部署、长期在线的个人 AI Workspace 后端与 Web �
        ▼                                           ▼
   [ yuki-api ]                             [ desktop-gateway (未来独立) ]
        │                                           │
-       ├──► PostgreSQL 17 (OLTP + Outbox + TCC)    └──► E2B sandbox/daemon (:6080)
+       ├──► PostgreSQL 17 (OLTP + logical WAL + TCC) └──► E2B sandbox/daemon (:6080)
+       │       └──► Debezium Connect (Outbox EventRouter + Heartbeat)
+       │               └──► Apache Kafka KRaft (conversation.dispatch / memory.index / channel.outbound)
        ├──► Redis 7 (SSE Stream / 限流 / 策略 / Ticket)
        ├──► RustFS (工作区文件 / 媒体 / 原始冷归档)
        │
   [ yuki-worker ]
        ├──► Temporal (ConversationLoop + SubAgent + Schedules)
-       ├──► Apache Kafka KRaft (telemetry.raw / memory.index / channel.outbound)
-       │       ├──► ClickHouse 25.8 (TTFT/成本物化视图 + 审计检索)
-       │       ├──► Elasticsearch 8 + IK (全局记忆 BM25 + kNN + RRF)
-       │       └──► Telegram / Discord Outbound
+       ├──► Kafka Consumers & Telemetry Producer
+       │       ├──► Temporal SignalWithStart (conversation.dispatch)
+       │       ├──► ClickHouse 25.8 (telemetry.raw 直发 → 成本物化视图 + 审计检索)
+       │       ├──► Elasticsearch 8 + IK (memory.index → 全局记忆 BM25 + kNN + RRF)
+       │       └──► Telegram / Discord Outbound (channel.outbound)
        └──► gRPC 双向流 ──► sandbox/js_runtime (Rust Deno/V8 on gVisor)
 ```

@@ -27,11 +27,15 @@
 
 ## 2. Kafka Topics 契约
 
+- **绝不能丢的业务链路**（对话派发、记忆索引、外部渠道推送）：通过 PostgreSQL 同事务 `INSERT + DELETE` 写入 `outbox_events`，由 **Debezium Outbox Event Router（`infra/debezium/outbox-connector.json`）** 从 WAL 推送至对应 Topic；`traceparent`、`id`、`x-yuki-user-id`、`x-yuki-schema-version` 自动写入 Kafka Headers。
+- **高频可观测链路**（遥测与审计）：应用层直发 Kafka，不写 PG Outbox。
+
 | Topic 名称 | Partition Key | 生产者 | 消费者组 | 用途与重试/死信策略 |
 | :--- | :--- | :--- | :--- | :--- |
-| `yuki.telemetry.raw` | `user_id` | `agent` / `execution` / `audit` | `yuki-clickhouse-sink` | LLM Span、Tool Call、安全审计高频流；消费端微批攒批（每 200 条或 1s）写 ClickHouse；失败退避重试 5 次后入 `yuki.telemetry.raw.dlq` |
-| `yuki.memory.index` | `user_id` | `OutboxKafkaRelay`（来自 PG `outbox_events`） | `yuki-memory-indexer` | L2 Episodic 与 L3 Summary/Context 写入与删除事件；消费端限速调 Embedding API 后 Bulk 写 ES；失败退避重试后入 `yuki.memory.index.dlq` |
-| `yuki.channel.outbound` | `user_id` | `OutboxKafkaRelay`（来自 `send_message` 工具） | `yuki-channel-sender` | Telegram / Discord 外部推送；消费端按渠道限速并识别 HTTP 429 `Retry-After`，超限入 `yuki.channel.outbound.dlq` |
+| `yuki.conversation.dispatch` | `conversation_id` | Debezium CDC（`aggregate_type = conversation.dispatch`） | `yuki-conversation-dispatcher` | 用户消息可靠唤醒 Temporal `ConversationLoopWorkflow`（`SignalWithStart`）；同会话分区严格有序，消费幂等去重，失败进 `yuki.conversation.dispatch.dlq` |
+| `yuki.memory.index` | `user_id` | Debezium CDC（`aggregate_type = memory.index`） | `yuki-memory-indexer` | L2 Episodic 与 L3 Summary/Context 写入与删除事件；消费端限速调 Embedding API 后 Bulk 写 ES；失败退避重试后入 `yuki.memory.index.dlq` |
+| `yuki.channel.outbound` | `user_id` | Debezium CDC（`aggregate_type = channel.outbound`） | `yuki-channel-sender` | Telegram / Discord 外部推送；消费端按渠道限速并识别 HTTP 429 `Retry-After`，超限入 `yuki.channel.outbound.dlq` |
+| `yuki.telemetry.raw` | `user_id` | `agent` / `execution` / `audit`（直发） | `yuki-clickhouse-sink` | LLM Span、Tool Call、安全审计高频流；消费端微批攒批（每 200 条或 1s）写 ClickHouse；失败退避重试 5 次后入 `yuki.telemetry.raw.dlq` |
 
 ---
 
