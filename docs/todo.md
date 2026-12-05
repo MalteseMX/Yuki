@@ -52,29 +52,29 @@
 
 ## Phase 1：基础层（`common` + `migrations` + `domain` + `persistence`）
 
-- [ ] **`common`（仅 JDK + slf4j）**
-  - [ ] `logging`：`LogFields`、`LogContext`（`traceId`、`userId`、`conversationId`、`runId`）
-  - [ ] `pagination`：`PageRequest`、`PageResult`、`SortOrder`
-  - [ ] `crypto`：`CredentialCipher`（AES-GCM）、`TokenEstimator`、`PathNormalizer`（防目录穿越）
-  - [ ] `redis`：`RedisKeys`（SSE Stream、节点唤醒通道、限流桶、策略版本、桌面 Ticket）
-  - [ ] `kafka`：`KafkaTopics`、`KafkaConsumerGroups`、`KafkaPartitionKeys`
-  - [ ] `event`：`EventEnvelope`、`EventType`、`SchemaVersion`
-- [ ] **`migrations`（Flyway `V1__init.sql`）**
-  - [ ] 账号安全：`user_accounts`、`admin_accounts`、`user_sessions`、`oauth_identities`
-  - [ ] 对话与日程：`folders`、`conversations`、`messages`、`schedules`
-  - [ ] Agent 与编排：`agent_profiles`、`agent_runs`、`context_items`、`context_checkpoints`、`tool_calls`、`agent_program_steps`
-  - [ ] 全局记忆（按 `user_id`）：`core_memory_sections`、`core_memory_entries`、`core_memory_revisions`、`episodic_memories`、`epoch_summaries`、`epoch_summary_chunks`
-  - [ ] 工作区与外部扩展：`workspace_nodes`、`channel_bindings`、`media_assets`、`mcp_servers`
-  - [ ] 计费与 TCC 预冻结：`credit_accounts`、`credit_reservations`、`credit_ledger`、`model_providers`、`model_prices`
-  - [ ] 风控、审计与 Debezium CDC Outbox：`risk_policies`、`audit_events`、`outbox_events`（同事务 `INSERT + DELETE` 零膨胀）、`debezium_heartbeat`
-  - [ ] 云桌面预留：`desktop_sandboxes`
-- [ ] **`domain`（仅依赖 `common`）**
-  - [ ] `domain/shared`：`WireEnum`、`WireEnums`、`DomainPreconditions`、`Money`（微美元）、`TokenUsage`、`ReasoningEffort`、`JsonObject`
-  - [ ] 各子域 `record`、`New*` 命令与 `*Repository` / Port 接口：`account`、`conversation`、`agent`、`tool`、`memory`、`workspace`、`channel`、`billing`、`catalog`、`risk`、`audit`、`desktop`
-- [ ] **`persistence`（jOOQ）**
-  - [ ] 对真实 PG 执行 Flyway 后运行 `./mvnw -Pjooq-codegen -pl persistence generate-sources`
-  - [ ] 实现 `JooqSupport` 与各 `Jooq*Repository`（含 `OutboxRepository` 的同事务 `INSERT + DELETE` 零膨胀写入、TCC 冻结行锁、`workspace_nodes` 树查询）
-  - [ ] 补齐 PostgreSQL Testcontainers 集成测试
+- [x] **`common`（仅 JDK + slf4j）**
+  - [x] `logging`：`LogFields`、`LogContext`（`traceId`、`userId`、`conversationId`、`runId`）
+  - [x] `pagination`：`PageRequest`、`PageResult`、`SortOrder`
+  - [x] `crypto`：`CredentialCipher`（AES-GCM）、`TokenEstimator`、`PathNormalizer`（防目录穿越）
+  - [x] `redis`：`RedisKeys`（SSE Stream、节点唤醒通道、限流桶、策略版本、桌面 Ticket）
+  - [x] `kafka`：`KafkaTopics`、`KafkaConsumerGroups`、`KafkaPartitionKeys`
+  - [x] `event`：`EventEnvelope`、`EventType`、`SchemaVersion`
+- [x] **`migrations`（Flyway `V1__init.sql`）**
+  - [x] 账号安全：`user_accounts`、`admin_accounts`、`user_sessions`、`oauth_identities`
+  - [x] 对话与日程：`folders`、`conversations`、`messages`、`schedules`
+  - [x] Agent 与编排：`agent_profiles`、`agent_runs`、`context_items`、`context_checkpoints`、`tool_calls`、`agent_program_steps`
+  - [x] 全局记忆（按 `user_id`）：`core_memory_sections`、`core_memory_entries`、`core_memory_revisions`、`episodic_memories`、`epoch_summaries`、`epoch_summary_chunks`
+  - [x] 工作区与外部扩展：`workspace_nodes`、`channel_bindings`、`media_assets`、`mcp_servers`
+  - [x] 计费与 TCC 预冻结：`credit_accounts`、`credit_reservations`、`credit_ledger`、`model_providers`、`model_prices`
+  - [x] 风控、审计与 Debezium CDC Outbox：`risk_policies`、`audit_events`、`outbox_events`（同事务 `INSERT + DELETE` 零膨胀）、`debezium_heartbeat`
+  - [x] 云桌面预留：`desktop_sandboxes`
+- [x] **`domain`（仅依赖 `common`）**
+  - [x] `domain/shared`：`WireEnum`、`WireEnums`、`DomainPreconditions`、`Money`（微美元）、`TokenUsage`、`ReasoningEffort`、`JsonObject`
+  - [x] 各子域 `record`、`New*` 命令与 `*Repository` / Port 接口：`account`、`conversation`、`agent`、`tool`、`memory`、`workspace`、`channel`、`billing`、`catalog`、`risk`、`audit`、`desktop`
+- [x] **`persistence`（jOOQ）**
+  - [x] 对真实 PG 执行 Flyway 后运行 `./mvnw -Pjooq-codegen -pl persistence generate-sources`
+  - [x] 实现 `JooqSupport` 与各 `Jooq*Repository`（含 `OutboxRepository` 的同事务 `INSERT + DELETE` 零膨胀写入、TCC 冻结行锁、`workspace_nodes` 树查询）
+  - [x] 补齐 PostgreSQL Testcontainers 集成测试
 
 **验收标准**：`./mvnw -pl common,migrations,domain,persistence test` 全部通过。
 
