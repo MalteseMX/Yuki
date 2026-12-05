@@ -4,27 +4,112 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>4.1.1</version>
+        <relativePath/>
+    </parent>
+
     <groupId>app.maltese.yuki</groupId>
     <artifactId>yuki-backend</artifactId>
     <version>1.0-SNAPSHOT</version>
     <packaging>pom</packaging>
+
     <modules>
         <module>common</module>
+        <module>migrations</module>
         <module>domain</module>
+        <module>persistence</module>
+        <module>memory</module>
+        <module>audit</module>
+        <module>execution</module>
+        <module>agent</module>
         <module>api</module>
         <module>worker</module>
-        <module>agent</module>
-        <module>migrations</module>
-        <module>audit</module>
-        <module>memory</module>
-        <module>execution</module>
-        <module>persistence</module>
     </modules>
 
     <properties>
+        <java.version>21</java.version>
+        <maven.compiler.release>21</maven.compiler.release>
         <maven.compiler.source>21</maven.compiler.source>
         <maven.compiler.target>21</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+
+        <!-- Security overrides aligned with HyperLLM on top of Spring Boot 4.1.1 BOM. -->
+        <netty.version>4.2.18.Final</netty.version>
+        <jackson-bom.version>3.1.8</jackson-bom.version>
+        <jackson-2-bom.version>2.21.8</jackson-2-bom.version>
+        <postgresql.version>42.7.14</postgresql.version>
+        <jooq.version>3.21.5</jooq.version>
+        <aws-sdk.version>2.31.18</aws-sdk.version>
+        <temporal-sdk.version>1.28.0</temporal-sdk.version>
+        <resilience4j.version>2.3.0</resilience4j.version>
     </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>app.maltese.yuki</groupId>
+                <artifactId>yuki-common</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>app.maltese.yuki</groupId>
+                <artifactId>yuki-migrations</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>app.maltese.yuki</groupId>
+                <artifactId>yuki-domain</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>app.maltese.yuki</groupId>
+                <artifactId>yuki-persistence</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>app.maltese.yuki</groupId>
+                <artifactId>yuki-memory</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>app.maltese.yuki</groupId>
+                <artifactId>yuki-audit</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>app.maltese.yuki</groupId>
+                <artifactId>yuki-execution</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>app.maltese.yuki</groupId>
+                <artifactId>yuki-agent</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>software.amazon.awssdk</groupId>
+                <artifactId>bom</artifactId>
+                <version>${aws-sdk.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>io.github.resilience4j</groupId>
+                <artifactId>resilience4j-bom</artifactId>
+                <version>${resilience4j.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>io.temporal</groupId>
+                <artifactId>temporal-sdk</artifactId>
+                <version>${temporal-sdk.version}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
 
 </project>
