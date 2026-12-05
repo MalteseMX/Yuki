@@ -1,0 +1,63 @@
+{
+  "settings": {
+    "number_of_shards": 3,
+    "number_of_replicas": 0,
+    "refresh_interval": "1s",
+    "analysis": {
+      "analyzer": {
+        "yuki_index_analyzer": {
+          "type": "custom",
+          "tokenizer": "ik_max_word",
+          "filter": ["lowercase"]
+        },
+        "yuki_search_analyzer": {
+          "type": "custom",
+          "tokenizer": "ik_smart",
+          "filter": ["lowercase"]
+        },
+        "yuki_code_analyzer": {
+          "type": "custom",
+          "tokenizer": "standard",
+          "filter": ["lowercase", "asciifolding"]
+        }
+      }
+    }
+  },
+  "mappings": {
+    "_routing": {
+      "required": true
+    },
+    "dynamic": "strict",
+    "properties": {
+      "doc_id": { "type": "keyword" },
+      "item_id": { "type": "long" },
+      "user_id": { "type": "keyword" },
+      "conversation_id": { "type": "keyword" },
+      "epoch": { "type": "integer" },
+      "item_type": { "type": "keyword" },
+      "content": {
+        "type": "text",
+        "analyzer": "yuki_index_analyzer",
+        "search_analyzer": "yuki_search_analyzer",
+        "fields": {
+          "code": {
+            "type": "text",
+            "analyzer": "yuki_code_analyzer"
+          }
+        }
+      },
+      "created_at": { "type": "date" },
+      "embedding": {
+        "type": "dense_vector",
+        "dims": 1536,
+        "index": true,
+        "similarity": "cosine",
+        "index_options": {
+          "type": "int8_hnsw",
+          "m": 16,
+          "ef_construction": 128
+        }
+      }
+    }
+  }
+}
