@@ -13,6 +13,13 @@ spring:
     locations: classpath:db/migration
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:29092}
+    consumer:
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
   data:
     redis:
       host: ${REDIS_HOST:localhost}
@@ -27,6 +34,19 @@ management:
 
 yuki:
   env: ${YUKI_APP_ENV:development}
+  security:
+    credential-key: ${YUKI_CREDENTIAL_KEY:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
+    key-version: v1
+  llm:
+    request-timeout-seconds: 600
+  temporal:
+    enabled: ${YUKI_TEMPORAL_ENABLED:true}
+    address: ${TEMPORAL_ADDRESS:localhost:7233}
+    namespace: ${TEMPORAL_NAMESPACE:default}
+    auto-start: ${YUKI_TEMPORAL_AUTO_START:true}
+  kafka:
+    dispatch:
+      enabled: ${YUKI_KAFKA_DISPATCH_ENABLED:true}
   billing:
     reconcile-interval-ms: 60000
     reconcile-batch-size: 100
