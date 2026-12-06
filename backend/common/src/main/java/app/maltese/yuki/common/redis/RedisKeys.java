@@ -39,6 +39,14 @@ public final class RedisKeys {
         return prefix + "wakeup:user";
     }
 
+    public String runCancelFlag(UUID runId) {
+        return prefix + "cancel:run:" + requireId(runId, "runId");
+    }
+
+    public String dispatchDedup(UUID eventId) {
+        return prefix + "dedup:dispatch:" + requireId(eventId, "eventId");
+    }
+
     public String riskPolicyChannel() {
         return prefix + "policy:risk";
     }

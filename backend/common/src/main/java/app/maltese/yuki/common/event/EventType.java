@@ -5,6 +5,8 @@ package app.maltese.yuki.common.event;
  */
 public enum EventType {
     CONVERSATION_MESSAGE_CREATED("conversation.message.created"),
+    CONVERSATION_RUN_CANCEL("conversation.run.cancel"),
+    CONVERSATION_COMPACT_REQUESTED("conversation.compact.requested"),
     MEMORY_INDEX_UPSERT("memory.index.upsert"),
     MEMORY_INDEX_DELETE("memory.index.delete"),
     CHANNEL_OUTBOUND_SEND("channel.outbound.send"),

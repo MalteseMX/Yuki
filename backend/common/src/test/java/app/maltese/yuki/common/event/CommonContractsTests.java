@@ -39,6 +39,8 @@ class CommonContractsTests {
         UUID id = UUID.randomUUID();
         assertThat(keys.runStream(id)).isEqualTo("yuki:dev:stream:run:" + id);
         assertThat(keys.userStream(id)).isEqualTo("yuki:dev:stream:user:" + id);
+        assertThat(keys.runCancelFlag(id)).isEqualTo("yuki:dev:cancel:run:" + id);
+        assertThat(keys.dispatchDedup(id)).isEqualTo("yuki:dev:dedup:dispatch:" + id);
         assertThat(keys.desktopTicket("tok123")).isEqualTo("yuki:dev:desktop:ticket:tok123");
         assertThatThrownBy(() -> keys.desktopTicket("bad:token"))
                 .isInstanceOf(IllegalArgumentException.class);
@@ -65,5 +67,9 @@ class CommonContractsTests {
         assertThat(env.eventType().wireValue()).isEqualTo("memory.index.upsert");
         assertThat(EventType.fromWireValue("memory.index.upsert"))
                 .isEqualTo(EventType.MEMORY_INDEX_UPSERT);
+        assertThat(EventType.fromWireValue("conversation.run.cancel"))
+                .isEqualTo(EventType.CONVERSATION_RUN_CANCEL);
+        assertThat(EventType.fromWireValue("conversation.compact.requested"))
+                .isEqualTo(EventType.CONVERSATION_COMPACT_REQUESTED);
     }
 }
