@@ -3,6 +3,7 @@ package app.maltese.yuki.persistence;
 import app.maltese.yuki.common.pagination.PageRequest;
 import app.maltese.yuki.domain.conversation.Conversation;
 import app.maltese.yuki.domain.conversation.ConversationRepository;
+import app.maltese.yuki.domain.conversation.ConversationUpdate;
 import app.maltese.yuki.domain.conversation.Message;
 import app.maltese.yuki.domain.conversation.MessageRole;
 import app.maltese.yuki.domain.conversation.NewConversation;
@@ -13,9 +14,13 @@ import app.maltese.yuki.persistence.jooq.tables.records.ConversationsRecord;
 import app.maltese.yuki.persistence.jooq.tables.records.MessagesRecord;
 import org.jooq.Condition;
 import org.jooq.DSLContext;
+import org.jooq.UpdateSetMoreStep;
+import org.jooq.impl.DSL;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -60,11 +65,25 @@ public final class JooqConversationRepository implements ConversationRepository 
 
     @Override
     public List<Conversation> listRecent(UUID userId, UUID folderId, PageRequest page) {
+        return listRecent(userId, folderId, null, Boolean.FALSE, page);
+    }
+
+    @Override
+    public List<Conversation> listRecent(UUID userId, UUID folderId, String query, Boolean archived, PageRequest page) {
         DomainPreconditions.requireNonNull(userId, "userId");
         DomainPreconditions.requireNonNull(page, "page");
         Condition where = CONVERSATIONS.USER_ID.eq(userId).and(CONVERSATIONS.DELETED_AT.isNull());
         if (folderId != null) {
             where = where.and(CONVERSATIONS.FOLDER_ID.eq(folderId));
+        }
+        if (query != null && !query.isBlank()) {
+            String pattern = "%" + query.trim() + "%";
+            where = where.and(CONVERSATIONS.TITLE.likeIgnoreCase(pattern));
+        }
+        if (Boolean.TRUE.equals(archived)) {
+            where = where.and(CONVERSATIONS.ARCHIVED_AT.isNotNull());
+        } else if (Boolean.FALSE.equals(archived)) {
+            where = where.and(CONVERSATIONS.ARCHIVED_AT.isNull());
         }
         return dsl.selectFrom(CONVERSATIONS)
                 .where(where)
@@ -72,6 +91,60 @@ public final class JooqConversationRepository implements ConversationRepository 
                 .limit(page.limit())
                 .offset(page.offset())
                 .fetch(JooqConversationRepository::mapConversation);
+    }
+
+    @Override
+    public Optional<Conversation> update(UUID userId, UUID conversationId, ConversationUpdate patch) {
+        DomainPreconditions.requireNonNull(userId, "userId");
+        DomainPreconditions.requireNonNull(conversationId, "conversationId");
+        DomainPreconditions.requireNonNull(patch, "patch");
+
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        UpdateSetMoreStep<ConversationsRecord> step = dsl.update(CONVERSATIONS)
+                .set(CONVERSATIONS.UPDATED_AT, now);
+        if (patch.clearFolder()) {
+            step = step.setNull(CONVERSATIONS.FOLDER_ID);
+        } else if (patch.folderId() != null) {
+            step = step.set(CONVERSATIONS.FOLDER_ID, patch.folderId());
+        }
+        if (patch.title() != null && !patch.title().isBlank()) {
+            step = step.set(CONVERSATIONS.TITLE, patch.title().trim());
+        }
+        if (patch.modelName() != null && !patch.modelName().isBlank()) {
+            step = step.set(CONVERSATIONS.MODEL_NAME, patch.modelName().trim());
+        }
+        if (patch.reasoningEffort() != null) {
+            step = step.set(CONVERSATIONS.REASONING_EFFORT, JooqSupport.wire(patch.reasoningEffort()));
+        }
+        if (patch.pinned() != null) {
+            step = step.set(CONVERSATIONS.PINNED, patch.pinned());
+        }
+        if (patch.archived() != null) {
+            step = patch.archived()
+                    ? step.set(CONVERSATIONS.ARCHIVED_AT, now)
+                    : step.setNull(CONVERSATIONS.ARCHIVED_AT);
+        }
+
+        return step.where(CONVERSATIONS.USER_ID.eq(userId)
+                        .and(CONVERSATIONS.ID.eq(conversationId))
+                        .and(CONVERSATIONS.DELETED_AT.isNull()))
+                .returning()
+                .fetchOptional(JooqConversationRepository::mapConversation);
+    }
+
+    @Override
+    public boolean softDelete(UUID userId, UUID conversationId) {
+        DomainPreconditions.requireNonNull(userId, "userId");
+        DomainPreconditions.requireNonNull(conversationId, "conversationId");
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        int updated = dsl.update(CONVERSATIONS)
+                .set(CONVERSATIONS.DELETED_AT, now)
+                .set(CONVERSATIONS.UPDATED_AT, now)
+                .where(CONVERSATIONS.USER_ID.eq(userId)
+                        .and(CONVERSATIONS.ID.eq(conversationId))
+                        .and(CONVERSATIONS.DELETED_AT.isNull()))
+                .execute();
+        return updated > 0;
     }
 
     @Override
@@ -125,6 +198,56 @@ public final class JooqConversationRepository implements ConversationRepository 
                 .orderBy(MESSAGES.SEQ.asc())
                 .limit(limit)
                 .fetch(JooqConversationRepository::mapMessage);
+    }
+
+    @Override
+    public List<Message> listMessagesBefore(UUID userId, UUID conversationId, long beforeSeq, int limit) {
+        DomainPreconditions.requireNonNull(userId, "userId");
+        DomainPreconditions.requireNonNull(conversationId, "conversationId");
+        DomainPreconditions.requirePositive(limit, "limit");
+        List<Message> desc = new ArrayList<>(dsl.selectFrom(MESSAGES)
+                .where(MESSAGES.USER_ID.eq(userId)
+                        .and(MESSAGES.CONVERSATION_ID.eq(conversationId))
+                        .and(MESSAGES.SEQ.lt(beforeSeq)))
+                .orderBy(MESSAGES.SEQ.desc())
+                .limit(limit)
+                .fetch(JooqConversationRepository::mapMessage));
+        Collections.reverse(desc);
+        return List.copyOf(desc);
+    }
+
+    @Override
+    public boolean advanceEpoch(UUID userId, UUID conversationId, int expectedEpoch, int newEpoch) {
+        DomainPreconditions.requireNonNull(userId, "userId");
+        DomainPreconditions.requireNonNull(conversationId, "conversationId");
+        DomainPreconditions.requirePositive(expectedEpoch, "expectedEpoch");
+        if (newEpoch <= expectedEpoch) {
+            throw new IllegalArgumentException("newEpoch must be > expectedEpoch");
+        }
+        int updated = dsl.update(CONVERSATIONS)
+                .set(CONVERSATIONS.CURRENT_EPOCH, newEpoch)
+                .set(CONVERSATIONS.UPDATED_AT, OffsetDateTime.now(ZoneOffset.UTC))
+                .where(CONVERSATIONS.USER_ID.eq(userId)
+                        .and(CONVERSATIONS.ID.eq(conversationId))
+                        .and(CONVERSATIONS.CURRENT_EPOCH.eq(expectedEpoch))
+                        .and(CONVERSATIONS.DELETED_AT.isNull()))
+                .execute();
+        return updated > 0;
+    }
+
+    @Override
+    public void updateLastInjectedCoreRev(UUID userId, UUID conversationId, long coreRev) {
+        DomainPreconditions.requireNonNull(userId, "userId");
+        DomainPreconditions.requireNonNull(conversationId, "conversationId");
+        DomainPreconditions.requireNonNegative(coreRev, "coreRev");
+        dsl.update(CONVERSATIONS)
+                .set(CONVERSATIONS.LAST_INJECTED_CORE_REV,
+                        DSL.greatest(CONVERSATIONS.LAST_INJECTED_CORE_REV, DSL.inline(coreRev)))
+                .set(CONVERSATIONS.UPDATED_AT, OffsetDateTime.now(ZoneOffset.UTC))
+                .where(CONVERSATIONS.USER_ID.eq(userId)
+                        .and(CONVERSATIONS.ID.eq(conversationId))
+                        .and(CONVERSATIONS.DELETED_AT.isNull()))
+                .execute();
     }
 
     private static Conversation mapConversation(ConversationsRecord r) {
