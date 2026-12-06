@@ -82,17 +82,17 @@
 
 ## Phase 2：认证、TCC 计费账本与弹性 LLM Gateway
 
-- [ ] **`api` 契约底座与鉴权**
-  - [ ] 建立 `api/error`、`api/response`、`api/exception`、`api/web`（`RequestIdFilter`）
-  - [ ] 实现 JWT（Access + Refresh）鉴权、初始管理员引导、Provider/Model 价格管理 CRUD
-- [ ] **TCC 预扣计费（`agent` / `persistence` / `worker`）**
-  - [ ] 实现 `CreditService`：`reserve()`（按预估 Token 原子冻结）→ `settle()`（按实际 `usage` 多退少补写 `credit_ledger` + 幂等键）→ `release()`（失败释放）
-  - [ ] 在 `worker` 增加超期冻结单对账清理任务
-- [ ] **LLM Gateway 与 Responses SSE 客户端（`agent`）**
-  - [ ] 基于 JDK 21 `HttpClient` 实现无状态 OpenAI Responses API 流式客户端（`store=false`、`include=["reasoning.encrypted_content"]`、`prompt_cache_key`）
-  - [ ] 接入 Resilience4j（多 Key/多 Provider 轮询、熔断器、自动 Fallback）
-  - [ ] 基于 Redis + Lua 实现 **RPM + TPM 双层分布式限流**（预扣 + 实耗回调修正）
-  - [ ] 实现 `BillingLlmClient` 装饰器（主对话计费，Compact/Reviewer/Curator 记账不扣用户余额）
+- [x] **`api` 契约底座与鉴权**
+  - [x] 建立 `api/error`、`api/response`、`api/exception`、`api/web`（`RequestIdFilter`）
+  - [x] 实现 JWT（Access + Refresh）鉴权、初始管理员引导、Provider/Model 价格管理 CRUD
+- [x] **TCC 预扣计费（`agent` / `persistence` / `worker`）**
+  - [x] 实现 `CreditService`：`reserve()`（按预估 Token 原子冻结）→ `settle()`（按实际 `usage` 多退少补写 `credit_ledger` + 幂等键）→ `release()`（失败释放）
+  - [x] 在 `worker` 增加超期冻结单对账清理任务
+- [x] **LLM Gateway 与 Responses SSE 客户端（`agent`）**
+  - [x] 基于 JDK 21 `HttpClient` 实现无状态 OpenAI Responses API 流式客户端（`store=false`、`include=["reasoning.encrypted_content"]`、`prompt_cache_key`）
+  - [x] 接入 Resilience4j（多 Key/多 Provider 轮询、熔断器、自动 Fallback）
+  - [x] 基于 Redis + Lua 实现 **RPM + TPM 双层分布式限流**（预扣 + 实耗回调修正）
+  - [x] 实现 `BillingLlmClient` 装饰器（主对话计费，Compact/Reviewer/Curator 记账不扣用户余额）
 
 **验收标准**：20 线程并发压测 TCC 扣费零透支；SSE 断包解析、推理密文回放、熔断切备线路单测全绿。
 

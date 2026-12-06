@@ -1,0 +1,32 @@
+spring:
+  application:
+    name: yuki-worker
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:yuki}
+    username: ${POSTGRES_USER:yuki}
+    password: ${POSTGRES_PASSWORD:yukipassword}
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:29092}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+
+yuki:
+  env: ${YUKI_APP_ENV:development}
+  billing:
+    reconcile-interval-ms: 60000
+    reconcile-batch-size: 100
