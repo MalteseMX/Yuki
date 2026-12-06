@@ -100,18 +100,18 @@
 
 ## Phase 3：ChatGPT 式流式对话循环 + Temporal + POST/SSE 推送
 
-- [ ] **认知循环引擎（`agent`）**
-  - [ ] `ContextAssembler`（Step 1：会话 L0 组装、推理密文原样保真、图片 Base64 水合）
-  - [ ] `ReminderBuilder`（Step 2：本地时间、运行中插话、日程触发、全局 L1 Delta、500 步软警告）
-  - [ ] `ContextCompactor`（Step 3：80% 阈值同步自压缩，安全切分不拆断工具调用对，递增 `epoch`）
-  - [ ] `AgentLoopEngine`（Step 4–6：流式推字，经 `domain.tool.ToolDispatcher` 派发工具，原子持久化结构化消息与上下文）
-- [ ] **Temporal Durable Workflow（`worker`）**
-  - [ ] 实现 `ConversationLoopWorkflow`（`conversation-loop:{uid}:{convId}`）：插话 Signal 缓冲、取消 Signal、2s Heartbeat、80 步 `ContinueAsNew`、15m 空闲休眠
-  - [ ] 实现 Kafka `yuki.conversation.dispatch` Consumer → Temporal `SignalWithStart` 幂等派发（承接 Debezium WAL 推送）
-- [ ] **POST + SSE 推流与断点续传（`api`）**
-  - [ ] 实现文件夹/会话 CRUD、`POST /conversations/{id}/messages`、`POST /runs/{runId}/cancel`
-  - [ ] 实现 `GET /conversations/{id}/runs/{runId}/stream` 与 `GET /events/stream`（虚拟线程 `SseEmitter`）
-  - [ ] 接入 **Redis Stream（短期缓冲）+ 节点级单一 Redis Pub/Sub 唤醒**，支持 `Last-Event-ID` 断点续传
+- [x] **认知循环引擎（`agent`）**
+  - [x] `ContextAssembler`（Step 1：会话 L0 组装、推理密文原样保真、图片 Base64 水合）
+  - [x] `ReminderBuilder`（Step 2：本地时间、运行中插话、日程触发、全局 L1 Delta、500 步软警告）
+  - [x] `ContextCompactor`（Step 3：80% 阈值同步自压缩，安全切分不拆断工具调用对，递增 `epoch`）
+  - [x] `AgentLoopEngine`（Step 4–6：流式推字，经 `domain.tool.ToolDispatcher` 派发工具，原子持久化结构化消息与上下文）
+- [x] **Temporal Durable Workflow（`worker`）**
+  - [x] 实现 `ConversationLoopWorkflow`（`conversation-loop:{uid}:{convId}`）：插话 Signal 缓冲、取消 Signal、2s Heartbeat、80 步 `ContinueAsNew`、15m 空闲休眠
+  - [x] 实现 Kafka `yuki.conversation.dispatch` Consumer → Temporal `SignalWithStart` 幂等派发（承接 Debezium WAL 推送）
+- [x] **POST + SSE 推流与断点续传（`api`）**
+  - [x] 实现文件夹/会话 CRUD、`POST /conversations/{id}/messages`、`POST /runs/{runId}/cancel`
+  - [x] 实现 `GET /conversations/{id}/runs/{runId}/stream` 与 `GET /events/stream`（虚拟线程 `SseEmitter`）
+  - [x] 接入 **Redis Stream（短期缓冲）+ 节点级单一 Redis Pub/Sub 唤醒**，支持 `Last-Event-ID` 断点续传
 
 **验收标准**：多 Tab 并发流式对话互不阻塞；断网重连不丢字；运行中可插话/取消；重启 `worker` 后 Temporal 自动续跑。
 
