@@ -1,0 +1,40 @@
+spring:
+  application:
+    name: yuki-api
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:yuki}
+    username: ${POSTGRES_USER:yuki}
+    password: ${POSTGRES_PASSWORD:yukipassword}
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+
+server:
+  port: ${YUKI_API_PORT:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+
+yuki:
+  env: ${YUKI_APP_ENV:development}
+  auth:
+    jwt-secret: ${YUKI_JWT_SECRET:replace-with-at-least-64-hex-characters-for-local-dev-only-00000000}
+    access-ttl-seconds: 3600
+    refresh-ttl-seconds: 2592000
+  security:
+    credential-key: ${YUKI_CREDENTIAL_KEY:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
+    key-version: v1
+  desktop:
+    enabled: ${YUKI_DESKTOP_ENABLED:false}
+    gateway-base-url: ${YUKI_DESKTOP_GATEWAY_BASE_URL:wss://desktop-gw.example.com}
