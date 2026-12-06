@@ -1,0 +1,44 @@
+package app.maltese.yuki.api.conversation;
+
+import app.maltese.yuki.common.redis.RedisKeys;
+import app.maltese.yuki.domain.agent.RunCancellationPort;
+import app.maltese.yuki.domain.shared.DomainPreconditions;
+import org.springframework.data.redis.core.StringRedisTemplate;
+
+import java.time.Duration;
+import java.util.UUID;
+
+public final class ApiRunCancellationPort implements RunCancellationPort {
+
+    private static final Duration FLAG_TTL = Duration.ofMinutes(30);
+
+    private final StringRedisTemplate redis;
+    private final RedisKeys keys;
+
+    public ApiRunCancellationPort(StringRedisTemplate redis, RedisKeys keys) {
+        this.redis = DomainPreconditions.requireNonNull(redis, "redis");
+        this.keys = DomainPreconditions.requireNonNull(keys, "keys");
+    }
+
+    @Override
+    public void requestCancel(UUID runId) {
+        DomainPreconditions.requireNonNull(runId, "runId");
+        redis.opsForValue().set(keys.runCancelFlag(runId), "1", FLAG_TTL);
+    }
+
+    @Override
+    public boolean isCancelled(UUID runId) {
+        if (runId == null) {
+            return false;
+        }
+        return Boolean.TRUE.equals(redis.hasKey(keys.runCancelFlag(runId)));
+    }
+
+    @Override
+    public void clear(UUID runId) {
+        if (runId == null) {
+            return;
+        }
+        redis.delete(keys.runCancelFlag(runId));
+    }
+}
