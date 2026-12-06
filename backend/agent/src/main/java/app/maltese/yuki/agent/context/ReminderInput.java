@@ -1,0 +1,31 @@
+package app.maltese.yuki.agent.context;
+
+import app.maltese.yuki.domain.shared.DomainPreconditions;
+import app.maltese.yuki.domain.shared.PlatformLimits;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+public record ReminderInput(
+        UUID userId,
+        String timezone,
+        Instant now,
+        int stepNo,
+        int softWarnStep,
+        long lastInjectedCoreRev,
+        List<String> steeringMessages,
+        String scheduleNotice
+) {
+
+    public ReminderInput {
+        DomainPreconditions.requireNonNull(userId, "userId");
+        timezone = (timezone == null || timezone.isBlank()) ? "Asia/Shanghai" : timezone.trim();
+        now = now == null ? Instant.now() : now;
+        DomainPreconditions.requireNonNegative(stepNo, "stepNo");
+        softWarnStep = softWarnStep > 0 ? softWarnStep : PlatformLimits.DEFAULT_SOFT_STEP_WARN;
+        DomainPreconditions.requireNonNegative(lastInjectedCoreRev, "lastInjectedCoreRev");
+        steeringMessages = steeringMessages == null ? List.of() : List.copyOf(steeringMessages);
+        scheduleNotice = scheduleNotice == null ? "" : scheduleNotice.trim();
+    }
+}
