@@ -35,21 +35,20 @@ describe('CSV parser', () => {
   });
 });
 
-describe('Workbench multi-tab store', () => {
-  it('opens conversation/file tabs, supports back/forward history, and tracks SSE revisions', () => {
+describe('Workbench canvas store', () => {
+  it('manages active conversation, resizable workspace canvas, dialogs, and SSE revisions', () => {
     const store = useWorkbenchStore.getState();
-    store.openConversationTab('conv-1', 'Plan week');
-    store.openFileTab('daily-planner/weekly-plan.md');
-    expect(useWorkbenchStore.getState().tabs.map((t) => t.kind)).toEqual(['chat', 'file']);
-    expect(useWorkbenchStore.getState().activeTabId).toBe('file:daily-planner/weekly-plan.md');
+    store.selectConversation('conv-1');
+    expect(useWorkbenchStore.getState().activeConversationId).toBe('conv-1');
 
-    useWorkbenchStore.getState().goBack();
-    expect(useWorkbenchStore.getState().activeTabId).toBe('chat:conv-1');
+    store.openWorkspaceFile('daily-planner/weekly-plan.md');
+    expect(useWorkbenchStore.getState().workspaceOpen).toBe(true);
+    expect(useWorkbenchStore.getState().activeFilePath).toBe('daily-planner/weekly-plan.md');
 
-    useWorkbenchStore.getState().goForward();
-    expect(useWorkbenchStore.getState().activeTabId).toBe('file:daily-planner/weekly-plan.md');
+    store.setWorkspaceWidth(1200);
+    expect(useWorkbenchStore.getState().workspaceWidth).toBe(820);
 
-    useWorkbenchStore.getState().notifyWorkspaceChanged(['daily-planner/weekly-plan.md']);
+    store.notifyWorkspaceChanged(['daily-planner/weekly-plan.md']);
     expect(useWorkbenchStore.getState().workspaceRevision).toBeGreaterThan(0);
     expect(useWorkbenchStore.getState().lastChangedPaths).toEqual(['daily-planner/weekly-plan.md']);
   });

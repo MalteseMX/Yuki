@@ -3,11 +3,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Check, Copy } from 'lucide-react';
 
-interface MarkdownRendererProps {
-  content: string;
-}
-
-export function MarkdownRenderer({ content }: MarkdownRendererProps) {
+export function MarkdownRenderer({ content }: { content: string }) {
   return (
     <div className="yuki-markdown break-words">
       <ReactMarkdown
@@ -40,9 +36,9 @@ function CodeBlockWrapper({ children }: { children: React.ReactNode }) {
         type="button"
         onClick={handleCopy}
         title="复制代码"
-        className="absolute right-2.5 top-2.5 flex h-7 w-7 items-center justify-center rounded-md border border-white/[0.08] bg-[#1a1d24] text-zinc-400 opacity-0 transition hover:text-sky-300 group-hover:opacity-100"
+        className="absolute right-2.5 top-2.5 flex h-7 w-7 items-center justify-center rounded-md border border-border bg-card text-muted-foreground opacity-0 shadow-xs transition hover:text-primary group-hover:opacity-100"
       >
-        {copied ? <Check className="h-3.5 w-3.5 text-sky-400" /> : <Copy className="h-3.5 w-3.5" />}
+        {copied ? <Check className="h-3.5 w-3.5 text-primary" /> : <Copy className="h-3.5 w-3.5" />}
       </button>
       <pre>{children}</pre>
     </div>

@@ -1,17 +1,16 @@
 import { useEffect } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { AuthScreen } from '@/components/AuthScreen';
-import { ChatSidebar } from '@/components/ChatSidebar';
-import { ChatTabView } from '@/components/ChatTabView';
-import { FileTabView } from '@/components/FileTabView';
+import { AuthDialog } from '@/components/AuthDialog';
+import { ChatCanvas } from '@/components/ChatCanvas';
+import { ChatGptSidebar } from '@/components/ChatGptSidebar';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import {
-  ExtensionsSidebar,
-  SchedulesSidebar,
-  SearchSidebar,
-  SettingsTabView,
-} from '@/components/SecondarySidebars';
-import { WorkbenchShell } from '@/components/WorkbenchShell';
-import { WorkspaceSidebar } from '@/components/WorkspaceSidebar';
+  CommandSearchDialog,
+  SchedulesDialog,
+  SettingsDialog,
+} from '@/components/WorkbenchDialogs';
+import { WorkspaceCanvas } from '@/components/WorkspaceCanvas';
+import { useGlobalEventStream } from '@/hooks/useGlobalEventStream';
 import { useAuthStore } from '@/store/authStore';
 
 const queryClient = new QueryClient({
@@ -23,59 +22,36 @@ const queryClient = new QueryClient({
   },
 });
 
-function RootView() {
-  const { user, bootstrapping, bootstrap } = useAuthStore();
+function WorkbenchApp() {
+  const user = useAuthStore((s) => s.user);
+  const bootstrap = useAuthStore((s) => s.bootstrap);
 
   useEffect(() => {
     void bootstrap();
   }, [bootstrap]);
 
-  if (bootstrapping) {
-    return (
-      <div className="flex h-screen items-center justify-center bg-[#0b0c0e] text-xs text-zinc-500">
-        正在加载 Yuki Workspace...
-      </div>
-    );
-  }
-
-  if (!user) {
-    return <AuthScreen />;
-  }
+  useGlobalEventStream(Boolean(user));
 
   return (
-    <WorkbenchShell
-      renderSidebar={(view) => {
-        switch (view) {
-          case 'chat':
-            return <ChatSidebar />;
-          case 'files':
-            return <WorkspaceSidebar />;
-          case 'schedules':
-            return <SchedulesSidebar />;
-          case 'extensions':
-            return <ExtensionsSidebar />;
-          case 'search':
-            return <SearchSidebar />;
-        }
-      }}
-      renderTab={(tab) => {
-        switch (tab.kind) {
-          case 'chat':
-            return <ChatTabView key={tab.id} tab={tab} />;
-          case 'file':
-            return <FileTabView key={tab.id} tab={tab} />;
-          case 'settings':
-            return <SettingsTabView key={tab.id} />;
-        }
-      }}
-    />
+    <TooltipProvider delayDuration={200}>
+      <div className="flex h-screen w-screen overflow-hidden bg-background text-foreground">
+        <ChatGptSidebar />
+        <ChatCanvas />
+        <WorkspaceCanvas />
+      </div>
+
+      <AuthDialog />
+      <CommandSearchDialog />
+      <SchedulesDialog />
+      <SettingsDialog />
+    </TooltipProvider>
   );
 }
 
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <RootView />
+      <WorkbenchApp />
     </QueryClientProvider>
   );
 }
