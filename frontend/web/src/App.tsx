@@ -3,7 +3,15 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthScreen } from '@/components/AuthScreen';
 import { ChatSidebar } from '@/components/ChatSidebar';
 import { ChatTabView } from '@/components/ChatTabView';
+import { FileTabView } from '@/components/FileTabView';
+import {
+  ExtensionsSidebar,
+  SchedulesSidebar,
+  SearchSidebar,
+  SettingsTabView,
+} from '@/components/SecondarySidebars';
 import { WorkbenchShell } from '@/components/WorkbenchShell';
+import { WorkspaceSidebar } from '@/components/WorkspaceSidebar';
 import { useAuthStore } from '@/store/authStore';
 
 const queryClient = new QueryClient({
@@ -37,16 +45,28 @@ function RootView() {
   return (
     <WorkbenchShell
       renderSidebar={(view) => {
-        if (view === 'chat') return <ChatSidebar />;
-        return <div className="px-2 py-4 text-xs text-zinc-500">Sidebar view: {view}</div>;
+        switch (view) {
+          case 'chat':
+            return <ChatSidebar />;
+          case 'files':
+            return <WorkspaceSidebar />;
+          case 'schedules':
+            return <SchedulesSidebar />;
+          case 'extensions':
+            return <ExtensionsSidebar />;
+          case 'search':
+            return <SearchSidebar />;
+        }
       }}
       renderTab={(tab) => {
-        if (tab.kind === 'chat') return <ChatTabView key={tab.id} tab={tab} />;
-        return (
-          <div className="flex h-full items-center justify-center text-xs text-zinc-500">
-            Tab: {tab.title} ({tab.kind})
-          </div>
-        );
+        switch (tab.kind) {
+          case 'chat':
+            return <ChatTabView key={tab.id} tab={tab} />;
+          case 'file':
+            return <FileTabView key={tab.id} tab={tab} />;
+          case 'settings':
+            return <SettingsTabView key={tab.id} />;
+        }
       }}
     />
   );
