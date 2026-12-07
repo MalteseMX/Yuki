@@ -50,3 +50,11 @@ yuki:
   billing:
     reconcile-interval-ms: 60000
     reconcile-batch-size: 100
+  workspace:
+    storage: ${YUKI_WORKSPACE_STORAGE:s3}
+  s3:
+    endpoint: ${RUSTFS_ENDPOINT:http://localhost:9000}
+    region: ${RUSTFS_REGION:us-east-1}
+    access-key: ${RUSTFS_ACCESS_KEY:yuki}
+    secret-key: ${RUSTFS_SECRET_KEY:yukirustfssecret}
+    bucket: ${RUSTFS_BUCKET:yuki-workspaces}

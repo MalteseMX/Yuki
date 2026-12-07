@@ -7,6 +7,7 @@ import app.maltese.yuki.api.auth.JwtService;
 import app.maltese.yuki.api.auth.PasswordHasher;
 import app.maltese.yuki.api.conversation.ApiRunCancellationPort;
 import app.maltese.yuki.api.conversation.ConversationService;
+import app.maltese.yuki.api.stream.ApiRunEventPublisher;
 import app.maltese.yuki.common.crypto.CredentialCipher;
 import app.maltese.yuki.common.redis.RedisKeys;
 import app.maltese.yuki.domain.account.AdminAccountRepository;
@@ -15,11 +16,20 @@ import app.maltese.yuki.domain.account.UserSessionRepository;
 import app.maltese.yuki.domain.agent.AgentRunRepository;
 import app.maltese.yuki.domain.agent.ContextRepository;
 import app.maltese.yuki.domain.agent.RunCancellationPort;
+import app.maltese.yuki.domain.agent.RunEventPublisher;
 import app.maltese.yuki.domain.billing.CreditRepository;
 import app.maltese.yuki.domain.catalog.ModelCatalogRepository;
 import app.maltese.yuki.domain.conversation.ConversationRepository;
 import app.maltese.yuki.domain.conversation.FolderRepository;
+import app.maltese.yuki.domain.desktop.DesktopProvider;
 import app.maltese.yuki.domain.outbox.OutboxRepository;
+import app.maltese.yuki.domain.workspace.ObjectStoragePort;
+import app.maltese.yuki.domain.workspace.WorkspaceFileSystem;
+import app.maltese.yuki.domain.workspace.WorkspaceNodeRepository;
+import app.maltese.yuki.execution.desktop.DisabledDesktopProvider;
+import app.maltese.yuki.execution.workspace.InMemoryObjectStorage;
+import app.maltese.yuki.execution.workspace.ManagedWorkspaceFileSystem;
+import app.maltese.yuki.execution.workspace.S3ObjectStorage;
 import app.maltese.yuki.persistence.JooqAdminAccountRepository;
 import app.maltese.yuki.persistence.JooqAgentRunRepository;
 import app.maltese.yuki.persistence.JooqContextRepository;
@@ -30,6 +40,7 @@ import app.maltese.yuki.persistence.JooqModelCatalogRepository;
 import app.maltese.yuki.persistence.JooqOutboxRepository;
 import app.maltese.yuki.persistence.JooqUserAccountRepository;
 import app.maltese.yuki.persistence.JooqUserSessionRepository;
+import app.maltese.yuki.persistence.JooqWorkspaceNodeRepository;
 import org.jooq.DSLContext;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationRunner;
@@ -129,6 +140,44 @@ public class ApiCoreConfig {
     @Bean
     public OutboxRepository outboxRepository(DSLContext dsl) {
         return new JooqOutboxRepository(dsl);
+    }
+
+    @Bean
+    public WorkspaceNodeRepository workspaceNodeRepository(DSLContext dsl) {
+        return new JooqWorkspaceNodeRepository(dsl);
+    }
+
+    @Bean
+    public ObjectStoragePort apiObjectStorage(
+            @Value("${yuki.workspace.storage:s3}") String storageMode,
+            @Value("${yuki.s3.endpoint:http://localhost:9000}") String endpoint,
+            @Value("${yuki.s3.region:us-east-1}") String region,
+            @Value("${yuki.s3.access-key:yuki}") String accessKey,
+            @Value("${yuki.s3.secret-key:yukirustfssecret}") String secretKey,
+            @Value("${yuki.s3.bucket:yuki-workspaces}") String bucket) {
+        if ("memory".equalsIgnoreCase(storageMode)) {
+            return new InMemoryObjectStorage();
+        }
+        return new S3ObjectStorage(endpoint, region, accessKey, secretKey, bucket);
+    }
+
+    @Bean
+    public RunEventPublisher apiRunEventPublisher(StringRedisTemplate redis, RedisKeys keys) {
+        return new ApiRunEventPublisher(redis, keys);
+    }
+
+    @Bean
+    public WorkspaceFileSystem workspaceFileSystem(
+            WorkspaceNodeRepository repository,
+            ObjectStoragePort objectStorage,
+            RunEventPublisher eventPublisher,
+            ObjectMapper mapper) {
+        return new ManagedWorkspaceFileSystem(repository, objectStorage, eventPublisher, mapper);
+    }
+
+    @Bean
+    public DesktopProvider desktopProvider() {
+        return new DisabledDesktopProvider();
     }
 
     @Bean

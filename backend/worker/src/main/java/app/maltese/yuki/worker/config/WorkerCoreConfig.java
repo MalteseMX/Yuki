@@ -23,16 +23,29 @@ import app.maltese.yuki.domain.catalog.ModelCatalogRepository;
 import app.maltese.yuki.domain.conversation.ConversationRepository;
 import app.maltese.yuki.domain.llm.LlmClient;
 import app.maltese.yuki.domain.llm.RateLimitPort;
+import app.maltese.yuki.domain.tool.ToolAvcEvaluator;
+import app.maltese.yuki.domain.tool.ToolCallRepository;
 import app.maltese.yuki.domain.tool.ToolDispatcher;
-import app.maltese.yuki.domain.tool.ToolExecContext;
-import app.maltese.yuki.domain.tool.ToolResult;
-import app.maltese.yuki.domain.tool.ToolSpec;
+import app.maltese.yuki.domain.tool.ToolRegistry;
+import app.maltese.yuki.domain.tool.ToolReviewer;
+import app.maltese.yuki.domain.workspace.ObjectStoragePort;
+import app.maltese.yuki.domain.workspace.WorkspaceFileSystem;
+import app.maltese.yuki.domain.workspace.WorkspaceNodeRepository;
+import app.maltese.yuki.execution.tool.DefaultToolDispatcher;
+import app.maltese.yuki.execution.tool.DefaultToolRegistry;
+import app.maltese.yuki.execution.workspace.InMemoryObjectStorage;
+import app.maltese.yuki.execution.workspace.ManagedWorkspaceFileSystem;
+import app.maltese.yuki.execution.workspace.S3ObjectStorage;
+import app.maltese.yuki.execution.workspace.WorkspaceTools;
 import app.maltese.yuki.persistence.JooqAgentRunRepository;
 import app.maltese.yuki.persistence.JooqContextRepository;
 import app.maltese.yuki.persistence.JooqConversationRepository;
 import app.maltese.yuki.persistence.JooqCreditRepository;
 import app.maltese.yuki.persistence.JooqModelCatalogRepository;
+import app.maltese.yuki.persistence.JooqToolCallRepository;
 import app.maltese.yuki.persistence.JooqUserAccountRepository;
+import app.maltese.yuki.persistence.JooqWorkspaceNodeRepository;
+import org.springframework.beans.factory.ObjectProvider;
 import app.maltese.yuki.worker.stream.RedisRunCancellationPort;
 import app.maltese.yuki.worker.stream.RedisRunEventPublisher;
 import app.maltese.yuki.worker.temporal.ConversationLoopActivities;
@@ -163,19 +176,60 @@ public class WorkerCoreConfig {
     }
 
     @Bean
-    @ConditionalOnMissingBean
-    public ToolDispatcher fallbackToolDispatcher() {
-        return new ToolDispatcher() {
-            @Override
-            public List<ToolSpec> listAvailableTools(UUID userId, String agentRole) {
-                return List.of();
-            }
+    public WorkspaceNodeRepository workspaceNodeRepository(DSLContext dsl) {
+        return new JooqWorkspaceNodeRepository(dsl);
+    }
 
-            @Override
-            public ToolResult execute(ToolExecContext context, String toolName, String argumentsJson, int callIndexInRun) {
-                return ToolResult.failed("Tool dispatcher not configured for tool: " + toolName);
-            }
-        };
+    @Bean
+    public ToolCallRepository toolCallRepository(DSLContext dsl) {
+        return new JooqToolCallRepository(dsl);
+    }
+
+    @Bean
+    public ObjectStoragePort workerObjectStorage(
+            @Value("${yuki.workspace.storage:s3}") String storageMode,
+            @Value("${yuki.s3.endpoint:http://localhost:9000}") String endpoint,
+            @Value("${yuki.s3.region:us-east-1}") String region,
+            @Value("${yuki.s3.access-key:yuki}") String accessKey,
+            @Value("${yuki.s3.secret-key:yukirustfssecret}") String secretKey,
+            @Value("${yuki.s3.bucket:yuki-workspaces}") String bucket) {
+        if ("memory".equalsIgnoreCase(storageMode)) {
+            return new InMemoryObjectStorage();
+        }
+        return new S3ObjectStorage(endpoint, region, accessKey, secretKey, bucket);
+    }
+
+    @Bean
+    public WorkspaceFileSystem workerWorkspaceFileSystem(
+            WorkspaceNodeRepository repository,
+            ObjectStoragePort storage,
+            RunEventPublisher eventPublisher,
+            ObjectMapper mapper) {
+        return new ManagedWorkspaceFileSystem(repository, storage, eventPublisher, mapper);
+    }
+
+    @Bean
+    public ToolRegistry workerToolRegistry(WorkspaceFileSystem workspaceFileSystem, ObjectMapper mapper) {
+        DefaultToolRegistry registry = new DefaultToolRegistry();
+        WorkspaceTools.registerAll(registry, workspaceFileSystem, mapper);
+        return registry;
+    }
+
+    @Bean
+    public ToolDispatcher workerToolDispatcher(
+            ToolRegistry registry,
+            ToolCallRepository toolCallRepository,
+            ObjectProvider<ToolAvcEvaluator> avcEvaluator,
+            ObjectProvider<ToolReviewer> reviewer,
+            RunEventPublisher eventPublisher,
+            ObjectMapper mapper) {
+        return new DefaultToolDispatcher(
+                registry,
+                toolCallRepository,
+                avcEvaluator.getIfAvailable(),
+                reviewer.getIfAvailable(),
+                eventPublisher,
+                mapper);
     }
 
     @Bean
