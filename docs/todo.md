@@ -119,19 +119,19 @@
 
 ## Phase 4：工具调度框架 + 工作区文件树（`execution`）+ `frontend/web` MVP
 
-- [ ] **统一工具调度框架（`execution`）**
-  - [ ] 实现 `ToolRegistry` 与 `DefaultToolDispatcher`（JSON Schema 校验 → AVC/Review 门控钩子 → 虚拟线程并发执行 → `tool_calls` 持久化）
-- [ ] **持久化工作区文件系统（`execution` + `api`）**
-  - [ ] 实现 `ManagedWorkspaceFileSystem`（PG `workspace_nodes` + RustFS 对象存储 + ETag 乐观锁）
-  - [ ] 注册内置工作区工具：`workspace_list`、`workspace_read`、`workspace_write`、`workspace_edit`、`workspace_delete`、`workspace_grep`
-  - [ ] 写操作后推送 `workspace.tree.changed` 至用户 SSE 流
-  - [ ] 暴露工作区目录树、文件读写、搜索、上传下载 REST 接口
-  - [ ] 落地 `DisabledDesktopProvider` 占位实现（受 `yuki.desktop.enabled` 控制）
-- [ ] **Web 工作台前端（`frontend/web`）**
-  - [ ] 初始化 Vite + React + TypeScript + Tailwind + shadcn/ui + Zustand + TanStack Query
-  - [ ] 实现深色三栏 + 顶部浏览器式多 Tab 布局（左侧图标栏：对话 / 文件 / 日程 / 扩展 / 搜索）
-  - [ ] 对话视图：快捷操作、文件夹、最近会话；流式 Markdown/表格/代码高亮、折叠式 `调用工具 xxx >` 卡片、模型与推理强度选择
-  - [ ] 文件树视图：懒加载工作区树（按后缀区分图标）、右键菜单、主区文件 Tab（Markdown 预览编辑、CSV 表格视图）、SSE `workspace.tree.changed` 实时热刷新
+- [x] **统一工具调度框架（`execution`）**
+  - [x] 实现 `ToolRegistry` 与 `DefaultToolDispatcher`（JSON Schema 校验 → AVC/Review 门控钩子 → 虚拟线程并发执行 → `tool_calls` 持久化）
+- [x] **持久化工作区文件系统（`execution` + `api`）**
+  - [x] 实现 `ManagedWorkspaceFileSystem`（PG `workspace_nodes` + RustFS 对象存储 + ETag 乐观锁）
+  - [x] 注册内置工作区工具：`workspace_list`、`workspace_read`、`workspace_write`、`workspace_edit`、`workspace_delete`、`workspace_grep`
+  - [x] 写操作后推送 `workspace.tree.changed` 至用户 SSE 流
+  - [x] 暴露工作区目录树、文件读写、搜索、上传下载 REST 接口
+  - [x] 落地 `DisabledDesktopProvider` 占位实现（受 `yuki.desktop.enabled` 控制）
+- [x] **Web 工作台前端（`frontend/web`）**
+  - [x] 初始化 Vite + React + TypeScript + Tailwind + shadcn/ui + Zustand + TanStack Query
+  - [x] 实现深色三栏 + 顶部浏览器式多 Tab 布局（左侧图标栏：对话 / 文件 / 日程 / 扩展 / 搜索）
+  - [x] 对话视图：快捷操作、文件夹、最近会话；流式 Markdown/表格/代码高亮、折叠式 `调用工具 xxx >` 卡片、模型与推理强度选择
+  - [x] 文件树视图：懒加载工作区树（按后缀区分图标）、右键菜单、主区文件 Tab（Markdown 预览编辑、CSV 表格视图）、SSE `workspace.tree.changed` 实时热刷新
 
 **验收标准**：在对话中让 Agent 编写 `weekly-plan.md` 与 `reading-list.csv`，左侧文件树实时刷新，点击即可在主区 Tab 预览和编辑。
 
