@@ -1,0 +1,330 @@
+package app.maltese.yuki.execution.workspace;
+
+import app.maltese.yuki.domain.shared.DomainPreconditions;
+import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.tool.ProgramAccess;
+import app.maltese.yuki.domain.tool.ToolExecContext;
+import app.maltese.yuki.domain.tool.ToolHandler;
+import app.maltese.yuki.domain.tool.ToolRegistry;
+import app.maltese.yuki.domain.tool.ToolResult;
+import app.maltese.yuki.domain.tool.ToolRisk;
+import app.maltese.yuki.domain.tool.ToolSpec;
+import app.maltese.yuki.domain.workspace.WorkspaceFileContent;
+import app.maltese.yuki.domain.workspace.WorkspaceFileSystem;
+import app.maltese.yuki.domain.workspace.WorkspaceNode;
+import app.maltese.yuki.domain.workspace.WorkspaceSearchHit;
+import app.maltese.yuki.domain.workspace.WorkspaceTreeNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * Registers the 6 built-in persistent workspace tools ({@code workspace_list}, {@code workspace_read},
+ * {@code workspace_write}, {@code workspace_edit}, {@code workspace_delete}, {@code workspace_grep}).
+ */
+public final class WorkspaceTools {
+
+    private WorkspaceTools() {
+    }
+
+    public static void registerAll(ToolRegistry registry, WorkspaceFileSystem fs, ObjectMapper mapper) {
+        DomainPreconditions.requireNonNull(registry, "registry");
+        DomainPreconditions.requireNonNull(fs, "fs");
+        ObjectMapper om = mapper == null ? new ObjectMapper() : mapper;
+
+        registry.register(listTool(fs, om));
+        registry.register(readTool(fs, om));
+        registry.register(writeTool(fs, om));
+        registry.register(editTool(fs, om));
+        registry.register(deleteTool(fs, om));
+        registry.register(grepTool(fs, om));
+    }
+
+    private static ToolHandler listTool(WorkspaceFileSystem fs, ObjectMapper om) {
+        ToolSpec spec = new ToolSpec(
+                "workspace_list",
+                "List files and directories in the user's persistent workspace tree.",
+                new JsonObject("""
+                        {
+                          "type": "object",
+                          "properties": {
+                            "path": {"type": "string", "description": "Relative directory path (empty for root)."},
+                            "depth": {"type": "integer", "description": "Tree expansion depth (1-8, default 2)."}
+                          }
+                        }
+                        """),
+                ToolRisk.SAFE,
+                ProgramAccess.READ);
+        return new ToolHandler() {
+            @Override
+            public ToolSpec spec() {
+                return spec;
+            }
+
+            @Override
+            public ToolResult execute(ToolExecContext ctx, String argumentsJson) {
+                JsonNode args = om.readTree(argumentsJson);
+                String path = optString(args, "path", "");
+                int depth = optInt(args, "depth", 2);
+                List<WorkspaceTreeNode> nodes = fs.listTree(ctx.userId(), path, depth);
+                return ToolResult.ok(om.writeValueAsString(Map.of("path", path, "entries", nodes)));
+            }
+        };
+    }
+
+    private static ToolHandler readTool(WorkspaceFileSystem fs, ObjectMapper om) {
+        ToolSpec spec = new ToolSpec(
+                "workspace_read",
+                "Read a file from the user's workspace with optional line range and ETag.",
+                new JsonObject("""
+                        {
+                          "type": "object",
+                          "properties": {
+                            "path": {"type": "string", "description": "Normalized workspace file path."},
+                            "start_line": {"type": "integer", "description": "1-based start line (inclusive)."},
+                            "end_line": {"type": "integer", "description": "1-based end line (inclusive)."}
+                          },
+                          "required": ["path"]
+                        }
+                        """),
+                ToolRisk.SAFE,
+                ProgramAccess.READ);
+        return new ToolHandler() {
+            @Override
+            public ToolSpec spec() {
+                return spec;
+            }
+
+            @Override
+            public ToolResult execute(ToolExecContext ctx, String argumentsJson) {
+                JsonNode args = om.readTree(argumentsJson);
+                String path = optString(args, "path", "");
+                Optional<WorkspaceFileContent> contentOpt = fs.readFile(ctx.userId(), path);
+                if (contentOpt.isEmpty()) {
+                    return ToolResult.failed("File not found: " + path);
+                }
+                WorkspaceFileContent file = contentOpt.get();
+                String text = file.textContent();
+                int startLine = optInt(args, "start_line", 0);
+                int endLine = optInt(args, "end_line", 0);
+                if (startLine > 0 || endLine > 0) {
+                    String[] lines = text.split("\r?\n", -1);
+                    int s = Math.max(1, startLine <= 0 ? 1 : startLine);
+                    int e = Math.min(lines.length, endLine <= 0 ? lines.length : endLine);
+                    StringBuilder sliced = new StringBuilder();
+                    for (int i = s; i <= e; i++) {
+                        sliced.append(i).append(": ").append(lines[i - 1]).append('\n');
+                    }
+                    text = sliced.toString();
+                }
+                Map<String, Object> out = new LinkedHashMap<>();
+                out.put("path", file.node().path());
+                out.put("mime_type", file.node().mimeType());
+                out.put("size_bytes", file.node().sizeBytes());
+                out.put("etag", file.node().etag());
+                out.put("content", text);
+                return ToolResult.ok(om.writeValueAsString(out));
+            }
+        };
+    }
+
+    private static ToolHandler writeTool(WorkspaceFileSystem fs, ObjectMapper om) {
+        ToolSpec spec = new ToolSpec(
+                "workspace_write",
+                "Create or overwrite a text file in the user's workspace (automatically creates parent directories and refreshes the UI file tree).",
+                new JsonObject("""
+                        {
+                          "type": "object",
+                          "properties": {
+                            "path": {"type": "string", "description": "Workspace file path (e.g. weekly-plan.md)."},
+                            "content": {"type": "string", "description": "Full UTF-8 file content."},
+                            "expected_etag": {"type": "string", "description": "Optional optimistic concurrency ETag."}
+                          },
+                          "required": ["path", "content"]
+                        }
+                        """),
+                ToolRisk.SAFE,
+                ProgramAccess.WRITE);
+        return new ToolHandler() {
+            @Override
+            public ToolSpec spec() {
+                return spec;
+            }
+
+            @Override
+            public ToolResult execute(ToolExecContext ctx, String argumentsJson) {
+                JsonNode args = om.readTree(argumentsJson);
+                String path = optString(args, "path", "");
+                String content = optString(args, "content", "");
+                String etag = optNullableString(args, "expected_etag");
+                WorkspaceNode saved = fs.writeTextFile(ctx.userId(), path, content, etag);
+                Map<String, Object> out = new LinkedHashMap<>();
+                out.put("path", saved.path());
+                out.put("etag", saved.etag());
+                out.put("size_bytes", saved.sizeBytes());
+                out.put("version", saved.version());
+                return ToolResult.ok(om.writeValueAsString(out));
+            }
+        };
+    }
+
+    private static ToolHandler editTool(WorkspaceFileSystem fs, ObjectMapper om) {
+        ToolSpec spec = new ToolSpec(
+                "workspace_edit",
+                "Replace exact text inside an existing workspace file safely using ETag optimistic locking.",
+                new JsonObject("""
+                        {
+                          "type": "object",
+                          "properties": {
+                            "path": {"type": "string"},
+                            "old_text": {"type": "string"},
+                            "new_text": {"type": "string"},
+                            "replace_all": {"type": "boolean"}
+                          },
+                          "required": ["path", "old_text", "new_text"]
+                        }
+                        """),
+                ToolRisk.SAFE,
+                ProgramAccess.WRITE);
+        return new ToolHandler() {
+            @Override
+            public ToolSpec spec() {
+                return spec;
+            }
+
+            @Override
+            public ToolResult execute(ToolExecContext ctx, String argumentsJson) {
+                JsonNode args = om.readTree(argumentsJson);
+                String path = optString(args, "path", "");
+                String oldText = optString(args, "old_text", "");
+                String newText = optString(args, "new_text", "");
+                boolean replaceAll = args.has("replace_all") && args.get("replace_all").asBoolean(false);
+                if (oldText.isEmpty()) {
+                    return ToolResult.failed("old_text must not be empty");
+                }
+                Optional<WorkspaceFileContent> existingOpt = fs.readFile(ctx.userId(), path);
+                if (existingOpt.isEmpty()) {
+                    return ToolResult.failed("File not found: " + path);
+                }
+                WorkspaceFileContent existing = existingOpt.get();
+                String original = existing.textContent();
+                if (!original.contains(oldText)) {
+                    return ToolResult.failed("old_text not found in " + path);
+                }
+                String updatedText = replaceAll
+                        ? original.replace(oldText, newText)
+                        : replaceFirstLiteral(original, oldText, newText);
+                WorkspaceNode saved = fs.writeTextFile(ctx.userId(), path, updatedText, existing.node().etag());
+                return ToolResult.ok(om.writeValueAsString(Map.of(
+                        "path", saved.path(),
+                        "etag", saved.etag(),
+                        "version", saved.version())));
+            }
+        };
+    }
+
+    private static ToolHandler deleteTool(WorkspaceFileSystem fs, ObjectMapper om) {
+        ToolSpec spec = new ToolSpec(
+                "workspace_delete",
+                "Delete a file or directory from the user's workspace.",
+                new JsonObject("""
+                        {
+                          "type": "object",
+                          "properties": {
+                            "path": {"type": "string"},
+                            "recursive": {"type": "boolean"}
+                          },
+                          "required": ["path"]
+                        }
+                        """),
+                ToolRisk.SAFE,
+                ProgramAccess.WRITE);
+        return new ToolHandler() {
+            @Override
+            public ToolSpec spec() {
+                return spec;
+            }
+
+            @Override
+            public ToolResult execute(ToolExecContext ctx, String argumentsJson) {
+                JsonNode args = om.readTree(argumentsJson);
+                String path = optString(args, "path", "");
+                boolean recursive = args.has("recursive") && args.get("recursive").asBoolean(false);
+                int count = fs.delete(ctx.userId(), path, recursive);
+                return ToolResult.ok(om.writeValueAsString(Map.of("path", path, "deleted_count", count)));
+            }
+        };
+    }
+
+    private static ToolHandler grepTool(WorkspaceFileSystem fs, ObjectMapper om) {
+        ToolSpec spec = new ToolSpec(
+                "workspace_grep",
+                "Search text files in the user's workspace by keyword or regular expression.",
+                new JsonObject("""
+                        {
+                          "type": "object",
+                          "properties": {
+                            "pattern": {"type": "string"},
+                            "path": {"type": "string", "description": "Optional directory prefix to scope search."},
+                            "max_matches": {"type": "integer"}
+                          },
+                          "required": ["pattern"]
+                        }
+                        """),
+                ToolRisk.SAFE,
+                ProgramAccess.READ);
+        return new ToolHandler() {
+            @Override
+            public ToolSpec spec() {
+                return spec;
+            }
+
+            @Override
+            public ToolResult execute(ToolExecContext ctx, String argumentsJson) {
+                JsonNode args = om.readTree(argumentsJson);
+                String pattern = optString(args, "pattern", "");
+                String path = optString(args, "path", "");
+                int maxMatches = optInt(args, "max_matches", 50);
+                List<WorkspaceSearchHit> hits = fs.grep(ctx.userId(), path, pattern, maxMatches);
+                List<Map<String, Object>> serialized = hits.stream()
+                        .map(h -> Map.<String, Object>of(
+                                "path", h.node().path(),
+                                "line", h.lineNumber(),
+                                "snippet", h.snippet()))
+                        .toList();
+                return ToolResult.ok(om.writeValueAsString(Map.of("matches", serialized)));
+            }
+        };
+    }
+
+    private static String replaceFirstLiteral(String source, String target, String replacement) {
+        int idx = source.indexOf(target);
+        if (idx < 0) {
+            return source;
+        }
+        return source.substring(0, idx) + replacement + source.substring(idx + target.length());
+    }
+
+    private static String optString(JsonNode node, String field, String fallback) {
+        JsonNode c = node.get(field);
+        return (c == null || c.isNull()) ? fallback : c.asString();
+    }
+
+    private static String optNullableString(JsonNode node, String field) {
+        JsonNode c = node.get(field);
+        if (c == null || c.isNull()) {
+            return null;
+        }
+        String s = c.asString();
+        return s.isBlank() ? null : s;
+    }
+
+    private static int optInt(JsonNode node, String field, int fallback) {
+        JsonNode c = node.get(field);
+        return (c == null || c.isNull() || !c.isNumber()) ? fallback : c.asInt();
+    }
+}
