@@ -14,7 +14,16 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks: {
-          react: ['react', 'react-dom'],
+          radix: [
+            '@radix-ui/react-dialog',
+            '@radix-ui/react-dropdown-menu',
+            '@radix-ui/react-context-menu',
+            '@radix-ui/react-collapsible',
+            '@radix-ui/react-tabs',
+            '@radix-ui/react-switch',
+            '@radix-ui/react-tooltip',
+            'cmdk',
+          ],
           markdown: ['react-markdown', 'remark-gfm'],
           query: ['@tanstack/react-query', 'zustand'],
         },

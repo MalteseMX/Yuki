@@ -1,27 +1,110 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:is(.dark *));
+
 :root {
-  color-scheme: dark;
-  --yuki-bg: #0b0c0e;
-  --yuki-sidebar: #111215;
-  --yuki-surface: #16181c;
-  --yuki-surface-hover: #1d2026;
-  --yuki-border: rgba(255, 255, 255, 0.08);
-  --yuki-border-strong: rgba(255, 255, 255, 0.14);
-  --yuki-text: #eceef2;
-  --yuki-text-muted: #8b929e;
-  --yuki-sky: #0ea5e9;
-  --yuki-sky-bright: #38bdf8;
-  --yuki-sky-deep: #0284c7;
+  color-scheme: light;
+  --background: #ffffff;
+  --foreground: #0d0d0d;
+  --card: #ffffff;
+  --card-foreground: #0d0d0d;
+  --popover: #ffffff;
+  --popover-foreground: #0d0d0d;
+  --primary: #0ea5e9;
+  --primary-foreground: #ffffff;
+  --secondary: #f4f4f5;
+  --secondary-foreground: #18181b;
+  --muted: #f4f4f5;
+  --muted-foreground: #6b7280;
+  --accent: #f3f4f6;
+  --accent-foreground: #0d0d0d;
+  --destructive: #ef4444;
+  --destructive-foreground: #ffffff;
+  --border: #e5e7eb;
+  --input: #e5e7eb;
+  --ring: #0ea5e9;
+  --sidebar: #f9f9f9;
+  --sidebar-foreground: #171717;
+  --sidebar-accent: #efefef;
+  --sidebar-border: #ececec;
+  --radius: 0.75rem;
 }
 
-* {
-  border-color: var(--yuki-border);
+.dark {
+  color-scheme: dark;
+  --background: #212121;
+  --foreground: #ececec;
+  --card: #262626;
+  --card-foreground: #ececec;
+  --popover: #2a2a2a;
+  --popover-foreground: #ececec;
+  --primary: #38bdf8;
+  --primary-foreground: #082f49;
+  --secondary: #2f2f2f;
+  --secondary-foreground: #ececec;
+  --muted: #2f2f2f;
+  --muted-foreground: #9b9b9b;
+  --accent: #2f2f2f;
+  --accent-foreground: #f4f4f5;
+  --destructive: #f87171;
+  --destructive-foreground: #450a0a;
+  --border: rgba(255, 255, 255, 0.1);
+  --input: rgba(255, 255, 255, 0.12);
+  --ring: #38bdf8;
+  --sidebar: #171717;
+  --sidebar-foreground: #ececec;
+  --sidebar-accent: #262626;
+  --sidebar-border: rgba(255, 255, 255, 0.08);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-border: var(--sidebar-border);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
 }
 
 @layer base {
+  * {
+    border-color: var(--border);
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "PingFang SC", "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  }
+
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]),
+  [role="menuitem"]:not([data-disabled]),
   [role="tab"]:not([aria-disabled="true"]),
   [role="switch"]:not([aria-disabled="true"]),
   a[href],
@@ -38,17 +121,7 @@
   }
 }
 
-html,
-body,
-#root {
-  height: 100%;
-  margin: 0;
-  background: var(--yuki-bg);
-  color: var(--yuki-text);
-  font-family: -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Text", "Segoe UI", Roboto, sans-serif;
-}
-
-/* Subtle dark scrollbars */
+/* Subtle scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -59,94 +132,80 @@ body,
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.12);
+  background: color-mix(in srgb, var(--foreground) 16%, transparent);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(56, 189, 248, 0.38);
+  background: color-mix(in srgb, var(--primary) 45%, transparent);
 }
 
-/* Clean Markdown typography matching desktop workspace style */
+/* ChatGPT-inspired Markdown typography (light & dark aware) */
 .yuki-markdown {
-  font-size: 14.5px;
-  line-height: 1.7;
-  color: #e6e8ec;
+  font-size: 15px;
+  line-height: 1.75;
+  color: var(--foreground);
 }
 
-.yuki-markdown > *:first-child {
-  margin-top: 0;
-}
-
-.yuki-markdown > *:last-child {
-  margin-bottom: 0;
-}
-
-.yuki-markdown p {
-  margin: 0.75rem 0;
-}
+.yuki-markdown > *:first-child { margin-top: 0; }
+.yuki-markdown > *:last-child { margin-bottom: 0; }
+.yuki-markdown p { margin: 0.75rem 0; }
 
 .yuki-markdown h1,
 .yuki-markdown h2,
 .yuki-markdown h3 {
   font-weight: 600;
-  color: #f8fafc;
-  margin-top: 1.25rem;
+  color: var(--foreground);
+  margin-top: 1.35rem;
   margin-bottom: 0.5rem;
+  letter-spacing: -0.01em;
 }
-
-.yuki-markdown h1 { font-size: 1.35rem; }
+.yuki-markdown h1 { font-size: 1.375rem; }
 .yuki-markdown h2 { font-size: 1.15rem; }
 .yuki-markdown h3 { font-size: 1rem; }
 
 .yuki-markdown ul,
 .yuki-markdown ol {
-  margin: 0.65rem 0;
-  padding-left: 1.35rem;
+  margin: 0.7rem 0;
+  padding-left: 1.4rem;
 }
-
 .yuki-markdown ul { list-style: disc; }
 .yuki-markdown ol { list-style: decimal; }
-
-.yuki-markdown li {
-  margin: 0.25rem 0;
-}
-
-.yuki-markdown strong {
-  color: #ffffff;
-  font-weight: 600;
-}
+.yuki-markdown li { margin: 0.3rem 0; }
+.yuki-markdown strong { font-weight: 600; }
 
 .yuki-markdown a {
-  color: #38bdf8;
+  color: var(--primary);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 
 .yuki-markdown code {
   font-family: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Monaco, Consolas, monospace;
-  font-size: 0.85em;
-  background: rgba(255, 255, 255, 0.07);
-  padding: 0.12rem 0.38rem;
-  border-radius: 5px;
-  color: #7dd3fc;
+  font-size: 0.86em;
+  background: var(--muted);
+  padding: 0.14rem 0.4rem;
+  border-radius: 6px;
 }
 
 .yuki-markdown pre {
-  margin: 0.9rem 0;
-  padding: 0.9rem 1rem;
-  border-radius: 10px;
-  background: #121418;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  margin: 1rem 0;
+  padding: 1rem 1.1rem;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid var(--border);
   overflow-x: auto;
+}
+
+.dark .yuki-markdown pre {
+  background: #171717;
 }
 
 .yuki-markdown pre code {
   background: transparent;
   padding: 0;
-  color: #dbeafe;
   font-size: 13px;
-  line-height: 1.55;
+  line-height: 1.6;
 }
 
 .yuki-markdown table {
@@ -154,26 +213,25 @@ body,
   border-collapse: separate;
   border-spacing: 0;
   margin: 1rem 0;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
   overflow: hidden;
-  background: #131519;
+  background: var(--card);
   font-size: 13.5px;
 }
 
 .yuki-markdown th {
   text-align: left;
   font-weight: 500;
-  color: #9ca3af;
+  color: var(--muted-foreground);
   padding: 0.65rem 0.9rem;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
-  background: #16191e;
+  border-bottom: 1px solid var(--border);
+  background: var(--muted);
 }
 
 .yuki-markdown td {
   padding: 0.65rem 0.9rem;
-  color: #e5e7eb;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid var(--border);
 }
 
 .yuki-markdown tr:last-child td {
@@ -181,8 +239,8 @@ body,
 }
 
 .yuki-markdown blockquote {
-  margin: 0.85rem 0;
-  padding-left: 0.9rem;
-  border-left: 2px solid #38bdf8;
-  color: #9ca3af;
+  margin: 0.9rem 0;
+  padding-left: 1rem;
+  border-left: 3px solid var(--primary);
+  color: var(--muted-foreground);
 }
