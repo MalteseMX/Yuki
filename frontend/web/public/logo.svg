@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+  <defs>
+    <linearGradient id="skyL1" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#74C1FF" />
+      <stop offset="100%" stop-color="#A8DCFF" />
+    </linearGradient>
+
+    <radialGradient id="sphereL1" gradientUnits="userSpaceOnUse" cx="84" cy="118" r="132">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="38%" stop-color="#F7FBFF" />
+      <stop offset="74%" stop-color="#D4E8FB" />
+      <stop offset="100%" stop-color="#AACFF2" />
+    </radialGradient>
+
+    <clipPath id="squareClip1">
+      <rect width="200" height="200" />
+    </clipPath>
+
+    <g id="snowArm1" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <line x1="0" y1="0" x2="0" y2="-13.5" />
+      <polyline points="-3.6,-10.8 0,-7.6 3.6,-10.8" />
+    </g>
+  </defs>
+
+  <g clip-path="url(#squareClip1)">
+
+    <rect width="200" height="200" fill="url(#skyL1)" />
+
+    <circle cx="122" cy="156" r="118" fill="url(#sphereL1)" />
+
+    <g transform="translate(55, 95) rotate(32)">
+      <rect x="-9.5" y="-27" width="19" height="54" rx="9.5" fill="#123863" />
+    </g>
+
+    <g transform="translate(109, 123) rotate(32)">
+      <rect x="-15" y="-29" width="30" height="58" rx="15" fill="#123863" />
+    </g>
+  </g>
+</svg>
