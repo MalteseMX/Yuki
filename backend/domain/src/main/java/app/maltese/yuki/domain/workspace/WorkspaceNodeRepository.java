@@ -29,4 +29,10 @@ public interface WorkspaceNodeRepository {
             String textPreview);
 
     int softDeleteSubtree(UUID userId, String normalizedPath);
+
+    List<WorkspaceNode> listSubtree(UUID userId, String normalizedPrefix);
+
+    List<WorkspaceNode> searchByPathOrPreview(UUID userId, String query, int limit);
+
+    WorkspaceNode moveSubtree(UUID userId, String fromPath, String toPath);
 }

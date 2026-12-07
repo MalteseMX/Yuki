@@ -167,6 +167,105 @@ public final class JooqWorkspaceNodeRepository implements WorkspaceNodeRepositor
                 .execute();
     }
 
+    @Override
+    public List<WorkspaceNode> listSubtree(UUID userId, String normalizedPrefix) {
+        DomainPreconditions.requireNonNull(userId, "userId");
+        String prefix = PathNormalizer.normalizeAllowRoot(normalizedPrefix);
+        var cond = WORKSPACE_NODES.USER_ID.eq(userId).and(WORKSPACE_NODES.DELETED_AT.isNull());
+        if (!prefix.isEmpty()) {
+            cond = cond.and(WORKSPACE_NODES.PATH.eq(prefix).or(WORKSPACE_NODES.PATH.startsWith(prefix + "/")));
+        }
+        return dsl.selectFrom(WORKSPACE_NODES)
+                .where(cond)
+                .orderBy(WORKSPACE_NODES.PATH.asc())
+                .fetch(JooqWorkspaceNodeRepository::map);
+    }
+
+    @Override
+    public List<WorkspaceNode> searchByPathOrPreview(UUID userId, String query, int limit) {
+        DomainPreconditions.requireNonNull(userId, "userId");
+        DomainPreconditions.requireNonBlank(query, "query");
+        int bounded = Math.max(1, Math.min(100, limit));
+        String pattern = "%" + query.trim() + "%";
+        return dsl.selectFrom(WORKSPACE_NODES)
+                .where(WORKSPACE_NODES.USER_ID.eq(userId)
+                        .and(WORKSPACE_NODES.DELETED_AT.isNull())
+                        .and(WORKSPACE_NODES.PATH.likeIgnoreCase(pattern)
+                                .or(WORKSPACE_NODES.TEXT_PREVIEW.likeIgnoreCase(pattern))))
+                .orderBy(WORKSPACE_NODES.NODE_TYPE.asc(), WORKSPACE_NODES.UPDATED_AT.desc())
+                .limit(bounded)
+                .fetch(JooqWorkspaceNodeRepository::map);
+    }
+
+    @Override
+    public WorkspaceNode moveSubtree(UUID userId, String fromPath, String toPath) {
+        DomainPreconditions.requireNonNull(userId, "userId");
+        String src = PathNormalizer.normalizeNonRoot(fromPath);
+        String dst = PathNormalizer.normalizeNonRoot(toPath);
+        if (src.equals(dst)) {
+            return findActiveByPath(userId, src)
+                    .orElseThrow(() -> new IllegalStateException("source path not found: " + src));
+        }
+        if (dst.startsWith(src + "/")) {
+            throw new IllegalArgumentException("cannot move directory into itself: " + src + " -> " + dst);
+        }
+
+        return dsl.transactionResult(cfg -> {
+            DSLContext tx = cfg.dsl();
+            OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+
+            WorkspaceNodesRecord root = tx.selectFrom(WORKSPACE_NODES)
+                    .where(WORKSPACE_NODES.USER_ID.eq(userId)
+                            .and(WORKSPACE_NODES.PATH.eq(src))
+                            .and(WORKSPACE_NODES.DELETED_AT.isNull()))
+                    .forUpdate()
+                    .fetchOptional()
+                    .orElseThrow(() -> new IllegalStateException("source path not found: " + src));
+
+            boolean targetExists = tx.fetchExists(tx.selectOne()
+                    .from(WORKSPACE_NODES)
+                    .where(WORKSPACE_NODES.USER_ID.eq(userId)
+                            .and(WORKSPACE_NODES.PATH.eq(dst))
+                            .and(WORKSPACE_NODES.DELETED_AT.isNull())));
+            if (targetExists) {
+                throw new IllegalStateException("target path already exists: " + dst);
+            }
+
+            List<WorkspaceNodesRecord> descendants = tx.selectFrom(WORKSPACE_NODES)
+                    .where(WORKSPACE_NODES.USER_ID.eq(userId)
+                            .and(WORKSPACE_NODES.PATH.startsWith(src + "/"))
+                            .and(WORKSPACE_NODES.DELETED_AT.isNull()))
+                    .forUpdate()
+                    .fetch();
+
+            WorkspaceNodesRecord updatedRoot = tx.update(WORKSPACE_NODES)
+                    .set(WORKSPACE_NODES.PATH, dst)
+                    .set(WORKSPACE_NODES.PARENT_PATH, PathNormalizer.parentPath(dst))
+                    .set(WORKSPACE_NODES.NAME, PathNormalizer.fileName(dst))
+                    .set(WORKSPACE_NODES.VERSION, root.getVersion() + 1L)
+                    .set(WORKSPACE_NODES.UPDATED_AT, now)
+                    .where(WORKSPACE_NODES.ID.eq(root.getId()))
+                    .returning()
+                    .fetchSingle();
+
+            String srcPrefix = src + "/";
+            for (WorkspaceNodesRecord child : descendants) {
+                String suffix = child.getPath().substring(srcPrefix.length());
+                String newChildPath = dst + "/" + suffix;
+                tx.update(WORKSPACE_NODES)
+                        .set(WORKSPACE_NODES.PATH, newChildPath)
+                        .set(WORKSPACE_NODES.PARENT_PATH, PathNormalizer.parentPath(newChildPath))
+                        .set(WORKSPACE_NODES.NAME, PathNormalizer.fileName(newChildPath))
+                        .set(WORKSPACE_NODES.VERSION, child.getVersion() + 1L)
+                        .set(WORKSPACE_NODES.UPDATED_AT, now)
+                        .where(WORKSPACE_NODES.ID.eq(child.getId()))
+                        .execute();
+            }
+
+            return map(updatedRoot);
+        });
+    }
+
     private static WorkspaceNode map(WorkspaceNodesRecord r) {
         return new WorkspaceNode(
                 r.getId(),
