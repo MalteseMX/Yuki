@@ -76,7 +76,7 @@ export default function AssistantDetailScreen() {
         const activeScheds = (schedRes.items ?? []).filter((s) => s.enabled).length;
         setScheduleCount(activeScheds);
         const activeWebhooks = (webhookRes.items ?? []).filter(
-          (w) => w.enabled && !w.disabled_by_admin,
+          (w) => w.enabled && !w.disabledByAdmin,
         ).length;
         setWebhookCount(activeWebhooks);
         setMcpServers(mcpRes.items ?? []);
@@ -103,7 +103,7 @@ export default function AssistantDetailScreen() {
     hapticToggle(next);
     try {
       const updated = await yukiApi.updateAssistant(assistant.id, {
-        tool_config: { ...assistant.tool_config, tavily_enabled: next },
+        toolConfig: { ...assistant.toolConfig, tavilyEnabled: next },
       });
       upsertAssistantLocal(updated);
     } catch (err) {
@@ -113,14 +113,14 @@ export default function AssistantDetailScreen() {
 
   const handleToggleMcpBinding = async (serverId: string) => {
     if (!assistant || savingMcp) return;
-    const current = assistant.tool_config?.mcp_ids ?? [];
+    const current = assistant.toolConfig?.mcpIds ?? [];
     const nextIds = current.includes(serverId)
       ? current.filter((x) => x !== serverId)
       : [...current, serverId];
     setSavingMcp(true);
     try {
       const updated = await yukiApi.updateAssistant(assistant.id, {
-        tool_config: { ...assistant.tool_config, mcp_ids: nextIds },
+        toolConfig: { ...assistant.toolConfig, mcpIds: nextIds },
       });
       upsertAssistantLocal(updated);
     } catch (err) {
@@ -150,7 +150,7 @@ export default function AssistantDetailScreen() {
     router.push({ pathname: '/assistant/[id]/desktop', params: { id: assistantId } });
   };
 
-  const boundMcpIds = assistant?.tool_config?.mcp_ids ?? [];
+  const boundMcpIds = assistant?.toolConfig?.mcpIds ?? [];
   const enabledMcpServers = mcpServers.filter((s) => s.enabled);
 
   const topOverlay = (
@@ -244,7 +244,7 @@ export default function AssistantDetailScreen() {
             <AvatarBadge
               name={assistant.name}
               seed={assistant.id}
-              assetId={assistant.avatar_asset_id}
+              assetId={assistant.avatarAssetId}
               size={82}
             />
             <Text style={[styles.heroName, { color: palette.text }]}>{assistant.name}</Text>
@@ -361,7 +361,7 @@ export default function AssistantDetailScreen() {
                     <AppIcon name="globe" size={20} color={palette.accent} />
                   </View>
                   <Switch
-                    value={Boolean(assistant.tool_config?.tavily_enabled)}
+                    value={Boolean(assistant.toolConfig?.tavilyEnabled)}
                     onValueChange={(val) => void handleToggleWebSearch(val)}
                     trackColor={{ false: palette.fillSubtle, true: palette.success }}
                     thumbColor="#FFFFFF"

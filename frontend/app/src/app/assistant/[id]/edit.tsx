@@ -43,12 +43,12 @@ export default function EditAssistantScreen() {
 
   const [name, setName] = useState(existing?.name ?? '');
   const [bio, setBio] = useState(existing?.bio ?? '');
-  const [prompt, setPrompt] = useState(existing?.system_prompt ?? '');
-  const [avatarAssetId, setAvatarAssetId] = useState<string | null>(existing?.avatar_asset_id ?? null);
+  const [prompt, setPrompt] = useState(existing?.systemPrompt ?? '');
+  const [avatarAssetId, setAvatarAssetId] = useState<string | null>(existing?.avatarAssetId ?? null);
   const [avatarLocalUri, setAvatarLocalUri] = useState<string | null>(null);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [thinking, setThinking] = useState<ThinkingStyle>(
-    effortToThinkingStyle(existing?.model_config?.reasoning_effort),
+    effortToThinkingStyle(existing?.modelConfig?.reasoningEffort),
   );
   const [loadingExisting, setLoadingExisting] = useState(!existing && Boolean(assistantId));
   const [discardOpen, setDiscardOpen] = useState(false);
@@ -64,9 +64,9 @@ export default function EditAssistantScreen() {
         if (!active) return;
         setName(a.name);
         setBio(a.bio);
-        setPrompt(a.system_prompt);
-        setAvatarAssetId(a.avatar_asset_id ?? null);
-        setThinking(effortToThinkingStyle(a.model_config?.reasoning_effort));
+        setPrompt(a.systemPrompt);
+        setAvatarAssetId(a.avatarAssetId ?? null);
+        setThinking(effortToThinkingStyle(a.modelConfig?.reasoningEffort));
       })
       .catch(() => {
         if (active) setErrorMsg(t('assistant.loadFailed'));
@@ -109,9 +109,9 @@ export default function EditAssistantScreen() {
   const hasUnsavedChanges = existing
     ? name !== existing.name ||
       bio !== existing.bio ||
-      prompt !== existing.system_prompt ||
-      avatarAssetId !== (existing.avatar_asset_id ?? null) ||
-      thinking !== effortToThinkingStyle(existing.model_config?.reasoning_effort)
+      prompt !== existing.systemPrompt ||
+      avatarAssetId !== (existing.avatarAssetId ?? null) ||
+      thinking !== effortToThinkingStyle(existing.modelConfig?.reasoningEffort)
     : false;
 
   const handleBack = () => {
@@ -134,11 +134,11 @@ export default function EditAssistantScreen() {
       const updated = await yukiApi.updateAssistant(assistantId, {
         name: name.trim(),
         bio: bio.trim(),
-        system_prompt: prompt.trim(),
-        avatar_asset_id: avatarAssetId,
-        model_config: {
-          ...(existing?.model_config ?? {}),
-          reasoning_effort: thinkingStyleToEffort(thinking),
+        systemPrompt: prompt.trim(),
+        avatarAssetId: avatarAssetId,
+        modelConfig: {
+          ...(existing?.modelConfig ?? {}),
+          reasoningEffort: thinkingStyleToEffort(thinking),
         },
       });
       upsertAssistantLocal(updated);

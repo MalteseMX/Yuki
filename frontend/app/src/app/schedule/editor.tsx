@@ -143,22 +143,22 @@ export default function ScheduleEditorScreen() {
         }
         setLoadFailed(false);
         setEditing(found);
-        setSelectedAssistantId(found.assistant_id);
+        setSelectedAssistantId(found.assistantId);
         setTitle(found.name);
-        setPrompt(found.prompt_payload);
-        if (found.schedule_type === 'once') {
+        setPrompt(found.promptPayload);
+        if (found.scheduleType === 'once') {
           setFrequency('once');
-          const d = found.run_at ? new Date(found.run_at) : null;
+          const d = found.runAt ? new Date(found.runAt) : null;
           if (d && !Number.isNaN(d.getTime())) {
             setOnceDate(new Date(d.getFullYear(), d.getMonth(), d.getDate()));
             setHour(d.getHours());
             setMinute(d.getMinutes());
           }
-        } else if (found.schedule_type === 'interval') {
+        } else if (found.scheduleType === 'interval') {
           setFrequency('interval');
-          setIntervalText(String(found.interval_minutes ?? 30));
+          setIntervalText(String(found.intervalMinutes ?? 30));
         } else {
-          const parsed = parseCronToPicker(found.cron_expr);
+          const parsed = parseCronToPicker(found.cronExpr);
           setFrequency(parsed.frequency);
           setHour(parsed.hour);
           setMinute(parsed.minute);
@@ -182,7 +182,7 @@ export default function ScheduleEditorScreen() {
 
   const effectiveAssistantId =
     (locked ? paramAssistantId : '') ||
-    editing?.assistant_id ||
+    editing?.assistantId ||
     selectedAssistantId ||
     activeAssistants[0]?.id ||
     '';
@@ -276,23 +276,23 @@ export default function ScheduleEditorScreen() {
       if (editing) {
         await yukiApi.updateSchedule(editing.id, {
           name: title.trim(),
-          prompt_payload: prompt.trim(),
-          cron_expr: editing.schedule_type === 'cron' ? cronExpr : undefined,
-          interval_minutes:
-            editing.schedule_type === 'interval' ? intervalMinutes : undefined,
-          run_at: editing.schedule_type === 'once' ? runAtIso : undefined,
+          promptPayload: prompt.trim(),
+          cronExpr: editing.scheduleType === 'cron' ? cronExpr : undefined,
+          intervalMinutes:
+            editing.scheduleType === 'interval' ? intervalMinutes : undefined,
+          runAt: editing.scheduleType === 'once' ? runAtIso : undefined,
           timezone,
         });
       } else {
         await yukiApi.createSchedule(effectiveAssistantId, {
           name: title.trim(),
-          schedule_type:
+          scheduleType:
             frequency === 'once' ? 'once' : frequency === 'interval' ? 'interval' : 'cron',
-          cron_expr: cronExpr,
-          interval_minutes: frequency === 'interval' ? intervalMinutes : undefined,
-          run_at: runAtIso,
+          cronExpr: cronExpr,
+          intervalMinutes: frequency === 'interval' ? intervalMinutes : undefined,
+          runAt: runAtIso,
           timezone,
-          prompt_payload: prompt.trim(),
+          promptPayload: prompt.trim(),
           enabled: true,
         });
       }
@@ -308,7 +308,7 @@ export default function ScheduleEditorScreen() {
   const allowFrequencySwitch = !editing;
 
   const hasUnsavedChanges = editing
-    ? title !== editing.name || prompt !== editing.prompt_payload
+    ? title !== editing.name || prompt !== editing.promptPayload
     : Boolean(title.trim() || prompt.trim());
 
   const handleClose = () => {

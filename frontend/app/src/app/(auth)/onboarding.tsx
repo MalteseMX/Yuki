@@ -61,7 +61,7 @@ export default function InterestOnboardingScreen() {
       await updateProfile({
         settings: {
           interests: skip ? [] : selected,
-          onboarding_completed: true,
+          onboardingCompleted: true,
         },
       });
     } catch {

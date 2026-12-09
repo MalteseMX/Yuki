@@ -25,10 +25,10 @@ export async function syncChatDeltaPages(
     const page: AssistantDelta[] = [];
     const requested = new Set(remaining.keys());
     for (const delta of response.deltas ?? []) {
-      const id = delta.assistant_id;
+      const id = delta.assistantId;
       if (!firstPage && !requested.delete(id)) continue;
 
-      const target = remaining.get(id) ?? delta.last_seq;
+      const target = remaining.get(id) ?? delta.lastSeq;
       const previous = cursors[id] ?? 0;
       const last = delta.messages?.at(-1)?.seq ?? previous;
       cursors[id] = last;

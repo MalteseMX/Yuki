@@ -38,19 +38,19 @@ interface AuthContextValue {
   register: (input: {
     email: string;
     username: string;
-    display_name?: string;
+    displayName?: string;
     password: string;
   }) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<User | null>;
   deleteAccount: (payload: {
     password?: string;
-    totp_code?: string;
+    totpCode?: string;
     confirmation: 'DELETE';
   }) => Promise<void>;
   updateProfile: (payload: {
-    display_name?: string;
-    avatar_asset_id?: string | null;
+    displayName?: string;
+    avatarAssetId?: string | null;
     settings?: UserSettings;
   }) => Promise<User>;
 }
@@ -68,18 +68,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [user?.id]);
 
   const applyAuthenticatedSession = useCallback(async (tokens: {
-    access_token: string;
-    refresh_token: string;
-    expires_at: string;
+    accessToken: string;
+    refreshToken: string;
+    expiresAt: string;
     user: User;
-    local_db_key?: string;
+    localDbKey?: string;
   }) => {
     await saveAuthSession(tokens);
-    let key = tokens.local_db_key ?? null;
+    let key = tokens.localDbKey ?? null;
     if (!key) {
       const keyRes = await yukiApi.getLocalDbKey().catch(() => null);
-      if (keyRes?.local_db_key) {
-        key = keyRes.local_db_key;
+      if (keyRes?.localDbKey) {
+        key = keyRes.localDbKey;
         await saveLocalDbKey(key);
       }
     }
@@ -124,9 +124,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           }
           if (!stored.localDbKey && active) {
             const keyRes = await yukiApi.getLocalDbKey().catch(() => null);
-            if (active && keyRes?.local_db_key) {
-              await saveLocalDbKey(keyRes.local_db_key);
-              setLocalDbKey(keyRes.local_db_key);
+            if (active && keyRes?.localDbKey) {
+              await saveLocalDbKey(keyRes.localDbKey);
+              setLocalDbKey(keyRes.localDbKey);
             }
           }
         } catch {
@@ -144,8 +144,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(
     async (identifier: string, password: string): Promise<LoginResult> => {
       const tokens = await yukiApi.login(identifier, password);
-      if (tokens.mfa_required && tokens.mfa_token) {
-        return { mfaRequired: true, mfaToken: tokens.mfa_token };
+      if (tokens.mfaRequired && tokens.mfaToken) {
+        return { mfaRequired: true, mfaToken: tokens.mfaToken };
       }
       await applyAuthenticatedSession(tokens);
       return {};
@@ -164,8 +164,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const completeOAuthExchange = useCallback(
     async (code: string): Promise<LoginResult> => {
       const tokens = await yukiApi.exchangeOAuthCode(code);
-      if (tokens.mfa_required && tokens.mfa_token) {
-        return { mfaRequired: true, mfaToken: tokens.mfa_token };
+      if (tokens.mfaRequired && tokens.mfaToken) {
+        return { mfaRequired: true, mfaToken: tokens.mfaToken };
       }
       await applyAuthenticatedSession(tokens);
       return {};
@@ -177,7 +177,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (input: {
       email: string;
       username: string;
-      display_name?: string;
+      displayName?: string;
       password: string;
     }) => {
       const tokens = await yukiApi.register(input);
@@ -209,7 +209,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const deleteAccount = useCallback(
-    async (payload: { password?: string; totp_code?: string; confirmation: 'DELETE' }) => {
+    async (payload: { password?: string; totpCode?: string; confirmation: 'DELETE' }) => {
       await disablePushNotifications().catch(() => undefined);
       await yukiApi.deleteAccount(payload);
       await closeUserChatDB();
@@ -224,8 +224,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const updateProfile = useCallback(
     async (payload: {
-      display_name?: string;
-      avatar_asset_id?: string | null;
+      displayName?: string;
+      avatarAssetId?: string | null;
       settings?: UserSettings;
     }) => {
       const updated = await yukiApi.updateMe(payload);

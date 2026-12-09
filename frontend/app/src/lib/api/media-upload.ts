@@ -21,7 +21,7 @@ export interface UploadMediaOptions {
 
 type UploadSession = {
   asset: MediaAsset;
-  part_bytes: number;
+  partBytes: number;
 };
 
 type SignedPart = {
@@ -134,13 +134,13 @@ export async function uploadMedia(file: UploadFile, options?: UploadMediaOptions
       method: 'POST',
       body: {
         filename: file.name,
-        mime_type: file.mimeType.trim() || 'application/octet-stream',
-        size_bytes: size,
+        mimeType: file.mimeType.trim() || 'application/octet-stream',
+        sizeBytes: size,
       },
     });
     throwIfAborted(signal);
     path = `/media/uploads/${session.asset.id}`;
-    const partBytes = session.part_bytes;
+    const partBytes = session.partBytes;
     if (!Number.isSafeInteger(partBytes) || partBytes <= 0 || partBytes > 16 * 1024 * 1024) {
       throw new ApiError(0, t('error.uploadInit'));
     }

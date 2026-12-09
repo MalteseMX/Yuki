@@ -91,7 +91,7 @@ export default function ChatsScreen() {
         a.name.toLowerCase().includes(q) ||
         a.bio.toLowerCase().includes(q) ||
         draftText.toLowerCase().includes(q) ||
-        formatMessagePreview(a.last_message, t).toLowerCase().includes(q)
+        formatMessagePreview(a.lastMessage, t).toLowerCase().includes(q)
       );
     });
   }, [assistants, draftsByAssistant, query, t]);
@@ -138,9 +138,9 @@ export default function ChatsScreen() {
           ? t('chat.imagePreview')
           : t('chat.filePreview'))
       : '';
-    const preview = liveText || formatMessagePreview(item.last_message, t);
+    const preview = liveText || formatMessagePreview(item.lastMessage, t);
     const timeText = formatRelativeTime(
-      (hasDraft ? draft?.updated_at : undefined) ?? item.last_message_at ?? item.updated_at,
+      (hasDraft ? draft?.updatedAt : undefined) ?? item.lastMessageAt ?? item.updatedAt,
       t,
       locale,
     );
@@ -210,7 +210,7 @@ export default function ChatsScreen() {
                 <AvatarBadge
                   name={item.name}
                   seed={item.id}
-                  assetId={item.avatar_asset_id}
+                  assetId={item.avatarAssetId}
                   size={50}
                   online={isBusy}
                   dotColor={palette.accent}
@@ -250,10 +250,10 @@ export default function ChatsScreen() {
                         preview
                       )}
                     </Text>
-                    {item.unread_count > 0 ? (
+                    {item.unreadCount > 0 ? (
                       <View style={[styles.unreadPill, { backgroundColor: palette.accent }]}>
                         <Text style={styles.unreadText}>
-                          {item.unread_count > 99 ? '99+' : item.unread_count}
+                          {item.unreadCount > 99 ? '99+' : item.unreadCount}
                         </Text>
                       </View>
                     ) : null}
@@ -324,15 +324,15 @@ export default function ChatsScreen() {
                     <AvatarBadge
                       name={item.name}
                       seed={item.id}
-                      assetId={item.avatar_asset_id}
+                      assetId={item.avatarAssetId}
                       size={52}
                       online={busy}
                       dotColor={palette.accent}
                     />
-                    {item.unread_count > 0 ? (
+                    {item.unreadCount > 0 ? (
                       <View style={[styles.pinnedBadge, { backgroundColor: palette.danger }]}>
                         <Text style={styles.pinnedBadgeText}>
-                          {item.unread_count > 9 ? '9+' : item.unread_count}
+                          {item.unreadCount > 9 ? '9+' : item.unreadCount}
                         </Text>
                       </View>
                     ) : null}
@@ -367,15 +367,15 @@ export default function ChatsScreen() {
               </Text>
               <View style={[styles.historyCard, { backgroundColor: palette.cardSurface }]}>
                 {displayedMessageHits.map((hit) => {
-                  const target = assistantById.get(hit.assistant_id);
+                  const target = assistantById.get(hit.assistantId);
                   if (!target) return null;
                   return (
                     <JellyPressable
-                      key={`${hit.assistant_id}:${hit.seq}`}
+                      key={`${hit.assistantId}:${hit.seq}`}
                       onPress={() =>
                         router.push({
                           pathname: '/chat/[id]',
-                          params: { id: hit.assistant_id, jumpSeq: String(hit.seq) },
+                          params: { id: hit.assistantId, jumpSeq: String(hit.seq) },
                         })
                       }
                     >
@@ -383,7 +383,7 @@ export default function ChatsScreen() {
                         <AvatarBadge
                           name={target.name}
                           seed={target.id}
-                          assetId={target.avatar_asset_id}
+                          assetId={target.avatarAssetId}
                           size={44}
                         />
                         <View style={styles.chatMeta}>
@@ -392,7 +392,7 @@ export default function ChatsScreen() {
                               {target.name}
                             </Text>
                             <Text style={[styles.chatTime, { color: palette.textTertiary }]}>
-                              {formatRelativeTime(hit.message.created_at, t, locale)}
+                              {formatRelativeTime(hit.message.createdAt, t, locale)}
                             </Text>
                           </View>
                           <Text

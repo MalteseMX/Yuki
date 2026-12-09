@@ -50,8 +50,8 @@ export const yukiApi = {
       body: {
         identifier,
         password,
-        device_id: deviceId,
-        device_name: Device.modelName ?? 'Yuki App',
+        deviceId,
+        deviceName: Device.modelName ?? 'Yuki App',
         platform: getPlatformName(),
       },
     });
@@ -60,7 +60,7 @@ export const yukiApi = {
   async register(input: {
     email: string;
     username: string;
-    display_name?: string;
+    displayName?: string;
     password: string;
   }): Promise<AuthTokens> {
     const deviceId = await getOrCreateDeviceId();
@@ -70,8 +70,8 @@ export const yukiApi = {
       auth: false,
       body: {
         ...input,
-        device_id: deviceId,
-        device_name: Device.modelName ?? 'Yuki App',
+        deviceId,
+        deviceName: Device.modelName ?? 'Yuki App',
         platform: getPlatformName(),
         timezone: tz,
       },
@@ -86,10 +86,10 @@ export const yukiApi = {
       method: 'POST',
       auth: false,
       body: {
-        mfa_token: mfaToken,
+        mfaToken,
         code,
-        device_id: deviceId,
-        device_name: Device.modelName ?? 'Yuki App',
+        deviceId,
+        deviceName: Device.modelName ?? 'Yuki App',
         platform: getPlatformName(),
       },
     });
@@ -102,7 +102,7 @@ export const yukiApi = {
     apiRequest<void>('/auth/password/reset', {
       method: 'POST',
       auth: false,
-      body: { email, code, new_password: newPassword },
+      body: { email, code, newPassword },
     }),
 
   resendVerificationEmail: () =>
@@ -115,9 +115,9 @@ export const yukiApi = {
     apiRequest<{ providers: string[] }>('/auth/oauth/providers', { auth: false }),
 
   startOAuthLogin: (provider: string, redirectUri: string) =>
-    apiRequest<{ authorize_url: string }>(`/auth/oauth/${encodeURIComponent(provider)}/start`, {
+    apiRequest<{ authorizeUrl: string }>(`/auth/oauth/${encodeURIComponent(provider)}/start`, {
       auth: false,
-      query: { redirect_uri: redirectUri },
+      query: { redirectUri },
     }),
 
   async exchangeOAuthCode(code: string): Promise<AuthTokens> {
@@ -127,8 +127,8 @@ export const yukiApi = {
       auth: false,
       body: {
         code,
-        device_id: deviceId,
-        device_name: Device.modelName ?? 'Yuki App',
+        deviceId,
+        deviceName: Device.modelName ?? 'Yuki App',
         platform: getPlatformName(),
       },
     });
@@ -137,13 +137,13 @@ export const yukiApi = {
   changePassword: (currentPassword: string, newPassword: string) =>
     apiRequest<void>('/me/password', {
       method: 'POST',
-      body: { current_password: currentPassword, new_password: newPassword },
+      body: { currentPassword, newPassword },
     }),
 
   setupTotp: () => apiRequest<TOTPSetupResult>('/me/totp/setup', { method: 'POST' }),
 
   enableTotp: (code: string) =>
-    apiRequest<{ recovery_codes: string[] }>('/me/totp/enable', {
+    apiRequest<{ recoveryCodes: string[] }>('/me/totp/enable', {
       method: 'POST',
       body: { code },
     }),
@@ -165,20 +165,20 @@ export const yukiApi = {
   listOAuthIdentities: () => apiRequest<{ items: OAuthIdentity[] }>('/me/identities'),
 
   startBindOAuth: (provider: string, redirectUri: string) =>
-    apiRequest<{ authorize_url: string }>(`/me/identities/${encodeURIComponent(provider)}/start`, {
-      query: { redirect_uri: redirectUri },
+    apiRequest<{ authorizeUrl: string }>(`/me/identities/${encodeURIComponent(provider)}/start`, {
+      query: { redirectUri },
     }),
 
   unlinkOAuthIdentity: (provider: string) =>
     apiRequest<void>(`/me/identities/${encodeURIComponent(provider)}`, { method: 'DELETE' }),
 
-  deleteAccount: (payload: { password?: string; totp_code?: string; confirmation: 'DELETE' }) =>
+  deleteAccount: (payload: { password?: string; totpCode?: string; confirmation: 'DELETE' }) =>
     apiRequest<void>('/me', { method: 'DELETE', body: payload }),
 
-  getLocalDbKey: () => apiRequest<{ local_db_key: string }>('/auth/local-key'),
+  getLocalDbKey: () => apiRequest<{ localDbKey: string }>('/auth/local-key'),
 
   issueWsTicket: () =>
-    apiRequest<{ ticket: string; expires_at: string }>('/auth/ws-ticket', { method: 'POST' }),
+    apiRequest<{ ticket: string; expiresAt: string }>('/auth/ws-ticket', { method: 'POST' }),
 
   getMe: () => apiRequest<User>('/me'),
 
@@ -186,12 +186,12 @@ export const yukiApi = {
 
   getCreditSummary: (month: string, tzOffsetMinutes: number) =>
     apiRequest<CreditMonthlySummary>('/credits/summary', {
-      query: { month, tz_offset: tzOffsetMinutes },
+      query: { month, tzOffset: tzOffsetMinutes },
     }),
 
   listCreditLedger: (params: {
     month?: string;
-    tz_offset?: number;
+    tzOffset?: number;
     category?: CreditLedgerCategory;
     limit?: number;
     offset?: number;
@@ -199,7 +199,7 @@ export const yukiApi = {
     apiRequest<{ items: CreditLedgerEntry[] }>('/credits/ledger', {
       query: {
         ...(params.month ? { month: params.month } : {}),
-        ...(typeof params.tz_offset === 'number' ? { tz_offset: params.tz_offset } : {}),
+        ...(typeof params.tzOffset === 'number' ? { tzOffset: params.tzOffset } : {}),
         ...(params.category ? { category: params.category } : {}),
         limit: params.limit ?? 30,
         offset: params.offset ?? 0,
@@ -207,8 +207,8 @@ export const yukiApi = {
     }),
 
   updateMe: (payload: {
-    display_name?: string;
-    avatar_asset_id?: string | null;
+    displayName?: string;
+    avatarAssetId?: string | null;
     settings?: UserSettings;
   }) => apiRequest<User>('/me', { method: 'PATCH', body: payload }),
 
@@ -218,7 +218,7 @@ export const yukiApi = {
     const deviceId = await getOrCreateDeviceId();
     await apiRequest<void>(`/devices/${encodeURIComponent(deviceId)}/push-token`, {
       method: 'PUT',
-      body: { push_token: pushToken },
+      body: { pushToken },
     });
   },
 
@@ -237,18 +237,18 @@ export const yukiApi = {
 
   listAssistants: (includeArchived = false) =>
     apiRequest<{ items: Assistant[] }>('/assistants', {
-      query: includeArchived ? { include_archived: true } : undefined,
+      query: includeArchived ? { includeArchived: true } : undefined,
     }),
 
   getAssistant: (id: string) => apiRequest<Assistant>(`/assistants/${id}`),
 
   createAssistant: (payload: {
-    template_id?: string;
+    templateId?: string;
     name?: string;
     bio?: string;
-    system_prompt?: string;
-    model_config?: Partial<ModelConfig>;
-    tool_config?: Partial<ToolConfig>;
+    systemPrompt?: string;
+    modelConfig?: Partial<ModelConfig>;
+    toolConfig?: Partial<ToolConfig>;
     pinned?: boolean;
   }) => apiRequest<Assistant>('/assistants', { method: 'POST', body: payload }),
 
@@ -257,10 +257,10 @@ export const yukiApi = {
     payload: {
       name?: string;
       bio?: string;
-      system_prompt?: string;
-      avatar_asset_id?: string | null;
-      model_config?: Partial<ModelConfig>;
-      tool_config?: Partial<ToolConfig>;
+      systemPrompt?: string;
+      avatarAssetId?: string | null;
+      modelConfig?: Partial<ModelConfig>;
+      toolConfig?: Partial<ToolConfig>;
       pinned?: boolean;
       archived?: boolean;
     },
@@ -281,23 +281,23 @@ export const yukiApi = {
       method: 'POST',
     }),
 
-  listMessages: (id: string, params?: { before_seq?: number; after_seq?: number; limit?: number }) =>
+  listMessages: (id: string, params?: { beforeSeq?: number; afterSeq?: number; limit?: number }) =>
     apiRequest<{ items: Message[] }>(`/assistants/${id}/messages`, { query: params }),
 
   sendMessage: (
     id: string,
     payload: {
-      client_msg_id: string;
-      content_text: string;
+      clientMsgId: string;
+      contentText: string;
       parts?: MessagePart[];
-      reply_to_seq?: number;
+      replyToSeq?: number;
     },
   ) => apiRequest<Message>(`/assistants/${id}/messages`, { method: 'POST', body: payload }),
 
   markRead: (id: string, lastReadSeq: number) =>
-    apiRequest<{ last_read_seq: number; unread_count: number }>(`/assistants/${id}/read`, {
+    apiRequest<{ lastReadSeq: number; unreadCount: number }>(`/assistants/${id}/read`, {
       method: 'POST',
-      body: { last_read_seq: lastReadSeq },
+      body: { lastReadSeq },
     }),
 
   cancelRun: (runId: string) => apiRequest<void>(`/runs/${runId}/cancel`, { method: 'POST' }),
@@ -313,12 +313,12 @@ export const yukiApi = {
     assistantId: string,
     payload: {
       name: string;
-      schedule_type: 'cron' | 'once' | 'interval';
-      cron_expr?: string;
-      interval_minutes?: number;
-      run_at?: string;
+      scheduleType: 'cron' | 'once' | 'interval';
+      cronExpr?: string;
+      intervalMinutes?: number;
+      runAt?: string;
       timezone?: string;
-      prompt_payload: string;
+      promptPayload: string;
       enabled?: boolean;
     },
   ) =>
@@ -331,11 +331,11 @@ export const yukiApi = {
     scheduleId: string,
     payload: {
       name?: string;
-      cron_expr?: string;
-      interval_minutes?: number;
-      run_at?: string;
+      cronExpr?: string;
+      intervalMinutes?: number;
+      runAt?: string;
       timezone?: string;
-      prompt_payload?: string;
+      promptPayload?: string;
       enabled?: boolean;
     },
   ) => apiRequest<AssistantSchedule>(`/schedules/${scheduleId}`, { method: 'PATCH', body: payload }),
@@ -397,7 +397,7 @@ export const yukiApi = {
   createMCPServer: (payload: {
     name: string;
     transport?: 'http';
-    endpoint_or_cmd: string;
+    endpointOrCmd: string;
     headers?: Record<string, string>;
     enabled?: boolean;
   }) => apiRequest<MCPServer>('/mcp-servers', { method: 'POST', body: payload }),
@@ -406,7 +406,7 @@ export const yukiApi = {
     id: string,
     payload: {
       name?: string;
-      endpoint_or_cmd?: string;
+      endpointOrCmd?: string;
       headers?: Record<string, string>;
       enabled?: boolean;
     },

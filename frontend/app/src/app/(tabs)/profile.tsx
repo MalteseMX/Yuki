@@ -111,7 +111,7 @@ export default function ProfileScreen() {
   const changingLanguage = useRef(false);
 
   const [editOpen, setEditOpen] = useState(false);
-  const [displayName, setDisplayName] = useState(user?.display_name ?? '');
+  const [displayName, setDisplayName] = useState(user?.displayName ?? '');
   const [avatarLocalUri, setAvatarLocalUri] = useState<string | null>(null);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
@@ -241,7 +241,7 @@ export default function ProfileScreen() {
         mimeType: asset.mimeType || 'image/jpeg',
         webFile: asset.file,
       });
-      await updateProfile({ avatar_asset_id: uploaded.id });
+      await updateProfile({ avatarAssetId: uploaded.id });
       setAvatarLocalUri(asset.uri);
       hapticSuccess();
       showAppToast(t('profile.avatarUpdated'), 'success');
@@ -257,7 +257,7 @@ export default function ProfileScreen() {
     if (!trimmed) return;
     setSavingProfile(true);
     try {
-      await updateProfile({ display_name: trimmed });
+      await updateProfile({ displayName: trimmed });
       setEditOpen(false);
     } catch (err) {
       showAppToast(err instanceof ApiError ? err.message : t('common.saveFailed'), 'error');
@@ -295,7 +295,7 @@ export default function ProfileScreen() {
   };
 
   const openEditProfile = () => {
-    setDisplayName(user?.display_name ?? user?.username ?? '');
+    setDisplayName(user?.displayName ?? user?.username ?? '');
     setEditOpen(true);
   };
 
@@ -319,7 +319,7 @@ export default function ProfileScreen() {
       await updateProfile({
         settings: {
           interests: draftInterests,
-          onboarding_completed: true,
+          onboardingCompleted: true,
         },
       });
       setInterestsOpen(false);
@@ -337,7 +337,7 @@ export default function ProfileScreen() {
     try {
       await updateProfile({
         settings: {
-          proactive_enabled: next,
+          proactiveEnabled: next,
         },
       });
     } catch (err) {
@@ -348,10 +348,10 @@ export default function ProfileScreen() {
   };
 
   const selectedInterestsCount = user?.settings?.interests?.length ?? 0;
-  const proactiveEnabled = user?.settings?.proactive_enabled ?? true;
+  const proactiveEnabled = user?.settings?.proactiveEnabled ?? true;
 
   const activeAssistantsCount = assistants.filter((a) => !a.archived).length;
-  const userTitle = user?.display_name || user?.username || t('profile.defaultUser');
+  const userTitle = user?.displayName || user?.username || t('profile.defaultUser');
   const userHandle = [user?.username ? `@${user.username}` : '', user?.email || '']
     .filter(Boolean)
     .join(' · ');
@@ -376,7 +376,7 @@ export default function ProfileScreen() {
             <AvatarBadge
               name={userTitle}
               seed={user?.id || 'me'}
-              assetId={user?.avatar_asset_id}
+              assetId={user?.avatarAssetId}
               imageUrl={avatarLocalUri}
               size={84}
             />
@@ -416,7 +416,7 @@ export default function ProfileScreen() {
             <SettingsLinkRow
               icon="wallet"
               badgeColor={
-                creditAccount.status === 'frozen' || creditAccount.available_usd_micros <= 0
+                creditAccount.status === 'frozen' || creditAccount.availableUsdMicros <= 0
                   ? palette.danger
                   : palette.success
               }
@@ -424,7 +424,7 @@ export default function ProfileScreen() {
               value={
                 creditAccount.status === 'frozen'
                   ? t('profile.creditsFrozen')
-                  : formatUsdMicros(creditAccount.available_usd_micros)
+                  : formatUsdMicros(creditAccount.availableUsdMicros)
               }
               onPress={() => router.push('/credits')}
             />
@@ -454,7 +454,7 @@ export default function ProfileScreen() {
             icon="lock"
             badgeColor={palette.success}
             title={t('security.title')}
-            value={user?.totp_enabled ? t('security.totpOn') : undefined}
+            value={user?.totpEnabled ? t('security.totpOn') : undefined}
             onPress={() => router.push('/security')}
           />
         </BentoCard>
@@ -590,7 +590,7 @@ export default function ProfileScreen() {
                 <AvatarBadge
                   name={displayName.trim() || userTitle}
                   seed={user?.id || 'me'}
-                  assetId={user?.avatar_asset_id}
+                  assetId={user?.avatarAssetId}
                   imageUrl={avatarLocalUri}
                   size={74}
                 />

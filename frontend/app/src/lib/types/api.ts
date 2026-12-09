@@ -5,8 +5,8 @@ export interface UserSettings {
   timezone?: string;
   locale?: string;
   interests?: string[];
-  onboarding_completed?: boolean;
-  proactive_enabled?: boolean;
+  onboardingCompleted?: boolean;
+  proactiveEnabled?: boolean;
 }
 
 export interface InterestTopic {
@@ -20,103 +20,103 @@ export interface User {
   id: string;
   email: string;
   username: string;
-  display_name: string;
-  avatar_asset_id?: string | null;
+  displayName: string;
+  avatarAssetId?: string | null;
   status: string;
-  has_password?: boolean;
-  email_verified?: boolean;
-  email_verified_at?: string | null;
-  totp_enabled?: boolean;
+  hasPassword?: boolean;
+  emailVerified?: boolean;
+  emailVerifiedAt?: string | null;
+  totpEnabled?: boolean;
   settings?: UserSettings;
-  created_at: string;
-  updated_at: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface UserSessionItem {
   id: string;
-  user_id: string;
-  device_id: string;
-  device_name: string;
+  userId: string;
+  deviceId: string;
+  deviceName: string;
   platform: string;
-  expires_at: string;
-  last_seen_at: string;
-  created_at: string;
-  is_current?: boolean;
+  expiresAt: string;
+  lastSeenAt: string;
+  createdAt: string;
+  isCurrent?: boolean;
 }
 
 export interface OAuthIdentity {
   id: string;
-  user_id: string;
+  userId: string;
   provider: 'github' | 'linuxdo' | string;
-  provider_user_id: string;
-  provider_username: string;
-  provider_email?: string;
-  avatar_url?: string;
-  created_at: string;
+  providerUserId: string;
+  providerUsername: string;
+  providerEmail?: string;
+  avatarUrl?: string;
+  createdAt: string;
 }
 
 export interface TOTPSetupResult {
   secret: string;
-  otpauth_uri: string;
+  otpauthUri: string;
 }
 
 export interface CreditAccount {
-  user_id: string;
-  balance_usd_micros: number;
-  reserved_usd_micros: number;
-  available_usd_micros: number;
+  userId: string;
+  balanceUsdMicros: number;
+  reservedUsdMicros: number;
+  availableUsdMicros: number;
   status: 'active' | 'frozen' | string;
-  frozen_reason?: string;
-  frozen_at?: string | null;
-  updated_at: string;
+  frozenReason?: string;
+  frozenAt?: string | null;
+  updatedAt: string;
 }
 
 export interface CreditUsageLine {
   meter: string;
   quantity: number;
-  unit_size: number;
-  usd_micros_per_unit: number;
-  usd_micros: number;
+  unitSize: number;
+  usdMicrosPerUnit: number;
+  usdMicros: number;
   dimensions?: Record<string, string>;
 }
 
 export interface CreditLedgerEntry {
   id: number;
-  user_id: string;
-  delta_usd_micros: number;
-  balance_after_usd_micros: number;
+  userId: string;
+  deltaUsdMicros: number;
+  balanceAfterUsdMicros: number;
   kind: 'grant' | 'usage' | 'adjustment' | 'reversal' | string;
   reason: string;
-  reference_type?: string;
-  reference_id?: string;
-  reverses_entry_id?: number | null;
-  created_at: string;
-  assistant_id?: string | null;
-  assistant_name?: string;
-  source_type?: 'llm' | 'sandbox' | 'search' | string;
-  product_key?: string;
-  usage_lines?: CreditUsageLine[];
+  referenceType?: string;
+  referenceId?: string;
+  reversesEntryId?: number | null;
+  createdAt: string;
+  assistantId?: string | null;
+  assistantName?: string;
+  sourceType?: 'llm' | 'sandbox' | 'search' | string;
+  productKey?: string;
+  usageLines?: CreditUsageLine[];
 }
 
 export interface CreditDailyBucket {
   date: string;
-  spend_usd_micros: number;
-  total_tokens: number;
-  input_tokens: number;
-  cached_input_tokens: number;
-  output_tokens: number;
-  sandbox_seconds: number;
-  search_calls: number;
+  spendUsdMicros: number;
+  totalTokens: number;
+  inputTokens: number;
+  cachedInputTokens: number;
+  outputTokens: number;
+  sandboxSeconds: number;
+  searchCalls: number;
 }
 
 export interface CreditMonthlySummaryTotals {
-  spend_usd_micros: number;
-  total_tokens: number;
-  input_tokens: number;
-  cached_input_tokens: number;
-  output_tokens: number;
-  sandbox_seconds: number;
-  search_calls: number;
+  spendUsdMicros: number;
+  totalTokens: number;
+  inputTokens: number;
+  cachedInputTokens: number;
+  outputTokens: number;
+  sandboxSeconds: number;
+  searchCalls: number;
 }
 
 export interface CreditMonthlySummary {
@@ -129,36 +129,36 @@ export interface CreditMonthlySummary {
 export type CreditLedgerCategory = '' | 'llm' | 'sandbox' | 'search' | 'adjustment';
 
 export interface AuthTokens {
-  access_token: string;
-  refresh_token: string;
-  expires_at: string;
+  accessToken: string;
+  refreshToken: string;
+  expiresAt: string;
   user: User;
-  local_db_key?: string;
-  mfa_required?: boolean;
-  mfa_token?: string;
+  localDbKey?: string;
+  mfaRequired?: boolean;
+  mfaToken?: string;
 }
 
 export interface ModelConfig {
-  max_input_tokens: number;
-  max_output_tokens: number;
-  compact_ratio: number;
-  reasoning_effort: ReasoningEffort;
-  soft_step_warn: number;
-  hard_step_grace: number;
-  coalesce_ms: number;
+  maxInputTokens: number;
+  maxOutputTokens: number;
+  compactRatio: number;
+  reasoningEffort: ReasoningEffort;
+  softStepWarn: number;
+  hardStepGrace: number;
+  coalesceMs: number;
 }
 
 export interface ToolConfig {
-  tavily_enabled: boolean;
-  mcp_ids: string[];
-  review_policy: 'default' | 'strict';
+  tavilyEnabled: boolean;
+  mcpIds: string[];
+  reviewPolicy: 'default' | 'strict';
 }
 
 export interface MessagePart {
   type: 'text' | 'image' | 'file' | 'audio' | 'web_sources' | 'desktop_entry' | 'context_boundary';
   text?: string;
-  asset_id?: string;
-  mime_type?: string;
+  assetId?: string;
+  mimeType?: string;
   filename?: string;
   width?: number;
   height?: number;
@@ -167,19 +167,19 @@ export interface MessagePart {
 
 export interface Message {
   id: string;
-  user_id: string;
-  assistant_id: string;
+  userId: string;
+  assistantId: string;
   seq: number;
-  client_msg_id?: string | null;
+  clientMsgId?: string | null;
   role: 'user' | 'assistant' | 'system_event';
-  sender_type: 'user' | 'send_message_tool' | 'system';
-  run_id?: string | null;
-  tool_call_id?: string | null;
-  content_text: string;
+  senderType: 'user' | 'send_message_tool' | 'system';
+  runId?: string | null;
+  toolCallId?: string | null;
+  contentText: string;
   parts: MessagePart[];
-  reply_to_seq?: number | null;
-  created_at: string;
-  updated_at: string;
+  replyToSeq?: number | null;
+  createdAt: string;
+  updatedAt: string;
   // 前端乐观态标记（非后端字段）
   _optimistic?: boolean;
   _failed?: boolean;
@@ -187,49 +187,49 @@ export interface Message {
 
 export interface Assistant {
   id: string;
-  user_id: string;
+  userId: string;
   name: string;
-  avatar_asset_id?: string | null;
+  avatarAssetId?: string | null;
   bio: string;
-  system_prompt: string;
-  model_name: string;
-  model_config: ModelConfig;
-  tool_config: ToolConfig;
-  last_seq: number;
-  last_read_seq: number;
-  unread_count: number;
-  current_epoch: number;
-  core_memory_rev: number;
+  systemPrompt: string;
+  modelName: string;
+  modelConfig: ModelConfig;
+  toolConfig: ToolConfig;
+  lastSeq: number;
+  lastReadSeq: number;
+  unreadCount: number;
+  currentEpoch: number;
+  coreMemoryRev: number;
   pinned: boolean;
   archived: boolean;
-  last_message_at?: string | null;
+  lastMessageAt?: string | null;
   status?: AssistantStatus;
-  last_message?: Message | null;
-  created_at: string;
-  updated_at: string;
+  lastMessage?: Message | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface DesktopSandbox {
   id: string;
-  user_id: string;
-  assistant_id: string;
-  external_id?: string;
-  template_id: string;
+  userId: string;
+  assistantId: string;
+  externalId?: string;
+  templateId: string;
   status: 'cold' | 'creating' | 'initializing' | 'running' | 'pausing' | 'paused' | 'resuming' | 'destroying' | 'destroyed' | 'failed';
-  error_message?: string;
-  last_started_at?: string | null;
-  paused_at?: string | null;
-  last_backup_at?: string | null;
-  created_at: string;
-  updated_at: string;
+  errorMessage?: string;
+  lastStartedAt?: string | null;
+  pausedAt?: string | null;
+  lastBackupAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface DesktopViewer {
-  rfb_ws_url: string;
-  control_ws_url: string;
-  vnc_password: string;
-  expires_at: string;
-  runtime_remaining_sec: number;
+  rfbWsUrl: string;
+  controlWsUrl: string;
+  vncPassword: string;
+  expiresAt: string;
+  runtimeRemainingSec: number;
 }
 
 export interface DesktopStartResult {
@@ -240,56 +240,56 @@ export interface DesktopStartResult {
 export interface AssistantTemplate {
   id: string;
   name: string;
-  avatar_url: string;
+  avatarUrl: string;
   bio: string;
-  system_prompt: string;
-  default_model_name: string;
-  default_model_config: ModelConfig;
-  default_tool_config: ToolConfig;
-  sort_order: number;
+  systemPrompt: string;
+  defaultModelName: string;
+  defaultModelConfig: ModelConfig;
+  defaultToolConfig: ToolConfig;
+  sortOrder: number;
 }
 
 export interface BootstrapPayload {
-  server_time: string;
+  serverTime: string;
   assistants: Assistant[];
 }
 
 export interface AssistantDelta {
-  assistant_id: string;
-  last_seq: number;
-  last_read_seq: number;
-  unread_count: number;
+  assistantId: string;
+  lastSeq: number;
+  lastReadSeq: number;
+  unreadCount: number;
   messages: Message[];
 }
 
 export interface AssistantSchedule {
   id: string;
-  user_id: string;
-  assistant_id: string;
+  userId: string;
+  assistantId: string;
   name: string;
-  schedule_type: 'cron' | 'once' | 'interval';
-  cron_expr?: string;
-  interval_minutes?: number | null;
-  run_at?: string | null;
+  scheduleType: 'cron' | 'once' | 'interval';
+  cronExpr?: string;
+  intervalMinutes?: number | null;
+  runAt?: string | null;
   timezone: string;
-  prompt_payload: string;
+  promptPayload: string;
   enabled: boolean;
-  last_triggered_at?: string | null;
-  created_at: string;
-  updated_at: string;
+  lastTriggeredAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface MCPServer {
   id: string;
-  user_id: string;
+  userId: string;
   name: string;
   transport: 'http';
-  endpoint_or_cmd: string;
+  endpointOrCmd: string;
   args?: string[];
-  has_auth: boolean;
+  hasAuth: boolean;
   enabled: boolean;
-  created_at: string;
-  updated_at: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface ToolSpec {
@@ -301,25 +301,25 @@ export interface ToolSpec {
 
 export interface MediaAsset {
   id: string;
-  mime_type: string;
+  mimeType: string;
   filename: string;
-  size_bytes: number;
-  upload_status: string;
+  sizeBytes: number;
+  uploadStatus: string;
 }
 
 export interface MediaDownloadURLs {
-  asset_id: string;
+  assetId: string;
   url: string;
-  thumbnail_url?: string;
-  expires_at: string;
+  thumbnailUrl?: string;
+  expiresAt: string;
 }
 
 export interface CoreMemoryEntry {
   id: string;
-  section_id: string;
-  entry_key: string;
+  sectionId: string;
+  entryKey: string;
   content: string;
-  updated_at: string;
+  updatedAt: string;
 }
 
 export interface CoreMemorySection {
@@ -331,34 +331,34 @@ export interface CoreMemorySection {
 }
 
 export interface CoreMemoryTree {
-  assistant_id: string;
-  latest_rev: number;
+  assistantId: string;
+  latestRev: number;
   sections: CoreMemorySection[];
 }
 
 export interface AssistantWebhook {
   id: string;
-  user_id: string;
-  assistant_id: string;
+  userId: string;
+  assistantId: string;
   name: string;
   description: string;
   token?: string;
-  token_prefix: string;
+  tokenPrefix: string;
   path?: string;
   enabled: boolean;
-  disabled_by_admin: boolean;
-  trigger_count: number;
-  last_triggered_at?: string | null;
-  last_status: string;
-  last_error?: string;
-  created_at: string;
-  updated_at: string;
+  disabledByAdmin: boolean;
+  triggerCount: number;
+  lastTriggeredAt?: string | null;
+  lastStatus: string;
+  lastError?: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface WSEnvelope {
   id?: string;
   type: string;
   ts?: string;
-  assistant_id?: string;
+  assistantId?: string;
   data?: Record<string, unknown>;
 }

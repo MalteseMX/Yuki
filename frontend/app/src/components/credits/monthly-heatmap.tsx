@@ -40,11 +40,11 @@ export const METRIC_ACCENT: Record<HeatmapMetric, { light: string; dark: string 
 export function getDailyMetricValue(day: CreditDailyBucket, metric: HeatmapMetric): number {
   switch (metric) {
     case 'spend':
-      return day.spend_usd_micros;
+      return day.spendUsdMicros;
     case 'tokens':
-      return day.total_tokens;
+      return day.totalTokens;
     case 'sandbox':
-      return day.sandbox_seconds;
+      return day.sandboxSeconds;
   }
 }
 
@@ -110,13 +110,13 @@ export function MonthlyHeatmap({
       const dateStr = `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
       const bucket: CreditDailyBucket = byDate.get(dateStr) ?? {
         date: dateStr,
-        spend_usd_micros: 0,
-        total_tokens: 0,
-        input_tokens: 0,
-        cached_input_tokens: 0,
-        output_tokens: 0,
-        sandbox_seconds: 0,
-        search_calls: 0,
+        spendUsdMicros: 0,
+        totalTokens: 0,
+        inputTokens: 0,
+        cachedInputTokens: 0,
+        outputTokens: 0,
+        sandboxSeconds: 0,
+        searchCalls: 0,
       };
       const value = Math.max(0, getDailyMetricValue(bucket, metric));
       if (value > maxVal) maxVal = value;

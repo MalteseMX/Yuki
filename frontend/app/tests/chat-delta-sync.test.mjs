@@ -16,15 +16,15 @@ test('catch-up advances each cursor to the last delivered message', async () => 
     requests.push({ ...cursors });
     if (requests.length === 1) {
       return { deltas: [
-        { assistant_id: 'a', last_seq: 6, messages: [{ seq: 4 }, { seq: 5 }] },
-        { assistant_id: 'b', last_seq: 2, messages: [{ seq: 2 }] },
+        { assistantId: 'a', lastSeq: 6, messages: [{ seq: 4 }, { seq: 5 }] },
+        { assistantId: 'b', lastSeq: 2, messages: [{ seq: 2 }] },
       ] };
     }
     return { deltas: [
-      { assistant_id: 'a', last_seq: 9, messages: [{ seq: 6 }] },
-      { assistant_id: 'b', last_seq: 3, messages: [{ seq: 3 }] },
+      { assistantId: 'a', lastSeq: 9, messages: [{ seq: 6 }] },
+      { assistantId: 'b', lastSeq: 3, messages: [{ seq: 3 }] },
     ] };
-  }, (page) => applied.push(page.map((delta) => [delta.assistant_id, delta.messages.at(-1).seq])), () => true);
+  }, (page) => applied.push(page.map((delta) => [delta.assistantId, delta.messages.at(-1).seq])), () => true);
 
   assert.deepEqual(requests, [{ a: 3, b: 1 }, { a: 5, b: 2 }]);
   assert.deepEqual(applied, [[['a', 5], ['b', 2]], [['a', 6]]]);
@@ -34,6 +34,6 @@ test('in-flight responses are ignored after the account changes', async () => {
   let current = true;
   await syncChatDeltaPages({ a: 1 }, async () => {
     current = false;
-    return { deltas: [{ assistant_id: 'a', last_seq: 2, messages: [{ seq: 2 }] }] };
+    return { deltas: [{ assistantId: 'a', lastSeq: 2, messages: [{ seq: 2 }] }] };
   }, () => assert.fail('stale account response was applied'), () => current);
 });

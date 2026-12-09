@@ -192,7 +192,7 @@ export function formatMessagePreview(msg: Message | null | undefined, translate:
   if (msg.parts?.some((p) => p.type === 'context_boundary')) {
     return translate('chat.start');
   }
-  const text = msg.content_text?.trim();
+  const text = msg.contentText?.trim();
   if (text) return text;
   if (msg.parts?.some((p) => p.type === 'image')) return translate('chat.imagePreview');
   if (msg.parts?.some((p) => p.type === 'file')) return translate('chat.filePreview');
@@ -319,17 +319,17 @@ export function buildCronExpression(
 }
 
 export function doesScheduleFireOnDate(sched: AssistantSchedule, date: Date): boolean {
-  if (sched.schedule_type === 'interval') {
+  if (sched.scheduleType === 'interval') {
     return true;
   }
-  if (sched.schedule_type === 'once') {
-    if (!sched.run_at) return false;
-    const target = new Date(sched.run_at);
+  if (sched.scheduleType === 'once') {
+    if (!sched.runAt) return false;
+    const target = new Date(sched.runAt);
     if (Number.isNaN(target.getTime())) return false;
     return toDateKey(target) === toDateKey(date);
   }
 
-  const parsed = parseCronToPicker(sched.cron_expr);
+  const parsed = parseCronToPicker(sched.cronExpr);
   if (parsed.frequency === 'daily') {
     return true;
   }
@@ -344,22 +344,22 @@ export function formatScheduleHuman(
   translate: typeof t,
   locale: AppLanguage,
 ): string {
-  if (sched.schedule_type === 'interval') {
+  if (sched.scheduleType === 'interval') {
     return translate('schedule.everyInterval', {
-      interval: formatIntervalLabel(sched.interval_minutes ?? 10, translate),
+      interval: formatIntervalLabel(sched.intervalMinutes ?? 10, translate),
     });
   }
-  if (sched.schedule_type === 'once') {
-    if (!sched.run_at) return translate('schedule.once');
-    const d = new Date(sched.run_at);
+  if (sched.scheduleType === 'once') {
+    if (!sched.runAt) return translate('schedule.once');
+    const d = new Date(sched.runAt);
     if (Number.isNaN(d.getTime())) return translate('schedule.once');
     return translate('schedule.onceAt', {
       date: formatDate(d, 'short', false, locale),
-      time: formatClockTime(sched.run_at),
+      time: formatClockTime(sched.runAt),
     });
   }
 
-  const expr = (sched.cron_expr ?? '').trim();
+  const expr = (sched.cronExpr ?? '').trim();
   const parts = expr.split(/\s+/);
   if (parts.length !== 5) {
     return translate('schedule.recurring');

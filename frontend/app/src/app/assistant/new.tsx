@@ -110,7 +110,7 @@ export default function NewAssistantScreen() {
       yukiApi.listTemplates().catch(() => ({ items: [] })),
       yukiApi.listMCPServers().catch(() => ({ items: [] })),
     ]).then(([tplRes, mcpRes]) => {
-      const sorted = [...(tplRes.items ?? [])].sort((a, b) => a.sort_order - b.sort_order);
+      const sorted = [...(tplRes.items ?? [])].sort((a, b) => a.sortOrder - b.sortOrder);
       setTemplates(sorted);
       setMcpServers((mcpRes.items ?? []).filter((s) => s.enabled));
     });
@@ -129,7 +129,7 @@ export default function NewAssistantScreen() {
     if (creatingTplId) return;
     setCreatingTplId(tpl.id);
     try {
-      const created = await yukiApi.createAssistant({ template_id: tpl.id });
+      const created = await yukiApi.createAssistant({ templateId: tpl.id });
       upsertAssistantLocal(created);
       router.replace({ pathname: '/chat/[id]', params: { id: created.id } });
     } catch (err) {
@@ -158,14 +158,14 @@ export default function NewAssistantScreen() {
       const created = await yukiApi.createAssistant({
         name: name.trim(),
         bio: bio.trim(),
-        system_prompt: prompt.trim() || undefined,
-        model_config: {
-          reasoning_effort: thinkingStyleToEffort(thinking),
+        systemPrompt: prompt.trim() || undefined,
+        modelConfig: {
+          reasoningEffort: thinkingStyleToEffort(thinking),
         },
-        tool_config: {
-          tavily_enabled: webSearch,
-          mcp_ids: selectedMcpIds,
-          review_policy: 'default',
+        toolConfig: {
+          tavilyEnabled: webSearch,
+          mcpIds: selectedMcpIds,
+          reviewPolicy: 'default',
         },
       });
       upsertAssistantLocal(created);
@@ -241,7 +241,7 @@ export default function NewAssistantScreen() {
                         <AvatarBadge
                           name={tpl.name}
                           seed={tpl.id}
-                          imageUrl={tpl.avatar_url || null}
+                          imageUrl={tpl.avatarUrl || null}
                           size={42}
                         />
                         {busy ? (

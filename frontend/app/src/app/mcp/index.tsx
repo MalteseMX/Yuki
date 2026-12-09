@@ -117,7 +117,7 @@ export default function MCPServersScreen() {
   const openEdit = (srv: MCPServer) => {
     setEditing(srv);
     setName(srv.name);
-    setEndpoint(srv.endpoint_or_cmd);
+    setEndpoint(srv.endpointOrCmd);
     setBearerToken('');
     setCustomHeaderKey('');
     setCustomHeaderVal('');
@@ -171,14 +171,14 @@ export default function MCPServersScreen() {
       if (editing) {
         await yukiApi.updateMCPServer(editing.id, {
           name: name.trim(),
-          endpoint_or_cmd: trimmedUrl,
+          endpointOrCmd: trimmedUrl,
           headers: Object.keys(headers).length > 0 ? headers : undefined,
         });
       } else {
         await yukiApi.createMCPServer({
           name: name.trim(),
           transport: 'http',
-          endpoint_or_cmd: trimmedUrl,
+          endpointOrCmd: trimmedUrl,
           headers: Object.keys(headers).length > 0 ? headers : undefined,
           enabled: true,
         });
@@ -323,7 +323,7 @@ export default function MCPServersScreen() {
                           >
                             {srv.name}
                           </Text>
-                          {srv.has_auth ? (
+                          {srv.hasAuth ? (
                             <View
                               style={[styles.authTag, { backgroundColor: palette.successSoft }]}
                             >
@@ -338,7 +338,7 @@ export default function MCPServersScreen() {
                           numberOfLines={1}
                           style={[styles.srvUrl, { color: palette.textSecondary }]}
                         >
-                          {srv.endpoint_or_cmd}
+                          {srv.endpointOrCmd}
                         </Text>
                       </View>
                       <Switch
@@ -404,7 +404,7 @@ export default function MCPServersScreen() {
 
           <GlassInput
             label={t('mcp.token')}
-            placeholder={editing?.has_auth ? t('mcp.keepSecret') : t('mcp.secretHint')}
+            placeholder={editing?.hasAuth ? t('mcp.keepSecret') : t('mcp.secretHint')}
             secureTextEntry
             autoCapitalize="none"
             value={bearerToken}

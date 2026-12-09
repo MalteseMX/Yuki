@@ -136,8 +136,8 @@ export default function LoginScreen() {
     setErrorMsg('');
     setOauthBusy(provider);
     try {
-      const { authorize_url } = await yukiApi.startOAuthLogin(provider, OAUTH_REDIRECT_URI);
-      const authResult = await WebBrowser.openAuthSessionAsync(authorize_url, OAUTH_REDIRECT_URI);
+      const { authorizeUrl } = await yukiApi.startOAuthLogin(provider, OAUTH_REDIRECT_URI);
+      const authResult = await WebBrowser.openAuthSessionAsync(authorizeUrl, OAUTH_REDIRECT_URI);
       if (authResult.type !== 'success' || !authResult.url) {
         return;
       }

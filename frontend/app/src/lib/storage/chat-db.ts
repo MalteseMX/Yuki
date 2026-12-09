@@ -21,15 +21,15 @@ export interface DraftAttachment {
 }
 
 export interface ChatDraft {
-  assistant_id: string;
+  assistantId: string;
   text: string;
   attachments: DraftAttachment[];
-  reply_to_seq?: number | null;
-  updated_at: string;
+  replyToSeq?: number | null;
+  updatedAt: string;
 }
 
 export interface MessageSearchHit {
-  assistant_id: string;
+  assistantId: string;
   seq: number;
   message: Message;
   snippet: string;
@@ -189,7 +189,7 @@ async function initSchema(db: SQLite.SQLiteDatabase): Promise<void> {
         for (const row of missing) {
           try {
             const parsed = JSON.parse(row.payload_json) as Message;
-            const text = (parsed?.content_text ?? '').trim();
+            const text = (parsed?.contentText ?? '').trim();
             if (!text) continue;
             await db.runAsync(
               'UPDATE messages SET content_text = ? WHERE assistant_id = ? AND seq = ?',
@@ -388,15 +388,15 @@ export function hydrateChatDB(
           parts = [];
         }
         outbox.push({
-          client_msg_id: row.client_msg_id,
-          assistant_id: row.assistant_id,
-          content_text: row.content_text,
+          clientMsgId: row.client_msg_id,
+          assistantId: row.assistant_id,
+          contentText: row.content_text,
           parts,
-          reply_to_seq: row.reply_to_seq,
+          replyToSeq: row.reply_to_seq,
           status: row.status === 'failed' ? 'failed' : 'pending',
           retryable: row.retryable !== 0,
-          error_text: row.error_text,
-          created_at: row.created_at,
+          errorText: row.error_text,
+          createdAt: row.created_at,
         });
       }
 
@@ -420,11 +420,11 @@ export function hydrateChatDB(
         }
         if (row.text.trim().length > 0 || attachments.length > 0 || row.reply_to_seq != null) {
           draftsByAssistant[row.assistant_id] = {
-            assistant_id: row.assistant_id,
+            assistantId: row.assistant_id,
             text: row.text,
             attachments,
-            reply_to_seq: row.reply_to_seq,
-            updated_at: row.updated_at,
+            replyToSeq: row.reply_to_seq,
+            updatedAt: row.updated_at,
           };
         }
       }
@@ -464,12 +464,12 @@ export function saveAssistantsToDB(userId: string, assistants: Assistant[]): Pro
             [
               item.id,
               item.pinned ? 1 : 0,
-              item.last_seq ?? 0,
-              item.last_read_seq ?? 0,
-              item.unread_count ?? 0,
-              item.last_message_at ?? null,
+              item.lastSeq ?? 0,
+              item.lastReadSeq ?? 0,
+              item.unreadCount ?? 0,
+              item.lastMessageAt ?? null,
               JSON.stringify(item),
-              item.updated_at ?? item.created_at ?? new Date().toISOString(),
+              item.updatedAt ?? item.createdAt ?? new Date().toISOString(),
             ],
           );
         }
@@ -493,7 +493,7 @@ export function upsertMessagesToDB(
     try {
       await db.withTransactionAsync(async () => {
         for (const msg of confirmed) {
-          const text = (msg.content_text ?? '').trim();
+          const text = (msg.contentText ?? '').trim();
           await db.runAsync(
             `INSERT OR REPLACE INTO messages
               (assistant_id, seq, id, client_msg_id, content_text, created_at, payload_json)
@@ -502,9 +502,9 @@ export function upsertMessagesToDB(
               assistantId,
               msg.seq,
               msg.id,
-              msg.client_msg_id ?? null,
+              msg.clientMsgId ?? null,
               text,
-              msg.created_at ?? new Date().toISOString(),
+              msg.createdAt ?? new Date().toISOString(),
               JSON.stringify(msg),
             ],
           );
@@ -588,22 +588,22 @@ export function deleteAssistantFromDB(userId: string, assistantId: string): Prom
 
 export function saveOutboxMessageToDB(userId: string, record: OutboxRecord): Promise<void> {
   return enqueue(async () => {
-    if (!activeDb || activeUserId !== userId || !record.client_msg_id) return;
+    if (!activeDb || activeUserId !== userId || !record.clientMsgId) return;
     try {
       await activeDb.runAsync(
         `INSERT OR REPLACE INTO outbox_messages
           (client_msg_id, assistant_id, content_text, parts_json, reply_to_seq, status, retryable, error_text, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
-          record.client_msg_id,
-          record.assistant_id,
-          record.content_text,
+          record.clientMsgId,
+          record.assistantId,
+          record.contentText,
           JSON.stringify(record.parts ?? []),
-          record.reply_to_seq ?? null,
+          record.replyToSeq ?? null,
           record.status,
           record.retryable ? 1 : 0,
-          record.error_text ?? null,
-          record.created_at,
+          record.errorText ?? null,
+          record.createdAt,
         ],
       );
     } catch {
@@ -645,18 +645,18 @@ export function deleteOutboxMessageFromDB(userId: string, clientMsgId: string): 
 
 export function saveDraftToDB(userId: string, draft: ChatDraft): Promise<void> {
   return enqueue(async () => {
-    if (!activeDb || activeUserId !== userId || !draft.assistant_id) return;
+    if (!activeDb || activeUserId !== userId || !draft.assistantId) return;
     try {
       await activeDb.runAsync(
         `INSERT OR REPLACE INTO drafts
           (assistant_id, text, attachments_json, reply_to_seq, updated_at)
          VALUES (?, ?, ?, ?, ?)`,
         [
-          draft.assistant_id,
+          draft.assistantId,
           draft.text,
           JSON.stringify(draft.attachments ?? []),
-          draft.reply_to_seq ?? null,
-          draft.updated_at,
+          draft.replyToSeq ?? null,
+          draft.updatedAt,
         ],
       );
     } catch {
@@ -744,10 +744,10 @@ export function searchMessagesInDB(
           const msg = JSON.parse(row.payload_json) as Message;
           if (!msg || !msg.id || msg.seq <= 0) continue;
           hits.push({
-            assistant_id: row.assistant_id,
+            assistantId: row.assistant_id,
             seq: row.seq,
             message: msg,
-            snippet: extractSearchSnippet(msg.content_text || '', trimmed),
+            snippet: extractSearchSnippet(msg.contentText || '', trimmed),
           });
         } catch {
           // skip corrupt row

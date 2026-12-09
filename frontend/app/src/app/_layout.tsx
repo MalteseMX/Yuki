@@ -88,7 +88,7 @@ function RootNavigator() {
     if (!user && !inAuthGroup) {
       router.replace('/(auth)/login');
     } else if (user && inAuthGroup && !inOnboarding) {
-      if (authSubRoute === 'register' && !user.settings?.onboarding_completed) {
+      if (authSubRoute === 'register' && !user.settings?.onboardingCompleted) {
         router.replace('/(auth)/onboarding');
       } else {
         router.replace('/(tabs)');

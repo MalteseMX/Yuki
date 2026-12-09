@@ -343,7 +343,7 @@ export default function ChatScreen() {
     return map;
   }, [messages]);
 
-  const draftReplySeq = currentDraft?.reply_to_seq ?? null;
+  const draftReplySeq = currentDraft?.replyToSeq ?? null;
   const effectiveReplyTarget = useMemo(() => {
     if (replyTarget) return replyTarget;
     if (!draftReplyDismissed && draftReplySeq) {
@@ -495,7 +495,7 @@ export default function ChatScreen() {
 
   const handleCopyMessage = async (msg: Message) => {
     setActionTarget(null);
-    const body = msg.content_text?.trim();
+    const body = msg.contentText?.trim();
     if (!body) return;
     await Clipboard.setStringAsync(body);
     hapticSuccess();
@@ -706,7 +706,7 @@ export default function ChatScreen() {
                 <AvatarBadge
                   name={assistant?.name ?? t('chat.assistant')}
                   seed={assistantId}
-                  assetId={assistant?.avatar_asset_id}
+                  assetId={assistant?.avatarAssetId}
                   size={32}
                   online={Boolean(liveLabel)}
                   dotColor={palette.accent}
@@ -934,7 +934,7 @@ export default function ChatScreen() {
             <AvatarBadge
               name={assistant?.name ?? t('chat.assistant')}
               seed={assistantId}
-              assetId={assistant?.avatar_asset_id}
+              assetId={assistant?.avatarAssetId}
               size={74}
             />
             <Text style={[styles.welcomeName, { color: palette.text }]}>
@@ -1006,13 +1006,13 @@ export default function ChatScreen() {
                 Boolean(later) &&
                 later.role === item.role &&
                 later.role !== 'system_event';
-              const quoted = item.reply_to_seq
-                ? (messageBySeq.get(Math.floor(item.reply_to_seq)) ?? null)
+              const quoted = item.replyToSeq
+                ? (messageBySeq.get(Math.floor(item.replyToSeq)) ?? null)
                 : null;
               const timestampLabel =
                 item.role !== 'system_event' &&
-                shouldShowChatTimestamp(item.created_at, earlier?.created_at)
-                  ? formatChatTimestamp(item.created_at, t, locale)
+                shouldShowChatTimestamp(item.createdAt, earlier?.createdAt)
+                  ? formatChatTimestamp(item.createdAt, t, locale)
                   : undefined;
 
               return (
@@ -1076,7 +1076,7 @@ export default function ChatScreen() {
               </JellyPressable>
             ) : null}
 
-            {actionTarget.content_text?.trim() ? (
+            {actionTarget.contentText?.trim() ? (
               <JellyPressable onPress={() => void handleCopyMessage(actionTarget)}>
                 <View style={styles.sheetRow}>
                   <AppIcon name="copy" size={19} color={palette.text} />

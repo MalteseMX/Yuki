@@ -309,7 +309,7 @@ export default function AssistantDesktopScreen() {
       .then((res) => {
         if (!active) return;
         setViewer(res.viewer);
-        setRemainingSec(res.viewer.runtime_remaining_sec || 900);
+        setRemainingSec(res.viewer.runtimeRemainingSec || 900);
         setPhase('connecting');
         setErrorMsg(null);
       })
@@ -336,9 +336,9 @@ export default function AssistantDesktopScreen() {
 
   // Open /ws/control WebSocket for UTF-8/Chinese text injection & bidirectional clipboard sync
   useEffect(() => {
-    if (!viewer?.control_ws_url) return;
+    if (!viewer?.controlWsUrl) return;
     let closed = false;
-    const ws = new WebSocket(viewer.control_ws_url);
+    const ws = new WebSocket(viewer.controlWsUrl);
     controlWsRef.current = ws;
 
     const pingTimer = setInterval(() => {
@@ -372,7 +372,7 @@ export default function AssistantDesktopScreen() {
         // ignore
       }
     };
-  }, [viewer?.control_ws_url, t]);
+  }, [viewer?.controlWsUrl, t]);
 
   // Disconnect native RFB cleanly on unmount
   useEffect(() => {
@@ -758,8 +758,8 @@ export default function AssistantDesktopScreen() {
             {viewer ? (
               <YukiVncView
                 ref={(node) => bridge.attach(node)}
-                rfbWsUrl={viewer.rfb_ws_url}
-                vncPassword={viewer.vnc_password}
+                rfbWsUrl={viewer.rfbWsUrl}
+                vncPassword={viewer.vncPassword}
                 style={styles.vncFill}
                 onConnected={handleVncConnected}
                 onResized={handleVncResized}

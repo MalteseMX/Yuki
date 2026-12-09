@@ -45,7 +45,7 @@ function buildFullWebhookUrl(wh: AssistantWebhook): string {
   if (wh.token) {
     return `${base}/api/v1/webhooks/in/${wh.token}`;
   }
-  return `${base}/api/v1/webhooks/in/${wh.token_prefix}…`;
+  return `${base}/api/v1/webhooks/in/${wh.tokenPrefix}…`;
 }
 
 export default function AssistantWebhooksScreen() {
@@ -145,7 +145,7 @@ export default function AssistantWebhooksScreen() {
   };
 
   const handleToggleEnabled = async (wh: AssistantWebhook, next: boolean) => {
-    if (wh.disabled_by_admin) return;
+    if (wh.disabledByAdmin) return;
     hapticToggle(next);
     setItems((prev) => prev.map((w) => (w.id === wh.id ? { ...w, enabled: next } : w)));
     try {
@@ -268,7 +268,7 @@ export default function AssistantWebhooksScreen() {
         ) : (
           items.map((wh) => {
             const fullUrl = buildFullWebhookUrl(wh);
-            const active = wh.enabled && !wh.disabled_by_admin;
+            const active = wh.enabled && !wh.disabledByAdmin;
             return (
               <View key={wh.id} style={styles.swipeClip}>
                 <ReanimatedSwipeable
@@ -293,7 +293,7 @@ export default function AssistantWebhooksScreen() {
                         style={[
                           styles.iconBox,
                           {
-                            backgroundColor: wh.disabled_by_admin
+                            backgroundColor: wh.disabledByAdmin
                               ? palette.dangerSoft
                               : active
                                 ? palette.accentSoft
@@ -305,7 +305,7 @@ export default function AssistantWebhooksScreen() {
                           name="link"
                           size={18}
                           color={
-                            wh.disabled_by_admin
+                            wh.disabledByAdmin
                               ? palette.danger
                               : active
                                 ? palette.accent
@@ -322,7 +322,7 @@ export default function AssistantWebhooksScreen() {
                           >
                             {wh.name}
                           </Text>
-                          {wh.disabled_by_admin ? (
+                          {wh.disabledByAdmin ? (
                             <View
                               style={[styles.statusBadge, { backgroundColor: palette.dangerSoft }]}
                             >
@@ -336,16 +336,16 @@ export default function AssistantWebhooksScreen() {
                           numberOfLines={1}
                           style={[styles.metaLine, { color: palette.textSecondary }]}
                         >
-                          {t('webhook.triggerCount', { count: wh.trigger_count })}
-                          {wh.last_triggered_at
-                            ? ` · ${formatRelativeTime(wh.last_triggered_at, t, locale)}`
+                          {t('webhook.triggerCount', { count: wh.triggerCount })}
+                          {wh.lastTriggeredAt
+                            ? ` · ${formatRelativeTime(wh.lastTriggeredAt, t, locale)}`
                             : ''}
                         </Text>
                       </View>
 
                       <Switch
-                        value={wh.enabled && !wh.disabled_by_admin}
-                        disabled={wh.disabled_by_admin}
+                        value={wh.enabled && !wh.disabledByAdmin}
+                        disabled={wh.disabledByAdmin}
                         onValueChange={(val) => void handleToggleEnabled(wh, val)}
                         trackColor={{ false: palette.fillSubtle, true: palette.success }}
                         thumbColor="#FFFFFF"

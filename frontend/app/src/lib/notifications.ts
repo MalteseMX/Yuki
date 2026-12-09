@@ -45,14 +45,14 @@ export function resetPushTokenSyncState(): void {
 }
 
 /**
- * 解析推送载荷中的 `assistant_id`（与后端 `send_message.go` 下发字段 100% 对齐）。
+ * 解析推送载荷中的 `assistantId`。
  */
 export function extractAssistantIdFromData(data: unknown): string | null {
   if (!data || typeof data !== 'object') return null;
   const record = data as Record<string, unknown>;
 
-  if (typeof record.assistant_id === 'string') {
-    const trimmed = record.assistant_id.trim();
+  if (typeof record.assistantId === 'string') {
+    const trimmed = record.assistantId.trim();
     if (trimmed) return trimmed;
   }
 
@@ -60,8 +60,8 @@ export function extractAssistantIdFromData(data: unknown): string | null {
   if (typeof record.dataString === 'string') {
     try {
       const parsed = JSON.parse(record.dataString) as Record<string, unknown>;
-      if (typeof parsed?.assistant_id === 'string') {
-        const trimmed = parsed.assistant_id.trim();
+      if (typeof parsed?.assistantId === 'string') {
+        const trimmed = parsed.assistantId.trim();
         if (trimmed) return trimmed;
       }
     } catch {

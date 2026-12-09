@@ -103,10 +103,10 @@ export default function GlobalSchedulesScreen() {
     const base =
       filterAssistantId === 'all'
         ? items
-        : items.filter((s) => s.assistant_id === filterAssistantId);
+        : items.filter((s) => s.assistantId === filterAssistantId);
     return [...base].sort((a, b) => {
       if (a.enabled !== b.enabled) return a.enabled ? -1 : 1;
-      return b.created_at.localeCompare(a.created_at);
+      return b.createdAt.localeCompare(a.createdAt);
     });
   }, [items, filterAssistantId]);
 
@@ -162,7 +162,7 @@ export default function GlobalSchedulesScreen() {
       pathname: '/schedule/editor',
       params: {
         scheduleId: sched.id,
-        assistantId: sched.assistant_id,
+        assistantId: sched.assistantId,
       },
     });
   };
@@ -192,7 +192,7 @@ export default function GlobalSchedulesScreen() {
   };
 
   const renderScheduleCard = (sched: AssistantSchedule) => {
-    const owner = assistantMap.get(sched.assistant_id);
+    const owner = assistantMap.get(sched.assistantId);
     return (
       <View key={sched.id} style={styles.swipeContainer}>
         <ReanimatedSwipeable
@@ -257,7 +257,7 @@ export default function GlobalSchedulesScreen() {
               numberOfLines={2}
               style={[styles.schedPayload, { color: palette.textSecondary }]}
             >
-              {sched.prompt_payload}
+              {sched.promptPayload}
             </Text>
 
             {owner ? (
@@ -369,7 +369,7 @@ export default function GlobalSchedulesScreen() {
 
             {activeAssistants.map((a) => {
               const active = filterAssistantId === a.id;
-              const count = items.filter((s) => s.assistant_id === a.id).length;
+              const count = items.filter((s) => s.assistantId === a.id).length;
               return (
                 <JellyPressable
                   key={a.id}

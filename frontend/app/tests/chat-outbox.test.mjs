@@ -25,36 +25,36 @@ test('isRetryableSendError classifies network/5xx/429 as retryable and 4xx polic
 test('selectAutoRetryCandidates returns only retryable items sorted FIFO by created_at', () => {
   const candidates = selectAutoRetryCandidates([
     {
-      client_msg_id: 'm3',
-      assistant_id: 'a1',
-      content_text: 'third',
+      clientMsgId: 'm3',
+      assistantId: 'a1',
+      contentText: 'third',
       parts: [{ type: 'text', text: 'third' }],
       status: 'failed',
       retryable: true,
-      created_at: '2026-12-10T10:00:03.000Z',
+      createdAt: '2026-12-10T10:00:03.000Z',
     },
     {
-      client_msg_id: 'm2',
-      assistant_id: 'a1',
-      content_text: 'non-retryable',
+      clientMsgId: 'm2',
+      assistantId: 'a1',
+      contentText: 'non-retryable',
       parts: [{ type: 'text', text: 'non-retryable' }],
       status: 'failed',
       retryable: false,
-      created_at: '2026-12-10T10:00:02.000Z',
+      createdAt: '2026-12-10T10:00:02.000Z',
     },
     {
-      client_msg_id: 'm1',
-      assistant_id: 'a1',
-      content_text: 'first',
+      clientMsgId: 'm1',
+      assistantId: 'a1',
+      contentText: 'first',
       parts: [{ type: 'text', text: 'first' }],
       status: 'pending',
       retryable: true,
-      created_at: '2026-12-10T10:00:01.000Z',
+      createdAt: '2026-12-10T10:00:01.000Z',
     },
   ]);
 
   assert.deepEqual(
-    candidates.map((c) => c.client_msg_id),
+    candidates.map((c) => c.clientMsgId),
     ['m1', 'm3'],
   );
 });
@@ -62,21 +62,21 @@ test('selectAutoRetryCandidates returns only retryable items sorted FIFO by crea
 test('outboxRecordToOptimisticMessage restores reply_to_seq, parts, and failed flag', () => {
   const msg = outboxRecordToOptimisticMessage(
     {
-      client_msg_id: 'm-abc',
-      assistant_id: 'a1',
-      content_text: 'hello offline',
+      clientMsgId: 'm-abc',
+      assistantId: 'a1',
+      contentText: 'hello offline',
       parts: [{ type: 'text', text: 'hello offline' }],
-      reply_to_seq: 42,
+      replyToSeq: 42,
       status: 'failed',
       retryable: true,
-      created_at: '2026-12-10T10:00:00.000Z',
+      createdAt: '2026-12-10T10:00:00.000Z',
     },
     'u1',
   );
 
   assert.equal(msg.id, 'm-abc');
-  assert.equal(msg.client_msg_id, 'm-abc');
-  assert.equal(msg.reply_to_seq, 42);
+  assert.equal(msg.clientMsgId, 'm-abc');
+  assert.equal(msg.replyToSeq, 42);
   assert.equal(msg._optimistic, true);
   assert.equal(msg._failed, true);
 });

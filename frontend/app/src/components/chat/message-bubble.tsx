@@ -88,7 +88,7 @@ async function fetchSignedMediaUrl(
     .getMediaUrl(assetId)
     .then((res) => {
       const now = Date.now();
-      const parsedExp = res.expires_at ? Date.parse(res.expires_at) : Number.NaN;
+      const parsedExp = res.expiresAt ? Date.parse(res.expiresAt) : Number.NaN;
       const serverSafeExp = Number.isFinite(parsedExp) ? parsedExp - 60_000 : now + MEDIA_URL_TTL_MS;
       const expiresAtMs = Math.max(
         now + MIN_MEDIA_URL_TTL_MS,
@@ -96,7 +96,7 @@ async function fetchSignedMediaUrl(
       );
       const entry: CachedMediaUrl = {
         url: res.url,
-        thumb: res.thumbnail_url || res.url,
+        thumb: res.thumbnailUrl || res.url,
         expiresAtMs,
       };
       mediaUrlCache.set(assetId, entry);
@@ -336,7 +336,7 @@ function FileAttachmentChip({
 
   const handleOpen = async () => {
     if (opening) return;
-    if (!part.asset_id) {
+    if (!part.assetId) {
       hapticReject();
       onNotify?.(t('chat.attachmentUnavailable'));
       return;
@@ -344,9 +344,9 @@ function FileAttachmentChip({
 
     setOpening(true);
     try {
-      const assetId = part.asset_id;
+      const assetId = part.assetId;
       const filename = part.filename || t('chat.attachmentFile');
-      const mimeType = part.mime_type?.trim() || undefined;
+      const mimeType = part.mimeType?.trim() || undefined;
 
       if (Platform.OS === 'web') {
         const entry = await fetchSignedMediaUrl(assetId);
@@ -573,7 +573,7 @@ export const MessageBubble = memo(function MessageBubble({
   }
 
   if (message.role === 'system_event') {
-    const notice = message.content_text?.trim();
+    const notice = message.contentText?.trim();
     if (!notice) return null;
     return (
       <View style={styles.boundaryRow}>
@@ -583,21 +583,21 @@ export const MessageBubble = memo(function MessageBubble({
   }
 
   const isMine = message.role === 'user';
-  const imageParts = (message.parts ?? []).filter((p) => p.type === 'image' && p.asset_id);
+  const imageParts = (message.parts ?? []).filter((p) => p.type === 'image' && p.assetId);
   const fileParts = (message.parts ?? []).filter((p) => p.type === 'file');
   const webSources = (message.parts ?? [])
     .filter((p) => p.type === 'web_sources')
     .flatMap(parseWebSources);
   const desktopEntry = !isMine ? parseDesktopEntry(message.parts) : null;
 
-  const textBody = message.content_text?.trim() ?? '';
+  const textBody = message.contentText?.trim() ?? '';
   const hasImages = imageParts.length > 0;
   const hasStatus = Boolean(message._failed || message._optimistic);
   const hasTextOrFiles =
     Boolean(textBody) ||
     fileParts.length > 0 ||
     Boolean(replyToMessage) ||
-    Boolean(message.reply_to_seq) ||
+    Boolean(message.replyToSeq) ||
     hasStatus;
 
   const cornerRadii = isMine
@@ -618,8 +618,8 @@ export const MessageBubble = memo(function MessageBubble({
     <View style={styles.bubbleContent}>
       {imageParts.map((part, idx) => (
         <RemoteImageBubble
-          key={`${part.asset_id}-${idx}`}
-          assetId={part.asset_id!}
+          key={`${part.assetId}-${idx}`}
+          assetId={part.assetId!}
           width={part.width}
           height={part.height}
           onPreview={onPreviewImage}
@@ -628,7 +628,7 @@ export const MessageBubble = memo(function MessageBubble({
 
       {hasTextOrFiles ? (
         <View style={hasImages ? styles.mediaTextPad : styles.textContent}>
-          {replyToMessage || message.reply_to_seq ? (
+          {replyToMessage || message.replyToSeq ? (
             <Pressable
               disabled={!replyToMessage || !onJumpToQuote}
               onPress={() => {
@@ -690,7 +690,7 @@ export const MessageBubble = memo(function MessageBubble({
 
           {fileParts.map((part, idx) => (
             <FileAttachmentChip
-              key={`${part.asset_id ?? part.filename}-${idx}`}
+              key={`${part.assetId ?? part.filename}-${idx}`}
               part={part}
               isMine={isMine}
               onNotify={onNotify}
@@ -811,7 +811,7 @@ export const MessageBubble = memo(function MessageBubble({
               <View style={styles.sourcesWrap}>
                 {desktopEntry && onOpenDesktop ? (
                   <JellyPressable
-                    onPress={() => onOpenDesktop(message.assistant_id)}
+                    onPress={() => onOpenDesktop(message.assistantId)}
                     accessibilityRole="button"
                     accessibilityLabel={desktopEntry.label || t('chat.openDesktop')}
                   >

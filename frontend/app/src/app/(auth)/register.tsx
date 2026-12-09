@@ -58,7 +58,7 @@ export default function RegisterScreen() {
       await register({
         email: cleanEmail,
         username: cleanUsername,
-        display_name: displayName.trim() || undefined,
+        displayName: displayName.trim() || undefined,
         password,
       });
     } catch (err) {

@@ -212,7 +212,7 @@ export default function CreditsLedgerScreen() {
             : yukiApi.getCreditSummary(targetMonth, tzOffsetMinutes),
           yukiApi.listCreditLedger({
             month: targetMonth,
-            tz_offset: tzOffsetMinutes,
+            tzOffset: tzOffsetMinutes,
             category: targetCategory,
             limit: PAGE_SIZE,
             offset: 0,
@@ -256,7 +256,7 @@ export default function CreditsLedgerScreen() {
       yukiApi.getCreditSummary(month, tzOffsetMinutes),
       yukiApi.listCreditLedger({
         month,
-        tz_offset: tzOffsetMinutes,
+        tzOffset: tzOffsetMinutes,
         category,
         limit: PAGE_SIZE,
         offset: 0,
@@ -291,7 +291,7 @@ export default function CreditsLedgerScreen() {
     try {
       const res = await yukiApi.listCreditLedger({
         month,
-        tz_offset: tzOffsetMinutes,
+        tzOffset: tzOffsetMinutes,
         category,
         limit: PAGE_SIZE,
         offset: entries.length,
@@ -357,11 +357,11 @@ export default function CreditsLedgerScreen() {
     (day: CreditDailyBucket, m: HeatmapMetric): string => {
       switch (m) {
         case 'spend':
-          return formatUsdMicros(day.spend_usd_micros);
+          return formatUsdMicros(day.spendUsdMicros);
         case 'tokens':
-          return `${formatCompactTokens(day.total_tokens)} tokens`;
+          return `${formatCompactTokens(day.totalTokens)} tokens`;
         case 'sandbox':
-          return formatDuration(day.sandbox_seconds);
+          return formatDuration(day.sandboxSeconds);
       }
     },
     [formatDuration],
@@ -390,10 +390,10 @@ export default function CreditsLedgerScreen() {
         return {
           title: t('credits.kindAdjustment'),
           icon: 'wallet',
-          color: entry.delta_usd_micros >= 0 ? palette.success : palette.warning,
+          color: entry.deltaUsdMicros >= 0 ? palette.success : palette.warning,
         };
       }
-      switch (entry.source_type) {
+      switch (entry.sourceType) {
         case 'llm':
           return { title: t('credits.kindUsageLlm'), icon: 'chat', color: palette.accent };
         case 'sandbox':
@@ -409,7 +409,7 @@ export default function CreditsLedgerScreen() {
 
   const formatUsageLineLabel = useCallback(
     (line: CreditUsageLine): { label: string; quantityText: string } => {
-      const modelId = line.dimensions?.model_id;
+      const modelId = line.dimensions?.modelId;
       switch (line.meter) {
         case 'input_tokens':
           return {
@@ -452,7 +452,7 @@ export default function CreditsLedgerScreen() {
     ? '—'
     : isFrozen
       ? t('profile.creditsFrozen')
-      : formatUsdMicros(account.available_usd_micros);
+      : formatUsdMicros(account.availableUsdMicros);
 
   const filterOptions: { key: CreditLedgerCategory; label: string }[] = [
     { key: '', label: t('credits.filterAll') },
@@ -463,9 +463,9 @@ export default function CreditsLedgerScreen() {
 
   const renderLedgerItem = ({ item }: { item: CreditLedgerEntry }) => {
     const meta = resolveEntryMeta(item);
-    const isPositive = item.delta_usd_micros > 0;
-    const primaryTitle = item.assistant_name
-      ? `${meta.title} · ${item.assistant_name}`
+    const isPositive = item.deltaUsdMicros > 0;
+    const primaryTitle = item.assistantName
+      ? `${meta.title} · ${item.assistantName}`
       : meta.title;
 
     return (
@@ -488,8 +488,8 @@ export default function CreditsLedgerScreen() {
               numberOfLines={1}
               style={[styles.ledgerSub, Typography.tabular, { color: palette.textSecondary }]}
             >
-              {`${formatLedgerTimestamp(item.created_at, locale)} · ${t('credits.balanceShort', {
-                amount: formatUsdMicros(item.balance_after_usd_micros),
+              {`${formatLedgerTimestamp(item.createdAt, locale)} · ${t('credits.balanceShort', {
+                amount: formatUsdMicros(item.balanceAfterUsdMicros),
               })}`}
             </Text>
           </View>
@@ -502,7 +502,7 @@ export default function CreditsLedgerScreen() {
                 { color: isPositive ? palette.success : palette.text },
               ]}
             >
-              {formatSignedUsdMicros(item.delta_usd_micros)}
+              {formatSignedUsdMicros(item.deltaUsdMicros)}
             </Text>
           </View>
         </View>
@@ -569,14 +569,14 @@ export default function CreditsLedgerScreen() {
             <View style={styles.kpiRow}>
               <KpiTile
                 label={t('credits.monthlySpend')}
-                value={summary ? formatUsdMicros(summary.totals.spend_usd_micros) : '—'}
+                value={summary ? formatUsdMicros(summary.totals.spendUsdMicros) : '—'}
                 active={metric === 'spend'}
                 accent={METRIC_ACCENT.spend[isDark ? 'dark' : 'light']}
                 onPress={() => handleSelectMetric('spend')}
               />
               <KpiTile
                 label={t('credits.monthlyTokens')}
-                value={summary ? formatCompactTokens(summary.totals.total_tokens) : '—'}
+                value={summary ? formatCompactTokens(summary.totals.totalTokens) : '—'}
                 active={metric === 'tokens'}
                 accent={METRIC_ACCENT.tokens[isDark ? 'dark' : 'light']}
                 onPress={() => handleSelectMetric('tokens')}
@@ -585,7 +585,7 @@ export default function CreditsLedgerScreen() {
             <View style={styles.kpiRow}>
               <KpiTile
                 label={t('credits.sandboxDuration')}
-                value={summary ? formatDuration(summary.totals.sandbox_seconds) : '—'}
+                value={summary ? formatDuration(summary.totals.sandboxSeconds) : '—'}
                 active={metric === 'sandbox'}
                 accent={METRIC_ACCENT.sandbox[isDark ? 'dark' : 'light']}
                 onPress={() => handleSelectMetric('sandbox')}
@@ -596,7 +596,7 @@ export default function CreditsLedgerScreen() {
                 active={false}
                 accent={isFrozen ? palette.danger : palette.success}
                 valueColor={
-                  isFrozen || (account && account.available_usd_micros <= 0)
+                  isFrozen || (account && account.availableUsdMicros <= 0)
                     ? palette.danger
                     : palette.text
                 }
@@ -783,7 +783,7 @@ export default function CreditsLedgerScreen() {
                     {remainingDisplay}
                   </Text>
                 </View>
-                {account.reserved_usd_micros > 0 ? (
+                {account.reservedUsdMicros > 0 ? (
                   <View style={styles.detailKvRow}>
                     <Text style={[styles.detailKvLabel, { color: palette.textSecondary }]}>
                       {t('credits.reservedAmount')}
@@ -795,7 +795,7 @@ export default function CreditsLedgerScreen() {
                         { color: palette.warning },
                       ]}
                     >
-                      {formatUsdMicros(account.reserved_usd_micros)}
+                      {formatUsdMicros(account.reservedUsdMicros)}
                     </Text>
                   </View>
                 ) : null}
@@ -831,11 +831,11 @@ export default function CreditsLedgerScreen() {
                     Typography.tabular,
                     {
                       color:
-                        detailEntry.delta_usd_micros > 0 ? palette.success : palette.text,
+                        detailEntry.deltaUsdMicros > 0 ? palette.success : palette.text,
                     },
                   ]}
                 >
-                  {formatSignedUsdMicros(detailEntry.delta_usd_micros)}
+                  {formatSignedUsdMicros(detailEntry.deltaUsdMicros)}
                 </Text>
                 <Text style={[styles.detailTypeSubtitle, { color: palette.textSecondary }]}>
                   {resolveEntryMeta(detailEntry).title}
@@ -850,7 +850,7 @@ export default function CreditsLedgerScreen() {
                   <Text
                     style={[styles.detailKvValue, Typography.tabular, { color: palette.text }]}
                   >
-                    {formatUsdMicros(detailEntry.balance_after_usd_micros)}
+                    {formatUsdMicros(detailEntry.balanceAfterUsdMicros)}
                   </Text>
                 </View>
 
@@ -861,17 +861,17 @@ export default function CreditsLedgerScreen() {
                   <Text
                     style={[styles.detailKvValue, Typography.tabular, { color: palette.text }]}
                   >
-                    {formatFullTimestamp(detailEntry.created_at, locale)}
+                    {formatFullTimestamp(detailEntry.createdAt, locale)}
                   </Text>
                 </View>
 
-                {detailEntry.assistant_name ? (
+                {detailEntry.assistantName ? (
                   <View style={styles.detailKvRow}>
                     <Text style={[styles.detailKvLabel, { color: palette.textSecondary }]}>
                       {t('credits.detailAssistant')}
                     </Text>
                     <Text style={[styles.detailKvValue, { color: palette.text }]}>
-                      {detailEntry.assistant_name}
+                      {detailEntry.assistantName}
                     </Text>
                   </View>
                 ) : null}
@@ -891,12 +891,12 @@ export default function CreditsLedgerScreen() {
                 ) : null}
               </View>
 
-              {detailEntry.usage_lines && detailEntry.usage_lines.length > 0 ? (
+              {detailEntry.usageLines && detailEntry.usageLines.length > 0 ? (
                 <View style={styles.breakdownSection}>
                   <Text style={[styles.breakdownHeading, { color: palette.textSecondary }]}>
                     {t('credits.detailBreakdown')}
                   </Text>
-                  {detailEntry.usage_lines.map((line, idx) => {
+                  {detailEntry.usageLines.map((line, idx) => {
                     const info = formatUsageLineLabel(line);
                     return (
                       <View key={`${line.meter}-${idx}`} style={styles.breakdownRow}>
@@ -924,7 +924,7 @@ export default function CreditsLedgerScreen() {
                             { color: palette.text },
                           ]}
                         >
-                          {formatUsdMicros(line.usd_micros)}
+                          {formatUsdMicros(line.usdMicros)}
                         </Text>
                       </View>
                     );

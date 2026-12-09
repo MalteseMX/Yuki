@@ -85,7 +85,7 @@ export class YukiWsClient {
       this.ws.send(
         JSON.stringify({
           type: 'ack_read',
-          data: { assistant_id: assistantId, last_read_seq: lastReadSeq },
+          data: { assistantId, lastReadSeq },
         }),
       );
     } catch {

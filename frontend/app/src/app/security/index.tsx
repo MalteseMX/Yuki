@@ -214,7 +214,7 @@ export default function AccountSecurityScreen() {
       const res = await yukiApi.enableTotp(code);
       setTotpSetup(null);
       setTotpCode('');
-      setRecoveryCodes(res.recovery_codes ?? []);
+      setRecoveryCodes(res.recoveryCodes ?? []);
       await refreshUser();
       showAppToast(t('security.totpEnabledSuccess'), 'success');
     } catch (err) {
@@ -245,8 +245,8 @@ export default function AccountSecurityScreen() {
     if (oauthBusy) return;
     setOauthBusy(provider);
     try {
-      const { authorize_url } = await yukiApi.startBindOAuth(provider, OAUTH_REDIRECT_URI);
-      const res = await WebBrowser.openAuthSessionAsync(authorize_url, OAUTH_REDIRECT_URI);
+      const { authorizeUrl } = await yukiApi.startBindOAuth(provider, OAUTH_REDIRECT_URI);
+      const res = await WebBrowser.openAuthSessionAsync(authorizeUrl, OAUTH_REDIRECT_URI);
       if (res.type === 'success') {
         await loadData(false);
         showAppToast(t('security.oauthBindSuccess'), 'success');
@@ -312,7 +312,7 @@ export default function AccountSecurityScreen() {
     try {
       await deleteAccount({
         password: deletePwd || undefined,
-        totp_code: deleteTotp.trim() || undefined,
+        totpCode: deleteTotp.trim() || undefined,
         confirmation: 'DELETE',
       });
       setDeleteOpen(false);
@@ -328,7 +328,7 @@ export default function AccountSecurityScreen() {
     new Set([...enabledProviders, ...identities.map((i) => i.provider), 'github', 'linuxdo']),
   );
 
-  const otherSessionsCount = sessions.filter((s) => !s.is_current).length;
+  const otherSessionsCount = sessions.filter((s) => !s.isCurrent).length;
 
   const formatTime = (iso: string) => {
     const d = new Date(iso);
@@ -393,18 +393,18 @@ export default function AccountSecurityScreen() {
             {/* Email verification */}
             <JellyPressable
               onPress={() => {
-                if (!user?.email_verified) {
+                if (!user?.emailVerified) {
                   setVerifyCode('');
                   setVerifyOpen(true);
                 }
               }}
-              disabled={Boolean(user?.email_verified)}
+              disabled={Boolean(user?.emailVerified)}
             >
               <View style={styles.listRow}>
                 <View
                   style={[
                     styles.iconBadge,
-                    { backgroundColor: user?.email_verified ? palette.success : palette.warning },
+                    { backgroundColor: user?.emailVerified ? palette.success : palette.warning },
                   ]}
                 >
                   <AppIcon name="mail" size={16} color="#FFFFFF" />
@@ -420,12 +420,12 @@ export default function AccountSecurityScreen() {
                 <Text
                   style={[
                     styles.rowStatus,
-                    { color: user?.email_verified ? palette.success : palette.warning },
+                    { color: user?.emailVerified ? palette.success : palette.warning },
                   ]}
                 >
-                  {user?.email_verified ? t('security.verified') : t('security.unverified')}
+                  {user?.emailVerified ? t('security.verified') : t('security.unverified')}
                 </Text>
-                {!user?.email_verified ? (
+                {!user?.emailVerified ? (
                   <AppIcon name="chevron-right" size={17} color={palette.textTertiary} />
                 ) : null}
               </View>
@@ -447,7 +447,7 @@ export default function AccountSecurityScreen() {
                 </View>
                 <View style={styles.rowCol}>
                   <Text style={[styles.rowTitle, { color: palette.text }]}>
-                    {user?.has_password ? t('security.changePassword') : t('security.setPassword')}
+                    {user?.hasPassword ? t('security.changePassword') : t('security.setPassword')}
                   </Text>
                 </View>
                 <AppIcon name="chevron-right" size={17} color={palette.textTertiary} />
@@ -457,7 +457,7 @@ export default function AccountSecurityScreen() {
             {/* TOTP 2FA */}
             <JellyPressable
               onPress={() => {
-                if (user?.totp_enabled) {
+                if (user?.totpEnabled) {
                   setTotpError('');
                   setDisableTotpPwd('');
                   setDisableTotpCode('');
@@ -472,7 +472,7 @@ export default function AccountSecurityScreen() {
                 <View
                   style={[
                     styles.iconBadge,
-                    { backgroundColor: user?.totp_enabled ? palette.success : palette.purple },
+                    { backgroundColor: user?.totpEnabled ? palette.success : palette.purple },
                   ]}
                 >
                   <AppIcon name="lock" size={16} color="#FFFFFF" />
@@ -488,10 +488,10 @@ export default function AccountSecurityScreen() {
                 <Text
                   style={[
                     styles.rowStatus,
-                    { color: user?.totp_enabled ? palette.success : palette.textSecondary },
+                    { color: user?.totpEnabled ? palette.success : palette.textSecondary },
                   ]}
                 >
-                  {user?.totp_enabled ? t('security.totpOn') : t('security.totpOff')}
+                  {user?.totpEnabled ? t('security.totpOn') : t('security.totpOff')}
                 </Text>
                 <AppIcon name="chevron-right" size={17} color={palette.textTertiary} />
               </View>
@@ -523,7 +523,7 @@ export default function AccountSecurityScreen() {
                     <Text style={[styles.rowTitle, { color: palette.text }]}>{title}</Text>
                     <Text numberOfLines={1} style={[styles.rowSub, { color: palette.textSecondary }]}>
                       {linked
-                        ? `@${linked.provider_username || linked.provider_user_id}`
+                        ? `@${linked.providerUsername || linked.providerUserId}`
                         : configured
                           ? t('security.notLinked')
                           : t('security.providerDisabled')}
@@ -585,21 +585,21 @@ export default function AccountSecurityScreen() {
                   <View
                     style={[
                       styles.iconBadge,
-                      { backgroundColor: sess.is_current ? palette.success : palette.fillSecondary },
+                      { backgroundColor: sess.isCurrent ? palette.success : palette.fillSecondary },
                     ]}
                   >
                     <AppIcon
                       name={sess.platform === 'web' ? 'globe' : 'phone'}
                       size={16}
-                      color={sess.is_current ? '#FFFFFF' : palette.textSecondary}
+                      color={sess.isCurrent ? '#FFFFFF' : palette.textSecondary}
                     />
                   </View>
                   <View style={styles.rowCol}>
                     <View style={styles.sessionNameRow}>
                       <Text numberOfLines={1} style={[styles.rowTitle, { color: palette.text }]}>
-                        {sess.device_name || sess.device_id}
+                        {sess.deviceName || sess.deviceId}
                       </Text>
-                      {sess.is_current ? (
+                      {sess.isCurrent ? (
                         <View style={[styles.currentBadge, { backgroundColor: palette.accentSoft }]}>
                           <Text style={[styles.currentBadgeText, { color: palette.accent }]}>
                             {t('security.currentDevice')}
@@ -608,10 +608,10 @@ export default function AccountSecurityScreen() {
                       ) : null}
                     </View>
                     <Text style={[styles.rowSub, { color: palette.textSecondary }]}>
-                      {`${sess.platform.toUpperCase()} · ${formatTime(sess.last_seen_at)}`}
+                      {`${sess.platform.toUpperCase()} · ${formatTime(sess.lastSeenAt)}`}
                     </Text>
                   </View>
-                  {!sess.is_current ? (
+                  {!sess.isCurrent ? (
                     <JellyPressable compact onPress={() => setKickSession(sess)}>
                       <View style={[styles.pillBtn, { backgroundColor: palette.fillSubtle }]}>
                         <Text style={[styles.pillBtnText, { color: palette.danger }]}>
@@ -712,9 +712,9 @@ export default function AccountSecurityScreen() {
       >
         <View style={styles.modalStack}>
           <Text style={[styles.modalTitle, { color: palette.text }]}>
-            {user?.has_password ? t('security.changePassword') : t('security.setPassword')}
+            {user?.hasPassword ? t('security.changePassword') : t('security.setPassword')}
           </Text>
-          {user?.has_password ? (
+          {user?.hasPassword ? (
             <GlassInput
               label={t('security.currentPassword')}
               value={currentPwd}
@@ -791,7 +791,7 @@ export default function AccountSecurityScreen() {
                 <JellyPressable
                   compact
                   onPress={() => {
-                    Linking.openURL(totpSetup.otpauth_uri).catch(() => {
+                    Linking.openURL(totpSetup.otpauthUri).catch(() => {
                       showAppToast(t('security.noAuthenticatorApp'), 'error');
                     });
                   }}
@@ -888,7 +888,7 @@ export default function AccountSecurityScreen() {
           <Text style={[styles.modalTitle, { color: palette.text }]}>
             {t('security.disableTotpTitle')}
           </Text>
-          {user?.has_password ? (
+          {user?.hasPassword ? (
             <GlassInput
               label={t('auth.password')}
               value={disableTotpPwd}
@@ -936,7 +936,7 @@ export default function AccountSecurityScreen() {
           <Text style={[styles.modalDesc, { color: palette.textSecondary }]}>
             {t('security.deleteAccountWarning')}
           </Text>
-          {user?.has_password ? (
+          {user?.hasPassword ? (
             <GlassInput
               label={t('auth.password')}
               value={deletePwd}
@@ -945,7 +945,7 @@ export default function AccountSecurityScreen() {
               secureTextEntry
             />
           ) : null}
-          {user?.totp_enabled ? (
+          {user?.totpEnabled ? (
             <GlassInput
               label={t('auth.mfaCodeLabel')}
               value={deleteTotp}
@@ -995,7 +995,7 @@ export default function AccountSecurityScreen() {
         visible={kickSession !== null}
         title={t('security.kickDevice')}
         message={t('security.kickDeviceMessage', {
-          device: kickSession?.device_name || kickSession?.device_id || '',
+          device: kickSession?.deviceName || kickSession?.deviceId || '',
         })}
         confirmText={t('security.kickDevice')}
         loading={sessionBusy}

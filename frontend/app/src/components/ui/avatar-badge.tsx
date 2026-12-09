@@ -46,7 +46,7 @@ export function AvatarBadge({
     yukiApi
       .getMediaUrl(assetId)
       .then((res) => {
-        const uri = res.thumbnail_url || res.url;
+        const uri = res.thumbnailUrl || res.url;
         if (!uri) return;
         avatarUrlCache.set(assetId, { url: uri, expiresAt: Date.now() + 8 * 60 * 1000 });
         if (active) setFetched({ assetId, url: uri });

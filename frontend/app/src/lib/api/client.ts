@@ -222,15 +222,15 @@ export async function getOrCreateDeviceId(): Promise<string> {
 }
 
 export async function saveAuthSession(tokens: AuthTokens): Promise<void> {
-  accessTokenMem = tokens.access_token;
-  refreshTokenMem = tokens.refresh_token;
+  accessTokenMem = tokens.accessToken;
+  refreshTokenMem = tokens.refreshToken;
   const tasks: Promise<void>[] = [
-    secureSet(KEY_ACCESS, tokens.access_token),
-    secureSet(KEY_REFRESH, tokens.refresh_token),
+    secureSet(KEY_ACCESS, tokens.accessToken),
+    secureSet(KEY_REFRESH, tokens.refreshToken),
     AsyncStorage.setItem(KEY_USER, JSON.stringify(tokens.user)),
   ];
-  if (tokens.local_db_key && HEX_64_RE.test(tokens.local_db_key.trim())) {
-    const cleanKey = tokens.local_db_key.trim();
+  if (tokens.localDbKey && HEX_64_RE.test(tokens.localDbKey.trim())) {
+    const cleanKey = tokens.localDbKey.trim();
     localDbKeyMem = cleanKey;
     tasks.push(secureSet(KEY_LOCAL_DB_KEY, cleanKey));
   }
@@ -314,7 +314,7 @@ async function rotateRefreshToken(): Promise<RefreshOutcome> {
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refresh_token: token }),
+        body: JSON.stringify({ refreshToken: token }),
       },
       DEFAULT_REQUEST_TIMEOUT_MS,
     )
@@ -326,7 +326,7 @@ async function rotateRefreshToken(): Promise<RefreshOutcome> {
           return { ok: false, fatal: false };
         }
         const rotated = (await res.json()) as AuthTokens;
-        if (!rotated.access_token) {
+        if (!rotated.accessToken) {
           return { ok: false, fatal: false };
         }
         await saveAuthSession(rotated);
@@ -406,7 +406,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   if (auth && res.status === 401) {
     const outcome = await rotateRefreshToken();
     if (outcome.ok) {
-      token = outcome.tokens.access_token;
+      token = outcome.tokens.accessToken;
       try {
         res = await perform(token);
       } catch (err) {

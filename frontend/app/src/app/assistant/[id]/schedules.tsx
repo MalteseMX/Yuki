@@ -87,7 +87,7 @@ export default function AssistantSchedulesScreen() {
       pathname: '/schedule/editor',
       params: {
         scheduleId: sched.id,
-        assistantId: sched.assistant_id,
+        assistantId: sched.assistantId,
         locked: '1',
       },
     });
@@ -285,7 +285,7 @@ export default function AssistantSchedulesScreen() {
                     numberOfLines={2}
                     style={[styles.schedPayload, { color: palette.textSecondary }]}
                   >
-                    {sched.prompt_payload}
+                    {sched.promptPayload}
                   </Text>
                 </BentoCard>
               </ReanimatedSwipeable>

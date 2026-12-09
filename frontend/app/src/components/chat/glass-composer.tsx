@@ -155,7 +155,7 @@ export function GlassComposer({
         assetId: asset.id,
         type: kind,
         filename: asset.filename || name,
-        mimeType: asset.mime_type || mimeType,
+        mimeType: asset.mimeType || mimeType,
         localUri: kind === 'image' ? uri : undefined,
         width: dimensions?.width,
         height: dimensions?.height,
@@ -279,9 +279,9 @@ export function GlassComposer({
     for (const att of attachments) {
       parts.push({
         type: att.type,
-        asset_id: att.assetId,
+        assetId: att.assetId,
         filename: att.filename,
-        mime_type: att.mimeType,
+        mimeType: att.mimeType,
         ...(att.width && att.height ? { width: att.width, height: att.height } : {}),
       });
     }

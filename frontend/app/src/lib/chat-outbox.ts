@@ -1,15 +1,15 @@
 import type { Message, MessagePart } from './types/api';
 
 export interface OutboxRecord {
-  client_msg_id: string;
-  assistant_id: string;
-  content_text: string;
+  clientMsgId: string;
+  assistantId: string;
+  contentText: string;
   parts: MessagePart[];
-  reply_to_seq?: number | null;
+  replyToSeq?: number | null;
   status: 'pending' | 'failed';
   retryable: boolean;
-  error_text?: string | null;
-  created_at: string;
+  errorText?: string | null;
+  createdAt: string;
 }
 
 /**
@@ -33,18 +33,18 @@ export function isRetryableSendError(err: unknown): boolean {
  */
 export function outboxRecordToOptimisticMessage(rec: OutboxRecord, userId: string): Message {
   return {
-    id: rec.client_msg_id,
-    user_id: userId,
-    assistant_id: rec.assistant_id,
+    id: rec.clientMsgId,
+    userId,
+    assistantId: rec.assistantId,
     seq: 0,
-    client_msg_id: rec.client_msg_id,
+    clientMsgId: rec.clientMsgId,
     role: 'user',
-    sender_type: 'user',
-    content_text: rec.content_text,
-    parts: rec.parts.length > 0 ? rec.parts : [{ type: 'text', text: rec.content_text }],
-    reply_to_seq: rec.reply_to_seq ?? null,
-    created_at: rec.created_at,
-    updated_at: rec.created_at,
+    senderType: 'user',
+    contentText: rec.contentText,
+    parts: rec.parts.length > 0 ? rec.parts : [{ type: 'text', text: rec.contentText }],
+    replyToSeq: rec.replyToSeq ?? null,
+    createdAt: rec.createdAt,
+    updatedAt: rec.createdAt,
     _optimistic: true,
     _failed: rec.status === 'failed',
   };
@@ -56,5 +56,5 @@ export function outboxRecordToOptimisticMessage(rec: OutboxRecord, userId: strin
 export function selectAutoRetryCandidates(records: OutboxRecord[]): OutboxRecord[] {
   return records
     .filter((rec) => rec.retryable)
-    .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+    .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
 }
