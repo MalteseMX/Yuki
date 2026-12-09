@@ -70,7 +70,7 @@ public final class WorkspaceTools {
                 JsonNode args = om.readTree(argumentsJson);
                 String path = optString(args, "path", "");
                 int depth = optInt(args, "depth", 2);
-                List<WorkspaceTreeNode> nodes = fs.listTree(ctx.userId(), path, depth);
+                List<WorkspaceTreeNode> nodes = fs.listTree(ctx.userId(), ctx.assistantId(), path, depth);
                 return ToolResult.ok(om.writeValueAsString(Map.of("path", path, "entries", nodes)));
             }
         };
@@ -103,7 +103,7 @@ public final class WorkspaceTools {
             public ToolResult execute(ToolExecContext ctx, String argumentsJson) {
                 JsonNode args = om.readTree(argumentsJson);
                 String path = optString(args, "path", "");
-                Optional<WorkspaceFileContent> contentOpt = fs.readFile(ctx.userId(), path);
+                Optional<WorkspaceFileContent> contentOpt = fs.readFile(ctx.userId(), ctx.assistantId(), path);
                 if (contentOpt.isEmpty()) {
                     return ToolResult.failed("File not found: " + path);
                 }
@@ -161,7 +161,7 @@ public final class WorkspaceTools {
                 String path = optString(args, "path", "");
                 String content = optString(args, "content", "");
                 String etag = optNullableString(args, "expected_etag");
-                WorkspaceNode saved = fs.writeTextFile(ctx.userId(), path, content, etag);
+                WorkspaceNode saved = fs.writeTextFile(ctx.userId(), ctx.assistantId(), path, content, etag);
                 Map<String, Object> out = new LinkedHashMap<>();
                 out.put("path", saved.path());
                 out.put("etag", saved.etag());
@@ -206,7 +206,7 @@ public final class WorkspaceTools {
                 if (oldText.isEmpty()) {
                     return ToolResult.failed("old_text must not be empty");
                 }
-                Optional<WorkspaceFileContent> existingOpt = fs.readFile(ctx.userId(), path);
+                Optional<WorkspaceFileContent> existingOpt = fs.readFile(ctx.userId(), ctx.assistantId(), path);
                 if (existingOpt.isEmpty()) {
                     return ToolResult.failed("File not found: " + path);
                 }
@@ -218,7 +218,7 @@ public final class WorkspaceTools {
                 String updatedText = replaceAll
                         ? original.replace(oldText, newText)
                         : replaceFirstLiteral(original, oldText, newText);
-                WorkspaceNode saved = fs.writeTextFile(ctx.userId(), path, updatedText, existing.node().etag());
+                WorkspaceNode saved = fs.writeTextFile(ctx.userId(), ctx.assistantId(), path, updatedText, existing.node().etag());
                 return ToolResult.ok(om.writeValueAsString(Map.of(
                         "path", saved.path(),
                         "etag", saved.etag(),
@@ -254,7 +254,7 @@ public final class WorkspaceTools {
                 JsonNode args = om.readTree(argumentsJson);
                 String path = optString(args, "path", "");
                 boolean recursive = args.has("recursive") && args.get("recursive").asBoolean(false);
-                int count = fs.delete(ctx.userId(), path, recursive);
+                int count = fs.delete(ctx.userId(), ctx.assistantId(), path, recursive);
                 return ToolResult.ok(om.writeValueAsString(Map.of("path", path, "deleted_count", count)));
             }
         };
@@ -289,7 +289,7 @@ public final class WorkspaceTools {
                 String pattern = optString(args, "pattern", "");
                 String path = optString(args, "path", "");
                 int maxMatches = optInt(args, "max_matches", 50);
-                List<WorkspaceSearchHit> hits = fs.grep(ctx.userId(), path, pattern, maxMatches);
+                List<WorkspaceSearchHit> hits = fs.grep(ctx.userId(), ctx.assistantId(), path, pattern, maxMatches);
                 List<Map<String, Object>> serialized = hits.stream()
                         .map(h -> Map.<String, Object>of(
                                 "path", h.node().path(),

@@ -27,17 +27,18 @@ class WorkspaceToolsTest {
     void allSixWorkspaceToolsOperateEndToEndThroughDefaultToolDispatcher() {
         ObjectMapper mapper = new ObjectMapper();
         SimpleRepo repo = new SimpleRepo();
-        ManagedWorkspaceFileSystem fs = new ManagedWorkspaceFileSystem(repo, new InMemoryObjectStorage(), null, mapper);
+        ManagedWorkspaceFileSystem fs = new ManagedWorkspaceFileSystem(repo, new InMemoryObjectStorage());
         DefaultToolRegistry registry = new DefaultToolRegistry();
         WorkspaceTools.registerAll(registry, fs, mapper);
 
         assertThat(registry.listSpecs()).hasSize(6);
-        DefaultToolDispatcher dispatcher = new DefaultToolDispatcher(registry, null, null, null, null, mapper);
+        DefaultToolDispatcher dispatcher = new DefaultToolDispatcher(registry, null, null, null, mapper);
 
         UUID userId = UUID.randomUUID();
+        UUID assistantId = UUID.randomUUID();
         ToolExecContext ctx = new ToolExecContext(
-                userId, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
-                1, 1, UUID.randomUUID(), "main", "manage workspace");
+                userId, assistantId, UUID.randomUUID(), UUID.randomUUID(),
+                0, 1, 1, UUID.randomUUID(), "main", "manage workspace");
 
         ToolResult writeRes = dispatcher.execute(ctx, "workspace_write",
                 "{\"path\":\"weekly-plan.md\",\"content\":\"# Plan\\n- Build prototype\\n- Walk\\n\"}", 0);
@@ -62,56 +63,63 @@ class WorkspaceToolsTest {
 
         ToolResult delRes = dispatcher.execute(ctx, "workspace_delete", "{\"path\":\"weekly-plan.md\"}", 5);
         assertThat(delRes.error()).isFalse();
-        assertThat(fs.readFile(userId, "weekly-plan.md")).isEmpty();
+        assertThat(fs.readFile(userId, assistantId, "weekly-plan.md")).isEmpty();
     }
 
     private static final class SimpleRepo implements WorkspaceNodeRepository {
         private final Map<String, WorkspaceNode> map = new ConcurrentHashMap<>();
 
-        @Override
-        public Optional<WorkspaceNode> findActiveByPath(UUID u, String p) {
-            return Optional.ofNullable(map.get(u + ":" + PathNormalizer.normalizeNonRoot(p)));
+        private static String key(UUID u, UUID a, String p) {
+            return u + ":" + a + ":" + p;
         }
 
         @Override
-        public List<WorkspaceNode> listChildren(UUID u, String parent) {
+        public Optional<WorkspaceNode> findActiveByPath(UUID u, UUID a, String p) {
+            return Optional.ofNullable(map.get(key(u, a, PathNormalizer.normalizeNonRoot(p))));
+        }
+
+        @Override
+        public List<WorkspaceNode> listChildren(UUID u, UUID a, String parent) {
             String np = PathNormalizer.normalizeAllowRoot(parent);
             return map.values().stream()
-                    .filter(n -> n.userId().equals(u) && n.parentPath().equals(np))
+                    .filter(n -> n.userId().equals(u) && n.assistantId().equals(a) && n.parentPath().equals(np))
                     .sorted(Comparator.comparing(WorkspaceNode::name))
                     .toList();
         }
 
         @Override
-        public WorkspaceNode upsertDirectory(UUID u, String p) {
+        public WorkspaceNode upsertDirectory(UUID u, UUID a, String p) {
             String np = PathNormalizer.normalizeNonRoot(p);
-            return map.computeIfAbsent(u + ":" + np, k -> new WorkspaceNode(
-                    UUID.randomUUID(), u, np, PathNormalizer.parentPath(np), PathNormalizer.fileName(np),
+            return map.computeIfAbsent(key(u, a, np), k -> new WorkspaceNode(
+                    UUID.randomUUID(), u, a, np, PathNormalizer.parentPath(np), PathNormalizer.fileName(np),
                     WorkspaceNodeType.DIRECTORY, "inode/directory", 0, "", 1, "", "", Instant.now(), Instant.now()));
         }
 
         @Override
-        public WorkspaceNode upsertFile(UUID u, String p, String mime, long size, String etag, String expected, String key, String preview) {
+        public WorkspaceNode upsertFile(
+                UUID u, UUID a, String p, String mime, long size, String etag, String expected, String key, String preview) {
             String np = PathNormalizer.normalizeNonRoot(p);
-            WorkspaceNode cur = map.get(u + ":" + np);
+            String k = key(u, a, np);
+            WorkspaceNode cur = map.get(k);
             if (cur != null && expected != null && !expected.equals(cur.etag())) {
                 throw new IllegalStateException("etag mismatch");
             }
             long ver = cur == null ? 1L : cur.version() + 1L;
             WorkspaceNode saved = new WorkspaceNode(
                     cur == null ? UUID.randomUUID() : cur.id(),
-                    u, np, PathNormalizer.parentPath(np), PathNormalizer.fileName(np),
+                    u, a, np, PathNormalizer.parentPath(np), PathNormalizer.fileName(np),
                     WorkspaceNodeType.FILE, mime, size, etag, ver, key, preview,
                     cur == null ? Instant.now() : cur.createdAt(), Instant.now());
-            map.put(u + ":" + np, saved);
+            map.put(k, saved);
             return saved;
         }
 
         @Override
-        public int softDeleteSubtree(UUID u, String p) {
+        public int softDeleteSubtree(UUID u, UUID a, String p) {
             String np = PathNormalizer.normalizeNonRoot(p);
             List<String> keys = map.entrySet().stream()
                     .filter(e -> e.getValue().userId().equals(u)
+                            && e.getValue().assistantId().equals(a)
                             && (e.getValue().path().equals(np) || e.getValue().path().startsWith(np + "/")))
                     .map(Map.Entry::getKey)
                     .toList();
@@ -120,20 +128,22 @@ class WorkspaceToolsTest {
         }
 
         @Override
-        public List<WorkspaceNode> listSubtree(UUID u, String prefix) {
+        public List<WorkspaceNode> listSubtree(UUID u, UUID a, String prefix) {
             String np = PathNormalizer.normalizeAllowRoot(prefix);
             return map.values().stream()
-                    .filter(n -> n.userId().equals(u) && (np.isEmpty() || n.path().equals(np) || n.path().startsWith(np + "/")))
+                    .filter(n -> n.userId().equals(u)
+                            && n.assistantId().equals(a)
+                            && (np.isEmpty() || n.path().equals(np) || n.path().startsWith(np + "/")))
                     .toList();
         }
 
         @Override
-        public List<WorkspaceNode> searchByPathOrPreview(UUID u, String q, int limit) {
+        public List<WorkspaceNode> searchByPathOrPreview(UUID u, UUID a, String q, int limit) {
             return List.of();
         }
 
         @Override
-        public WorkspaceNode moveSubtree(UUID u, String from, String to) {
+        public WorkspaceNode moveSubtree(UUID u, UUID a, String from, String to) {
             throw new UnsupportedOperationException();
         }
     }

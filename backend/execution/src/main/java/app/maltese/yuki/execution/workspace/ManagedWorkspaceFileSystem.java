@@ -1,8 +1,6 @@
 package app.maltese.yuki.execution.workspace;
 
 import app.maltese.yuki.common.crypto.PathNormalizer;
-import app.maltese.yuki.domain.agent.RunEventPublisher;
-import app.maltese.yuki.domain.agent.RunEventType;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 import app.maltese.yuki.domain.workspace.ObjectStoragePort;
 import app.maltese.yuki.domain.workspace.WorkspaceFileContent;
@@ -12,25 +10,22 @@ import app.maltese.yuki.domain.workspace.WorkspaceNodeRepository;
 import app.maltese.yuki.domain.workspace.WorkspaceNodeType;
 import app.maltese.yuki.domain.workspace.WorkspaceSearchHit;
 import app.maltese.yuki.domain.workspace.WorkspaceTreeNode;
-import tools.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HexFormat;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
 /**
- * Managed per-user workspace filesystem backed by PostgreSQL {@code workspace_nodes} +
- * RustFS S3 object storage + SHA-256 ETag optimistic locking + real-time SSE tree change events.
+ * Managed per-assistant workspace filesystem backed by PostgreSQL {@code workspace_nodes} +
+ * RustFS S3 object storage + SHA-256 ETag optimistic locking.
  */
 public final class ManagedWorkspaceFileSystem implements WorkspaceFileSystem {
 
@@ -39,38 +34,31 @@ public final class ManagedWorkspaceFileSystem implements WorkspaceFileSystem {
 
     private final WorkspaceNodeRepository repository;
     private final ObjectStoragePort storage;
-    private final RunEventPublisher eventPublisher;
-    private final ObjectMapper mapper;
 
-    public ManagedWorkspaceFileSystem(
-            WorkspaceNodeRepository repository,
-            ObjectStoragePort storage,
-            RunEventPublisher eventPublisher,
-            ObjectMapper mapper) {
+    public ManagedWorkspaceFileSystem(WorkspaceNodeRepository repository, ObjectStoragePort storage) {
         this.repository = DomainPreconditions.requireNonNull(repository, "repository");
         this.storage = DomainPreconditions.requireNonNull(storage, "storage");
-        this.eventPublisher = eventPublisher == null ? RunEventPublisher.noop() : eventPublisher;
-        this.mapper = mapper == null ? new ObjectMapper() : mapper;
     }
 
     @Override
-    public List<WorkspaceTreeNode> listTree(UUID userId, String path, int depth) {
+    public List<WorkspaceTreeNode> listTree(UUID userId, UUID assistantId, String path, int depth) {
         DomainPreconditions.requireNonNull(userId, "userId");
+        DomainPreconditions.requireNonNull(assistantId, "assistantId");
         String normalized = PathNormalizer.normalizeAllowRoot(path);
         int boundedDepth = Math.max(1, Math.min(8, depth <= 0 ? 2 : depth));
-        return buildChildren(userId, normalized, boundedDepth);
+        return buildChildren(userId, assistantId, normalized, boundedDepth);
     }
 
-    private List<WorkspaceTreeNode> buildChildren(UUID userId, String parentPath, int remainingDepth) {
-        List<WorkspaceNode> children = repository.listChildren(userId, parentPath);
+    private List<WorkspaceTreeNode> buildChildren(UUID userId, UUID assistantId, String parentPath, int remainingDepth) {
+        List<WorkspaceNode> children = repository.listChildren(userId, assistantId, parentPath);
         List<WorkspaceTreeNode> result = new ArrayList<>(children.size());
         for (WorkspaceNode child : children) {
             if (child.nodeType() == WorkspaceNodeType.DIRECTORY) {
                 if (remainingDepth > 1) {
-                    List<WorkspaceTreeNode> sub = buildChildren(userId, child.path(), remainingDepth - 1);
+                    List<WorkspaceTreeNode> sub = buildChildren(userId, assistantId, child.path(), remainingDepth - 1);
                     result.add(WorkspaceTreeNode.from(child, !sub.isEmpty(), sub));
                 } else {
-                    boolean hasKids = !repository.listChildren(userId, child.path()).isEmpty();
+                    boolean hasKids = !repository.listChildren(userId, assistantId, child.path()).isEmpty();
                     result.add(WorkspaceTreeNode.from(child, hasKids, List.of()));
                 }
             } else {
@@ -81,10 +69,11 @@ public final class ManagedWorkspaceFileSystem implements WorkspaceFileSystem {
     }
 
     @Override
-    public Optional<WorkspaceFileContent> readFile(UUID userId, String path) {
+    public Optional<WorkspaceFileContent> readFile(UUID userId, UUID assistantId, String path) {
         DomainPreconditions.requireNonNull(userId, "userId");
+        DomainPreconditions.requireNonNull(assistantId, "assistantId");
         String normalized = PathNormalizer.normalizeNonRoot(path);
-        Optional<WorkspaceNode> nodeOpt = repository.findActiveByPath(userId, normalized);
+        Optional<WorkspaceNode> nodeOpt = repository.findActiveByPath(userId, assistantId, normalized);
         if (nodeOpt.isEmpty()) {
             return Optional.empty();
         }
@@ -101,105 +90,85 @@ public final class ManagedWorkspaceFileSystem implements WorkspaceFileSystem {
     }
 
     @Override
-    public WorkspaceNode writeTextFile(UUID userId, String path, String content, String expectedEtag) {
+    public WorkspaceNode writeTextFile(UUID userId, UUID assistantId, String path, String content, String expectedEtag) {
         String normalized = PathNormalizer.normalizeNonRoot(path);
         byte[] bytes = (content == null ? "" : content).getBytes(StandardCharsets.UTF_8);
-        return writeBinaryFile(userId, normalized, bytes, guessMimeType(normalized), expectedEtag);
+        return writeBinaryFile(userId, assistantId, normalized, bytes, guessMimeType(normalized), expectedEtag);
     }
 
     @Override
     public WorkspaceNode writeBinaryFile(
-            UUID userId, String path, byte[] bytes, String mimeType, String expectedEtag) {
+            UUID userId, UUID assistantId, String path, byte[] bytes, String mimeType, String expectedEtag) {
         DomainPreconditions.requireNonNull(userId, "userId");
+        DomainPreconditions.requireNonNull(assistantId, "assistantId");
         String normalized = PathNormalizer.normalizeNonRoot(path);
         byte[] safeBytes = bytes == null ? new byte[0] : bytes;
         if (safeBytes.length > MAX_FILE_BYTES) {
             throw new IllegalArgumentException("file exceeds maximum allowed size of " + MAX_FILE_BYTES + " bytes");
         }
 
-        boolean existedBefore = repository.findActiveByPath(userId, normalized).isPresent();
-        List<Map<String, Object>> changes = new ArrayList<>();
-        ensureParentDirectories(userId, normalized, changes);
+        ensureParentDirectories(userId, assistantId, normalized);
 
         String effectiveMime = (mimeType == null || mimeType.isBlank()) ? guessMimeType(normalized) : mimeType;
         String newEtag = sha256Hex(safeBytes);
-        String storageKey = "workspaces/" + userId + "/" + UUID.randomUUID() + "-" + newEtag.substring(0, 12);
+        String storageKey = "workspaces/" + userId + "/" + assistantId + "/"
+                + UUID.randomUUID() + "-" + newEtag.substring(0, 12);
         String preview = isTextMime(effectiveMime) ? buildPreview(safeBytes) : "";
 
         storage.putObject(storageKey, safeBytes, effectiveMime);
-        WorkspaceNode saved;
         try {
-            saved = repository.upsertFile(
-                    userId, normalized, effectiveMime, safeBytes.length, newEtag, expectedEtag, storageKey, preview);
+            return repository.upsertFile(
+                    userId, assistantId, normalized, effectiveMime, safeBytes.length,
+                    newEtag, expectedEtag, storageKey, preview);
         } catch (RuntimeException ex) {
             storage.deleteObject(storageKey);
             throw ex;
         }
-
-        changes.add(changeEntry(
-                saved.path(), saved.parentPath(), saved.nodeType(),
-                existedBefore ? "updated" : "created", saved.etag()));
-        publishChanges(userId, changes);
-        return saved;
     }
 
     @Override
-    public WorkspaceNode mkdir(UUID userId, String path) {
+    public WorkspaceNode mkdir(UUID userId, UUID assistantId, String path) {
         DomainPreconditions.requireNonNull(userId, "userId");
+        DomainPreconditions.requireNonNull(assistantId, "assistantId");
         String normalized = PathNormalizer.normalizeNonRoot(path);
-        List<Map<String, Object>> changes = new ArrayList<>();
-        ensureParentDirectories(userId, normalized, changes);
-        boolean existed = repository.findActiveByPath(userId, normalized).isPresent();
-        WorkspaceNode dir = repository.upsertDirectory(userId, normalized);
-        if (!existed) {
-            changes.add(changeEntry(dir.path(), dir.parentPath(), WorkspaceNodeType.DIRECTORY, "created", ""));
-            publishChanges(userId, changes);
-        }
-        return dir;
+        ensureParentDirectories(userId, assistantId, normalized);
+        return repository.upsertDirectory(userId, assistantId, normalized);
     }
 
     @Override
-    public WorkspaceNode move(UUID userId, String fromPath, String toPath) {
+    public WorkspaceNode move(UUID userId, UUID assistantId, String fromPath, String toPath) {
         DomainPreconditions.requireNonNull(userId, "userId");
+        DomainPreconditions.requireNonNull(assistantId, "assistantId");
         String src = PathNormalizer.normalizeNonRoot(fromPath);
         String dst = PathNormalizer.normalizeNonRoot(toPath);
-        List<Map<String, Object>> changes = new ArrayList<>();
-        ensureParentDirectories(userId, dst, changes);
-
-        WorkspaceNode moved = repository.moveSubtree(userId, src, dst);
-        changes.add(changeEntry(src, PathNormalizer.parentPath(src), moved.nodeType(), "deleted", ""));
-        changes.add(changeEntry(moved.path(), moved.parentPath(), moved.nodeType(), "moved", moved.etag()));
-        publishChanges(userId, changes);
-        return moved;
+        ensureParentDirectories(userId, assistantId, dst);
+        return repository.moveSubtree(userId, assistantId, src, dst);
     }
 
     @Override
-    public int delete(UUID userId, String path, boolean recursive) {
+    public int delete(UUID userId, UUID assistantId, String path, boolean recursive) {
         DomainPreconditions.requireNonNull(userId, "userId");
+        DomainPreconditions.requireNonNull(assistantId, "assistantId");
         String normalized = PathNormalizer.normalizeNonRoot(path);
-        WorkspaceNode target = repository.findActiveByPath(userId, normalized)
+        WorkspaceNode target = repository.findActiveByPath(userId, assistantId, normalized)
                 .orElseThrow(() -> new IllegalStateException("path not found: " + normalized));
 
         if (target.nodeType() == WorkspaceNodeType.DIRECTORY && !recursive) {
-            if (!repository.listChildren(userId, normalized).isEmpty()) {
+            if (!repository.listChildren(userId, assistantId, normalized).isEmpty()) {
                 throw new IllegalStateException("directory is not empty (pass recursive=true): " + normalized);
             }
         }
-        int deleted = repository.softDeleteSubtree(userId, normalized);
-        if (deleted > 0) {
-            publishChanges(userId, List.of(
-                    changeEntry(target.path(), target.parentPath(), target.nodeType(), "deleted", "")));
-        }
-        return deleted;
+        return repository.softDeleteSubtree(userId, assistantId, normalized);
     }
 
     @Override
-    public List<WorkspaceSearchHit> search(UUID userId, String query, int limit) {
+    public List<WorkspaceSearchHit> search(UUID userId, UUID assistantId, String query, int limit) {
         DomainPreconditions.requireNonNull(userId, "userId");
+        DomainPreconditions.requireNonNull(assistantId, "assistantId");
         if (query == null || query.isBlank()) {
             return List.of();
         }
-        List<WorkspaceNode> nodes = repository.searchByPathOrPreview(userId, query, limit);
+        List<WorkspaceNode> nodes = repository.searchByPathOrPreview(userId, assistantId, query, limit);
         List<WorkspaceSearchHit> hits = new ArrayList<>(nodes.size());
         for (WorkspaceNode node : nodes) {
             String snippet = extractSnippet(node.textPreview(), query);
@@ -209,8 +178,9 @@ public final class ManagedWorkspaceFileSystem implements WorkspaceFileSystem {
     }
 
     @Override
-    public List<WorkspaceSearchHit> grep(UUID userId, String pathPrefix, String pattern, int maxMatches) {
+    public List<WorkspaceSearchHit> grep(UUID userId, UUID assistantId, String pathPrefix, String pattern, int maxMatches) {
         DomainPreconditions.requireNonNull(userId, "userId");
+        DomainPreconditions.requireNonNull(assistantId, "assistantId");
         DomainPreconditions.requireNonBlank(pattern, "pattern");
         int limit = Math.max(1, Math.min(200, maxMatches <= 0 ? 50 : maxMatches));
 
@@ -221,7 +191,7 @@ public final class ManagedWorkspaceFileSystem implements WorkspaceFileSystem {
             compiled = Pattern.compile(Pattern.quote(pattern), Pattern.CASE_INSENSITIVE);
         }
 
-        List<WorkspaceNode> nodes = repository.listSubtree(userId, pathPrefix == null ? "" : pathPrefix);
+        List<WorkspaceNode> nodes = repository.listSubtree(userId, assistantId, pathPrefix == null ? "" : pathPrefix);
         List<WorkspaceSearchHit> hits = new ArrayList<>();
         for (WorkspaceNode node : nodes) {
             if (hits.size() >= limit) {
@@ -230,7 +200,7 @@ public final class ManagedWorkspaceFileSystem implements WorkspaceFileSystem {
             if (node.nodeType() != WorkspaceNodeType.FILE || !isTextMime(node.mimeType())) {
                 continue;
             }
-            Optional<WorkspaceFileContent> contentOpt = readFile(userId, node.path());
+            Optional<WorkspaceFileContent> contentOpt = readFile(userId, assistantId, node.path());
             if (contentOpt.isEmpty()) {
                 continue;
             }
@@ -244,7 +214,7 @@ public final class ManagedWorkspaceFileSystem implements WorkspaceFileSystem {
         return hits;
     }
 
-    private void ensureParentDirectories(UUID userId, String normalizedPath, List<Map<String, Object>> changes) {
+    private void ensureParentDirectories(UUID userId, UUID assistantId, String normalizedPath) {
         String parent = PathNormalizer.parentPath(normalizedPath);
         if (parent.isEmpty()) {
             return;
@@ -257,31 +227,10 @@ public final class ManagedWorkspaceFileSystem implements WorkspaceFileSystem {
             }
             current.append(seg);
             String dirPath = current.toString();
-            if (repository.findActiveByPath(userId, dirPath).isEmpty()) {
-                WorkspaceNode created = repository.upsertDirectory(userId, dirPath);
-                changes.add(changeEntry(
-                        created.path(), created.parentPath(), WorkspaceNodeType.DIRECTORY, "created", ""));
+            if (repository.findActiveByPath(userId, assistantId, dirPath).isEmpty()) {
+                repository.upsertDirectory(userId, assistantId, dirPath);
             }
         }
-    }
-
-    private void publishChanges(UUID userId, List<Map<String, Object>> changes) {
-        if (changes.isEmpty()) {
-            return;
-        }
-        String json = mapper.writeValueAsString(Map.of("changes", changes));
-        eventPublisher.publishUserEvent(userId, RunEventType.WORKSPACE_TREE_CHANGED, json);
-    }
-
-    private static Map<String, Object> changeEntry(
-            String path, String parentPath, WorkspaceNodeType type, String action, String etag) {
-        Map<String, Object> m = new LinkedHashMap<>();
-        m.put("path", path);
-        m.put("parent_path", parentPath);
-        m.put("node_type", type.wireValue());
-        m.put("action", action);
-        m.put("etag", etag == null ? "" : etag);
-        return m;
     }
 
     public static String guessMimeType(String path) {

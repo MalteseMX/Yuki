@@ -1,7 +1,5 @@
 package app.maltese.yuki.execution.tool;
 
-import app.maltese.yuki.domain.agent.RunEventPublisher;
-import app.maltese.yuki.domain.agent.RunEventType;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 import app.maltese.yuki.domain.tool.NewToolCall;
 import app.maltese.yuki.domain.tool.ReviewDecisionType;
@@ -18,9 +16,7 @@ import app.maltese.yuki.domain.tool.ToolRisk;
 import app.maltese.yuki.domain.tool.ToolSpec;
 import tools.jackson.databind.ObjectMapper;
 
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -40,24 +36,19 @@ public final class DefaultToolDispatcher implements ToolDispatcher {
     private final ToolCallRepository toolCallRepository;
     private final ToolAvcEvaluator avcEvaluator;
     private final ToolReviewer reviewer;
-    private final RunEventPublisher eventPublisher;
     private final JsonSchemaValidator schemaValidator;
-    private final ObjectMapper mapper;
 
     public DefaultToolDispatcher(
             ToolRegistry registry,
             ToolCallRepository toolCallRepository,
             ToolAvcEvaluator avcEvaluator,
             ToolReviewer reviewer,
-            RunEventPublisher eventPublisher,
             ObjectMapper mapper) {
         this.registry = DomainPreconditions.requireNonNull(registry, "registry");
         this.toolCallRepository = toolCallRepository;
         this.avcEvaluator = avcEvaluator;
         this.reviewer = reviewer;
-        this.eventPublisher = eventPublisher == null ? RunEventPublisher.noop() : eventPublisher;
-        this.mapper = mapper == null ? new ObjectMapper() : mapper;
-        this.schemaValidator = new JsonSchemaValidator(this.mapper);
+        this.schemaValidator = new JsonSchemaValidator(mapper == null ? new ObjectMapper() : mapper);
     }
 
     @Override
@@ -82,7 +73,7 @@ public final class DefaultToolDispatcher implements ToolDispatcher {
             toolCallRepository.create(new NewToolCall(
                     context.toolCallId(),
                     context.userId(),
-                    context.conversationId(),
+                    context.assistantId(),
                     context.runId(),
                     context.epoch(),
                     context.stepNo(),
@@ -110,7 +101,6 @@ public final class DefaultToolDispatcher implements ToolDispatcher {
                 String reason = avc.reason() == null || avc.reason().isBlank()
                         ? "Blocked by risk policy rule: " + avc.rule()
                         : avc.reason();
-                publishReviewed(context, spec.name(), ReviewDecisionType.DENY, reason);
                 completeRecord(context.toolCallId(), ToolCallStatus.BLOCKED_BY_REVIEWER,
                         ReviewDecisionType.DENY, reason, reason, startMs);
                 return ToolResult.failed("Blocked by policy: " + reason);
@@ -125,9 +115,7 @@ public final class DefaultToolDispatcher implements ToolDispatcher {
         String reviewReason = "";
         if (requireReview) {
             if (reviewer == null) {
-                // Platform Invariant #8: fail-closed when review is required but reviewer is unavailable.
                 String reason = "Tool requires safety review but no reviewer is configured";
-                publishReviewed(context, spec.name(), ReviewDecisionType.DENY, reason);
                 completeRecord(context.toolCallId(), ToolCallStatus.BLOCKED_BY_REVIEWER,
                         ReviewDecisionType.DENY, reason, reason, startMs);
                 return ToolResult.failed("Blocked by reviewer: " + reason);
@@ -137,7 +125,6 @@ public final class DefaultToolDispatcher implements ToolDispatcher {
                 decision = reviewer.review(context, spec.name(), safeArgs);
             } catch (RuntimeException ex) {
                 String reason = "Reviewer unavailable (fail-closed): " + ex.getMessage();
-                publishReviewed(context, spec.name(), ReviewDecisionType.DENY, reason);
                 completeRecord(context.toolCallId(), ToolCallStatus.BLOCKED_BY_REVIEWER,
                         ReviewDecisionType.DENY, reason, reason, startMs);
                 return ToolResult.failed("Blocked by reviewer: " + reason);
@@ -146,14 +133,12 @@ public final class DefaultToolDispatcher implements ToolDispatcher {
                 String reason = decision == null || decision.reason() == null
                         ? "Denied by safety reviewer"
                         : decision.reason();
-                publishReviewed(context, spec.name(), ReviewDecisionType.DENY, reason);
                 completeRecord(context.toolCallId(), ToolCallStatus.BLOCKED_BY_REVIEWER,
                         ReviewDecisionType.DENY, reason, reason, startMs);
                 return ToolResult.failed("Blocked by reviewer: " + reason);
             }
             reviewDecision = ReviewDecisionType.ALLOW;
             reviewReason = decision.reason() == null ? "" : decision.reason();
-            publishReviewed(context, spec.name(), ReviewDecisionType.ALLOW, reviewReason);
         }
 
         // 4. Execute concrete handler
@@ -180,17 +165,5 @@ public final class DefaultToolDispatcher implements ToolDispatcher {
         }
         int durationMs = (int) Math.max(0L, System.currentTimeMillis() - startMs);
         toolCallRepository.complete(toolCallId, status, reviewDecision, reviewReason, output, durationMs);
-    }
-
-    private void publishReviewed(
-            ToolExecContext context, String toolName, ReviewDecisionType decision, String reason) {
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("root_run_id", context.rootRunId().toString());
-        data.put("run_id", context.runId().toString());
-        data.put("tool_call_id", context.toolCallId().toString());
-        data.put("tool_name", toolName);
-        data.put("decision", decision.wireValue());
-        data.put("reason", reason == null ? "" : reason);
-        eventPublisher.publishRunEvent(context.rootRunId(), RunEventType.RUN_TOOL_REVIEWED, mapper.writeValueAsString(data));
     }
 }

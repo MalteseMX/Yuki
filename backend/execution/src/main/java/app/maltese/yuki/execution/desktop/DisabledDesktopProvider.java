@@ -16,7 +16,7 @@ public final class DisabledDesktopProvider implements DesktopProvider {
     }
 
     @Override
-    public ViewerTicket issueViewerTicket(UUID userId) {
+    public ViewerTicket issueViewerTicket(UUID userId, UUID assistantId) {
         throw new UnsupportedOperationException("Cloud desktop is disabled (yuki.desktop.enabled=false)");
     }
 }
