@@ -42,7 +42,7 @@
   - `role (user / assistant / system_event)`
   - `sender_type (user / send_message_tool / system)`
   - `run_id (NULLABLE UUID FK -> agent_runs)`, `tool_call_id (NULLABLE UUID)`
-  - `content_text (TEXT)`, `parts_json (JSONB DEFAULT '[]')`（有序存储 `text`, `image`, `file`, `audio`, `web_sources`, `desktop_entry`, `context_boundary`）
+  - `content_text (TEXT)`, `parts_json (JSONB DEFAULT '[]')`（有序存储 `text`, `image`, `file`, `audio`, `web_sources`, `desktop_entry`, `context_boundary`, `approval_request`）
   - `reply_to_seq (NULLABLE BIGINT)`, `created_at`, `updated_at`
   - 索引：`(assistant_id, seq ASC)`
 - **`assistant_schedules`**：
@@ -82,7 +82,7 @@
   - `parent_tool_call_id (NULLABLE FK -> tool_calls)`, `program_call_index (NULLABLE INT)`
   - `provider_call_id (TEXT DEFAULT '')`, `tool_name (TEXT NOT NULL)`, `arguments_json (JSONB NOT NULL)`
   - `status (running / succeeded / failed / blocked_by_reviewer / outcome_unknown)`
-  - `review_decision (skipped / allow / deny)`, `review_reason (TEXT)`
+  - `review_decision (skipped / allow / deny / escalate_to_user)`, `review_reason (TEXT)`
   - `output_content (TEXT)`, `inspect_assets (JSONB DEFAULT '[]')`, `duration_ms (INT)`, `started_at`, `finished_at`
   - 部分唯一索引：`UNIQUE (parent_tool_call_id, program_call_index) WHERE parent_tool_call_id IS NOT NULL`
 - **`agent_program_steps`**：
@@ -115,6 +115,12 @@
 
 ### 1.7 风控、审计、Debezium CDC Outbox 与云桌面预留
 - **`risk_policies`**：`version (BIGSERIAL PK)`, `active (BOOLEAN)`, `spec_json (JSONB NOT NULL)`, `note`, `created_by`, `created_at`
+- **`tool_approvals`**（高危敏感操作用户气泡审批单，冻结参数哈希防掉包）：
+  - `id (UUID PK)`, `user_id (FK)`, `assistant_id (FK)`, `run_id (FK -> agent_runs)`, `tool_call_id (FK -> tool_calls)`
+  - `tool_name (TEXT NOT NULL)`, `arguments_json (JSONB NOT NULL)`, `arguments_sha256 (TEXT NOT NULL)`
+  - `risk_level (low / medium / high / critical)`, `user_summary (TEXT NOT NULL)`, `reason (TEXT DEFAULT '')`
+  - `status (pending / approved / rejected / expired)`, `decided_note (TEXT DEFAULT '')`, `decided_at (TIMESTAMPTZ)`, `expires_at (TIMESTAMPTZ NOT NULL)`, `created_at`
+  - 索引：`(user_id, assistant_id, status, created_at DESC)` 与 `(status, expires_at ASC) WHERE status = 'pending'`
 - **`audit_events`**：核心高优先级审计索引表（全量高频明细直发 Kafka 进 ClickHouse + RustFS）
 - **`outbox_events`**（Debezium Outbox Event Router 专用表，采用**同事务 `INSERT + DELETE` 零膨胀模式**，仅由 PostgreSQL `pgoutput` WAL 捕获，应用层不轮询）：
   - `id (UUID PK)`, `aggregate_type (assistant.dispatch / memory.index / push.outbound)`, `aggregate_id`, `partition_key`, `event_type`, `schema_version`, `user_id`, `trace_id`, `payload (TEXT NOT NULL)`, `created_at`

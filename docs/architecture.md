@@ -30,8 +30,8 @@ Yuki 是一个可自部署、长期在线的多助手（Multi-Assistant）个人
 5. **L1 Core Memory 增量 Delta 注入**：新 Epoch 首步注入当前助手的 Baseline，后续步骤仅按 `last_injected_core_rev` 注入 Delta 变更，禁止每步全量 dump，保护 Prompt Cache 命中率。
 6. **软步数警告而非硬截断**：默认 `soft_step_warn = 500` 注入策略反思提醒，`500 + hard_step_grace(50) = 550` 步触发 `force_stopped`。
 7. **防透支金融级 TCC 计费**：主对话 LLM、联网检索与沙箱调用必经 **Reserve（预冻结）→ Settle（按实耗多退少补）→ Release（异常释放）**；所有余额变动为不可变带符号微美元流水（`delta_usd_micros`），严禁直接覆写余额。
-8. **Fail-Closed 安全门控**：所有工具执行前必经内存静态 AVC 预检；命中高危工具或策略升级时经 LLM Review Agent 审核，解析失败或调用异常一律拒绝。
-9. **单层 Sub-Agent 权限收缩**：子分身固定 `depth = 1`（禁止二次派生），无长期记忆写入权与对外 `send_message` 权限，所有 Token 与成本统一归因到 `root_run_id`。
+8. **三层安全门控与人工审批兜底**：所有工具执行前必经内存静态 AVC 预检（平台红线直接 `HARD_DENY`，不可申请审批）；命中 `REVIEW_REQUIRED` 或敏感规则时经上下文隔离的 `LlmToolReviewer` 自动审批（Fail-Closed，异常/超时绝不放行）；涉及敏感/不可逆操作（如注销账号、删除数据、外部写操作）被自动审批拒绝放行时，冻结参数哈希（`arguments_sha256`）并在用户聊天气泡内弹出「审批选项卡」（`approval_request`），经 Temporal 零线程挂起等待用户点击允许/拒绝。
+9. **单层 Sub-Agent 权限收缩与越界上报**：子分身固定 `depth = 1`（禁止二次派生），绝对禁止 `spawn_subagent`、`send_message` 与长期记忆写入；在主助手派发授权范围内直接走自动审批（高危敏感仍弹用户气泡审批）；超出授权范围的越界请求经 Temporal Signal 上报主助手审批扩权（`ALLOW_SCOPE` / `DENY`），审批通过后仍须通过平台安全门控；所有 Token 与成本统一归因到 `root_run_id`。
 
 ---
 
@@ -89,10 +89,14 @@ Yuki 是一个可自部署、长期在线的多助手（Multi-Assistant）个人
    - 单次 Workflow 执行每 80 步自动 `ContinueAsNew` 防止历史膨胀，空闲 15 分钟自动休眠。
 4. 客户端断线重连后通过 `POST /api/v1/auth/ws-ticket` 重建 `/api/v1/ws` 连接，并调用 `GET /api/v1/sync/delta?cursors=aid:seq,...` 追平断线期间全部漏收消息。
 
-### 4.2 轻量 Sub-Agent 派生（Temporal Child Workflow）
-- 主 Assistant 在 Step 5 发出 `spawn_subagent(mode=parallel|sequential, tasks=[...])`；
+### 4.2 轻量 Sub-Agent 派生与分级审批（Temporal Child Workflow + Signal）
+- 主 Assistant 在 Step 5 发出 `spawn_subagent(mode=parallel|sequential, tasks=[...])` 并为每个子任务签发最小权限范围；
 - `AssistantLoopWorkflow` 识别待派发子任务，通过 Temporal `ChildWorkflow`（`SubAgentWorkflow`）执行并行扇出与 `Promise.allOf` 扇入汇聚；
-- 每个子分身运行在临时隔离上下文中（仅携带精简 Task Brief + 只读/受限工具白名单，无长期记忆写入权，无 `send_message` 权限，`depth = 1` 禁止二次派生）；
+- 每个子分身运行在临时隔离上下文中（仅携带精简 Task Brief + 授权范围，硬禁止 `spawn_subagent`、`send_message` 与长期记忆写入，`depth = 1` 禁止二次派生）；
+- **分级审批**：
+  - 授权范围内工具调用直接走统一安全门控（`静态 AVC → LlmToolReviewer 自动审批 → 高危敏感被拒则弹用户气泡审批`），不额外唤醒主助手；
+  - 超出初始授权范围的越界调用，由 `SubAgentWorkflow` 挂起并向主 `AssistantLoopWorkflow` 发送权限审批 Signal，由主助手决策 `ALLOW_ONCE` / `ALLOW_SCOPE` / `DENY`；
+  - 任何需要人类确认的敏感操作（无论主助手还是子分身触发），均冻结 `arguments_sha256` 落库 `tool_approvals`、在聊天时间线插入 `approval_request` 气泡选项卡并挂起 Temporal Workflow，等待用户点击允许/拒绝（或超时自动 Fail-Closed 拒绝）；
 - 主 Assistant 取消时 Temporal 自动级联取消全部运行中的子分身；子分身产生的 Token 消耗与遥测 Span 统一通过 `root_run_id` 归因。
 
 ### 4.3 沙箱工作区与云桌面热点网关解耦

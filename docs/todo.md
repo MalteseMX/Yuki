@@ -115,9 +115,10 @@
 
 ## Phase 6：轻量 Sub-Agent 派生 + PTC 代码编排 + 双层安全风控 + MCP/Tavily
 
-- [ ] **轻量 Sub-Agent 派生（`execution` + `worker`）**
-  - [ ] 在 `execution` 实现 `spawn_subagent` 工具（`parallel` / `sequential`、`maxDepth = 1` 强制封顶、受限只读/工作区工具白名单、禁止写长期记忆与 `send_message`）
-  - [ ] 在 `worker` 实现 Temporal `ChildWorkflow`（`SubAgentWorkflow`）并行扇出与 `Promise.allOf` 扇入汇聚，主 Run 取消级联中止全部子分身，成本按 `root_run_id` 归因
+- [ ] **轻量 Sub-Agent 派生 + 分级审批 + PTC 代码编排 + 双层风控 + MCP/Tavily**
+  - [ ] 在 `execution` 实现 `spawn_subagent` 工具（`parallel` / `sequential`、`maxDepth = 1` 强制封顶、派发时签发最小权限范围、硬禁止 `send_message` 与写长期记忆）
+  - [ ] 在 `worker` 实现 Temporal `ChildWorkflow`（`SubAgentWorkflow`）并行扇出与 `Promise.allOf` 扇入汇聚、越界权限 Signal 上报主助手审批、主 Run 取消级联中止全部子分身，成本按 `root_run_id` 归因
+  - [ ] 实现三层审批链路：内存静态 AVC（`PolicyCache`）→ 上下文隔离 `LlmToolReviewer` 自动审批（Fail-Closed）→ 敏感/不可逆操作落库 `tool_approvals`（冻结 `arguments_sha256`）并在聊天气泡插入 `approval_request` 选项卡 + `POST /api/v1/approvals/{approvalId}/decide` 唤醒 Temporal 续跑
 - [ ] **PTC 代码编排与幂等日志（`execution`）**
   - [ ] 对接 `sandbox/js_runtime` 实现 `grpc-java` 双向流 `ExecuteProgram` 客户端与 `run_code` 工具
   - [ ] 实现 `ProgramJournal`（`agent_program_steps` + 确定性 UUIDv5 `ReserveToolCall` + `outcome_unknown` 防重放）

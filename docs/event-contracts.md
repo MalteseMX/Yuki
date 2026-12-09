@@ -79,7 +79,10 @@ WSS /api/v1/ws?ticket=<one_time_ticket>
 | `run.tool.started` | `runId`, `toolCallId`, `toolName` | 工具调用开始 |
 | `run.tool.finished` | `runId`, `toolCallId`, `toolName`, `status`, `durationMs` | 工具调用结束 |
 | `subagent.started` | `rootRunId`, `runId`, `taskSummary` | 临时 Sub-Agent 子分身启动 |
+| `subagent.permission_requested` | `rootRunId`, `runId`, `toolName`, `reason` | 子分身越界请求主助手审批 |
 | `subagent.completed` | `rootRunId`, `runId`, `status`, `summary` | 临时 Sub-Agent 子分身完成 |
+| `approval.requested` | `approvalId`, `runId`, `toolName`, `riskLevel`, `userSummary`, `reason`, `expiresAt` | 自动审批拒绝敏感操作后发起用户气泡审批 |
+| `approval.resolved` | `approvalId`, `status`, `decidedAt` | 用户允许/拒绝或超时后多端同步关闭气泡按钮 |
 | `run.completed` | `runId`, `usage` | 运行正常完成 |
 | `run.failed` | `runId`, `code`, `error` | 运行异常终止（含余额不足等） |
 | `run.cancelled` | `runId` | 用户主动取消完成 |

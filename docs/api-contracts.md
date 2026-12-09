@@ -56,6 +56,8 @@
 - `POST /api/v1/assistants/{id}/messages` — 发送用户消息（`clientMsgId`, `contentText`, `parts`, `replyToSeq`），同事务落库并通过 Debezium Outbox 派发至 Temporal `AssistantLoopWorkflow`，返回持久化后的 `Message`
 - `POST /api/v1/assistants/{id}/read` — 上报已读游标 `{ lastReadSeq }`，返回 `{ lastReadSeq, unreadCount }` 并广播 `assistant.unread_updated`
 - `POST /api/v1/runs/{runId}/cancel` — 取消运行中的 Agent Run（写 Redis 快通道标志 + Outbox 通知 Temporal 取消并级联中止所有子分身）
+- `GET /api/v1/assistants/{id}/approvals?status=pending` — 查询助手待审批或历史高危工具审批单 `{ items }`
+- `POST /api/v1/approvals/{approvalId}/decide` — 用户在气泡审批选项卡点击允许/拒绝（`{ decision: "approved" | "rejected", note? }`），校验归属与过期时间后更新审批单、广播 `approval.resolved` 并经 Outbox 唤醒挂起的 Temporal 工作流
 
 ---
 
