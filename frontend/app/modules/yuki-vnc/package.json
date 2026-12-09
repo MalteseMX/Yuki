@@ -1,0 +1,8 @@
+{
+  "name": "yuki-vnc",
+  "version": "1.0.0",
+  "description": "Native RFB 3.8 VNC viewer over WebSocket for Yuki cloud desktops",
+  "main": "index.ts",
+  "private": true,
+  "license": "MIT"
+}
