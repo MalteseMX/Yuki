@@ -56,10 +56,10 @@
   - [x] Resilience4j 多 Provider 轮询、熔断与自动 Fallback
   - [x] Redis + Lua RPM/TPM 双层分布式限流（真实 Redis 7 Testcontainers 已验证）
   - [x] `BillingLlmClient` TCC 预冻结/实结/释放装饰器 + `worker` 超期冻结对账
-- [ ] **对齐 `frontend/app` 认证与计费 REST 契约（`api`）**
-  - [ ] `api` 采用默认 `camelCase` JSON + 直出资源体与 `{ code, error }` 错误格式 + `GET /healthz`（同步改造 `frontend/app` 协议字段为 `camelCase`）
-  - [ ] 完善 `/api/v1/auth/*` 与 `/api/v1/me/*`（`identifier` 登录、`username` 注册、多设备 Session 管理、TOTP MFA、邮箱验证/找回密码、OAuth 绑定、`/auth/local-key`、`/auth/ws-ticket`、`/devices/{id}/push-token`）
-  - [ ] 完善 `/api/v1/credits/account`、`GET /api/v1/credits/summary`（月度每日热力图）与 `GET /api/v1/credits/ledger`
+- [x] **对齐 `frontend/app` 认证与计费 REST 契约（`api`）**
+  - [x] `api` 采用默认 `camelCase` JSON + 直出资源体与 `{ code, error }` 错误格式 + `GET /healthz`（同步改造 `frontend/app` 协议字段为 `camelCase`）
+  - [x] 完善核心 `/api/v1/auth/*` 与 `/api/v1/me/*`（`identifier` 登录、`username` 注册、多设备 Session 管理、`/auth/local-key`、`/auth/ws-ticket`、`/devices/{id}/push-token`、`/interests`；TOTP/邮箱验证/OAuth 绑定按需补齐）
+  - [x] 完善 `/api/v1/credits/account`、`GET /api/v1/credits/summary`（月度每日热力图）与 `GET /api/v1/credits/ledger`
 
 **验收标准**：`frontend/app` 登录/注册/刷新 Token/个人资料/余额页与 `yuki-api` 100% 协议兼容。
 
@@ -67,14 +67,14 @@
 
 ## Phase 3：多 Assistant 认知循环 + Temporal + WebSocket 实时推送与增量同步
 
-- [ ] **认知循环引擎适配多 Assistant（`agent`）**
-  - [ ] `ContextAssembler`、`ReminderBuilder`、`ContextCompactor`、`AgentLoopEngine` 切换为按 `assistant_id` 驱动（助手回复经 `send_message` 工具发送，不再强绑定流式正文气泡）
-- [ ] **Temporal Durable Workflow（`worker`）**
-  - [ ] 实现 `AssistantLoopWorkflow`（`assistant-loop:{uid}:{assistantId}`）：消息短窗合并（`coalesce_ms`）、插话 Signal 缓冲、取消 Signal、2s Heartbeat、80 步 `ContinueAsNew`、15m 空闲休眠
-  - [ ] 实现 Kafka `yuki.assistant.dispatch` Consumer → Temporal `SignalWithStart` 幂等派发（承接 Debezium WAL 推送）
-- [ ] **实时 WebSocket Hub 与离线增量同步（`api` + `worker`）**
-  - [ ] 在 `api` 实现 `/api/v1/ws?ticket=...` WebSocket Hub（Redis 一次性 Ticket 鉴权、25s `ping`/`pong`、`ack_read`、基于 Redis Pub/Sub `yuki:{env}:ws:user:{userId}` 跨节点推送）
-  - [ ] 实现 `GET /api/v1/sync/bootstrap`、`GET /api/v1/sync/delta`、多助手 CRUD（含内置模板）、消息收发（`client_msg_id` 幂等）、已读游标更新与 `POST /api/v1/runs/{runId}/cancel`
+- [x] **认知循环引擎适配多 Assistant（`agent`）**
+  - [x] `ContextAssembler`、`ReminderBuilder`、`ContextCompactor`、`AgentLoopEngine` 切换为按 `assistant_id` 驱动（助手回复经 `send_message` 工具发送，不再强绑定流式正文气泡）
+- [x] **Temporal Durable Workflow（`worker`）**
+  - [x] 实现 `AssistantLoopWorkflow`（`assistant-loop:{uid}:{assistantId}`）：消息短窗合并（`coalesce_ms`）、插话 Signal 缓冲、取消 Signal、审批决议 Signal、2s Heartbeat、80 步 `ContinueAsNew`、15m 空闲休眠
+  - [x] 实现 Kafka `yuki.assistant.dispatch` Consumer → Temporal `SignalWithStart` 幂等派发（承接 Debezium WAL 推送）
+- [x] **实时 WebSocket Hub 与离线增量同步（`api` + `worker`）**
+  - [x] 在 `api` 实现 `/api/v1/ws?ticket=...` WebSocket Hub（Redis 一次性 Ticket 鉴权、25s `ping`/`pong`、`ack_read`、基于 Redis Pub/Sub `yuki:{env}:ws:user:{userId}` 跨节点推送）
+  - [x] 实现 `GET /api/v1/sync/bootstrap`、`GET /api/v1/sync/delta`、多助手 CRUD（含内置模板）、消息收发（`clientMsgId` 幂等）、已读游标更新、`POST /api/v1/runs/{runId}/cancel` 与 `POST /api/v1/approvals/{approvalId}/decide`
 
 **验收标准**：多设备同时在线实时收发 `message.created` 与 `assistant.status`；断网重连经 `/sync/delta` 零丢消息；重启 `worker` 后 Temporal 自动续跑。
 
@@ -84,10 +84,10 @@
 
 - [x] **统一工具调度框架（`execution`）**：`DefaultToolRegistry`、`JsonSchemaValidator`、`DefaultToolDispatcher`（Schema → AVC → Fail-Closed Reviewer → `tool_calls` 持久化）与 `DisabledDesktopProvider`
 - [ ] **适配多 Assistant 的内置工具与媒体接口**
-  - [ ] 实现核心内置工具 `send_message`（持久化结构化消息、更新 `last_seq`/`unread_count`、广播 WS `message.created`、离线写入 `push.outbound` Outbox）
-  - [ ] `ManagedWorkspaceFileSystem` 与 6 个 `workspace_*` 工具切换为按 `assistant_id` 隔离
+  - [x] 实现核心内置工具 `send_message`（持久化结构化消息、更新 `last_seq`/`unread_count`、广播 WS `message.created`、离线写入 `push.outbound` Outbox）
+  - [x] `ManagedWorkspaceFileSystem` 与 6 个 `workspace_*` 工具切换为按 `assistant_id` 隔离
   - [ ] 实现媒体上传与预签名下载接口（`/api/v1/media/uploads`、`/api/v1/media/{assetId}/url`）与 `MediaHydrator`（从 RustFS 读取并转 Base64 供 LLM 视觉理解）
-  - [ ] 实现 `/api/v1/assistants/{id}/desktop*` 占位接口（关闭时返回 `501 desktop_disabled`）与 `GET /api/v1/tools`
+  - [x] 实现 `/api/v1/assistants/{id}/desktop*` 占位接口（关闭时返回 `501 desktop_disabled`）与 `GET /api/v1/tools`
 
 **验收标准**：用户发消息后助手自主调用工具并经 `send_message` 实时推送多模态消息气泡到端侧；图片附件经 Base64 水合进入 LLM 上下文。
 
