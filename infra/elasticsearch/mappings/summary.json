@@ -27,7 +27,7 @@
       "chunk_id": { "type": "keyword" },
       "summary_id": { "type": "keyword" },
       "user_id": { "type": "keyword" },
-      "conversation_id": { "type": "keyword" },
+      "assistant_id": { "type": "keyword" },
       "epoch": { "type": "integer" },
       "chunk_index": { "type": "integer" },
       "heading_path": {

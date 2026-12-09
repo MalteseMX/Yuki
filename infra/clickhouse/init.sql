@@ -5,7 +5,7 @@ CREATE TABLE IF NOT EXISTS yuki.llm_span_log
     span_id          UUID,
     occurred_at      DateTime64(3, 'UTC') CODEC(Delta, ZSTD(1)),
     user_id          UUID,
-    conversation_id  UUID,
+    assistant_id     UUID,
     root_run_id      UUID,
     run_id           UUID,
     parent_run_id    Nullable(UUID),
@@ -39,6 +39,7 @@ SETTINGS index_granularity = 8192;
 CREATE TABLE IF NOT EXISTS yuki.usage_hourly
 (
     user_id          UUID,
+    assistant_id     UUID,
     bucket_hour      DateTime('UTC'),
     model            LowCardinality(String),
     agent_role       LowCardinality(String),
@@ -52,13 +53,14 @@ CREATE TABLE IF NOT EXISTS yuki.usage_hourly
 )
 ENGINE = SummingMergeTree()
 PARTITION BY toYYYYMM(bucket_hour)
-ORDER BY (user_id, bucket_hour, model, agent_role, source)
+ORDER BY (user_id, assistant_id, bucket_hour, model, agent_role, source)
 SETTINGS index_granularity = 8192;
 
 CREATE MATERIALIZED VIEW IF NOT EXISTS yuki.usage_hourly_mv
 TO yuki.usage_hourly
 AS SELECT
     user_id,
+    assistant_id,
     toStartOfHour(occurred_at) AS bucket_hour,
     model,
     agent_role,
@@ -76,7 +78,7 @@ CREATE TABLE IF NOT EXISTS yuki.tool_call_log
     tool_call_id    UUID,
     occurred_at     DateTime64(3, 'UTC') CODEC(Delta, ZSTD(1)),
     user_id         UUID,
-    conversation_id UUID,
+    assistant_id    UUID,
     root_run_id     UUID,
     run_id          UUID,
     agent_role      LowCardinality(String),

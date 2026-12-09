@@ -32,7 +32,7 @@
       "doc_id": { "type": "keyword" },
       "item_id": { "type": "long" },
       "user_id": { "type": "keyword" },
-      "conversation_id": { "type": "keyword" },
+      "assistant_id": { "type": "keyword" },
       "epoch": { "type": "integer" },
       "item_type": { "type": "keyword" },
       "content": {

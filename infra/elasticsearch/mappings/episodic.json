@@ -31,7 +31,7 @@
     "properties": {
       "memory_id": { "type": "keyword" },
       "user_id": { "type": "keyword" },
-      "source_conversation_id": { "type": "keyword" },
+      "assistant_id": { "type": "keyword" },
       "content": {
         "type": "text",
         "analyzer": "yuki_index_analyzer",
