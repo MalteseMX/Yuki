@@ -8,7 +8,7 @@ import app.maltese.yuki.persistence.jooq.Indexes;
 import app.maltese.yuki.persistence.jooq.Keys;
 import app.maltese.yuki.persistence.jooq.Public;
 import app.maltese.yuki.persistence.jooq.tables.AgentRuns.AgentRunsPath;
-import app.maltese.yuki.persistence.jooq.tables.Conversations.ConversationsPath;
+import app.maltese.yuki.persistence.jooq.tables.Assistants.AssistantsPath;
 import app.maltese.yuki.persistence.jooq.tables.ToolCalls.ToolCallsPath;
 import app.maltese.yuki.persistence.jooq.tables.UserAccounts.UserAccountsPath;
 import app.maltese.yuki.persistence.jooq.tables.records.ToolCallsRecord;
@@ -77,9 +77,9 @@ public class ToolCalls extends TableImpl<ToolCallsRecord> {
     public final TableField<ToolCallsRecord, UUID> USER_ID = createField(DSL.name("user_id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
-     * The column <code>public.tool_calls.conversation_id</code>.
+     * The column <code>public.tool_calls.assistant_id</code>.
      */
-    public final TableField<ToolCallsRecord, UUID> CONVERSATION_ID = createField(DSL.name("conversation_id"), SQLDataType.UUID.nullable(false), this, "");
+    public final TableField<ToolCallsRecord, UUID> ASSISTANT_ID = createField(DSL.name("assistant_id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
      * The column <code>public.tool_calls.run_id</code>.
@@ -240,20 +240,19 @@ public class ToolCalls extends TableImpl<ToolCallsRecord> {
 
     @Override
     public List<ForeignKey<ToolCallsRecord, ?>> getReferences() {
-        return Arrays.asList(Keys.TOOL_CALLS__TOOL_CALLS_CONVERSATION_ID_FKEY, Keys.TOOL_CALLS__TOOL_CALLS_PARENT_TOOL_CALL_ID_FKEY, Keys.TOOL_CALLS__TOOL_CALLS_RUN_ID_FKEY, Keys.TOOL_CALLS__TOOL_CALLS_USER_ID_FKEY);
+        return Arrays.asList(Keys.TOOL_CALLS__TOOL_CALLS_ASSISTANT_ID_FKEY, Keys.TOOL_CALLS__TOOL_CALLS_PARENT_TOOL_CALL_ID_FKEY, Keys.TOOL_CALLS__TOOL_CALLS_RUN_ID_FKEY, Keys.TOOL_CALLS__TOOL_CALLS_USER_ID_FKEY);
     }
 
-    private transient ConversationsPath _conversations;
+    private transient AssistantsPath _assistants;
 
     /**
-     * Get the implicit join path to the <code>public.conversations</code>
-     * table.
+     * Get the implicit join path to the <code>public.assistants</code> table.
      */
-    public ConversationsPath conversations() {
-        if (_conversations == null)
-            _conversations = new ConversationsPath(this, Keys.TOOL_CALLS__TOOL_CALLS_CONVERSATION_ID_FKEY, null);
+    public AssistantsPath assistants() {
+        if (_assistants == null)
+            _assistants = new AssistantsPath(this, Keys.TOOL_CALLS__TOOL_CALLS_ASSISTANT_ID_FKEY, null);
 
-        return _conversations;
+        return _assistants;
     }
 
     private transient ToolCallsPath _toolCalls;

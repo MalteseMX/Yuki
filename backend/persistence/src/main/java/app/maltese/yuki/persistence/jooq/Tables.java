@@ -5,14 +5,16 @@ package app.maltese.yuki.persistence.jooq;
 
 
 import app.maltese.yuki.persistence.jooq.tables.AdminAccounts;
-import app.maltese.yuki.persistence.jooq.tables.AgentProfiles;
 import app.maltese.yuki.persistence.jooq.tables.AgentProgramSteps;
 import app.maltese.yuki.persistence.jooq.tables.AgentRuns;
+import app.maltese.yuki.persistence.jooq.tables.AssistantSchedules;
+import app.maltese.yuki.persistence.jooq.tables.AssistantTemplates;
+import app.maltese.yuki.persistence.jooq.tables.AssistantWebhooks;
+import app.maltese.yuki.persistence.jooq.tables.Assistants;
 import app.maltese.yuki.persistence.jooq.tables.AuditEvents;
-import app.maltese.yuki.persistence.jooq.tables.ChannelBindings;
+import app.maltese.yuki.persistence.jooq.tables.AuthVerificationCodes;
 import app.maltese.yuki.persistence.jooq.tables.ContextCheckpoints;
 import app.maltese.yuki.persistence.jooq.tables.ContextItems;
-import app.maltese.yuki.persistence.jooq.tables.Conversations;
 import app.maltese.yuki.persistence.jooq.tables.CoreMemoryEntries;
 import app.maltese.yuki.persistence.jooq.tables.CoreMemoryRevisions;
 import app.maltese.yuki.persistence.jooq.tables.CoreMemorySections;
@@ -24,7 +26,6 @@ import app.maltese.yuki.persistence.jooq.tables.DesktopSandboxes;
 import app.maltese.yuki.persistence.jooq.tables.EpisodicMemories;
 import app.maltese.yuki.persistence.jooq.tables.EpochSummaries;
 import app.maltese.yuki.persistence.jooq.tables.EpochSummaryChunks;
-import app.maltese.yuki.persistence.jooq.tables.Folders;
 import app.maltese.yuki.persistence.jooq.tables.McpServers;
 import app.maltese.yuki.persistence.jooq.tables.MediaAssets;
 import app.maltese.yuki.persistence.jooq.tables.Messages;
@@ -33,9 +34,10 @@ import app.maltese.yuki.persistence.jooq.tables.ModelProviders;
 import app.maltese.yuki.persistence.jooq.tables.OauthIdentities;
 import app.maltese.yuki.persistence.jooq.tables.OutboxEvents;
 import app.maltese.yuki.persistence.jooq.tables.RiskPolicies;
-import app.maltese.yuki.persistence.jooq.tables.Schedules;
 import app.maltese.yuki.persistence.jooq.tables.ToolCalls;
+import app.maltese.yuki.persistence.jooq.tables.TotpRecoveryCodes;
 import app.maltese.yuki.persistence.jooq.tables.UserAccounts;
+import app.maltese.yuki.persistence.jooq.tables.UserDevices;
 import app.maltese.yuki.persistence.jooq.tables.UserSessions;
 import app.maltese.yuki.persistence.jooq.tables.WorkspaceNodes;
 
@@ -52,11 +54,6 @@ public class Tables {
     public static final AdminAccounts ADMIN_ACCOUNTS = AdminAccounts.ADMIN_ACCOUNTS;
 
     /**
-     * The table <code>public.agent_profiles</code>.
-     */
-    public static final AgentProfiles AGENT_PROFILES = AgentProfiles.AGENT_PROFILES;
-
-    /**
      * The table <code>public.agent_program_steps</code>.
      */
     public static final AgentProgramSteps AGENT_PROGRAM_STEPS = AgentProgramSteps.AGENT_PROGRAM_STEPS;
@@ -67,14 +64,34 @@ public class Tables {
     public static final AgentRuns AGENT_RUNS = AgentRuns.AGENT_RUNS;
 
     /**
+     * The table <code>public.assistant_schedules</code>.
+     */
+    public static final AssistantSchedules ASSISTANT_SCHEDULES = AssistantSchedules.ASSISTANT_SCHEDULES;
+
+    /**
+     * The table <code>public.assistant_templates</code>.
+     */
+    public static final AssistantTemplates ASSISTANT_TEMPLATES = AssistantTemplates.ASSISTANT_TEMPLATES;
+
+    /**
+     * The table <code>public.assistant_webhooks</code>.
+     */
+    public static final AssistantWebhooks ASSISTANT_WEBHOOKS = AssistantWebhooks.ASSISTANT_WEBHOOKS;
+
+    /**
+     * The table <code>public.assistants</code>.
+     */
+    public static final Assistants ASSISTANTS = Assistants.ASSISTANTS;
+
+    /**
      * The table <code>public.audit_events</code>.
      */
     public static final AuditEvents AUDIT_EVENTS = AuditEvents.AUDIT_EVENTS;
 
     /**
-     * The table <code>public.channel_bindings</code>.
+     * The table <code>public.auth_verification_codes</code>.
      */
-    public static final ChannelBindings CHANNEL_BINDINGS = ChannelBindings.CHANNEL_BINDINGS;
+    public static final AuthVerificationCodes AUTH_VERIFICATION_CODES = AuthVerificationCodes.AUTH_VERIFICATION_CODES;
 
     /**
      * The table <code>public.context_checkpoints</code>.
@@ -85,11 +102,6 @@ public class Tables {
      * The table <code>public.context_items</code>.
      */
     public static final ContextItems CONTEXT_ITEMS = ContextItems.CONTEXT_ITEMS;
-
-    /**
-     * The table <code>public.conversations</code>.
-     */
-    public static final Conversations CONVERSATIONS = Conversations.CONVERSATIONS;
 
     /**
      * The table <code>public.core_memory_entries</code>.
@@ -147,11 +159,6 @@ public class Tables {
     public static final EpochSummaryChunks EPOCH_SUMMARY_CHUNKS = EpochSummaryChunks.EPOCH_SUMMARY_CHUNKS;
 
     /**
-     * The table <code>public.folders</code>.
-     */
-    public static final Folders FOLDERS = Folders.FOLDERS;
-
-    /**
      * The table <code>public.mcp_servers</code>.
      */
     public static final McpServers MCP_SERVERS = McpServers.MCP_SERVERS;
@@ -192,19 +199,24 @@ public class Tables {
     public static final RiskPolicies RISK_POLICIES = RiskPolicies.RISK_POLICIES;
 
     /**
-     * The table <code>public.schedules</code>.
-     */
-    public static final Schedules SCHEDULES = Schedules.SCHEDULES;
-
-    /**
      * The table <code>public.tool_calls</code>.
      */
     public static final ToolCalls TOOL_CALLS = ToolCalls.TOOL_CALLS;
 
     /**
+     * The table <code>public.totp_recovery_codes</code>.
+     */
+    public static final TotpRecoveryCodes TOTP_RECOVERY_CODES = TotpRecoveryCodes.TOTP_RECOVERY_CODES;
+
+    /**
      * The table <code>public.user_accounts</code>.
      */
     public static final UserAccounts USER_ACCOUNTS = UserAccounts.USER_ACCOUNTS;
+
+    /**
+     * The table <code>public.user_devices</code>.
+     */
+    public static final UserDevices USER_DEVICES = UserDevices.USER_DEVICES;
 
     /**
      * The table <code>public.user_sessions</code>.

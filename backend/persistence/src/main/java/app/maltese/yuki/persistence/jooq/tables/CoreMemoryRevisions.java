@@ -8,6 +8,7 @@ import app.maltese.yuki.persistence.jooq.Indexes;
 import app.maltese.yuki.persistence.jooq.Keys;
 import app.maltese.yuki.persistence.jooq.Public;
 import app.maltese.yuki.persistence.jooq.tables.AgentRuns.AgentRunsPath;
+import app.maltese.yuki.persistence.jooq.tables.Assistants.AssistantsPath;
 import app.maltese.yuki.persistence.jooq.tables.UserAccounts.UserAccountsPath;
 import app.maltese.yuki.persistence.jooq.tables.records.CoreMemoryRevisionsRecord;
 
@@ -72,6 +73,11 @@ public class CoreMemoryRevisions extends TableImpl<CoreMemoryRevisionsRecord> {
      * The column <code>public.core_memory_revisions.user_id</code>.
      */
     public final TableField<CoreMemoryRevisionsRecord, UUID> USER_ID = createField(DSL.name("user_id"), SQLDataType.UUID.nullable(false), this, "");
+
+    /**
+     * The column <code>public.core_memory_revisions.assistant_id</code>.
+     */
+    public final TableField<CoreMemoryRevisionsRecord, UUID> ASSISTANT_ID = createField(DSL.name("assistant_id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
      * The column <code>public.core_memory_revisions.section_slug</code>.
@@ -184,7 +190,7 @@ public class CoreMemoryRevisions extends TableImpl<CoreMemoryRevisionsRecord> {
 
     @Override
     public List<Index> getIndexes() {
-        return Arrays.asList(Indexes.IDX_CORE_MEMORY_REVISIONS_USER_REV);
+        return Arrays.asList(Indexes.IDX_CORE_MEMORY_REVISIONS_ASSISTANT_REV);
     }
 
     @Override
@@ -194,7 +200,19 @@ public class CoreMemoryRevisions extends TableImpl<CoreMemoryRevisionsRecord> {
 
     @Override
     public List<ForeignKey<CoreMemoryRevisionsRecord, ?>> getReferences() {
-        return Arrays.asList(Keys.CORE_MEMORY_REVISIONS__CORE_MEMORY_REVISIONS_SOURCE_RUN_ID_FKEY, Keys.CORE_MEMORY_REVISIONS__CORE_MEMORY_REVISIONS_USER_ID_FKEY);
+        return Arrays.asList(Keys.CORE_MEMORY_REVISIONS__CORE_MEMORY_REVISIONS_ASSISTANT_ID_FKEY, Keys.CORE_MEMORY_REVISIONS__CORE_MEMORY_REVISIONS_SOURCE_RUN_ID_FKEY, Keys.CORE_MEMORY_REVISIONS__CORE_MEMORY_REVISIONS_USER_ID_FKEY);
+    }
+
+    private transient AssistantsPath _assistants;
+
+    /**
+     * Get the implicit join path to the <code>public.assistants</code> table.
+     */
+    public AssistantsPath assistants() {
+        if (_assistants == null)
+            _assistants = new AssistantsPath(this, Keys.CORE_MEMORY_REVISIONS__CORE_MEMORY_REVISIONS_ASSISTANT_ID_FKEY, null);
+
+        return _assistants;
     }
 
     private transient AgentRunsPath _agentRuns;
@@ -226,7 +244,7 @@ public class CoreMemoryRevisions extends TableImpl<CoreMemoryRevisionsRecord> {
     public List<Check<CoreMemoryRevisionsRecord>> getChecks() {
         return Arrays.asList(
             Internal.createCheck(this, DSL.name("core_memory_revisions_op_check"), "((op = ANY (ARRAY['upsert'::text, 'delete'::text])))", true),
-            Internal.createCheck(this, DSL.name("core_memory_revisions_updated_by_check"), "((updated_by = ANY (ARRAY['main_agent'::text, 'memory_curator'::text, 'user'::text, 'workspace_sync'::text])))", true)
+            Internal.createCheck(this, DSL.name("core_memory_revisions_updated_by_check"), "((updated_by = ANY (ARRAY['main_agent'::text, 'memory_curator'::text, 'user'::text])))", true)
         );
     }
 

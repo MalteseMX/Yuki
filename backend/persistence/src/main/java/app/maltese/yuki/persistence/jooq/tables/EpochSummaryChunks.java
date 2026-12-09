@@ -7,7 +7,7 @@ package app.maltese.yuki.persistence.jooq.tables;
 import app.maltese.yuki.persistence.jooq.Indexes;
 import app.maltese.yuki.persistence.jooq.Keys;
 import app.maltese.yuki.persistence.jooq.Public;
-import app.maltese.yuki.persistence.jooq.tables.Conversations.ConversationsPath;
+import app.maltese.yuki.persistence.jooq.tables.Assistants.AssistantsPath;
 import app.maltese.yuki.persistence.jooq.tables.EpochSummaries.EpochSummariesPath;
 import app.maltese.yuki.persistence.jooq.tables.UserAccounts.UserAccountsPath;
 import app.maltese.yuki.persistence.jooq.tables.records.EpochSummaryChunksRecord;
@@ -80,9 +80,9 @@ public class EpochSummaryChunks extends TableImpl<EpochSummaryChunksRecord> {
     public final TableField<EpochSummaryChunksRecord, UUID> USER_ID = createField(DSL.name("user_id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
-     * The column <code>public.epoch_summary_chunks.conversation_id</code>.
+     * The column <code>public.epoch_summary_chunks.assistant_id</code>.
      */
-    public final TableField<EpochSummaryChunksRecord, UUID> CONVERSATION_ID = createField(DSL.name("conversation_id"), SQLDataType.UUID.nullable(false), this, "");
+    public final TableField<EpochSummaryChunksRecord, UUID> ASSISTANT_ID = createField(DSL.name("assistant_id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
      * The column <code>public.epoch_summary_chunks.epoch</code>.
@@ -195,7 +195,7 @@ public class EpochSummaryChunks extends TableImpl<EpochSummaryChunksRecord> {
 
     @Override
     public List<Index> getIndexes() {
-        return Arrays.asList(Indexes.IDX_EPOCH_SUMMARY_CHUNKS_USER);
+        return Arrays.asList(Indexes.IDX_EPOCH_SUMMARY_CHUNKS_ASSISTANT);
     }
 
     @Override
@@ -210,20 +210,19 @@ public class EpochSummaryChunks extends TableImpl<EpochSummaryChunksRecord> {
 
     @Override
     public List<ForeignKey<EpochSummaryChunksRecord, ?>> getReferences() {
-        return Arrays.asList(Keys.EPOCH_SUMMARY_CHUNKS__EPOCH_SUMMARY_CHUNKS_CONVERSATION_ID_FKEY, Keys.EPOCH_SUMMARY_CHUNKS__EPOCH_SUMMARY_CHUNKS_SUMMARY_ID_FKEY, Keys.EPOCH_SUMMARY_CHUNKS__EPOCH_SUMMARY_CHUNKS_USER_ID_FKEY);
+        return Arrays.asList(Keys.EPOCH_SUMMARY_CHUNKS__EPOCH_SUMMARY_CHUNKS_ASSISTANT_ID_FKEY, Keys.EPOCH_SUMMARY_CHUNKS__EPOCH_SUMMARY_CHUNKS_SUMMARY_ID_FKEY, Keys.EPOCH_SUMMARY_CHUNKS__EPOCH_SUMMARY_CHUNKS_USER_ID_FKEY);
     }
 
-    private transient ConversationsPath _conversations;
+    private transient AssistantsPath _assistants;
 
     /**
-     * Get the implicit join path to the <code>public.conversations</code>
-     * table.
+     * Get the implicit join path to the <code>public.assistants</code> table.
      */
-    public ConversationsPath conversations() {
-        if (_conversations == null)
-            _conversations = new ConversationsPath(this, Keys.EPOCH_SUMMARY_CHUNKS__EPOCH_SUMMARY_CHUNKS_CONVERSATION_ID_FKEY, null);
+    public AssistantsPath assistants() {
+        if (_assistants == null)
+            _assistants = new AssistantsPath(this, Keys.EPOCH_SUMMARY_CHUNKS__EPOCH_SUMMARY_CHUNKS_ASSISTANT_ID_FKEY, null);
 
-        return _conversations;
+        return _assistants;
     }
 
     private transient EpochSummariesPath _epochSummaries;

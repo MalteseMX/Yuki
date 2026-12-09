@@ -2,14 +2,17 @@ package app.maltese.yuki.persistence;
 
 import app.maltese.yuki.domain.account.AdminAccount;
 import app.maltese.yuki.domain.account.AdminRole;
+import app.maltese.yuki.domain.account.DevicePlatform;
 import app.maltese.yuki.domain.account.NewAdminAccount;
 import app.maltese.yuki.domain.account.NewUserAccount;
 import app.maltese.yuki.domain.account.UserAccount;
+import app.maltese.yuki.domain.account.UserDevice;
 import app.maltese.yuki.domain.account.UserSession;
 import app.maltese.yuki.domain.catalog.ModelPrice;
 import app.maltese.yuki.domain.catalog.ModelProvider;
 import app.maltese.yuki.domain.catalog.NewModelPrice;
 import app.maltese.yuki.domain.catalog.NewModelProvider;
+import app.maltese.yuki.domain.shared.JsonObject;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import org.flywaydb.core.Flyway;
@@ -95,19 +98,36 @@ class CatalogAndAuthPersistenceTest {
     }
 
     @Test
-    void sessionsAndAdminAccountsWork() {
+    void usersDevicesSessionsAndAdminAccountsWork() {
         JooqUserAccountRepository users = new JooqUserAccountRepository(dsl);
         JooqUserSessionRepository sessions = new JooqUserSessionRepository(dsl);
+        JooqUserDeviceRepository devices = new JooqUserDeviceRepository(dsl);
         JooqAdminAccountRepository admins = new JooqAdminAccountRepository(dsl);
 
-        UserAccount u = users.create(new NewUserAccount("sess@example.com", "hash", "Sess", "UTC"));
-        Instant exp = Instant.now().plusSeconds(3600);
-        UserSession s = sessions.create(u.id(), "sha256-refresh-1", "Chrome", exp);
-        assertThat(s.isActive(Instant.now())).isTrue();
-        assertThat(sessions.findByRefreshTokenHash("sha256-refresh-1")).isPresent();
+        UserAccount u = users.create(new NewUserAccount(
+                "Sess@Example.com", "SessUser", "hash", "Sess", "enc-db-key", JsonObject.EMPTY_OBJECT));
+        assertThat(users.findByIdentifier("sess@example.com")).isPresent();
+        assertThat(users.findByIdentifier("sessuser")).isPresent();
+        assertThat(users.updateTotp(u.id(), "enc-totp", true)).isTrue();
+        assertThat(users.findById(u.id()).orElseThrow().totpEnabled()).isTrue();
 
-        assertThat(sessions.revoke(s.id(), Instant.now())).isTrue();
-        assertThat(sessions.findById(s.id()).orElseThrow().isActive(Instant.now())).isFalse();
+        UserDevice d1 = devices.upsertPushToken(u.id(), "ios-device-1", DevicePlatform.IOS, "ExponentPushToken[v1]");
+        UserDevice d1Updated = devices.upsertPushToken(u.id(), "ios-device-1", DevicePlatform.IOS, "ExponentPushToken[v2]");
+        assertThat(d1Updated.id()).isEqualTo(d1.id());
+        assertThat(d1Updated.pushToken()).isEqualTo("ExponentPushToken[v2]");
+        assertThat(devices.listByUser(u.id())).hasSize(1);
+
+        Instant exp = Instant.now().plusSeconds(3600);
+        UserSession s1 = sessions.create(u.id(), "sha256-refresh-1", "dev-1", "iPhone 16", DevicePlatform.IOS, exp);
+        UserSession s2 = sessions.create(u.id(), "sha256-refresh-2", "dev-2", "Chrome", DevicePlatform.WEB, exp);
+        assertThat(s1.isActive(Instant.now())).isTrue();
+        assertThat(sessions.findByRefreshTokenHash("sha256-refresh-1")).isPresent();
+        assertThat(sessions.listActiveByUser(u.id(), Instant.now())).hasSize(2);
+
+        assertThat(sessions.revokeOthers(u.id(), s1.id(), Instant.now())).isEqualTo(1);
+        assertThat(sessions.findById(s2.id()).orElseThrow().isActive(Instant.now())).isFalse();
+        assertThat(sessions.revoke(s1.id(), Instant.now())).isTrue();
+        assertThat(sessions.listActiveByUser(u.id(), Instant.now())).isEmpty();
 
         AdminAccount admin = admins.create(new NewAdminAccount(
                 "Root@Example.com", "admin-hash", "Root", AdminRole.SUPER_ADMIN));

@@ -31,11 +31,11 @@ public final class JooqContextRepository implements ContextRepository {
     }
 
     @Override
-    public Optional<ContextCheckpoint> findCheckpoint(UUID conversationId, int epoch) {
-        DomainPreconditions.requireNonNull(conversationId, "conversationId");
+    public Optional<ContextCheckpoint> findCheckpoint(UUID assistantId, int epoch) {
+        DomainPreconditions.requireNonNull(assistantId, "assistantId");
         DomainPreconditions.requirePositive(epoch, "epoch");
         return dsl.selectFrom(CONTEXT_CHECKPOINTS)
-                .where(CONTEXT_CHECKPOINTS.CONVERSATION_ID.eq(conversationId)
+                .where(CONTEXT_CHECKPOINTS.ASSISTANT_ID.eq(assistantId)
                         .and(CONTEXT_CHECKPOINTS.EPOCH.eq(epoch)))
                 .fetchOptional(JooqContextRepository::mapCheckpoint);
     }
@@ -45,7 +45,7 @@ public final class JooqContextRepository implements ContextRepository {
         DomainPreconditions.requireNonNull(checkpoint, "checkpoint");
         ContextCheckpointsRecord record = dsl.insertInto(CONTEXT_CHECKPOINTS)
                 .set(CONTEXT_CHECKPOINTS.USER_ID, checkpoint.userId())
-                .set(CONTEXT_CHECKPOINTS.CONVERSATION_ID, checkpoint.conversationId())
+                .set(CONTEXT_CHECKPOINTS.ASSISTANT_ID, checkpoint.assistantId())
                 .set(CONTEXT_CHECKPOINTS.EPOCH, checkpoint.epoch())
                 .set(CONTEXT_CHECKPOINTS.SUMMARY_TEXT, checkpoint.summaryText())
                 .set(CONTEXT_CHECKPOINTS.CORE_BASELINE_SNAPSHOT, checkpoint.coreBaselineSnapshot())
@@ -53,7 +53,7 @@ public final class JooqContextRepository implements ContextRepository {
                 .set(CONTEXT_CHECKPOINTS.COVERS_UNTIL_ITEM_ID, checkpoint.coversUntilItemId())
                 .set(CONTEXT_CHECKPOINTS.COVERS_UNTIL_SEQ, checkpoint.coversUntilSeq())
                 .set(CONTEXT_CHECKPOINTS.TOKEN_COUNT, checkpoint.tokenCount())
-                .onConflict(CONTEXT_CHECKPOINTS.CONVERSATION_ID, CONTEXT_CHECKPOINTS.EPOCH)
+                .onConflict(CONTEXT_CHECKPOINTS.ASSISTANT_ID, CONTEXT_CHECKPOINTS.EPOCH)
                 .doUpdate()
                 .set(CONTEXT_CHECKPOINTS.SUMMARY_TEXT, checkpoint.summaryText())
                 .set(CONTEXT_CHECKPOINTS.CORE_BASELINE_SNAPSHOT, checkpoint.coreBaselineSnapshot())
@@ -78,7 +78,7 @@ public final class JooqContextRepository implements ContextRepository {
             for (NewContextItem item : items) {
                 ContextItemsRecord r = tx.insertInto(CONTEXT_ITEMS)
                         .set(CONTEXT_ITEMS.USER_ID, item.userId())
-                        .set(CONTEXT_ITEMS.CONVERSATION_ID, item.conversationId())
+                        .set(CONTEXT_ITEMS.ASSISTANT_ID, item.assistantId())
                         .set(CONTEXT_ITEMS.RUN_ID, item.runId())
                         .set(CONTEXT_ITEMS.EPOCH, item.epoch())
                         .set(CONTEXT_ITEMS.STEP_NO, item.stepNo())
@@ -97,23 +97,23 @@ public final class JooqContextRepository implements ContextRepository {
     }
 
     @Override
-    public List<ContextItem> listEpochItems(UUID conversationId, int epoch) {
-        DomainPreconditions.requireNonNull(conversationId, "conversationId");
+    public List<ContextItem> listEpochItems(UUID assistantId, int epoch) {
+        DomainPreconditions.requireNonNull(assistantId, "assistantId");
         DomainPreconditions.requirePositive(epoch, "epoch");
         return dsl.selectFrom(CONTEXT_ITEMS)
-                .where(CONTEXT_ITEMS.CONVERSATION_ID.eq(conversationId)
+                .where(CONTEXT_ITEMS.ASSISTANT_ID.eq(assistantId)
                         .and(CONTEXT_ITEMS.EPOCH.eq(epoch)))
                 .orderBy(CONTEXT_ITEMS.ID.asc())
                 .fetch(JooqContextRepository::mapItem);
     }
 
     @Override
-    public int sumEpochTokens(UUID conversationId, int epoch) {
-        DomainPreconditions.requireNonNull(conversationId, "conversationId");
+    public int sumEpochTokens(UUID assistantId, int epoch) {
+        DomainPreconditions.requireNonNull(assistantId, "assistantId");
         DomainPreconditions.requirePositive(epoch, "epoch");
         BigDecimal sum = dsl.select(DSL.coalesce(DSL.sum(CONTEXT_ITEMS.TOKEN_COUNT), BigDecimal.ZERO))
                 .from(CONTEXT_ITEMS)
-                .where(CONTEXT_ITEMS.CONVERSATION_ID.eq(conversationId)
+                .where(CONTEXT_ITEMS.ASSISTANT_ID.eq(assistantId)
                         .and(CONTEXT_ITEMS.EPOCH.eq(epoch)))
                 .fetchOne(0, BigDecimal.class);
         return sum == null ? 0 : sum.intValueExact();
@@ -123,7 +123,7 @@ public final class JooqContextRepository implements ContextRepository {
         return new ContextCheckpoint(
                 r.getId(),
                 r.getUserId(),
-                r.getConversationId(),
+                r.getAssistantId(),
                 r.getEpoch(),
                 r.getSummaryText(),
                 r.getCoreBaselineSnapshot(),
@@ -138,7 +138,7 @@ public final class JooqContextRepository implements ContextRepository {
         return new ContextItem(
                 r.getId(),
                 r.getUserId(),
-                r.getConversationId(),
+                r.getAssistantId(),
                 r.getRunId(),
                 r.getEpoch(),
                 r.getStepNo(),

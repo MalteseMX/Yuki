@@ -25,15 +25,15 @@ public class CreditLedgerRecord extends UpdatableRecordImpl<CreditLedgerRecord> 
     /**
      * Setter for <code>public.credit_ledger.id</code>.
      */
-    public void setId(UUID value) {
+    public void setId(Long value) {
         set(0, value);
     }
 
     /**
      * Getter for <code>public.credit_ledger.id</code>.
      */
-    public UUID getId() {
-        return (UUID) get(0);
+    public Long getId() {
+        return (Long) get(0);
     }
 
     /**
@@ -51,129 +51,213 @@ public class CreditLedgerRecord extends UpdatableRecordImpl<CreditLedgerRecord> 
     }
 
     /**
+     * Setter for <code>public.credit_ledger.assistant_id</code>.
+     */
+    public void setAssistantId(UUID value) {
+        set(2, value);
+    }
+
+    /**
+     * Getter for <code>public.credit_ledger.assistant_id</code>.
+     */
+    public UUID getAssistantId() {
+        return (UUID) get(2);
+    }
+
+    /**
      * Setter for <code>public.credit_ledger.reservation_id</code>.
      */
     public void setReservationId(UUID value) {
-        set(2, value);
+        set(3, value);
     }
 
     /**
      * Getter for <code>public.credit_ledger.reservation_id</code>.
      */
     public UUID getReservationId() {
-        return (UUID) get(2);
+        return (UUID) get(3);
     }
 
     /**
      * Setter for <code>public.credit_ledger.idempotency_key</code>.
      */
     public void setIdempotencyKey(String value) {
-        set(3, value);
+        set(4, value);
     }
 
     /**
      * Getter for <code>public.credit_ledger.idempotency_key</code>.
      */
     public String getIdempotencyKey() {
-        return (String) get(3);
-    }
-
-    /**
-     * Setter for <code>public.credit_ledger.category</code>.
-     */
-    public void setCategory(String value) {
-        set(4, value);
-    }
-
-    /**
-     * Getter for <code>public.credit_ledger.category</code>.
-     */
-    public String getCategory() {
         return (String) get(4);
     }
 
     /**
-     * Setter for <code>public.credit_ledger.source</code>.
+     * Setter for <code>public.credit_ledger.kind</code>.
      */
-    public void setSource(String value) {
+    public void setKind(String value) {
         set(5, value);
     }
 
     /**
-     * Getter for <code>public.credit_ledger.source</code>.
+     * Getter for <code>public.credit_ledger.kind</code>.
      */
-    public String getSource() {
+    public String getKind() {
         return (String) get(5);
+    }
+
+    /**
+     * Setter for <code>public.credit_ledger.source_type</code>.
+     */
+    public void setSourceType(String value) {
+        set(6, value);
+    }
+
+    /**
+     * Getter for <code>public.credit_ledger.source_type</code>.
+     */
+    public String getSourceType() {
+        return (String) get(6);
+    }
+
+    /**
+     * Setter for <code>public.credit_ledger.product_key</code>.
+     */
+    public void setProductKey(String value) {
+        set(7, value);
+    }
+
+    /**
+     * Getter for <code>public.credit_ledger.product_key</code>.
+     */
+    public String getProductKey() {
+        return (String) get(7);
+    }
+
+    /**
+     * Setter for <code>public.credit_ledger.reason</code>.
+     */
+    public void setReason(String value) {
+        set(8, value);
+    }
+
+    /**
+     * Getter for <code>public.credit_ledger.reason</code>.
+     */
+    public String getReason() {
+        return (String) get(8);
+    }
+
+    /**
+     * Setter for <code>public.credit_ledger.reference_type</code>.
+     */
+    public void setReferenceType(String value) {
+        set(9, value);
+    }
+
+    /**
+     * Getter for <code>public.credit_ledger.reference_type</code>.
+     */
+    public String getReferenceType() {
+        return (String) get(9);
+    }
+
+    /**
+     * Setter for <code>public.credit_ledger.reference_id</code>.
+     */
+    public void setReferenceId(String value) {
+        set(10, value);
+    }
+
+    /**
+     * Getter for <code>public.credit_ledger.reference_id</code>.
+     */
+    public String getReferenceId() {
+        return (String) get(10);
+    }
+
+    /**
+     * Setter for <code>public.credit_ledger.reverses_entry_id</code>.
+     */
+    public void setReversesEntryId(Long value) {
+        set(11, value);
+    }
+
+    /**
+     * Getter for <code>public.credit_ledger.reverses_entry_id</code>.
+     */
+    public Long getReversesEntryId() {
+        return (Long) get(11);
     }
 
     /**
      * Setter for <code>public.credit_ledger.billable</code>.
      */
     public void setBillable(Boolean value) {
-        set(6, value);
+        set(12, value);
     }
 
     /**
      * Getter for <code>public.credit_ledger.billable</code>.
      */
     public Boolean getBillable() {
-        return (Boolean) get(6);
+        return (Boolean) get(12);
     }
 
     /**
-     * Setter for <code>public.credit_ledger.delta_micros</code>.
+     * Setter for <code>public.credit_ledger.delta_usd_micros</code>.
      */
-    public void setDeltaMicros(Long value) {
-        set(7, value);
+    public void setDeltaUsdMicros(Long value) {
+        set(13, value);
     }
 
     /**
-     * Getter for <code>public.credit_ledger.delta_micros</code>.
+     * Getter for <code>public.credit_ledger.delta_usd_micros</code>.
      */
-    public Long getDeltaMicros() {
-        return (Long) get(7);
+    public Long getDeltaUsdMicros() {
+        return (Long) get(13);
     }
 
     /**
-     * Setter for <code>public.credit_ledger.balance_after_micros</code>.
+     * Setter for <code>public.credit_ledger.balance_after_usd_micros</code>.
      */
-    public void setBalanceAfterMicros(Long value) {
-        set(8, value);
+    public void setBalanceAfterUsdMicros(Long value) {
+        set(14, value);
     }
 
     /**
-     * Getter for <code>public.credit_ledger.balance_after_micros</code>.
+     * Getter for <code>public.credit_ledger.balance_after_usd_micros</code>.
      */
-    public Long getBalanceAfterMicros() {
-        return (Long) get(8);
+    public Long getBalanceAfterUsdMicros() {
+        return (Long) get(14);
     }
 
     /**
-     * Setter for <code>public.credit_ledger.metadata_json</code>.
+     * Setter for <code>public.credit_ledger.usage_lines_json</code>.
      */
-    public void setMetadataJson(JSONB value) {
-        set(9, value);
+    public void setUsageLinesJson(JSONB value) {
+        set(15, value);
     }
 
     /**
-     * Getter for <code>public.credit_ledger.metadata_json</code>.
+     * Getter for <code>public.credit_ledger.usage_lines_json</code>.
      */
-    public JSONB getMetadataJson() {
-        return (JSONB) get(9);
+    public JSONB getUsageLinesJson() {
+        return (JSONB) get(15);
     }
 
     /**
-     * Setter for <code>public.credit_ledger.occurred_at</code>.
+     * Setter for <code>public.credit_ledger.created_at</code>.
      */
-    public void setOccurredAt(OffsetDateTime value) {
-        set(10, value);
+    public void setCreatedAt(OffsetDateTime value) {
+        set(16, value);
     }
 
     /**
-     * Getter for <code>public.credit_ledger.occurred_at</code>.
+     * Getter for <code>public.credit_ledger.created_at</code>.
      */
-    public OffsetDateTime getOccurredAt() {
-        return (OffsetDateTime) get(10);
+    public OffsetDateTime getCreatedAt() {
+        return (OffsetDateTime) get(16);
     }
 
     // -------------------------------------------------------------------------
@@ -181,7 +265,7 @@ public class CreditLedgerRecord extends UpdatableRecordImpl<CreditLedgerRecord> 
     // -------------------------------------------------------------------------
 
     @Override
-    public Record1<UUID> key() {
+    public Record1<Long> key() {
         return (Record1) super.key();
     }
 
@@ -199,20 +283,26 @@ public class CreditLedgerRecord extends UpdatableRecordImpl<CreditLedgerRecord> 
     /**
      * Create a detached, initialised CreditLedgerRecord
      */
-    public CreditLedgerRecord(UUID id, UUID userId, UUID reservationId, String idempotencyKey, String category, String source, Boolean billable, Long deltaMicros, Long balanceAfterMicros, JSONB metadataJson, OffsetDateTime occurredAt) {
+    public CreditLedgerRecord(Long id, UUID userId, UUID assistantId, UUID reservationId, String idempotencyKey, String kind, String sourceType, String productKey, String reason, String referenceType, String referenceId, Long reversesEntryId, Boolean billable, Long deltaUsdMicros, Long balanceAfterUsdMicros, JSONB usageLinesJson, OffsetDateTime createdAt) {
         super(CreditLedger.CREDIT_LEDGER);
 
         setId(id);
         setUserId(userId);
+        setAssistantId(assistantId);
         setReservationId(reservationId);
         setIdempotencyKey(idempotencyKey);
-        setCategory(category);
-        setSource(source);
+        setKind(kind);
+        setSourceType(sourceType);
+        setProductKey(productKey);
+        setReason(reason);
+        setReferenceType(referenceType);
+        setReferenceId(referenceId);
+        setReversesEntryId(reversesEntryId);
         setBillable(billable);
-        setDeltaMicros(deltaMicros);
-        setBalanceAfterMicros(balanceAfterMicros);
-        setMetadataJson(metadataJson);
-        setOccurredAt(occurredAt);
+        setDeltaUsdMicros(deltaUsdMicros);
+        setBalanceAfterUsdMicros(balanceAfterUsdMicros);
+        setUsageLinesJson(usageLinesJson);
+        setCreatedAt(createdAt);
         resetTouchedOnNotNull();
     }
 }

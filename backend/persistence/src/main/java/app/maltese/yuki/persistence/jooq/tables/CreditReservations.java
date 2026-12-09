@@ -8,6 +8,7 @@ import app.maltese.yuki.persistence.jooq.Indexes;
 import app.maltese.yuki.persistence.jooq.Keys;
 import app.maltese.yuki.persistence.jooq.Public;
 import app.maltese.yuki.persistence.jooq.tables.AgentRuns.AgentRunsPath;
+import app.maltese.yuki.persistence.jooq.tables.Assistants.AssistantsPath;
 import app.maltese.yuki.persistence.jooq.tables.CreditAccounts.CreditAccountsPath;
 import app.maltese.yuki.persistence.jooq.tables.CreditLedger.CreditLedgerPath;
 import app.maltese.yuki.persistence.jooq.tables.records.CreditReservationsRecord;
@@ -75,6 +76,11 @@ public class CreditReservations extends TableImpl<CreditReservationsRecord> {
     public final TableField<CreditReservationsRecord, UUID> USER_ID = createField(DSL.name("user_id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
+     * The column <code>public.credit_reservations.assistant_id</code>.
+     */
+    public final TableField<CreditReservationsRecord, UUID> ASSISTANT_ID = createField(DSL.name("assistant_id"), SQLDataType.UUID, this, "");
+
+    /**
      * The column <code>public.credit_reservations.idempotency_key</code>.
      */
     public final TableField<CreditReservationsRecord, String> IDEMPOTENCY_KEY = createField(DSL.name("idempotency_key"), SQLDataType.CLOB.nullable(false), this, "");
@@ -85,19 +91,19 @@ public class CreditReservations extends TableImpl<CreditReservationsRecord> {
     public final TableField<CreditReservationsRecord, UUID> RUN_ID = createField(DSL.name("run_id"), SQLDataType.UUID, this, "");
 
     /**
-     * The column <code>public.credit_reservations.source</code>.
+     * The column <code>public.credit_reservations.source_type</code>.
      */
-    public final TableField<CreditReservationsRecord, String> SOURCE = createField(DSL.name("source"), SQLDataType.CLOB.nullable(false), this, "");
+    public final TableField<CreditReservationsRecord, String> SOURCE_TYPE = createField(DSL.name("source_type"), SQLDataType.CLOB.nullable(false), this, "");
 
     /**
-     * The column <code>public.credit_reservations.reserved_micros</code>.
+     * The column <code>public.credit_reservations.reserved_usd_micros</code>.
      */
-    public final TableField<CreditReservationsRecord, Long> RESERVED_MICROS = createField(DSL.name("reserved_micros"), SQLDataType.BIGINT.nullable(false), this, "");
+    public final TableField<CreditReservationsRecord, Long> RESERVED_USD_MICROS = createField(DSL.name("reserved_usd_micros"), SQLDataType.BIGINT.nullable(false), this, "");
 
     /**
-     * The column <code>public.credit_reservations.settled_micros</code>.
+     * The column <code>public.credit_reservations.settled_usd_micros</code>.
      */
-    public final TableField<CreditReservationsRecord, Long> SETTLED_MICROS = createField(DSL.name("settled_micros"), SQLDataType.BIGINT, this, "");
+    public final TableField<CreditReservationsRecord, Long> SETTLED_USD_MICROS = createField(DSL.name("settled_usd_micros"), SQLDataType.BIGINT, this, "");
 
     /**
      * The column <code>public.credit_reservations.status</code>.
@@ -203,7 +209,19 @@ public class CreditReservations extends TableImpl<CreditReservationsRecord> {
 
     @Override
     public List<ForeignKey<CreditReservationsRecord, ?>> getReferences() {
-        return Arrays.asList(Keys.CREDIT_RESERVATIONS__CREDIT_RESERVATIONS_RUN_ID_FKEY, Keys.CREDIT_RESERVATIONS__CREDIT_RESERVATIONS_USER_ID_FKEY);
+        return Arrays.asList(Keys.CREDIT_RESERVATIONS__CREDIT_RESERVATIONS_ASSISTANT_ID_FKEY, Keys.CREDIT_RESERVATIONS__CREDIT_RESERVATIONS_RUN_ID_FKEY, Keys.CREDIT_RESERVATIONS__CREDIT_RESERVATIONS_USER_ID_FKEY);
+    }
+
+    private transient AssistantsPath _assistants;
+
+    /**
+     * Get the implicit join path to the <code>public.assistants</code> table.
+     */
+    public AssistantsPath assistants() {
+        if (_assistants == null)
+            _assistants = new AssistantsPath(this, Keys.CREDIT_RESERVATIONS__CREDIT_RESERVATIONS_ASSISTANT_ID_FKEY, null);
+
+        return _assistants;
     }
 
     private transient AgentRunsPath _agentRuns;
@@ -247,9 +265,9 @@ public class CreditReservations extends TableImpl<CreditReservationsRecord> {
     @Override
     public List<Check<CreditReservationsRecord>> getChecks() {
         return Arrays.asList(
-            Internal.createCheck(this, DSL.name("credit_reservations_reserved_micros_check"), "((reserved_micros > 0))", true),
-            Internal.createCheck(this, DSL.name("credit_reservations_settled_micros_check"), "(((settled_micros IS NULL) OR (settled_micros >= 0)))", true),
-            Internal.createCheck(this, DSL.name("credit_reservations_source_check"), "((source = ANY (ARRAY['chat'::text, 'search'::text, 'sandbox'::text])))", true),
+            Internal.createCheck(this, DSL.name("credit_reservations_reserved_usd_micros_check"), "((reserved_usd_micros > 0))", true),
+            Internal.createCheck(this, DSL.name("credit_reservations_settled_usd_micros_check"), "(((settled_usd_micros IS NULL) OR (settled_usd_micros >= 0)))", true),
+            Internal.createCheck(this, DSL.name("credit_reservations_source_type_check"), "((source_type = ANY (ARRAY['llm'::text, 'sandbox'::text, 'search'::text])))", true),
             Internal.createCheck(this, DSL.name("credit_reservations_status_check"), "((status = ANY (ARRAY['reserved'::text, 'settled'::text, 'released'::text, 'expired'::text])))", true)
         );
     }

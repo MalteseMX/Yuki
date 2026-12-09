@@ -64,59 +64,101 @@ public class UserSessionsRecord extends UpdatableRecordImpl<UserSessionsRecord> 
     }
 
     /**
-     * Setter for <code>public.user_sessions.device_info</code>.
+     * Setter for <code>public.user_sessions.device_id</code>.
      */
-    public void setDeviceInfo(String value) {
+    public void setDeviceId(String value) {
         set(3, value);
     }
 
     /**
-     * Getter for <code>public.user_sessions.device_info</code>.
+     * Getter for <code>public.user_sessions.device_id</code>.
      */
-    public String getDeviceInfo() {
+    public String getDeviceId() {
         return (String) get(3);
+    }
+
+    /**
+     * Setter for <code>public.user_sessions.device_name</code>.
+     */
+    public void setDeviceName(String value) {
+        set(4, value);
+    }
+
+    /**
+     * Getter for <code>public.user_sessions.device_name</code>.
+     */
+    public String getDeviceName() {
+        return (String) get(4);
+    }
+
+    /**
+     * Setter for <code>public.user_sessions.platform</code>.
+     */
+    public void setPlatform(String value) {
+        set(5, value);
+    }
+
+    /**
+     * Getter for <code>public.user_sessions.platform</code>.
+     */
+    public String getPlatform() {
+        return (String) get(5);
     }
 
     /**
      * Setter for <code>public.user_sessions.expires_at</code>.
      */
     public void setExpiresAt(OffsetDateTime value) {
-        set(4, value);
+        set(6, value);
     }
 
     /**
      * Getter for <code>public.user_sessions.expires_at</code>.
      */
     public OffsetDateTime getExpiresAt() {
-        return (OffsetDateTime) get(4);
+        return (OffsetDateTime) get(6);
+    }
+
+    /**
+     * Setter for <code>public.user_sessions.last_seen_at</code>.
+     */
+    public void setLastSeenAt(OffsetDateTime value) {
+        set(7, value);
+    }
+
+    /**
+     * Getter for <code>public.user_sessions.last_seen_at</code>.
+     */
+    public OffsetDateTime getLastSeenAt() {
+        return (OffsetDateTime) get(7);
     }
 
     /**
      * Setter for <code>public.user_sessions.revoked_at</code>.
      */
     public void setRevokedAt(OffsetDateTime value) {
-        set(5, value);
+        set(8, value);
     }
 
     /**
      * Getter for <code>public.user_sessions.revoked_at</code>.
      */
     public OffsetDateTime getRevokedAt() {
-        return (OffsetDateTime) get(5);
+        return (OffsetDateTime) get(8);
     }
 
     /**
      * Setter for <code>public.user_sessions.created_at</code>.
      */
     public void setCreatedAt(OffsetDateTime value) {
-        set(6, value);
+        set(9, value);
     }
 
     /**
      * Getter for <code>public.user_sessions.created_at</code>.
      */
     public OffsetDateTime getCreatedAt() {
-        return (OffsetDateTime) get(6);
+        return (OffsetDateTime) get(9);
     }
 
     // -------------------------------------------------------------------------
@@ -142,14 +184,17 @@ public class UserSessionsRecord extends UpdatableRecordImpl<UserSessionsRecord> 
     /**
      * Create a detached, initialised UserSessionsRecord
      */
-    public UserSessionsRecord(UUID id, UUID userId, String refreshTokenHash, String deviceInfo, OffsetDateTime expiresAt, OffsetDateTime revokedAt, OffsetDateTime createdAt) {
+    public UserSessionsRecord(UUID id, UUID userId, String refreshTokenHash, String deviceId, String deviceName, String platform, OffsetDateTime expiresAt, OffsetDateTime lastSeenAt, OffsetDateTime revokedAt, OffsetDateTime createdAt) {
         super(UserSessions.USER_SESSIONS);
 
         setId(id);
         setUserId(userId);
         setRefreshTokenHash(refreshTokenHash);
-        setDeviceInfo(deviceInfo);
+        setDeviceId(deviceId);
+        setDeviceName(deviceName);
+        setPlatform(platform);
         setExpiresAt(expiresAt);
+        setLastSeenAt(lastSeenAt);
         setRevokedAt(revokedAt);
         setCreatedAt(createdAt);
         resetTouchedOnNotNull();

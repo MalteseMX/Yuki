@@ -9,8 +9,8 @@ import app.maltese.yuki.persistence.jooq.Keys;
 import app.maltese.yuki.persistence.jooq.Public;
 import app.maltese.yuki.persistence.jooq.tables.AgentProgramSteps.AgentProgramStepsPath;
 import app.maltese.yuki.persistence.jooq.tables.AgentRuns.AgentRunsPath;
+import app.maltese.yuki.persistence.jooq.tables.Assistants.AssistantsPath;
 import app.maltese.yuki.persistence.jooq.tables.ContextItems.ContextItemsPath;
-import app.maltese.yuki.persistence.jooq.tables.Conversations.ConversationsPath;
 import app.maltese.yuki.persistence.jooq.tables.CoreMemoryRevisions.CoreMemoryRevisionsPath;
 import app.maltese.yuki.persistence.jooq.tables.CreditReservations.CreditReservationsPath;
 import app.maltese.yuki.persistence.jooq.tables.EpisodicMemories.EpisodicMemoriesPath;
@@ -83,9 +83,9 @@ public class AgentRuns extends TableImpl<AgentRunsRecord> {
     public final TableField<AgentRunsRecord, UUID> USER_ID = createField(DSL.name("user_id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
-     * The column <code>public.agent_runs.conversation_id</code>.
+     * The column <code>public.agent_runs.assistant_id</code>.
      */
-    public final TableField<AgentRunsRecord, UUID> CONVERSATION_ID = createField(DSL.name("conversation_id"), SQLDataType.UUID.nullable(false), this, "");
+    public final TableField<AgentRunsRecord, UUID> ASSISTANT_ID = createField(DSL.name("assistant_id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
      * The column <code>public.agent_runs.root_run_id</code>.
@@ -231,7 +231,7 @@ public class AgentRuns extends TableImpl<AgentRunsRecord> {
 
     @Override
     public List<Index> getIndexes() {
-        return Arrays.asList(Indexes.IDX_AGENT_RUNS_CONVERSATION, Indexes.IDX_AGENT_RUNS_ROOT, Indexes.IDX_AGENT_RUNS_STATUS);
+        return Arrays.asList(Indexes.IDX_AGENT_RUNS_ASSISTANT, Indexes.IDX_AGENT_RUNS_ROOT, Indexes.IDX_AGENT_RUNS_STATUS);
     }
 
     @Override
@@ -241,20 +241,19 @@ public class AgentRuns extends TableImpl<AgentRunsRecord> {
 
     @Override
     public List<ForeignKey<AgentRunsRecord, ?>> getReferences() {
-        return Arrays.asList(Keys.AGENT_RUNS__AGENT_RUNS_CONVERSATION_ID_FKEY, Keys.AGENT_RUNS__AGENT_RUNS_PARENT_RUN_ID_FKEY, Keys.AGENT_RUNS__AGENT_RUNS_USER_ID_FKEY);
+        return Arrays.asList(Keys.AGENT_RUNS__AGENT_RUNS_ASSISTANT_ID_FKEY, Keys.AGENT_RUNS__AGENT_RUNS_PARENT_RUN_ID_FKEY, Keys.AGENT_RUNS__AGENT_RUNS_USER_ID_FKEY);
     }
 
-    private transient ConversationsPath _conversations;
+    private transient AssistantsPath _assistants;
 
     /**
-     * Get the implicit join path to the <code>public.conversations</code>
-     * table.
+     * Get the implicit join path to the <code>public.assistants</code> table.
      */
-    public ConversationsPath conversations() {
-        if (_conversations == null)
-            _conversations = new ConversationsPath(this, Keys.AGENT_RUNS__AGENT_RUNS_CONVERSATION_ID_FKEY, null);
+    public AssistantsPath assistants() {
+        if (_assistants == null)
+            _assistants = new AssistantsPath(this, Keys.AGENT_RUNS__AGENT_RUNS_ASSISTANT_ID_FKEY, null);
 
-        return _conversations;
+        return _assistants;
     }
 
     private transient AgentRunsPath _agentRuns;
@@ -377,13 +376,13 @@ public class AgentRuns extends TableImpl<AgentRunsRecord> {
     public List<Check<AgentRunsRecord>> getChecks() {
         return Arrays.asList(
             Internal.createCheck(this, DSL.name("agent_runs_cached_tokens_check"), "((cached_tokens >= 0))", true),
-            Internal.createCheck(this, DSL.name("agent_runs_depth_check"), "((depth >= 0))", true),
+            Internal.createCheck(this, DSL.name("agent_runs_depth_check"), "(((depth >= 0) AND (depth <= 1)))", true),
             Internal.createCheck(this, DSL.name("agent_runs_input_tokens_check"), "((input_tokens >= 0))", true),
             Internal.createCheck(this, DSL.name("agent_runs_output_tokens_check"), "((output_tokens >= 0))", true),
             Internal.createCheck(this, DSL.name("agent_runs_reasoning_tokens_check"), "((reasoning_tokens >= 0))", true),
             Internal.createCheck(this, DSL.name("agent_runs_status_check"), "((status = ANY (ARRAY['running'::text, 'completed'::text, 'failed'::text, 'cancelled'::text, 'force_stopped'::text, 'insufficient_credits'::text])))", true),
             Internal.createCheck(this, DSL.name("agent_runs_step_count_check"), "((step_count >= 0))", true),
-            Internal.createCheck(this, DSL.name("agent_runs_trigger_type_check"), "((trigger_type = ANY (ARRAY['user_message'::text, 'schedule'::text, 'webhook'::text, 'subagent'::text])))", true)
+            Internal.createCheck(this, DSL.name("agent_runs_trigger_type_check"), "((trigger_type = ANY (ARRAY['user_message'::text, 'schedule'::text, 'webhook'::text, 'proactive'::text, 'subagent'::text])))", true)
         );
     }
 

@@ -50,129 +50,143 @@ public class CreditReservationsRecord extends UpdatableRecordImpl<CreditReservat
     }
 
     /**
+     * Setter for <code>public.credit_reservations.assistant_id</code>.
+     */
+    public void setAssistantId(UUID value) {
+        set(2, value);
+    }
+
+    /**
+     * Getter for <code>public.credit_reservations.assistant_id</code>.
+     */
+    public UUID getAssistantId() {
+        return (UUID) get(2);
+    }
+
+    /**
      * Setter for <code>public.credit_reservations.idempotency_key</code>.
      */
     public void setIdempotencyKey(String value) {
-        set(2, value);
+        set(3, value);
     }
 
     /**
      * Getter for <code>public.credit_reservations.idempotency_key</code>.
      */
     public String getIdempotencyKey() {
-        return (String) get(2);
+        return (String) get(3);
     }
 
     /**
      * Setter for <code>public.credit_reservations.run_id</code>.
      */
     public void setRunId(UUID value) {
-        set(3, value);
+        set(4, value);
     }
 
     /**
      * Getter for <code>public.credit_reservations.run_id</code>.
      */
     public UUID getRunId() {
-        return (UUID) get(3);
+        return (UUID) get(4);
     }
 
     /**
-     * Setter for <code>public.credit_reservations.source</code>.
+     * Setter for <code>public.credit_reservations.source_type</code>.
      */
-    public void setSource(String value) {
-        set(4, value);
-    }
-
-    /**
-     * Getter for <code>public.credit_reservations.source</code>.
-     */
-    public String getSource() {
-        return (String) get(4);
-    }
-
-    /**
-     * Setter for <code>public.credit_reservations.reserved_micros</code>.
-     */
-    public void setReservedMicros(Long value) {
+    public void setSourceType(String value) {
         set(5, value);
     }
 
     /**
-     * Getter for <code>public.credit_reservations.reserved_micros</code>.
+     * Getter for <code>public.credit_reservations.source_type</code>.
      */
-    public Long getReservedMicros() {
-        return (Long) get(5);
+    public String getSourceType() {
+        return (String) get(5);
     }
 
     /**
-     * Setter for <code>public.credit_reservations.settled_micros</code>.
+     * Setter for <code>public.credit_reservations.reserved_usd_micros</code>.
      */
-    public void setSettledMicros(Long value) {
+    public void setReservedUsdMicros(Long value) {
         set(6, value);
     }
 
     /**
-     * Getter for <code>public.credit_reservations.settled_micros</code>.
+     * Getter for <code>public.credit_reservations.reserved_usd_micros</code>.
      */
-    public Long getSettledMicros() {
+    public Long getReservedUsdMicros() {
         return (Long) get(6);
+    }
+
+    /**
+     * Setter for <code>public.credit_reservations.settled_usd_micros</code>.
+     */
+    public void setSettledUsdMicros(Long value) {
+        set(7, value);
+    }
+
+    /**
+     * Getter for <code>public.credit_reservations.settled_usd_micros</code>.
+     */
+    public Long getSettledUsdMicros() {
+        return (Long) get(7);
     }
 
     /**
      * Setter for <code>public.credit_reservations.status</code>.
      */
     public void setStatus(String value) {
-        set(7, value);
+        set(8, value);
     }
 
     /**
      * Getter for <code>public.credit_reservations.status</code>.
      */
     public String getStatus() {
-        return (String) get(7);
+        return (String) get(8);
     }
 
     /**
      * Setter for <code>public.credit_reservations.expires_at</code>.
      */
     public void setExpiresAt(OffsetDateTime value) {
-        set(8, value);
+        set(9, value);
     }
 
     /**
      * Getter for <code>public.credit_reservations.expires_at</code>.
      */
     public OffsetDateTime getExpiresAt() {
-        return (OffsetDateTime) get(8);
+        return (OffsetDateTime) get(9);
     }
 
     /**
      * Setter for <code>public.credit_reservations.created_at</code>.
      */
     public void setCreatedAt(OffsetDateTime value) {
-        set(9, value);
+        set(10, value);
     }
 
     /**
      * Getter for <code>public.credit_reservations.created_at</code>.
      */
     public OffsetDateTime getCreatedAt() {
-        return (OffsetDateTime) get(9);
+        return (OffsetDateTime) get(10);
     }
 
     /**
      * Setter for <code>public.credit_reservations.updated_at</code>.
      */
     public void setUpdatedAt(OffsetDateTime value) {
-        set(10, value);
+        set(11, value);
     }
 
     /**
      * Getter for <code>public.credit_reservations.updated_at</code>.
      */
     public OffsetDateTime getUpdatedAt() {
-        return (OffsetDateTime) get(10);
+        return (OffsetDateTime) get(11);
     }
 
     // -------------------------------------------------------------------------
@@ -198,16 +212,17 @@ public class CreditReservationsRecord extends UpdatableRecordImpl<CreditReservat
     /**
      * Create a detached, initialised CreditReservationsRecord
      */
-    public CreditReservationsRecord(UUID id, UUID userId, String idempotencyKey, UUID runId, String source, Long reservedMicros, Long settledMicros, String status, OffsetDateTime expiresAt, OffsetDateTime createdAt, OffsetDateTime updatedAt) {
+    public CreditReservationsRecord(UUID id, UUID userId, UUID assistantId, String idempotencyKey, UUID runId, String sourceType, Long reservedUsdMicros, Long settledUsdMicros, String status, OffsetDateTime expiresAt, OffsetDateTime createdAt, OffsetDateTime updatedAt) {
         super(CreditReservations.CREDIT_RESERVATIONS);
 
         setId(id);
         setUserId(userId);
+        setAssistantId(assistantId);
         setIdempotencyKey(idempotencyKey);
         setRunId(runId);
-        setSource(source);
-        setReservedMicros(reservedMicros);
-        setSettledMicros(settledMicros);
+        setSourceType(sourceType);
+        setReservedUsdMicros(reservedUsdMicros);
+        setSettledUsdMicros(settledUsdMicros);
         setStatus(status);
         setExpiresAt(expiresAt);
         setCreatedAt(createdAt);

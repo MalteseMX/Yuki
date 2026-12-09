@@ -6,6 +6,7 @@ package app.maltese.yuki.persistence.jooq.tables;
 
 import app.maltese.yuki.persistence.jooq.Keys;
 import app.maltese.yuki.persistence.jooq.Public;
+import app.maltese.yuki.persistence.jooq.tables.Assistants.AssistantsPath;
 import app.maltese.yuki.persistence.jooq.tables.UserAccounts.UserAccountsPath;
 import app.maltese.yuki.persistence.jooq.tables.records.DesktopSandboxesRecord;
 
@@ -71,6 +72,11 @@ public class DesktopSandboxes extends TableImpl<DesktopSandboxesRecord> {
     public final TableField<DesktopSandboxesRecord, UUID> USER_ID = createField(DSL.name("user_id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
+     * The column <code>public.desktop_sandboxes.assistant_id</code>.
+     */
+    public final TableField<DesktopSandboxesRecord, UUID> ASSISTANT_ID = createField(DSL.name("assistant_id"), SQLDataType.UUID.nullable(false), this, "");
+
+    /**
      * The column <code>public.desktop_sandboxes.external_id</code>.
      */
     public final TableField<DesktopSandboxesRecord, String> EXTERNAL_ID = createField(DSL.name("external_id"), SQLDataType.CLOB.nullable(false).defaultValue(DSL.field(DSL.raw("''::text"), SQLDataType.CLOB)), this, "");
@@ -84,6 +90,11 @@ public class DesktopSandboxes extends TableImpl<DesktopSandboxesRecord> {
      * The column <code>public.desktop_sandboxes.status</code>.
      */
     public final TableField<DesktopSandboxesRecord, String> STATUS = createField(DSL.name("status"), SQLDataType.CLOB.nullable(false).defaultValue(DSL.field(DSL.raw("'cold'::text"), SQLDataType.CLOB)), this, "");
+
+    /**
+     * The column <code>public.desktop_sandboxes.error_message</code>.
+     */
+    public final TableField<DesktopSandboxesRecord, String> ERROR_MESSAGE = createField(DSL.name("error_message"), SQLDataType.CLOB.nullable(false).defaultValue(DSL.field(DSL.raw("''::text"), SQLDataType.CLOB)), this, "");
 
     /**
      * The column <code>public.desktop_sandboxes.dek_wrapped</code>.
@@ -101,9 +112,19 @@ public class DesktopSandboxes extends TableImpl<DesktopSandboxesRecord> {
     public final TableField<DesktopSandboxesRecord, String> TRAFFIC_TOKEN_ENC = createField(DSL.name("traffic_token_enc"), SQLDataType.CLOB.nullable(false).defaultValue(DSL.field(DSL.raw("''::text"), SQLDataType.CLOB)), this, "");
 
     /**
+     * The column <code>public.desktop_sandboxes.last_started_at</code>.
+     */
+    public final TableField<DesktopSandboxesRecord, OffsetDateTime> LAST_STARTED_AT = createField(DSL.name("last_started_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6), this, "");
+
+    /**
      * The column <code>public.desktop_sandboxes.paused_at</code>.
      */
     public final TableField<DesktopSandboxesRecord, OffsetDateTime> PAUSED_AT = createField(DSL.name("paused_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6), this, "");
+
+    /**
+     * The column <code>public.desktop_sandboxes.last_backup_at</code>.
+     */
+    public final TableField<DesktopSandboxesRecord, OffsetDateTime> LAST_BACKUP_AT = createField(DSL.name("last_backup_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6), this, "");
 
     /**
      * The column <code>public.desktop_sandboxes.created_at</code>.
@@ -189,12 +210,24 @@ public class DesktopSandboxes extends TableImpl<DesktopSandboxesRecord> {
 
     @Override
     public List<UniqueKey<DesktopSandboxesRecord>> getUniqueKeys() {
-        return Arrays.asList(Keys.DESKTOP_SANDBOXES_USER_ID_KEY);
+        return Arrays.asList(Keys.DESKTOP_SANDBOXES_ASSISTANT_ID_KEY);
     }
 
     @Override
     public List<ForeignKey<DesktopSandboxesRecord, ?>> getReferences() {
-        return Arrays.asList(Keys.DESKTOP_SANDBOXES__DESKTOP_SANDBOXES_USER_ID_FKEY);
+        return Arrays.asList(Keys.DESKTOP_SANDBOXES__DESKTOP_SANDBOXES_ASSISTANT_ID_FKEY, Keys.DESKTOP_SANDBOXES__DESKTOP_SANDBOXES_USER_ID_FKEY);
+    }
+
+    private transient AssistantsPath _assistants;
+
+    /**
+     * Get the implicit join path to the <code>public.assistants</code> table.
+     */
+    public AssistantsPath assistants() {
+        if (_assistants == null)
+            _assistants = new AssistantsPath(this, Keys.DESKTOP_SANDBOXES__DESKTOP_SANDBOXES_ASSISTANT_ID_FKEY, null);
+
+        return _assistants;
     }
 
     private transient UserAccountsPath _userAccounts;
@@ -213,7 +246,7 @@ public class DesktopSandboxes extends TableImpl<DesktopSandboxesRecord> {
     @Override
     public List<Check<DesktopSandboxesRecord>> getChecks() {
         return Arrays.asList(
-            Internal.createCheck(this, DSL.name("desktop_sandboxes_status_check"), "((status = ANY (ARRAY['cold'::text, 'running'::text, 'paused'::text, 'destroyed'::text])))", true)
+            Internal.createCheck(this, DSL.name("desktop_sandboxes_status_check"), "((status = ANY (ARRAY['cold'::text, 'creating'::text, 'initializing'::text, 'running'::text, 'pausing'::text, 'paused'::text, 'resuming'::text, 'destroying'::text, 'destroyed'::text, 'failed'::text])))", true)
         );
     }
 

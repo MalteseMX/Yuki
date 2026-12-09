@@ -65,101 +65,143 @@ public class McpServersRecord extends UpdatableRecordImpl<McpServersRecord> {
     }
 
     /**
-     * Setter for <code>public.mcp_servers.transport_url</code>.
+     * Setter for <code>public.mcp_servers.transport</code>.
      */
-    public void setTransportUrl(String value) {
+    public void setTransport(String value) {
         set(3, value);
     }
 
     /**
-     * Getter for <code>public.mcp_servers.transport_url</code>.
+     * Getter for <code>public.mcp_servers.transport</code>.
      */
-    public String getTransportUrl() {
+    public String getTransport() {
         return (String) get(3);
+    }
+
+    /**
+     * Setter for <code>public.mcp_servers.endpoint_or_cmd</code>.
+     */
+    public void setEndpointOrCmd(String value) {
+        set(4, value);
+    }
+
+    /**
+     * Getter for <code>public.mcp_servers.endpoint_or_cmd</code>.
+     */
+    public String getEndpointOrCmd() {
+        return (String) get(4);
+    }
+
+    /**
+     * Setter for <code>public.mcp_servers.args_json</code>.
+     */
+    public void setArgsJson(JSONB value) {
+        set(5, value);
+    }
+
+    /**
+     * Getter for <code>public.mcp_servers.args_json</code>.
+     */
+    public JSONB getArgsJson() {
+        return (JSONB) get(5);
     }
 
     /**
      * Setter for <code>public.mcp_servers.headers_enc</code>.
      */
     public void setHeadersEnc(String value) {
-        set(4, value);
+        set(6, value);
     }
 
     /**
      * Getter for <code>public.mcp_servers.headers_enc</code>.
      */
     public String getHeadersEnc() {
-        return (String) get(4);
+        return (String) get(6);
     }
 
     /**
      * Setter for <code>public.mcp_servers.key_version</code>.
      */
     public void setKeyVersion(String value) {
-        set(5, value);
+        set(7, value);
     }
 
     /**
      * Getter for <code>public.mcp_servers.key_version</code>.
      */
     public String getKeyVersion() {
-        return (String) get(5);
+        return (String) get(7);
+    }
+
+    /**
+     * Setter for <code>public.mcp_servers.has_auth</code>.
+     */
+    public void setHasAuth(Boolean value) {
+        set(8, value);
+    }
+
+    /**
+     * Getter for <code>public.mcp_servers.has_auth</code>.
+     */
+    public Boolean getHasAuth() {
+        return (Boolean) get(8);
     }
 
     /**
      * Setter for <code>public.mcp_servers.enabled</code>.
      */
     public void setEnabled(Boolean value) {
-        set(6, value);
+        set(9, value);
     }
 
     /**
      * Getter for <code>public.mcp_servers.enabled</code>.
      */
     public Boolean getEnabled() {
-        return (Boolean) get(6);
+        return (Boolean) get(9);
     }
 
     /**
      * Setter for <code>public.mcp_servers.cached_tools_json</code>.
      */
     public void setCachedToolsJson(JSONB value) {
-        set(7, value);
+        set(10, value);
     }
 
     /**
      * Getter for <code>public.mcp_servers.cached_tools_json</code>.
      */
     public JSONB getCachedToolsJson() {
-        return (JSONB) get(7);
+        return (JSONB) get(10);
     }
 
     /**
      * Setter for <code>public.mcp_servers.created_at</code>.
      */
     public void setCreatedAt(OffsetDateTime value) {
-        set(8, value);
+        set(11, value);
     }
 
     /**
      * Getter for <code>public.mcp_servers.created_at</code>.
      */
     public OffsetDateTime getCreatedAt() {
-        return (OffsetDateTime) get(8);
+        return (OffsetDateTime) get(11);
     }
 
     /**
      * Setter for <code>public.mcp_servers.updated_at</code>.
      */
     public void setUpdatedAt(OffsetDateTime value) {
-        set(9, value);
+        set(12, value);
     }
 
     /**
      * Getter for <code>public.mcp_servers.updated_at</code>.
      */
     public OffsetDateTime getUpdatedAt() {
-        return (OffsetDateTime) get(9);
+        return (OffsetDateTime) get(12);
     }
 
     // -------------------------------------------------------------------------
@@ -185,15 +227,18 @@ public class McpServersRecord extends UpdatableRecordImpl<McpServersRecord> {
     /**
      * Create a detached, initialised McpServersRecord
      */
-    public McpServersRecord(UUID id, UUID userId, String name, String transportUrl, String headersEnc, String keyVersion, Boolean enabled, JSONB cachedToolsJson, OffsetDateTime createdAt, OffsetDateTime updatedAt) {
+    public McpServersRecord(UUID id, UUID userId, String name, String transport, String endpointOrCmd, JSONB argsJson, String headersEnc, String keyVersion, Boolean hasAuth, Boolean enabled, JSONB cachedToolsJson, OffsetDateTime createdAt, OffsetDateTime updatedAt) {
         super(McpServers.MCP_SERVERS);
 
         setId(id);
         setUserId(userId);
         setName(name);
-        setTransportUrl(transportUrl);
+        setTransport(transport);
+        setEndpointOrCmd(endpointOrCmd);
+        setArgsJson(argsJson);
         setHeadersEnc(headersEnc);
         setKeyVersion(keyVersion);
+        setHasAuth(hasAuth);
         setEnabled(enabled);
         setCachedToolsJson(cachedToolsJson);
         setCreatedAt(createdAt);

@@ -8,7 +8,7 @@ import app.maltese.yuki.persistence.jooq.Indexes;
 import app.maltese.yuki.persistence.jooq.Keys;
 import app.maltese.yuki.persistence.jooq.Public;
 import app.maltese.yuki.persistence.jooq.tables.AgentRuns.AgentRunsPath;
-import app.maltese.yuki.persistence.jooq.tables.Conversations.ConversationsPath;
+import app.maltese.yuki.persistence.jooq.tables.Assistants.AssistantsPath;
 import app.maltese.yuki.persistence.jooq.tables.EpisodicMemories.EpisodicMemoriesPath;
 import app.maltese.yuki.persistence.jooq.tables.UserAccounts.UserAccountsPath;
 import app.maltese.yuki.persistence.jooq.tables.records.EpisodicMemoriesRecord;
@@ -76,9 +76,9 @@ public class EpisodicMemories extends TableImpl<EpisodicMemoriesRecord> {
     public final TableField<EpisodicMemoriesRecord, UUID> USER_ID = createField(DSL.name("user_id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
-     * The column <code>public.episodic_memories.source_conversation_id</code>.
+     * The column <code>public.episodic_memories.assistant_id</code>.
      */
-    public final TableField<EpisodicMemoriesRecord, UUID> SOURCE_CONVERSATION_ID = createField(DSL.name("source_conversation_id"), SQLDataType.UUID, this, "");
+    public final TableField<EpisodicMemoriesRecord, UUID> ASSISTANT_ID = createField(DSL.name("assistant_id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
      * The column <code>public.episodic_memories.source_run_id</code>.
@@ -189,7 +189,7 @@ public class EpisodicMemories extends TableImpl<EpisodicMemoriesRecord> {
 
     @Override
     public List<Index> getIndexes() {
-        return Arrays.asList(Indexes.IDX_EPISODIC_MEMORIES_TAGS, Indexes.IDX_EPISODIC_MEMORIES_USER_ACTIVE);
+        return Arrays.asList(Indexes.IDX_EPISODIC_MEMORIES_ASSISTANT_ACTIVE, Indexes.IDX_EPISODIC_MEMORIES_TAGS);
     }
 
     @Override
@@ -199,20 +199,19 @@ public class EpisodicMemories extends TableImpl<EpisodicMemoriesRecord> {
 
     @Override
     public List<ForeignKey<EpisodicMemoriesRecord, ?>> getReferences() {
-        return Arrays.asList(Keys.EPISODIC_MEMORIES__EPISODIC_MEMORIES_SOURCE_CONVERSATION_ID_FKEY, Keys.EPISODIC_MEMORIES__EPISODIC_MEMORIES_SOURCE_RUN_ID_FKEY, Keys.EPISODIC_MEMORIES__EPISODIC_MEMORIES_SUPERSEDES_ID_FKEY, Keys.EPISODIC_MEMORIES__EPISODIC_MEMORIES_USER_ID_FKEY);
+        return Arrays.asList(Keys.EPISODIC_MEMORIES__EPISODIC_MEMORIES_ASSISTANT_ID_FKEY, Keys.EPISODIC_MEMORIES__EPISODIC_MEMORIES_SOURCE_RUN_ID_FKEY, Keys.EPISODIC_MEMORIES__EPISODIC_MEMORIES_SUPERSEDES_ID_FKEY, Keys.EPISODIC_MEMORIES__EPISODIC_MEMORIES_USER_ID_FKEY);
     }
 
-    private transient ConversationsPath _conversations;
+    private transient AssistantsPath _assistants;
 
     /**
-     * Get the implicit join path to the <code>public.conversations</code>
-     * table.
+     * Get the implicit join path to the <code>public.assistants</code> table.
      */
-    public ConversationsPath conversations() {
-        if (_conversations == null)
-            _conversations = new ConversationsPath(this, Keys.EPISODIC_MEMORIES__EPISODIC_MEMORIES_SOURCE_CONVERSATION_ID_FKEY, null);
+    public AssistantsPath assistants() {
+        if (_assistants == null)
+            _assistants = new AssistantsPath(this, Keys.EPISODIC_MEMORIES__EPISODIC_MEMORIES_ASSISTANT_ID_FKEY, null);
 
-        return _conversations;
+        return _assistants;
     }
 
     private transient AgentRunsPath _agentRuns;

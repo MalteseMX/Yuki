@@ -82,9 +82,19 @@ public class OauthIdentities extends TableImpl<OauthIdentitiesRecord> {
     public final TableField<OauthIdentitiesRecord, String> PROVIDER_USER_ID = createField(DSL.name("provider_user_id"), SQLDataType.CLOB.nullable(false), this, "");
 
     /**
-     * The column <code>public.oauth_identities.email</code>.
+     * The column <code>public.oauth_identities.provider_username</code>.
      */
-    public final TableField<OauthIdentitiesRecord, String> EMAIL = createField(DSL.name("email"), SQLDataType.CLOB.nullable(false).defaultValue(DSL.field(DSL.raw("''::text"), SQLDataType.CLOB)), this, "");
+    public final TableField<OauthIdentitiesRecord, String> PROVIDER_USERNAME = createField(DSL.name("provider_username"), SQLDataType.CLOB.nullable(false).defaultValue(DSL.field(DSL.raw("''::text"), SQLDataType.CLOB)), this, "");
+
+    /**
+     * The column <code>public.oauth_identities.provider_email</code>.
+     */
+    public final TableField<OauthIdentitiesRecord, String> PROVIDER_EMAIL = createField(DSL.name("provider_email"), SQLDataType.CLOB.nullable(false).defaultValue(DSL.field(DSL.raw("''::text"), SQLDataType.CLOB)), this, "");
+
+    /**
+     * The column <code>public.oauth_identities.avatar_url</code>.
+     */
+    public final TableField<OauthIdentitiesRecord, String> AVATAR_URL = createField(DSL.name("avatar_url"), SQLDataType.CLOB.nullable(false).defaultValue(DSL.field(DSL.raw("''::text"), SQLDataType.CLOB)), this, "");
 
     /**
      * The column <code>public.oauth_identities.created_at</code>.

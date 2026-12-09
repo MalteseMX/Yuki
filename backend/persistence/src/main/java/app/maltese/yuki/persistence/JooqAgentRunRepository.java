@@ -33,7 +33,7 @@ public final class JooqAgentRunRepository implements AgentRunRepository {
         AgentRunsRecord record = dsl.insertInto(AGENT_RUNS)
                 .set(AGENT_RUNS.ID, run.id())
                 .set(AGENT_RUNS.USER_ID, run.userId())
-                .set(AGENT_RUNS.CONVERSATION_ID, run.conversationId())
+                .set(AGENT_RUNS.ASSISTANT_ID, run.assistantId())
                 .set(AGENT_RUNS.ROOT_RUN_ID, run.rootRunId())
                 .set(AGENT_RUNS.PARENT_RUN_ID, run.parentRunId())
                 .set(AGENT_RUNS.DEPTH, run.depth())
@@ -56,12 +56,12 @@ public final class JooqAgentRunRepository implements AgentRunRepository {
     }
 
     @Override
-    public Optional<AgentRun> findActiveRootRun(UUID userId, UUID conversationId) {
+    public Optional<AgentRun> findActiveRootRun(UUID userId, UUID assistantId) {
         DomainPreconditions.requireNonNull(userId, "userId");
-        DomainPreconditions.requireNonNull(conversationId, "conversationId");
+        DomainPreconditions.requireNonNull(assistantId, "assistantId");
         return dsl.selectFrom(AGENT_RUNS)
                 .where(AGENT_RUNS.USER_ID.eq(userId)
-                        .and(AGENT_RUNS.CONVERSATION_ID.eq(conversationId))
+                        .and(AGENT_RUNS.ASSISTANT_ID.eq(assistantId))
                         .and(AGENT_RUNS.DEPTH.eq(0))
                         .and(AGENT_RUNS.STATUS.eq(JooqSupport.wire(AgentRunStatus.RUNNING))))
                 .orderBy(AGENT_RUNS.STARTED_AT.desc())
@@ -122,7 +122,7 @@ public final class JooqAgentRunRepository implements AgentRunRepository {
         return new AgentRun(
                 r.getId(),
                 r.getUserId(),
-                r.getConversationId(),
+                r.getAssistantId(),
                 r.getRootRunId(),
                 r.getParentRunId(),
                 r.getDepth(),

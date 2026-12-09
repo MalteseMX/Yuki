@@ -6,7 +6,7 @@ package app.maltese.yuki.persistence.jooq.tables;
 
 import app.maltese.yuki.persistence.jooq.Keys;
 import app.maltese.yuki.persistence.jooq.Public;
-import app.maltese.yuki.persistence.jooq.tables.Conversations.ConversationsPath;
+import app.maltese.yuki.persistence.jooq.tables.Assistants.AssistantsPath;
 import app.maltese.yuki.persistence.jooq.tables.UserAccounts.UserAccountsPath;
 import app.maltese.yuki.persistence.jooq.tables.records.ContextCheckpointsRecord;
 
@@ -72,9 +72,9 @@ public class ContextCheckpoints extends TableImpl<ContextCheckpointsRecord> {
     public final TableField<ContextCheckpointsRecord, UUID> USER_ID = createField(DSL.name("user_id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
-     * The column <code>public.context_checkpoints.conversation_id</code>.
+     * The column <code>public.context_checkpoints.assistant_id</code>.
      */
-    public final TableField<ContextCheckpointsRecord, UUID> CONVERSATION_ID = createField(DSL.name("conversation_id"), SQLDataType.UUID.nullable(false), this, "");
+    public final TableField<ContextCheckpointsRecord, UUID> ASSISTANT_ID = createField(DSL.name("assistant_id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
      * The column <code>public.context_checkpoints.epoch</code>.
@@ -191,25 +191,24 @@ public class ContextCheckpoints extends TableImpl<ContextCheckpointsRecord> {
 
     @Override
     public List<UniqueKey<ContextCheckpointsRecord>> getUniqueKeys() {
-        return Arrays.asList(Keys.CONTEXT_CHECKPOINTS_CONVERSATION_ID_EPOCH_KEY);
+        return Arrays.asList(Keys.CONTEXT_CHECKPOINTS_ASSISTANT_ID_EPOCH_KEY);
     }
 
     @Override
     public List<ForeignKey<ContextCheckpointsRecord, ?>> getReferences() {
-        return Arrays.asList(Keys.CONTEXT_CHECKPOINTS__CONTEXT_CHECKPOINTS_CONVERSATION_ID_FKEY, Keys.CONTEXT_CHECKPOINTS__CONTEXT_CHECKPOINTS_USER_ID_FKEY);
+        return Arrays.asList(Keys.CONTEXT_CHECKPOINTS__CONTEXT_CHECKPOINTS_ASSISTANT_ID_FKEY, Keys.CONTEXT_CHECKPOINTS__CONTEXT_CHECKPOINTS_USER_ID_FKEY);
     }
 
-    private transient ConversationsPath _conversations;
+    private transient AssistantsPath _assistants;
 
     /**
-     * Get the implicit join path to the <code>public.conversations</code>
-     * table.
+     * Get the implicit join path to the <code>public.assistants</code> table.
      */
-    public ConversationsPath conversations() {
-        if (_conversations == null)
-            _conversations = new ConversationsPath(this, Keys.CONTEXT_CHECKPOINTS__CONTEXT_CHECKPOINTS_CONVERSATION_ID_FKEY, null);
+    public AssistantsPath assistants() {
+        if (_assistants == null)
+            _assistants = new AssistantsPath(this, Keys.CONTEXT_CHECKPOINTS__CONTEXT_CHECKPOINTS_ASSISTANT_ID_FKEY, null);
 
-        return _conversations;
+        return _assistants;
     }
 
     private transient UserAccountsPath _userAccounts;

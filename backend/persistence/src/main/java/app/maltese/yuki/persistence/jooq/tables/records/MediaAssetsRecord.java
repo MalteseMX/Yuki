@@ -64,87 +64,129 @@ public class MediaAssetsRecord extends UpdatableRecordImpl<MediaAssetsRecord> {
     }
 
     /**
+     * Setter for <code>public.media_assets.thumbnail_key</code>.
+     */
+    public void setThumbnailKey(String value) {
+        set(3, value);
+    }
+
+    /**
+     * Getter for <code>public.media_assets.thumbnail_key</code>.
+     */
+    public String getThumbnailKey() {
+        return (String) get(3);
+    }
+
+    /**
      * Setter for <code>public.media_assets.mime_type</code>.
      */
     public void setMimeType(String value) {
-        set(3, value);
+        set(4, value);
     }
 
     /**
      * Getter for <code>public.media_assets.mime_type</code>.
      */
     public String getMimeType() {
-        return (String) get(3);
+        return (String) get(4);
     }
 
     /**
      * Setter for <code>public.media_assets.filename</code>.
      */
     public void setFilename(String value) {
-        set(4, value);
+        set(5, value);
     }
 
     /**
      * Getter for <code>public.media_assets.filename</code>.
      */
     public String getFilename() {
-        return (String) get(4);
+        return (String) get(5);
     }
 
     /**
      * Setter for <code>public.media_assets.size_bytes</code>.
      */
     public void setSizeBytes(Long value) {
-        set(5, value);
+        set(6, value);
     }
 
     /**
      * Getter for <code>public.media_assets.size_bytes</code>.
      */
     public Long getSizeBytes() {
-        return (Long) get(5);
+        return (Long) get(6);
+    }
+
+    /**
+     * Setter for <code>public.media_assets.width</code>.
+     */
+    public void setWidth(Integer value) {
+        set(7, value);
+    }
+
+    /**
+     * Getter for <code>public.media_assets.width</code>.
+     */
+    public Integer getWidth() {
+        return (Integer) get(7);
+    }
+
+    /**
+     * Setter for <code>public.media_assets.height</code>.
+     */
+    public void setHeight(Integer value) {
+        set(8, value);
+    }
+
+    /**
+     * Getter for <code>public.media_assets.height</code>.
+     */
+    public Integer getHeight() {
+        return (Integer) get(8);
     }
 
     /**
      * Setter for <code>public.media_assets.sha256</code>.
      */
     public void setSha256(String value) {
-        set(6, value);
+        set(9, value);
     }
 
     /**
      * Getter for <code>public.media_assets.sha256</code>.
      */
     public String getSha256() {
-        return (String) get(6);
+        return (String) get(9);
     }
 
     /**
      * Setter for <code>public.media_assets.upload_status</code>.
      */
     public void setUploadStatus(String value) {
-        set(7, value);
+        set(10, value);
     }
 
     /**
      * Getter for <code>public.media_assets.upload_status</code>.
      */
     public String getUploadStatus() {
-        return (String) get(7);
+        return (String) get(10);
     }
 
     /**
      * Setter for <code>public.media_assets.created_at</code>.
      */
     public void setCreatedAt(OffsetDateTime value) {
-        set(8, value);
+        set(11, value);
     }
 
     /**
      * Getter for <code>public.media_assets.created_at</code>.
      */
     public OffsetDateTime getCreatedAt() {
-        return (OffsetDateTime) get(8);
+        return (OffsetDateTime) get(11);
     }
 
     // -------------------------------------------------------------------------
@@ -170,15 +212,18 @@ public class MediaAssetsRecord extends UpdatableRecordImpl<MediaAssetsRecord> {
     /**
      * Create a detached, initialised MediaAssetsRecord
      */
-    public MediaAssetsRecord(UUID id, UUID userId, String storageKey, String mimeType, String filename, Long sizeBytes, String sha256, String uploadStatus, OffsetDateTime createdAt) {
+    public MediaAssetsRecord(UUID id, UUID userId, String storageKey, String thumbnailKey, String mimeType, String filename, Long sizeBytes, Integer width, Integer height, String sha256, String uploadStatus, OffsetDateTime createdAt) {
         super(MediaAssets.MEDIA_ASSETS);
 
         setId(id);
         setUserId(userId);
         setStorageKey(storageKey);
+        setThumbnailKey(thumbnailKey);
         setMimeType(mimeType);
         setFilename(filename);
         setSizeBytes(sizeBytes);
+        setWidth(width);
+        setHeight(height);
         setSha256(sha256);
         setUploadStatus(uploadStatus);
         setCreatedAt(createdAt);

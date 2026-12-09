@@ -4,15 +4,17 @@
 package app.maltese.yuki.persistence.jooq.tables;
 
 
+import app.maltese.yuki.persistence.jooq.Indexes;
 import app.maltese.yuki.persistence.jooq.Keys;
 import app.maltese.yuki.persistence.jooq.Public;
-import app.maltese.yuki.persistence.jooq.tables.AgentProfiles.AgentProfilesPath;
 import app.maltese.yuki.persistence.jooq.tables.AgentRuns.AgentRunsPath;
+import app.maltese.yuki.persistence.jooq.tables.AssistantSchedules.AssistantSchedulesPath;
+import app.maltese.yuki.persistence.jooq.tables.AssistantWebhooks.AssistantWebhooksPath;
+import app.maltese.yuki.persistence.jooq.tables.Assistants.AssistantsPath;
 import app.maltese.yuki.persistence.jooq.tables.AuditEvents.AuditEventsPath;
-import app.maltese.yuki.persistence.jooq.tables.ChannelBindings.ChannelBindingsPath;
+import app.maltese.yuki.persistence.jooq.tables.AuthVerificationCodes.AuthVerificationCodesPath;
 import app.maltese.yuki.persistence.jooq.tables.ContextCheckpoints.ContextCheckpointsPath;
 import app.maltese.yuki.persistence.jooq.tables.ContextItems.ContextItemsPath;
-import app.maltese.yuki.persistence.jooq.tables.Conversations.ConversationsPath;
 import app.maltese.yuki.persistence.jooq.tables.CoreMemoryEntries.CoreMemoryEntriesPath;
 import app.maltese.yuki.persistence.jooq.tables.CoreMemoryRevisions.CoreMemoryRevisionsPath;
 import app.maltese.yuki.persistence.jooq.tables.CoreMemorySections.CoreMemorySectionsPath;
@@ -21,13 +23,13 @@ import app.maltese.yuki.persistence.jooq.tables.DesktopSandboxes.DesktopSandboxe
 import app.maltese.yuki.persistence.jooq.tables.EpisodicMemories.EpisodicMemoriesPath;
 import app.maltese.yuki.persistence.jooq.tables.EpochSummaries.EpochSummariesPath;
 import app.maltese.yuki.persistence.jooq.tables.EpochSummaryChunks.EpochSummaryChunksPath;
-import app.maltese.yuki.persistence.jooq.tables.Folders.FoldersPath;
 import app.maltese.yuki.persistence.jooq.tables.McpServers.McpServersPath;
 import app.maltese.yuki.persistence.jooq.tables.MediaAssets.MediaAssetsPath;
 import app.maltese.yuki.persistence.jooq.tables.Messages.MessagesPath;
 import app.maltese.yuki.persistence.jooq.tables.OauthIdentities.OauthIdentitiesPath;
-import app.maltese.yuki.persistence.jooq.tables.Schedules.SchedulesPath;
 import app.maltese.yuki.persistence.jooq.tables.ToolCalls.ToolCallsPath;
+import app.maltese.yuki.persistence.jooq.tables.TotpRecoveryCodes.TotpRecoveryCodesPath;
+import app.maltese.yuki.persistence.jooq.tables.UserDevices.UserDevicesPath;
 import app.maltese.yuki.persistence.jooq.tables.UserSessions.UserSessionsPath;
 import app.maltese.yuki.persistence.jooq.tables.WorkspaceNodes.WorkspaceNodesPath;
 import app.maltese.yuki.persistence.jooq.tables.records.UserAccountsRecord;
@@ -42,6 +44,7 @@ import org.jooq.Check;
 import org.jooq.Condition;
 import org.jooq.Field;
 import org.jooq.ForeignKey;
+import org.jooq.Index;
 import org.jooq.InverseForeignKey;
 import org.jooq.JSONB;
 import org.jooq.Name;
@@ -95,9 +98,14 @@ public class UserAccounts extends TableImpl<UserAccountsRecord> {
     public final TableField<UserAccountsRecord, String> EMAIL = createField(DSL.name("email"), SQLDataType.CLOB.nullable(false), this, "");
 
     /**
+     * The column <code>public.user_accounts.username</code>.
+     */
+    public final TableField<UserAccountsRecord, String> USERNAME = createField(DSL.name("username"), SQLDataType.CLOB.nullable(false), this, "");
+
+    /**
      * The column <code>public.user_accounts.password_hash</code>.
      */
-    public final TableField<UserAccountsRecord, String> PASSWORD_HASH = createField(DSL.name("password_hash"), SQLDataType.CLOB.nullable(false), this, "");
+    public final TableField<UserAccountsRecord, String> PASSWORD_HASH = createField(DSL.name("password_hash"), SQLDataType.CLOB.nullable(false).defaultValue(DSL.field(DSL.raw("''::text"), SQLDataType.CLOB)), this, "");
 
     /**
      * The column <code>public.user_accounts.display_name</code>.
@@ -105,14 +113,34 @@ public class UserAccounts extends TableImpl<UserAccountsRecord> {
     public final TableField<UserAccountsRecord, String> DISPLAY_NAME = createField(DSL.name("display_name"), SQLDataType.CLOB.nullable(false).defaultValue(DSL.field(DSL.raw("''::text"), SQLDataType.CLOB)), this, "");
 
     /**
-     * The column <code>public.user_accounts.timezone</code>.
+     * The column <code>public.user_accounts.avatar_asset_id</code>.
      */
-    public final TableField<UserAccountsRecord, String> TIMEZONE = createField(DSL.name("timezone"), SQLDataType.CLOB.nullable(false).defaultValue(DSL.field(DSL.raw("'Asia/Shanghai'::text"), SQLDataType.CLOB)), this, "");
+    public final TableField<UserAccountsRecord, UUID> AVATAR_ASSET_ID = createField(DSL.name("avatar_asset_id"), SQLDataType.UUID, this, "");
 
     /**
      * The column <code>public.user_accounts.status</code>.
      */
     public final TableField<UserAccountsRecord, String> STATUS = createField(DSL.name("status"), SQLDataType.CLOB.nullable(false).defaultValue(DSL.field(DSL.raw("'active'::text"), SQLDataType.CLOB)), this, "");
+
+    /**
+     * The column <code>public.user_accounts.email_verified_at</code>.
+     */
+    public final TableField<UserAccountsRecord, OffsetDateTime> EMAIL_VERIFIED_AT = createField(DSL.name("email_verified_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6), this, "");
+
+    /**
+     * The column <code>public.user_accounts.totp_secret_enc</code>.
+     */
+    public final TableField<UserAccountsRecord, String> TOTP_SECRET_ENC = createField(DSL.name("totp_secret_enc"), SQLDataType.CLOB.nullable(false).defaultValue(DSL.field(DSL.raw("''::text"), SQLDataType.CLOB)), this, "");
+
+    /**
+     * The column <code>public.user_accounts.totp_enabled</code>.
+     */
+    public final TableField<UserAccountsRecord, Boolean> TOTP_ENABLED = createField(DSL.name("totp_enabled"), SQLDataType.BOOLEAN.nullable(false).defaultValue(DSL.field(DSL.raw("false"), SQLDataType.BOOLEAN)), this, "");
+
+    /**
+     * The column <code>public.user_accounts.local_db_key_enc</code>.
+     */
+    public final TableField<UserAccountsRecord, String> LOCAL_DB_KEY_ENC = createField(DSL.name("local_db_key_enc"), SQLDataType.CLOB.nullable(false).defaultValue(DSL.field(DSL.raw("''::text"), SQLDataType.CLOB)), this, "");
 
     /**
      * The column <code>public.user_accounts.settings_json</code>.
@@ -128,6 +156,11 @@ public class UserAccounts extends TableImpl<UserAccountsRecord> {
      * The column <code>public.user_accounts.updated_at</code>.
      */
     public final TableField<UserAccountsRecord, OffsetDateTime> UPDATED_AT = createField(DSL.name("updated_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6).nullable(false).defaultValue(DSL.field(DSL.raw("now()"), SQLDataType.TIMESTAMPWITHTIMEZONE)), this, "");
+
+    /**
+     * The column <code>public.user_accounts.deleted_at</code>.
+     */
+    public final TableField<UserAccountsRecord, OffsetDateTime> DELETED_AT = createField(DSL.name("deleted_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6), this, "");
 
     private UserAccounts(Name alias, Table<UserAccountsRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
@@ -197,26 +230,18 @@ public class UserAccounts extends TableImpl<UserAccountsRecord> {
     }
 
     @Override
+    public List<Index> getIndexes() {
+        return Arrays.asList(Indexes.IDX_USER_ACCOUNTS_ACTIVE);
+    }
+
+    @Override
     public UniqueKey<UserAccountsRecord> getPrimaryKey() {
         return Keys.USER_ACCOUNTS_PKEY;
     }
 
     @Override
     public List<UniqueKey<UserAccountsRecord>> getUniqueKeys() {
-        return Arrays.asList(Keys.USER_ACCOUNTS_EMAIL_KEY);
-    }
-
-    private transient AgentProfilesPath _agentProfiles;
-
-    /**
-     * Get the implicit to-many join path to the
-     * <code>public.agent_profiles</code> table
-     */
-    public AgentProfilesPath agentProfiles() {
-        if (_agentProfiles == null)
-            _agentProfiles = new AgentProfilesPath(this, null, Keys.AGENT_PROFILES__AGENT_PROFILES_USER_ID_FKEY.getInverseKey());
-
-        return _agentProfiles;
+        return Arrays.asList(Keys.USER_ACCOUNTS_EMAIL_KEY, Keys.USER_ACCOUNTS_USERNAME_KEY);
     }
 
     private transient AgentRunsPath _agentRuns;
@@ -232,6 +257,45 @@ public class UserAccounts extends TableImpl<UserAccountsRecord> {
         return _agentRuns;
     }
 
+    private transient AssistantSchedulesPath _assistantSchedules;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.assistant_schedules</code> table
+     */
+    public AssistantSchedulesPath assistantSchedules() {
+        if (_assistantSchedules == null)
+            _assistantSchedules = new AssistantSchedulesPath(this, null, Keys.ASSISTANT_SCHEDULES__ASSISTANT_SCHEDULES_USER_ID_FKEY.getInverseKey());
+
+        return _assistantSchedules;
+    }
+
+    private transient AssistantWebhooksPath _assistantWebhooks;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.assistant_webhooks</code> table
+     */
+    public AssistantWebhooksPath assistantWebhooks() {
+        if (_assistantWebhooks == null)
+            _assistantWebhooks = new AssistantWebhooksPath(this, null, Keys.ASSISTANT_WEBHOOKS__ASSISTANT_WEBHOOKS_USER_ID_FKEY.getInverseKey());
+
+        return _assistantWebhooks;
+    }
+
+    private transient AssistantsPath _assistants;
+
+    /**
+     * Get the implicit to-many join path to the <code>public.assistants</code>
+     * table
+     */
+    public AssistantsPath assistants() {
+        if (_assistants == null)
+            _assistants = new AssistantsPath(this, null, Keys.ASSISTANTS__ASSISTANTS_USER_ID_FKEY.getInverseKey());
+
+        return _assistants;
+    }
+
     private transient AuditEventsPath _auditEvents;
 
     /**
@@ -245,17 +309,17 @@ public class UserAccounts extends TableImpl<UserAccountsRecord> {
         return _auditEvents;
     }
 
-    private transient ChannelBindingsPath _channelBindings;
+    private transient AuthVerificationCodesPath _authVerificationCodes;
 
     /**
      * Get the implicit to-many join path to the
-     * <code>public.channel_bindings</code> table
+     * <code>public.auth_verification_codes</code> table
      */
-    public ChannelBindingsPath channelBindings() {
-        if (_channelBindings == null)
-            _channelBindings = new ChannelBindingsPath(this, null, Keys.CHANNEL_BINDINGS__CHANNEL_BINDINGS_USER_ID_FKEY.getInverseKey());
+    public AuthVerificationCodesPath authVerificationCodes() {
+        if (_authVerificationCodes == null)
+            _authVerificationCodes = new AuthVerificationCodesPath(this, null, Keys.AUTH_VERIFICATION_CODES__AUTH_VERIFICATION_CODES_USER_ID_FKEY.getInverseKey());
 
-        return _channelBindings;
+        return _authVerificationCodes;
     }
 
     private transient ContextCheckpointsPath _contextCheckpoints;
@@ -282,19 +346,6 @@ public class UserAccounts extends TableImpl<UserAccountsRecord> {
             _contextItems = new ContextItemsPath(this, null, Keys.CONTEXT_ITEMS__CONTEXT_ITEMS_USER_ID_FKEY.getInverseKey());
 
         return _contextItems;
-    }
-
-    private transient ConversationsPath _conversations;
-
-    /**
-     * Get the implicit to-many join path to the
-     * <code>public.conversations</code> table
-     */
-    public ConversationsPath conversations() {
-        if (_conversations == null)
-            _conversations = new ConversationsPath(this, null, Keys.CONVERSATIONS__CONVERSATIONS_USER_ID_FKEY.getInverseKey());
-
-        return _conversations;
     }
 
     private transient CoreMemoryEntriesPath _coreMemoryEntries;
@@ -401,19 +452,6 @@ public class UserAccounts extends TableImpl<UserAccountsRecord> {
         return _epochSummaryChunks;
     }
 
-    private transient FoldersPath _folders;
-
-    /**
-     * Get the implicit to-many join path to the <code>public.folders</code>
-     * table
-     */
-    public FoldersPath folders() {
-        if (_folders == null)
-            _folders = new FoldersPath(this, null, Keys.FOLDERS__FOLDERS_USER_ID_FKEY.getInverseKey());
-
-        return _folders;
-    }
-
     private transient McpServersPath _mcpServers;
 
     /**
@@ -466,19 +504,6 @@ public class UserAccounts extends TableImpl<UserAccountsRecord> {
         return _oauthIdentities;
     }
 
-    private transient SchedulesPath _schedules;
-
-    /**
-     * Get the implicit to-many join path to the <code>public.schedules</code>
-     * table
-     */
-    public SchedulesPath schedules() {
-        if (_schedules == null)
-            _schedules = new SchedulesPath(this, null, Keys.SCHEDULES__SCHEDULES_USER_ID_FKEY.getInverseKey());
-
-        return _schedules;
-    }
-
     private transient ToolCallsPath _toolCalls;
 
     /**
@@ -490,6 +515,32 @@ public class UserAccounts extends TableImpl<UserAccountsRecord> {
             _toolCalls = new ToolCallsPath(this, null, Keys.TOOL_CALLS__TOOL_CALLS_USER_ID_FKEY.getInverseKey());
 
         return _toolCalls;
+    }
+
+    private transient TotpRecoveryCodesPath _totpRecoveryCodes;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.totp_recovery_codes</code> table
+     */
+    public TotpRecoveryCodesPath totpRecoveryCodes() {
+        if (_totpRecoveryCodes == null)
+            _totpRecoveryCodes = new TotpRecoveryCodesPath(this, null, Keys.TOTP_RECOVERY_CODES__TOTP_RECOVERY_CODES_USER_ID_FKEY.getInverseKey());
+
+        return _totpRecoveryCodes;
+    }
+
+    private transient UserDevicesPath _userDevices;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.user_devices</code> table
+     */
+    public UserDevicesPath userDevices() {
+        if (_userDevices == null)
+            _userDevices = new UserDevicesPath(this, null, Keys.USER_DEVICES__USER_DEVICES_USER_ID_FKEY.getInverseKey());
+
+        return _userDevices;
     }
 
     private transient UserSessionsPath _userSessions;

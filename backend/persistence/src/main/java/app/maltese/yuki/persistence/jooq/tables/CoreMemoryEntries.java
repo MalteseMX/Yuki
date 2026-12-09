@@ -7,6 +7,7 @@ package app.maltese.yuki.persistence.jooq.tables;
 import app.maltese.yuki.persistence.jooq.Indexes;
 import app.maltese.yuki.persistence.jooq.Keys;
 import app.maltese.yuki.persistence.jooq.Public;
+import app.maltese.yuki.persistence.jooq.tables.Assistants.AssistantsPath;
 import app.maltese.yuki.persistence.jooq.tables.CoreMemorySections.CoreMemorySectionsPath;
 import app.maltese.yuki.persistence.jooq.tables.UserAccounts.UserAccountsPath;
 import app.maltese.yuki.persistence.jooq.tables.records.CoreMemoryEntriesRecord;
@@ -74,6 +75,11 @@ public class CoreMemoryEntries extends TableImpl<CoreMemoryEntriesRecord> {
     public final TableField<CoreMemoryEntriesRecord, UUID> USER_ID = createField(DSL.name("user_id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
+     * The column <code>public.core_memory_entries.assistant_id</code>.
+     */
+    public final TableField<CoreMemoryEntriesRecord, UUID> ASSISTANT_ID = createField(DSL.name("assistant_id"), SQLDataType.UUID.nullable(false), this, "");
+
+    /**
      * The column <code>public.core_memory_entries.section_id</code>.
      */
     public final TableField<CoreMemoryEntriesRecord, UUID> SECTION_ID = createField(DSL.name("section_id"), SQLDataType.UUID.nullable(false), this, "");
@@ -84,9 +90,9 @@ public class CoreMemoryEntries extends TableImpl<CoreMemoryEntriesRecord> {
     public final TableField<CoreMemoryEntriesRecord, String> ENTRY_KEY = createField(DSL.name("entry_key"), SQLDataType.CLOB.nullable(false), this, "");
 
     /**
-     * The column <code>public.core_memory_entries.value</code>.
+     * The column <code>public.core_memory_entries.content</code>.
      */
-    public final TableField<CoreMemoryEntriesRecord, String> VALUE = createField(DSL.name("value"), SQLDataType.CLOB.nullable(false), this, "");
+    public final TableField<CoreMemoryEntriesRecord, String> CONTENT = createField(DSL.name("content"), SQLDataType.CLOB.nullable(false), this, "");
 
     /**
      * The column <code>public.core_memory_entries.rev</code>.
@@ -177,7 +183,7 @@ public class CoreMemoryEntries extends TableImpl<CoreMemoryEntriesRecord> {
 
     @Override
     public List<Index> getIndexes() {
-        return Arrays.asList(Indexes.IDX_CORE_MEMORY_ENTRIES_ACTIVE_KEY, Indexes.IDX_CORE_MEMORY_ENTRIES_USER);
+        return Arrays.asList(Indexes.IDX_CORE_MEMORY_ENTRIES_ACTIVE_KEY, Indexes.IDX_CORE_MEMORY_ENTRIES_ASSISTANT);
     }
 
     @Override
@@ -187,7 +193,19 @@ public class CoreMemoryEntries extends TableImpl<CoreMemoryEntriesRecord> {
 
     @Override
     public List<ForeignKey<CoreMemoryEntriesRecord, ?>> getReferences() {
-        return Arrays.asList(Keys.CORE_MEMORY_ENTRIES__CORE_MEMORY_ENTRIES_SECTION_ID_FKEY, Keys.CORE_MEMORY_ENTRIES__CORE_MEMORY_ENTRIES_USER_ID_FKEY);
+        return Arrays.asList(Keys.CORE_MEMORY_ENTRIES__CORE_MEMORY_ENTRIES_ASSISTANT_ID_FKEY, Keys.CORE_MEMORY_ENTRIES__CORE_MEMORY_ENTRIES_SECTION_ID_FKEY, Keys.CORE_MEMORY_ENTRIES__CORE_MEMORY_ENTRIES_USER_ID_FKEY);
+    }
+
+    private transient AssistantsPath _assistants;
+
+    /**
+     * Get the implicit join path to the <code>public.assistants</code> table.
+     */
+    public AssistantsPath assistants() {
+        if (_assistants == null)
+            _assistants = new AssistantsPath(this, Keys.CORE_MEMORY_ENTRIES__CORE_MEMORY_ENTRIES_ASSISTANT_ID_FKEY, null);
+
+        return _assistants;
     }
 
     private transient CoreMemorySectionsPath _coreMemorySections;
@@ -220,7 +238,7 @@ public class CoreMemoryEntries extends TableImpl<CoreMemoryEntriesRecord> {
     public List<Check<CoreMemoryEntriesRecord>> getChecks() {
         return Arrays.asList(
             Internal.createCheck(this, DSL.name("core_memory_entries_rev_check"), "((rev > 0))", true),
-            Internal.createCheck(this, DSL.name("core_memory_entries_updated_by_check"), "((updated_by = ANY (ARRAY['main_agent'::text, 'memory_curator'::text, 'user'::text, 'workspace_sync'::text])))", true)
+            Internal.createCheck(this, DSL.name("core_memory_entries_updated_by_check"), "((updated_by = ANY (ARRAY['main_agent'::text, 'memory_curator'::text, 'user'::text])))", true)
         );
     }
 

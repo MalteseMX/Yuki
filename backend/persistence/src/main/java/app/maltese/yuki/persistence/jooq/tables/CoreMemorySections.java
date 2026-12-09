@@ -6,6 +6,7 @@ package app.maltese.yuki.persistence.jooq.tables;
 
 import app.maltese.yuki.persistence.jooq.Keys;
 import app.maltese.yuki.persistence.jooq.Public;
+import app.maltese.yuki.persistence.jooq.tables.Assistants.AssistantsPath;
 import app.maltese.yuki.persistence.jooq.tables.CoreMemoryEntries.CoreMemoryEntriesPath;
 import app.maltese.yuki.persistence.jooq.tables.UserAccounts.UserAccountsPath;
 import app.maltese.yuki.persistence.jooq.tables.records.CoreMemorySectionsRecord;
@@ -69,6 +70,11 @@ public class CoreMemorySections extends TableImpl<CoreMemorySectionsRecord> {
      * The column <code>public.core_memory_sections.user_id</code>.
      */
     public final TableField<CoreMemorySectionsRecord, UUID> USER_ID = createField(DSL.name("user_id"), SQLDataType.UUID.nullable(false), this, "");
+
+    /**
+     * The column <code>public.core_memory_sections.assistant_id</code>.
+     */
+    public final TableField<CoreMemorySectionsRecord, UUID> ASSISTANT_ID = createField(DSL.name("assistant_id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
      * The column <code>public.core_memory_sections.slug</code>.
@@ -171,12 +177,24 @@ public class CoreMemorySections extends TableImpl<CoreMemorySectionsRecord> {
 
     @Override
     public List<UniqueKey<CoreMemorySectionsRecord>> getUniqueKeys() {
-        return Arrays.asList(Keys.CORE_MEMORY_SECTIONS_USER_ID_SLUG_KEY);
+        return Arrays.asList(Keys.CORE_MEMORY_SECTIONS_ASSISTANT_ID_SLUG_KEY);
     }
 
     @Override
     public List<ForeignKey<CoreMemorySectionsRecord, ?>> getReferences() {
-        return Arrays.asList(Keys.CORE_MEMORY_SECTIONS__CORE_MEMORY_SECTIONS_USER_ID_FKEY);
+        return Arrays.asList(Keys.CORE_MEMORY_SECTIONS__CORE_MEMORY_SECTIONS_ASSISTANT_ID_FKEY, Keys.CORE_MEMORY_SECTIONS__CORE_MEMORY_SECTIONS_USER_ID_FKEY);
+    }
+
+    private transient AssistantsPath _assistants;
+
+    /**
+     * Get the implicit join path to the <code>public.assistants</code> table.
+     */
+    public AssistantsPath assistants() {
+        if (_assistants == null)
+            _assistants = new AssistantsPath(this, Keys.CORE_MEMORY_SECTIONS__CORE_MEMORY_SECTIONS_ASSISTANT_ID_FKEY, null);
+
+        return _assistants;
     }
 
     private transient UserAccountsPath _userAccounts;

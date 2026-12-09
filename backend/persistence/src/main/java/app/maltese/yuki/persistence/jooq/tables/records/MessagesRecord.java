@@ -51,45 +51,45 @@ public class MessagesRecord extends UpdatableRecordImpl<MessagesRecord> {
     }
 
     /**
-     * Setter for <code>public.messages.conversation_id</code>.
+     * Setter for <code>public.messages.assistant_id</code>.
      */
-    public void setConversationId(UUID value) {
+    public void setAssistantId(UUID value) {
         set(2, value);
     }
 
     /**
-     * Getter for <code>public.messages.conversation_id</code>.
+     * Getter for <code>public.messages.assistant_id</code>.
      */
-    public UUID getConversationId() {
+    public UUID getAssistantId() {
         return (UUID) get(2);
-    }
-
-    /**
-     * Setter for <code>public.messages.run_id</code>.
-     */
-    public void setRunId(UUID value) {
-        set(3, value);
-    }
-
-    /**
-     * Getter for <code>public.messages.run_id</code>.
-     */
-    public UUID getRunId() {
-        return (UUID) get(3);
     }
 
     /**
      * Setter for <code>public.messages.seq</code>.
      */
     public void setSeq(Long value) {
-        set(4, value);
+        set(3, value);
     }
 
     /**
      * Getter for <code>public.messages.seq</code>.
      */
     public Long getSeq() {
-        return (Long) get(4);
+        return (Long) get(3);
+    }
+
+    /**
+     * Setter for <code>public.messages.client_msg_id</code>.
+     */
+    public void setClientMsgId(String value) {
+        set(4, value);
+    }
+
+    /**
+     * Getter for <code>public.messages.client_msg_id</code>.
+     */
+    public String getClientMsgId() {
+        return (String) get(4);
     }
 
     /**
@@ -107,45 +107,115 @@ public class MessagesRecord extends UpdatableRecordImpl<MessagesRecord> {
     }
 
     /**
+     * Setter for <code>public.messages.sender_type</code>.
+     */
+    public void setSenderType(String value) {
+        set(6, value);
+    }
+
+    /**
+     * Getter for <code>public.messages.sender_type</code>.
+     */
+    public String getSenderType() {
+        return (String) get(6);
+    }
+
+    /**
+     * Setter for <code>public.messages.run_id</code>.
+     */
+    public void setRunId(UUID value) {
+        set(7, value);
+    }
+
+    /**
+     * Getter for <code>public.messages.run_id</code>.
+     */
+    public UUID getRunId() {
+        return (UUID) get(7);
+    }
+
+    /**
+     * Setter for <code>public.messages.tool_call_id</code>.
+     */
+    public void setToolCallId(UUID value) {
+        set(8, value);
+    }
+
+    /**
+     * Getter for <code>public.messages.tool_call_id</code>.
+     */
+    public UUID getToolCallId() {
+        return (UUID) get(8);
+    }
+
+    /**
      * Setter for <code>public.messages.content_text</code>.
      */
     public void setContentText(String value) {
-        set(6, value);
+        set(9, value);
     }
 
     /**
      * Getter for <code>public.messages.content_text</code>.
      */
     public String getContentText() {
-        return (String) get(6);
+        return (String) get(9);
     }
 
     /**
      * Setter for <code>public.messages.parts_json</code>.
      */
     public void setPartsJson(JSONB value) {
-        set(7, value);
+        set(10, value);
     }
 
     /**
      * Getter for <code>public.messages.parts_json</code>.
      */
     public JSONB getPartsJson() {
-        return (JSONB) get(7);
+        return (JSONB) get(10);
+    }
+
+    /**
+     * Setter for <code>public.messages.reply_to_seq</code>.
+     */
+    public void setReplyToSeq(Long value) {
+        set(11, value);
+    }
+
+    /**
+     * Getter for <code>public.messages.reply_to_seq</code>.
+     */
+    public Long getReplyToSeq() {
+        return (Long) get(11);
     }
 
     /**
      * Setter for <code>public.messages.created_at</code>.
      */
     public void setCreatedAt(OffsetDateTime value) {
-        set(8, value);
+        set(12, value);
     }
 
     /**
      * Getter for <code>public.messages.created_at</code>.
      */
     public OffsetDateTime getCreatedAt() {
-        return (OffsetDateTime) get(8);
+        return (OffsetDateTime) get(12);
+    }
+
+    /**
+     * Setter for <code>public.messages.updated_at</code>.
+     */
+    public void setUpdatedAt(OffsetDateTime value) {
+        set(13, value);
+    }
+
+    /**
+     * Getter for <code>public.messages.updated_at</code>.
+     */
+    public OffsetDateTime getUpdatedAt() {
+        return (OffsetDateTime) get(13);
     }
 
     // -------------------------------------------------------------------------
@@ -171,18 +241,23 @@ public class MessagesRecord extends UpdatableRecordImpl<MessagesRecord> {
     /**
      * Create a detached, initialised MessagesRecord
      */
-    public MessagesRecord(UUID id, UUID userId, UUID conversationId, UUID runId, Long seq, String role, String contentText, JSONB partsJson, OffsetDateTime createdAt) {
+    public MessagesRecord(UUID id, UUID userId, UUID assistantId, Long seq, String clientMsgId, String role, String senderType, UUID runId, UUID toolCallId, String contentText, JSONB partsJson, Long replyToSeq, OffsetDateTime createdAt, OffsetDateTime updatedAt) {
         super(Messages.MESSAGES);
 
         setId(id);
         setUserId(userId);
-        setConversationId(conversationId);
-        setRunId(runId);
+        setAssistantId(assistantId);
         setSeq(seq);
+        setClientMsgId(clientMsgId);
         setRole(role);
+        setSenderType(senderType);
+        setRunId(runId);
+        setToolCallId(toolCallId);
         setContentText(contentText);
         setPartsJson(partsJson);
+        setReplyToSeq(replyToSeq);
         setCreatedAt(createdAt);
+        setUpdatedAt(updatedAt);
         resetTouchedOnNotNull();
     }
 }

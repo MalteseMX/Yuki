@@ -64,16 +64,16 @@ public class EpochSummaryChunksRecord extends UpdatableRecordImpl<EpochSummaryCh
     }
 
     /**
-     * Setter for <code>public.epoch_summary_chunks.conversation_id</code>.
+     * Setter for <code>public.epoch_summary_chunks.assistant_id</code>.
      */
-    public void setConversationId(UUID value) {
+    public void setAssistantId(UUID value) {
         set(3, value);
     }
 
     /**
-     * Getter for <code>public.epoch_summary_chunks.conversation_id</code>.
+     * Getter for <code>public.epoch_summary_chunks.assistant_id</code>.
      */
-    public UUID getConversationId() {
+    public UUID getAssistantId() {
         return (UUID) get(3);
     }
 
@@ -212,13 +212,13 @@ public class EpochSummaryChunksRecord extends UpdatableRecordImpl<EpochSummaryCh
     /**
      * Create a detached, initialised EpochSummaryChunksRecord
      */
-    public EpochSummaryChunksRecord(UUID id, UUID summaryId, UUID userId, UUID conversationId, Integer epoch, Integer chunkIndex, String headingPath, String contentMd, String contentText, Integer tokenCount, String lang, OffsetDateTime createdAt) {
+    public EpochSummaryChunksRecord(UUID id, UUID summaryId, UUID userId, UUID assistantId, Integer epoch, Integer chunkIndex, String headingPath, String contentMd, String contentText, Integer tokenCount, String lang, OffsetDateTime createdAt) {
         super(EpochSummaryChunks.EPOCH_SUMMARY_CHUNKS);
 
         setId(id);
         setSummaryId(summaryId);
         setUserId(userId);
-        setConversationId(conversationId);
+        setAssistantId(assistantId);
         setEpoch(epoch);
         setChunkIndex(chunkIndex);
         setHeadingPath(headingPath);

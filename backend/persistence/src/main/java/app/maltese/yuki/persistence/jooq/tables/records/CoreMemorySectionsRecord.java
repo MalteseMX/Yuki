@@ -50,73 +50,87 @@ public class CoreMemorySectionsRecord extends UpdatableRecordImpl<CoreMemorySect
     }
 
     /**
+     * Setter for <code>public.core_memory_sections.assistant_id</code>.
+     */
+    public void setAssistantId(UUID value) {
+        set(2, value);
+    }
+
+    /**
+     * Getter for <code>public.core_memory_sections.assistant_id</code>.
+     */
+    public UUID getAssistantId() {
+        return (UUID) get(2);
+    }
+
+    /**
      * Setter for <code>public.core_memory_sections.slug</code>.
      */
     public void setSlug(String value) {
-        set(2, value);
+        set(3, value);
     }
 
     /**
      * Getter for <code>public.core_memory_sections.slug</code>.
      */
     public String getSlug() {
-        return (String) get(2);
+        return (String) get(3);
     }
 
     /**
      * Setter for <code>public.core_memory_sections.title</code>.
      */
     public void setTitle(String value) {
-        set(3, value);
+        set(4, value);
     }
 
     /**
      * Getter for <code>public.core_memory_sections.title</code>.
      */
     public String getTitle() {
-        return (String) get(3);
+        return (String) get(4);
     }
 
     /**
      * Setter for <code>public.core_memory_sections.description</code>.
      */
     public void setDescription(String value) {
-        set(4, value);
+        set(5, value);
     }
 
     /**
      * Getter for <code>public.core_memory_sections.description</code>.
      */
     public String getDescription() {
-        return (String) get(4);
+        return (String) get(5);
     }
 
     /**
      * Setter for <code>public.core_memory_sections.sort_order</code>.
      */
     public void setSortOrder(Integer value) {
-        set(5, value);
+        set(6, value);
     }
 
     /**
      * Getter for <code>public.core_memory_sections.sort_order</code>.
      */
     public Integer getSortOrder() {
-        return (Integer) get(5);
+        return (Integer) get(6);
     }
 
     /**
      * Setter for <code>public.core_memory_sections.created_at</code>.
      */
     public void setCreatedAt(OffsetDateTime value) {
-        set(6, value);
+        set(7, value);
     }
 
     /**
      * Getter for <code>public.core_memory_sections.created_at</code>.
      */
     public OffsetDateTime getCreatedAt() {
-        return (OffsetDateTime) get(6);
+        return (OffsetDateTime) get(7);
     }
 
     // -------------------------------------------------------------------------
@@ -142,11 +156,12 @@ public class CoreMemorySectionsRecord extends UpdatableRecordImpl<CoreMemorySect
     /**
      * Create a detached, initialised CoreMemorySectionsRecord
      */
-    public CoreMemorySectionsRecord(UUID id, UUID userId, String slug, String title, String description, Integer sortOrder, OffsetDateTime createdAt) {
+    public CoreMemorySectionsRecord(UUID id, UUID userId, UUID assistantId, String slug, String title, String description, Integer sortOrder, OffsetDateTime createdAt) {
         super(CoreMemorySections.CORE_MEMORY_SECTIONS);
 
         setId(id);
         setUserId(userId);
+        setAssistantId(assistantId);
         setSlug(slug);
         setTitle(title);
         setDescription(description);

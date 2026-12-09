@@ -51,16 +51,16 @@ public class ContextItemsRecord extends UpdatableRecordImpl<ContextItemsRecord> 
     }
 
     /**
-     * Setter for <code>public.context_items.conversation_id</code>.
+     * Setter for <code>public.context_items.assistant_id</code>.
      */
-    public void setConversationId(UUID value) {
+    public void setAssistantId(UUID value) {
         set(2, value);
     }
 
     /**
-     * Getter for <code>public.context_items.conversation_id</code>.
+     * Getter for <code>public.context_items.assistant_id</code>.
      */
-    public UUID getConversationId() {
+    public UUID getAssistantId() {
         return (UUID) get(2);
     }
 
@@ -227,12 +227,12 @@ public class ContextItemsRecord extends UpdatableRecordImpl<ContextItemsRecord> 
     /**
      * Create a detached, initialised ContextItemsRecord
      */
-    public ContextItemsRecord(Long id, UUID userId, UUID conversationId, UUID runId, Integer epoch, Integer stepNo, String itemType, UUID refMessageId, Long coreRevInjected, JSONB payload, String searchText, Integer tokenCount, OffsetDateTime createdAt) {
+    public ContextItemsRecord(Long id, UUID userId, UUID assistantId, UUID runId, Integer epoch, Integer stepNo, String itemType, UUID refMessageId, Long coreRevInjected, JSONB payload, String searchText, Integer tokenCount, OffsetDateTime createdAt) {
         super(ContextItems.CONTEXT_ITEMS);
 
         setId(id);
         setUserId(userId);
-        setConversationId(conversationId);
+        setAssistantId(assistantId);
         setRunId(runId);
         setEpoch(epoch);
         setStepNo(stepNo);

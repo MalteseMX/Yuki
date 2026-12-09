@@ -4,10 +4,9 @@ import app.maltese.yuki.domain.account.NewUserAccount;
 import app.maltese.yuki.domain.account.UserAccount;
 import app.maltese.yuki.domain.agent.NewAgentRun;
 import app.maltese.yuki.domain.agent.TriggerType;
-import app.maltese.yuki.domain.conversation.Conversation;
-import app.maltese.yuki.domain.conversation.NewConversation;
+import app.maltese.yuki.domain.assistant.Assistant;
+import app.maltese.yuki.domain.assistant.NewAssistant;
 import app.maltese.yuki.domain.shared.JsonObject;
-import app.maltese.yuki.domain.shared.ReasoningEffort;
 import app.maltese.yuki.domain.tool.NewToolCall;
 import app.maltese.yuki.domain.tool.ReviewDecisionType;
 import app.maltese.yuki.domain.tool.ToolCallRecord;
@@ -67,24 +66,25 @@ class ToolCallAndWorkspacePersistenceTest {
     }
 
     @Test
-    void toolCallsAndWorkspaceSearchMoveWork() {
+    void toolCallsAndPerAssistantWorkspaceSearchMoveWork() {
         JooqUserAccountRepository users = new JooqUserAccountRepository(dsl);
-        JooqConversationRepository conversations = new JooqConversationRepository(dsl);
+        JooqAssistantRepository assistants = new JooqAssistantRepository(dsl);
         JooqAgentRunRepository runs = new JooqAgentRunRepository(dsl);
         JooqToolCallRepository toolCalls = new JooqToolCallRepository(dsl);
         JooqWorkspaceNodeRepository ws = new JooqWorkspaceNodeRepository(dsl);
 
-        UserAccount user = users.create(new NewUserAccount("phase4@yuki.dev", "hash", "Phase4", "Asia/Shanghai"));
-        Conversation conv = conversations.create(new NewConversation(
-                user.id(), null, "Workspace Demo", null, "gpt-5.2",
-                ReasoningEffort.MEDIUM, JsonObject.EMPTY_OBJECT));
+        UserAccount user = users.create(new NewUserAccount(
+                "phase4@yuki.dev", "phase4user", "hash", "Phase4", "", JsonObject.EMPTY_OBJECT));
+        Assistant assistant = assistants.create(new NewAssistant(
+                user.id(), "Workspace Demo", null, "", "", "gpt-5.2",
+                JsonObject.EMPTY_OBJECT, JsonObject.EMPTY_OBJECT));
         UUID runId = UUID.randomUUID();
-        runs.create(new NewAgentRun(runId, user.id(), conv.id(), runId, null, 0, "main",
-                "conversation-loop:" + user.id() + ":" + conv.id(), TriggerType.USER_MESSAGE));
+        runs.create(new NewAgentRun(runId, user.id(), assistant.id(), runId, null, 0, "main",
+                "assistant-loop:" + user.id() + ":" + assistant.id(), TriggerType.USER_MESSAGE));
 
         UUID callId = UUID.randomUUID();
         ToolCallRecord created = toolCalls.create(new NewToolCall(
-                callId, user.id(), conv.id(), runId, 1, 1, null, null,
+                callId, user.id(), assistant.id(), runId, 1, 1, null, null,
                 "call_1", "workspace_write", "{\"path\":\"weekly-plan.md\"}"));
         assertThat(created.status()).isEqualTo(ToolCallStatus.RUNNING);
 
@@ -94,19 +94,19 @@ class ToolCallAndWorkspacePersistenceTest {
         assertThat(listed.get(0).status()).isEqualTo(ToolCallStatus.SUCCEEDED);
         assertThat(listed.get(0).durationMs()).isEqualTo(18);
 
-        // Workspace subtree move + search
-        ws.upsertDirectory(user.id(), "notes");
-        ws.upsertFile(user.id(), "notes/plan.md", "text/markdown", 12, "e1", null, "k1", "Deep work mornings");
-        ws.upsertFile(user.id(), "reading-list.csv", "text/csv", 20, "e2", null, "k2", "title,author");
+        // Per-assistant workspace subtree move + search
+        ws.upsertDirectory(user.id(), assistant.id(), "notes");
+        ws.upsertFile(user.id(), assistant.id(), "notes/plan.md", "text/markdown", 12, "e1", null, "k1", "Deep work mornings");
+        ws.upsertFile(user.id(), assistant.id(), "reading-list.csv", "text/csv", 20, "e2", null, "k2", "title,author");
 
-        assertThat(ws.searchByPathOrPreview(user.id(), "deep work", 10))
+        assertThat(ws.searchByPathOrPreview(user.id(), assistant.id(), "deep work", 10))
                 .extracting(WorkspaceNode::path)
                 .containsExactly("notes/plan.md");
 
-        WorkspaceNode moved = ws.moveSubtree(user.id(), "notes", "daily-planner");
+        WorkspaceNode moved = ws.moveSubtree(user.id(), assistant.id(), "notes", "daily-planner");
         assertThat(moved.path()).isEqualTo("daily-planner");
-        assertThat(ws.findActiveByPath(user.id(), "daily-planner/plan.md")).isPresent();
-        assertThat(ws.findActiveByPath(user.id(), "notes/plan.md")).isEmpty();
-        assertThat(ws.listSubtree(user.id(), "daily-planner")).hasSize(2);
+        assertThat(ws.findActiveByPath(user.id(), assistant.id(), "daily-planner/plan.md")).isPresent();
+        assertThat(ws.findActiveByPath(user.id(), assistant.id(), "notes/plan.md")).isEmpty();
+        assertThat(ws.listSubtree(user.id(), assistant.id(), "daily-planner")).hasSize(2);
     }
 }

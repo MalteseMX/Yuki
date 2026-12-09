@@ -16,6 +16,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
+import org.jooq.Check;
 import org.jooq.Condition;
 import org.jooq.Field;
 import org.jooq.ForeignKey;
@@ -78,9 +79,19 @@ public class McpServers extends TableImpl<McpServersRecord> {
     public final TableField<McpServersRecord, String> NAME = createField(DSL.name("name"), SQLDataType.CLOB.nullable(false), this, "");
 
     /**
-     * The column <code>public.mcp_servers.transport_url</code>.
+     * The column <code>public.mcp_servers.transport</code>.
      */
-    public final TableField<McpServersRecord, String> TRANSPORT_URL = createField(DSL.name("transport_url"), SQLDataType.CLOB.nullable(false), this, "");
+    public final TableField<McpServersRecord, String> TRANSPORT = createField(DSL.name("transport"), SQLDataType.CLOB.nullable(false).defaultValue(DSL.field(DSL.raw("'http'::text"), SQLDataType.CLOB)), this, "");
+
+    /**
+     * The column <code>public.mcp_servers.endpoint_or_cmd</code>.
+     */
+    public final TableField<McpServersRecord, String> ENDPOINT_OR_CMD = createField(DSL.name("endpoint_or_cmd"), SQLDataType.CLOB.nullable(false), this, "");
+
+    /**
+     * The column <code>public.mcp_servers.args_json</code>.
+     */
+    public final TableField<McpServersRecord, JSONB> ARGS_JSON = createField(DSL.name("args_json"), SQLDataType.JSONB.nullable(false).defaultValue(DSL.field(DSL.raw("'[]'::jsonb"), SQLDataType.JSONB)), this, "");
 
     /**
      * The column <code>public.mcp_servers.headers_enc</code>.
@@ -91,6 +102,11 @@ public class McpServers extends TableImpl<McpServersRecord> {
      * The column <code>public.mcp_servers.key_version</code>.
      */
     public final TableField<McpServersRecord, String> KEY_VERSION = createField(DSL.name("key_version"), SQLDataType.CLOB.nullable(false).defaultValue(DSL.field(DSL.raw("'v1'::text"), SQLDataType.CLOB)), this, "");
+
+    /**
+     * The column <code>public.mcp_servers.has_auth</code>.
+     */
+    public final TableField<McpServersRecord, Boolean> HAS_AUTH = createField(DSL.name("has_auth"), SQLDataType.BOOLEAN.nullable(false).defaultValue(DSL.field(DSL.raw("false"), SQLDataType.BOOLEAN)), this, "");
 
     /**
      * The column <code>public.mcp_servers.enabled</code>.
@@ -205,6 +221,13 @@ public class McpServers extends TableImpl<McpServersRecord> {
             _userAccounts = new UserAccountsPath(this, Keys.MCP_SERVERS__MCP_SERVERS_USER_ID_FKEY, null);
 
         return _userAccounts;
+    }
+
+    @Override
+    public List<Check<McpServersRecord>> getChecks() {
+        return Arrays.asList(
+            Internal.createCheck(this, DSL.name("mcp_servers_transport_check"), "((transport = 'http'::text))", true)
+        );
     }
 
     @Override

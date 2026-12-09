@@ -50,115 +50,129 @@ public class CoreMemoryRevisionsRecord extends UpdatableRecordImpl<CoreMemoryRev
     }
 
     /**
+     * Setter for <code>public.core_memory_revisions.assistant_id</code>.
+     */
+    public void setAssistantId(UUID value) {
+        set(2, value);
+    }
+
+    /**
+     * Getter for <code>public.core_memory_revisions.assistant_id</code>.
+     */
+    public UUID getAssistantId() {
+        return (UUID) get(2);
+    }
+
+    /**
      * Setter for <code>public.core_memory_revisions.section_slug</code>.
      */
     public void setSectionSlug(String value) {
-        set(2, value);
+        set(3, value);
     }
 
     /**
      * Getter for <code>public.core_memory_revisions.section_slug</code>.
      */
     public String getSectionSlug() {
-        return (String) get(2);
+        return (String) get(3);
     }
 
     /**
      * Setter for <code>public.core_memory_revisions.entry_key</code>.
      */
     public void setEntryKey(String value) {
-        set(3, value);
+        set(4, value);
     }
 
     /**
      * Getter for <code>public.core_memory_revisions.entry_key</code>.
      */
     public String getEntryKey() {
-        return (String) get(3);
+        return (String) get(4);
     }
 
     /**
      * Setter for <code>public.core_memory_revisions.op</code>.
      */
     public void setOp(String value) {
-        set(4, value);
+        set(5, value);
     }
 
     /**
      * Getter for <code>public.core_memory_revisions.op</code>.
      */
     public String getOp() {
-        return (String) get(4);
+        return (String) get(5);
     }
 
     /**
      * Setter for <code>public.core_memory_revisions.value_after</code>.
      */
     public void setValueAfter(String value) {
-        set(5, value);
+        set(6, value);
     }
 
     /**
      * Getter for <code>public.core_memory_revisions.value_after</code>.
      */
     public String getValueAfter() {
-        return (String) get(5);
+        return (String) get(6);
     }
 
     /**
      * Setter for <code>public.core_memory_revisions.source_run_id</code>.
      */
     public void setSourceRunId(UUID value) {
-        set(6, value);
+        set(7, value);
     }
 
     /**
      * Getter for <code>public.core_memory_revisions.source_run_id</code>.
      */
     public UUID getSourceRunId() {
-        return (UUID) get(6);
+        return (UUID) get(7);
     }
 
     /**
      * Setter for <code>public.core_memory_revisions.source_step_no</code>.
      */
     public void setSourceStepNo(Integer value) {
-        set(7, value);
+        set(8, value);
     }
 
     /**
      * Getter for <code>public.core_memory_revisions.source_step_no</code>.
      */
     public Integer getSourceStepNo() {
-        return (Integer) get(7);
+        return (Integer) get(8);
     }
 
     /**
      * Setter for <code>public.core_memory_revisions.updated_by</code>.
      */
     public void setUpdatedBy(String value) {
-        set(8, value);
+        set(9, value);
     }
 
     /**
      * Getter for <code>public.core_memory_revisions.updated_by</code>.
      */
     public String getUpdatedBy() {
-        return (String) get(8);
+        return (String) get(9);
     }
 
     /**
      * Setter for <code>public.core_memory_revisions.created_at</code>.
      */
     public void setCreatedAt(OffsetDateTime value) {
-        set(9, value);
+        set(10, value);
     }
 
     /**
      * Getter for <code>public.core_memory_revisions.created_at</code>.
      */
     public OffsetDateTime getCreatedAt() {
-        return (OffsetDateTime) get(9);
+        return (OffsetDateTime) get(10);
     }
 
     // -------------------------------------------------------------------------
@@ -184,11 +198,12 @@ public class CoreMemoryRevisionsRecord extends UpdatableRecordImpl<CoreMemoryRev
     /**
      * Create a detached, initialised CoreMemoryRevisionsRecord
      */
-    public CoreMemoryRevisionsRecord(Long rev, UUID userId, String sectionSlug, String entryKey, String op, String valueAfter, UUID sourceRunId, Integer sourceStepNo, String updatedBy, OffsetDateTime createdAt) {
+    public CoreMemoryRevisionsRecord(Long rev, UUID userId, UUID assistantId, String sectionSlug, String entryKey, String op, String valueAfter, UUID sourceRunId, Integer sourceStepNo, String updatedBy, OffsetDateTime createdAt) {
         super(CoreMemoryRevisions.CORE_MEMORY_REVISIONS);
 
         setRev(rev);
         setUserId(userId);
+        setAssistantId(assistantId);
         setSectionSlug(sectionSlug);
         setEntryKey(entryKey);
         setOp(op);

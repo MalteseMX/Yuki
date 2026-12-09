@@ -7,7 +7,9 @@ package app.maltese.yuki.persistence.jooq.tables;
 import app.maltese.yuki.persistence.jooq.Indexes;
 import app.maltese.yuki.persistence.jooq.Keys;
 import app.maltese.yuki.persistence.jooq.Public;
+import app.maltese.yuki.persistence.jooq.tables.Assistants.AssistantsPath;
 import app.maltese.yuki.persistence.jooq.tables.CreditAccounts.CreditAccountsPath;
+import app.maltese.yuki.persistence.jooq.tables.CreditLedger.CreditLedgerPath;
 import app.maltese.yuki.persistence.jooq.tables.CreditReservations.CreditReservationsPath;
 import app.maltese.yuki.persistence.jooq.tables.records.CreditLedgerRecord;
 
@@ -67,12 +69,17 @@ public class CreditLedger extends TableImpl<CreditLedgerRecord> {
     /**
      * The column <code>public.credit_ledger.id</code>.
      */
-    public final TableField<CreditLedgerRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false).defaultValue(DSL.field(DSL.raw("gen_random_uuid()"), SQLDataType.UUID)), this, "");
+    public final TableField<CreditLedgerRecord, Long> ID = createField(DSL.name("id"), SQLDataType.BIGINT.nullable(false), this, "");
 
     /**
      * The column <code>public.credit_ledger.user_id</code>.
      */
     public final TableField<CreditLedgerRecord, UUID> USER_ID = createField(DSL.name("user_id"), SQLDataType.UUID.nullable(false), this, "");
+
+    /**
+     * The column <code>public.credit_ledger.assistant_id</code>.
+     */
+    public final TableField<CreditLedgerRecord, UUID> ASSISTANT_ID = createField(DSL.name("assistant_id"), SQLDataType.UUID, this, "");
 
     /**
      * The column <code>public.credit_ledger.reservation_id</code>.
@@ -85,14 +92,39 @@ public class CreditLedger extends TableImpl<CreditLedgerRecord> {
     public final TableField<CreditLedgerRecord, String> IDEMPOTENCY_KEY = createField(DSL.name("idempotency_key"), SQLDataType.CLOB.nullable(false), this, "");
 
     /**
-     * The column <code>public.credit_ledger.category</code>.
+     * The column <code>public.credit_ledger.kind</code>.
      */
-    public final TableField<CreditLedgerRecord, String> CATEGORY = createField(DSL.name("category"), SQLDataType.CLOB.nullable(false), this, "");
+    public final TableField<CreditLedgerRecord, String> KIND = createField(DSL.name("kind"), SQLDataType.CLOB.nullable(false), this, "");
 
     /**
-     * The column <code>public.credit_ledger.source</code>.
+     * The column <code>public.credit_ledger.source_type</code>.
      */
-    public final TableField<CreditLedgerRecord, String> SOURCE = createField(DSL.name("source"), SQLDataType.CLOB.nullable(false), this, "");
+    public final TableField<CreditLedgerRecord, String> SOURCE_TYPE = createField(DSL.name("source_type"), SQLDataType.CLOB.nullable(false), this, "");
+
+    /**
+     * The column <code>public.credit_ledger.product_key</code>.
+     */
+    public final TableField<CreditLedgerRecord, String> PRODUCT_KEY = createField(DSL.name("product_key"), SQLDataType.CLOB.nullable(false).defaultValue(DSL.field(DSL.raw("''::text"), SQLDataType.CLOB)), this, "");
+
+    /**
+     * The column <code>public.credit_ledger.reason</code>.
+     */
+    public final TableField<CreditLedgerRecord, String> REASON = createField(DSL.name("reason"), SQLDataType.CLOB.nullable(false).defaultValue(DSL.field(DSL.raw("''::text"), SQLDataType.CLOB)), this, "");
+
+    /**
+     * The column <code>public.credit_ledger.reference_type</code>.
+     */
+    public final TableField<CreditLedgerRecord, String> REFERENCE_TYPE = createField(DSL.name("reference_type"), SQLDataType.CLOB.nullable(false).defaultValue(DSL.field(DSL.raw("''::text"), SQLDataType.CLOB)), this, "");
+
+    /**
+     * The column <code>public.credit_ledger.reference_id</code>.
+     */
+    public final TableField<CreditLedgerRecord, String> REFERENCE_ID = createField(DSL.name("reference_id"), SQLDataType.CLOB.nullable(false).defaultValue(DSL.field(DSL.raw("''::text"), SQLDataType.CLOB)), this, "");
+
+    /**
+     * The column <code>public.credit_ledger.reverses_entry_id</code>.
+     */
+    public final TableField<CreditLedgerRecord, Long> REVERSES_ENTRY_ID = createField(DSL.name("reverses_entry_id"), SQLDataType.BIGINT, this, "");
 
     /**
      * The column <code>public.credit_ledger.billable</code>.
@@ -100,24 +132,24 @@ public class CreditLedger extends TableImpl<CreditLedgerRecord> {
     public final TableField<CreditLedgerRecord, Boolean> BILLABLE = createField(DSL.name("billable"), SQLDataType.BOOLEAN.nullable(false).defaultValue(DSL.field(DSL.raw("true"), SQLDataType.BOOLEAN)), this, "");
 
     /**
-     * The column <code>public.credit_ledger.delta_micros</code>.
+     * The column <code>public.credit_ledger.delta_usd_micros</code>.
      */
-    public final TableField<CreditLedgerRecord, Long> DELTA_MICROS = createField(DSL.name("delta_micros"), SQLDataType.BIGINT.nullable(false), this, "");
+    public final TableField<CreditLedgerRecord, Long> DELTA_USD_MICROS = createField(DSL.name("delta_usd_micros"), SQLDataType.BIGINT.nullable(false), this, "");
 
     /**
-     * The column <code>public.credit_ledger.balance_after_micros</code>.
+     * The column <code>public.credit_ledger.balance_after_usd_micros</code>.
      */
-    public final TableField<CreditLedgerRecord, Long> BALANCE_AFTER_MICROS = createField(DSL.name("balance_after_micros"), SQLDataType.BIGINT.nullable(false), this, "");
+    public final TableField<CreditLedgerRecord, Long> BALANCE_AFTER_USD_MICROS = createField(DSL.name("balance_after_usd_micros"), SQLDataType.BIGINT.nullable(false), this, "");
 
     /**
-     * The column <code>public.credit_ledger.metadata_json</code>.
+     * The column <code>public.credit_ledger.usage_lines_json</code>.
      */
-    public final TableField<CreditLedgerRecord, JSONB> METADATA_JSON = createField(DSL.name("metadata_json"), SQLDataType.JSONB.nullable(false).defaultValue(DSL.field(DSL.raw("'{}'::jsonb"), SQLDataType.JSONB)), this, "");
+    public final TableField<CreditLedgerRecord, JSONB> USAGE_LINES_JSON = createField(DSL.name("usage_lines_json"), SQLDataType.JSONB.nullable(false).defaultValue(DSL.field(DSL.raw("'[]'::jsonb"), SQLDataType.JSONB)), this, "");
 
     /**
-     * The column <code>public.credit_ledger.occurred_at</code>.
+     * The column <code>public.credit_ledger.created_at</code>.
      */
-    public final TableField<CreditLedgerRecord, OffsetDateTime> OCCURRED_AT = createField(DSL.name("occurred_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6).nullable(false).defaultValue(DSL.field(DSL.raw("now()"), SQLDataType.TIMESTAMPWITHTIMEZONE)), this, "");
+    public final TableField<CreditLedgerRecord, OffsetDateTime> CREATED_AT = createField(DSL.name("created_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6).nullable(false).defaultValue(DSL.field(DSL.raw("now()"), SQLDataType.TIMESTAMPWITHTIMEZONE)), this, "");
 
     private CreditLedger(Name alias, Table<CreditLedgerRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
@@ -188,7 +220,7 @@ public class CreditLedger extends TableImpl<CreditLedgerRecord> {
 
     @Override
     public List<Index> getIndexes() {
-        return Arrays.asList(Indexes.IDX_CREDIT_LEDGER_USER_OCCURRED);
+        return Arrays.asList(Indexes.IDX_CREDIT_LEDGER_USER_CREATED, Indexes.IDX_CREDIT_LEDGER_USER_SOURCE);
     }
 
     @Override
@@ -203,7 +235,19 @@ public class CreditLedger extends TableImpl<CreditLedgerRecord> {
 
     @Override
     public List<ForeignKey<CreditLedgerRecord, ?>> getReferences() {
-        return Arrays.asList(Keys.CREDIT_LEDGER__CREDIT_LEDGER_RESERVATION_ID_FKEY, Keys.CREDIT_LEDGER__CREDIT_LEDGER_USER_ID_FKEY);
+        return Arrays.asList(Keys.CREDIT_LEDGER__CREDIT_LEDGER_ASSISTANT_ID_FKEY, Keys.CREDIT_LEDGER__CREDIT_LEDGER_RESERVATION_ID_FKEY, Keys.CREDIT_LEDGER__CREDIT_LEDGER_REVERSES_ENTRY_ID_FKEY, Keys.CREDIT_LEDGER__CREDIT_LEDGER_USER_ID_FKEY);
+    }
+
+    private transient AssistantsPath _assistants;
+
+    /**
+     * Get the implicit join path to the <code>public.assistants</code> table.
+     */
+    public AssistantsPath assistants() {
+        if (_assistants == null)
+            _assistants = new AssistantsPath(this, Keys.CREDIT_LEDGER__CREDIT_LEDGER_ASSISTANT_ID_FKEY, null);
+
+        return _assistants;
     }
 
     private transient CreditReservationsPath _creditReservations;
@@ -217,6 +261,19 @@ public class CreditLedger extends TableImpl<CreditLedgerRecord> {
             _creditReservations = new CreditReservationsPath(this, Keys.CREDIT_LEDGER__CREDIT_LEDGER_RESERVATION_ID_FKEY, null);
 
         return _creditReservations;
+    }
+
+    private transient CreditLedgerPath _creditLedger;
+
+    /**
+     * Get the implicit join path to the <code>public.credit_ledger</code>
+     * table.
+     */
+    public CreditLedgerPath creditLedger() {
+        if (_creditLedger == null)
+            _creditLedger = new CreditLedgerPath(this, Keys.CREDIT_LEDGER__CREDIT_LEDGER_REVERSES_ENTRY_ID_FKEY, null);
+
+        return _creditLedger;
     }
 
     private transient CreditAccountsPath _creditAccounts;
@@ -235,8 +292,8 @@ public class CreditLedger extends TableImpl<CreditLedgerRecord> {
     @Override
     public List<Check<CreditLedgerRecord>> getChecks() {
         return Arrays.asList(
-            Internal.createCheck(this, DSL.name("credit_ledger_category_check"), "((category = ANY (ARRAY['llm'::text, 'search'::text, 'sandbox'::text, 'adjustment'::text])))", true),
-            Internal.createCheck(this, DSL.name("credit_ledger_source_check"), "((source = ANY (ARRAY['chat'::text, 'compact'::text, 'reviewer'::text, 'curator'::text, 'admin'::text, 'search'::text, 'sandbox'::text])))", true)
+            Internal.createCheck(this, DSL.name("credit_ledger_kind_check"), "((kind = ANY (ARRAY['grant'::text, 'usage'::text, 'adjustment'::text, 'reversal'::text])))", true),
+            Internal.createCheck(this, DSL.name("credit_ledger_source_type_check"), "((source_type = ANY (ARRAY['llm'::text, 'sandbox'::text, 'search'::text, 'adjustment'::text])))", true)
         );
     }
 

@@ -50,129 +50,185 @@ public class DesktopSandboxesRecord extends UpdatableRecordImpl<DesktopSandboxes
     }
 
     /**
+     * Setter for <code>public.desktop_sandboxes.assistant_id</code>.
+     */
+    public void setAssistantId(UUID value) {
+        set(2, value);
+    }
+
+    /**
+     * Getter for <code>public.desktop_sandboxes.assistant_id</code>.
+     */
+    public UUID getAssistantId() {
+        return (UUID) get(2);
+    }
+
+    /**
      * Setter for <code>public.desktop_sandboxes.external_id</code>.
      */
     public void setExternalId(String value) {
-        set(2, value);
+        set(3, value);
     }
 
     /**
      * Getter for <code>public.desktop_sandboxes.external_id</code>.
      */
     public String getExternalId() {
-        return (String) get(2);
+        return (String) get(3);
     }
 
     /**
      * Setter for <code>public.desktop_sandboxes.template_id</code>.
      */
     public void setTemplateId(String value) {
-        set(3, value);
+        set(4, value);
     }
 
     /**
      * Getter for <code>public.desktop_sandboxes.template_id</code>.
      */
     public String getTemplateId() {
-        return (String) get(3);
+        return (String) get(4);
     }
 
     /**
      * Setter for <code>public.desktop_sandboxes.status</code>.
      */
     public void setStatus(String value) {
-        set(4, value);
+        set(5, value);
     }
 
     /**
      * Getter for <code>public.desktop_sandboxes.status</code>.
      */
     public String getStatus() {
-        return (String) get(4);
+        return (String) get(5);
+    }
+
+    /**
+     * Setter for <code>public.desktop_sandboxes.error_message</code>.
+     */
+    public void setErrorMessage(String value) {
+        set(6, value);
+    }
+
+    /**
+     * Getter for <code>public.desktop_sandboxes.error_message</code>.
+     */
+    public String getErrorMessage() {
+        return (String) get(6);
     }
 
     /**
      * Setter for <code>public.desktop_sandboxes.dek_wrapped</code>.
      */
     public void setDekWrapped(String value) {
-        set(5, value);
+        set(7, value);
     }
 
     /**
      * Getter for <code>public.desktop_sandboxes.dek_wrapped</code>.
      */
     public String getDekWrapped() {
-        return (String) get(5);
+        return (String) get(7);
     }
 
     /**
      * Setter for <code>public.desktop_sandboxes.envd_token_enc</code>.
      */
     public void setEnvdTokenEnc(String value) {
-        set(6, value);
+        set(8, value);
     }
 
     /**
      * Getter for <code>public.desktop_sandboxes.envd_token_enc</code>.
      */
     public String getEnvdTokenEnc() {
-        return (String) get(6);
+        return (String) get(8);
     }
 
     /**
      * Setter for <code>public.desktop_sandboxes.traffic_token_enc</code>.
      */
     public void setTrafficTokenEnc(String value) {
-        set(7, value);
+        set(9, value);
     }
 
     /**
      * Getter for <code>public.desktop_sandboxes.traffic_token_enc</code>.
      */
     public String getTrafficTokenEnc() {
-        return (String) get(7);
+        return (String) get(9);
+    }
+
+    /**
+     * Setter for <code>public.desktop_sandboxes.last_started_at</code>.
+     */
+    public void setLastStartedAt(OffsetDateTime value) {
+        set(10, value);
+    }
+
+    /**
+     * Getter for <code>public.desktop_sandboxes.last_started_at</code>.
+     */
+    public OffsetDateTime getLastStartedAt() {
+        return (OffsetDateTime) get(10);
     }
 
     /**
      * Setter for <code>public.desktop_sandboxes.paused_at</code>.
      */
     public void setPausedAt(OffsetDateTime value) {
-        set(8, value);
+        set(11, value);
     }
 
     /**
      * Getter for <code>public.desktop_sandboxes.paused_at</code>.
      */
     public OffsetDateTime getPausedAt() {
-        return (OffsetDateTime) get(8);
+        return (OffsetDateTime) get(11);
+    }
+
+    /**
+     * Setter for <code>public.desktop_sandboxes.last_backup_at</code>.
+     */
+    public void setLastBackupAt(OffsetDateTime value) {
+        set(12, value);
+    }
+
+    /**
+     * Getter for <code>public.desktop_sandboxes.last_backup_at</code>.
+     */
+    public OffsetDateTime getLastBackupAt() {
+        return (OffsetDateTime) get(12);
     }
 
     /**
      * Setter for <code>public.desktop_sandboxes.created_at</code>.
      */
     public void setCreatedAt(OffsetDateTime value) {
-        set(9, value);
+        set(13, value);
     }
 
     /**
      * Getter for <code>public.desktop_sandboxes.created_at</code>.
      */
     public OffsetDateTime getCreatedAt() {
-        return (OffsetDateTime) get(9);
+        return (OffsetDateTime) get(13);
     }
 
     /**
      * Setter for <code>public.desktop_sandboxes.updated_at</code>.
      */
     public void setUpdatedAt(OffsetDateTime value) {
-        set(10, value);
+        set(14, value);
     }
 
     /**
      * Getter for <code>public.desktop_sandboxes.updated_at</code>.
      */
     public OffsetDateTime getUpdatedAt() {
-        return (OffsetDateTime) get(10);
+        return (OffsetDateTime) get(14);
     }
 
     // -------------------------------------------------------------------------
@@ -198,18 +254,22 @@ public class DesktopSandboxesRecord extends UpdatableRecordImpl<DesktopSandboxes
     /**
      * Create a detached, initialised DesktopSandboxesRecord
      */
-    public DesktopSandboxesRecord(UUID id, UUID userId, String externalId, String templateId, String status, String dekWrapped, String envdTokenEnc, String trafficTokenEnc, OffsetDateTime pausedAt, OffsetDateTime createdAt, OffsetDateTime updatedAt) {
+    public DesktopSandboxesRecord(UUID id, UUID userId, UUID assistantId, String externalId, String templateId, String status, String errorMessage, String dekWrapped, String envdTokenEnc, String trafficTokenEnc, OffsetDateTime lastStartedAt, OffsetDateTime pausedAt, OffsetDateTime lastBackupAt, OffsetDateTime createdAt, OffsetDateTime updatedAt) {
         super(DesktopSandboxes.DESKTOP_SANDBOXES);
 
         setId(id);
         setUserId(userId);
+        setAssistantId(assistantId);
         setExternalId(externalId);
         setTemplateId(templateId);
         setStatus(status);
+        setErrorMessage(errorMessage);
         setDekWrapped(dekWrapped);
         setEnvdTokenEnc(envdTokenEnc);
         setTrafficTokenEnc(trafficTokenEnc);
+        setLastStartedAt(lastStartedAt);
         setPausedAt(pausedAt);
+        setLastBackupAt(lastBackupAt);
         setCreatedAt(createdAt);
         setUpdatedAt(updatedAt);
         resetTouchedOnNotNull();

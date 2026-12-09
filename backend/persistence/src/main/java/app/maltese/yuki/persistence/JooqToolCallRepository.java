@@ -30,7 +30,7 @@ public final class JooqToolCallRepository implements ToolCallRepository {
         ToolCallsRecord record = dsl.insertInto(TOOL_CALLS)
                 .set(TOOL_CALLS.ID, call.id())
                 .set(TOOL_CALLS.USER_ID, call.userId())
-                .set(TOOL_CALLS.CONVERSATION_ID, call.conversationId())
+                .set(TOOL_CALLS.ASSISTANT_ID, call.assistantId())
                 .set(TOOL_CALLS.RUN_ID, call.runId())
                 .set(TOOL_CALLS.EPOCH, call.epoch())
                 .set(TOOL_CALLS.STEP_NO, call.stepNo())
@@ -82,7 +82,7 @@ public final class JooqToolCallRepository implements ToolCallRepository {
         return new ToolCallRecord(
                 r.getId(),
                 r.getUserId(),
-                r.getConversationId(),
+                r.getAssistantId(),
                 r.getRunId(),
                 r.getEpoch(),
                 r.getStepNo(),

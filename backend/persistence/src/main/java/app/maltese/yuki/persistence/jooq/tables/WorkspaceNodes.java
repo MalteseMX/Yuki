@@ -7,6 +7,7 @@ package app.maltese.yuki.persistence.jooq.tables;
 import app.maltese.yuki.persistence.jooq.Indexes;
 import app.maltese.yuki.persistence.jooq.Keys;
 import app.maltese.yuki.persistence.jooq.Public;
+import app.maltese.yuki.persistence.jooq.tables.Assistants.AssistantsPath;
 import app.maltese.yuki.persistence.jooq.tables.UserAccounts.UserAccountsPath;
 import app.maltese.yuki.persistence.jooq.tables.records.WorkspaceNodesRecord;
 
@@ -71,6 +72,11 @@ public class WorkspaceNodes extends TableImpl<WorkspaceNodesRecord> {
      * The column <code>public.workspace_nodes.user_id</code>.
      */
     public final TableField<WorkspaceNodesRecord, UUID> USER_ID = createField(DSL.name("user_id"), SQLDataType.UUID.nullable(false), this, "");
+
+    /**
+     * The column <code>public.workspace_nodes.assistant_id</code>.
+     */
+    public final TableField<WorkspaceNodesRecord, UUID> ASSISTANT_ID = createField(DSL.name("assistant_id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
      * The column <code>public.workspace_nodes.path</code>.
@@ -206,7 +212,7 @@ public class WorkspaceNodes extends TableImpl<WorkspaceNodesRecord> {
 
     @Override
     public List<Index> getIndexes() {
-        return Arrays.asList(Indexes.IDX_WORKSPACE_NODES_USER_PARENT_ACTIVE, Indexes.IDX_WORKSPACE_NODES_USER_PATH_ACTIVE);
+        return Arrays.asList(Indexes.IDX_WORKSPACE_NODES_ASSISTANT_PARENT_ACTIVE, Indexes.IDX_WORKSPACE_NODES_ASSISTANT_PATH_ACTIVE);
     }
 
     @Override
@@ -216,7 +222,19 @@ public class WorkspaceNodes extends TableImpl<WorkspaceNodesRecord> {
 
     @Override
     public List<ForeignKey<WorkspaceNodesRecord, ?>> getReferences() {
-        return Arrays.asList(Keys.WORKSPACE_NODES__WORKSPACE_NODES_USER_ID_FKEY);
+        return Arrays.asList(Keys.WORKSPACE_NODES__WORKSPACE_NODES_ASSISTANT_ID_FKEY, Keys.WORKSPACE_NODES__WORKSPACE_NODES_USER_ID_FKEY);
+    }
+
+    private transient AssistantsPath _assistants;
+
+    /**
+     * Get the implicit join path to the <code>public.assistants</code> table.
+     */
+    public AssistantsPath assistants() {
+        if (_assistants == null)
+            _assistants = new AssistantsPath(this, Keys.WORKSPACE_NODES__WORKSPACE_NODES_ASSISTANT_ID_FKEY, null);
+
+        return _assistants;
     }
 
     private transient UserAccountsPath _userAccounts;

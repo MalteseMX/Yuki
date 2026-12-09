@@ -50,101 +50,115 @@ public class CoreMemoryEntriesRecord extends UpdatableRecordImpl<CoreMemoryEntri
     }
 
     /**
+     * Setter for <code>public.core_memory_entries.assistant_id</code>.
+     */
+    public void setAssistantId(UUID value) {
+        set(2, value);
+    }
+
+    /**
+     * Getter for <code>public.core_memory_entries.assistant_id</code>.
+     */
+    public UUID getAssistantId() {
+        return (UUID) get(2);
+    }
+
+    /**
      * Setter for <code>public.core_memory_entries.section_id</code>.
      */
     public void setSectionId(UUID value) {
-        set(2, value);
+        set(3, value);
     }
 
     /**
      * Getter for <code>public.core_memory_entries.section_id</code>.
      */
     public UUID getSectionId() {
-        return (UUID) get(2);
+        return (UUID) get(3);
     }
 
     /**
      * Setter for <code>public.core_memory_entries.entry_key</code>.
      */
     public void setEntryKey(String value) {
-        set(3, value);
+        set(4, value);
     }
 
     /**
      * Getter for <code>public.core_memory_entries.entry_key</code>.
      */
     public String getEntryKey() {
-        return (String) get(3);
-    }
-
-    /**
-     * Setter for <code>public.core_memory_entries.value</code>.
-     */
-    public void setValue(String value) {
-        set(4, value);
-    }
-
-    /**
-     * Getter for <code>public.core_memory_entries.value</code>.
-     */
-    public String getValue() {
         return (String) get(4);
+    }
+
+    /**
+     * Setter for <code>public.core_memory_entries.content</code>.
+     */
+    public void setContent(String value) {
+        set(5, value);
+    }
+
+    /**
+     * Getter for <code>public.core_memory_entries.content</code>.
+     */
+    public String getContent() {
+        return (String) get(5);
     }
 
     /**
      * Setter for <code>public.core_memory_entries.rev</code>.
      */
     public void setRev(Long value) {
-        set(5, value);
+        set(6, value);
     }
 
     /**
      * Getter for <code>public.core_memory_entries.rev</code>.
      */
     public Long getRev() {
-        return (Long) get(5);
+        return (Long) get(6);
     }
 
     /**
      * Setter for <code>public.core_memory_entries.updated_by</code>.
      */
     public void setUpdatedBy(String value) {
-        set(6, value);
+        set(7, value);
     }
 
     /**
      * Getter for <code>public.core_memory_entries.updated_by</code>.
      */
     public String getUpdatedBy() {
-        return (String) get(6);
+        return (String) get(7);
     }
 
     /**
      * Setter for <code>public.core_memory_entries.updated_at</code>.
      */
     public void setUpdatedAt(OffsetDateTime value) {
-        set(7, value);
+        set(8, value);
     }
 
     /**
      * Getter for <code>public.core_memory_entries.updated_at</code>.
      */
     public OffsetDateTime getUpdatedAt() {
-        return (OffsetDateTime) get(7);
+        return (OffsetDateTime) get(8);
     }
 
     /**
      * Setter for <code>public.core_memory_entries.deleted_at</code>.
      */
     public void setDeletedAt(OffsetDateTime value) {
-        set(8, value);
+        set(9, value);
     }
 
     /**
      * Getter for <code>public.core_memory_entries.deleted_at</code>.
      */
     public OffsetDateTime getDeletedAt() {
-        return (OffsetDateTime) get(8);
+        return (OffsetDateTime) get(9);
     }
 
     // -------------------------------------------------------------------------
@@ -170,14 +184,15 @@ public class CoreMemoryEntriesRecord extends UpdatableRecordImpl<CoreMemoryEntri
     /**
      * Create a detached, initialised CoreMemoryEntriesRecord
      */
-    public CoreMemoryEntriesRecord(UUID id, UUID userId, UUID sectionId, String entryKey, String value, Long rev, String updatedBy, OffsetDateTime updatedAt, OffsetDateTime deletedAt) {
+    public CoreMemoryEntriesRecord(UUID id, UUID userId, UUID assistantId, UUID sectionId, String entryKey, String content, Long rev, String updatedBy, OffsetDateTime updatedAt, OffsetDateTime deletedAt) {
         super(CoreMemoryEntries.CORE_MEMORY_ENTRIES);
 
         setId(id);
         setUserId(userId);
+        setAssistantId(assistantId);
         setSectionId(sectionId);
         setEntryKey(entryKey);
-        setValue(value);
+        setContent(content);
         setRev(rev);
         setUpdatedBy(updatedBy);
         setUpdatedAt(updatedAt);

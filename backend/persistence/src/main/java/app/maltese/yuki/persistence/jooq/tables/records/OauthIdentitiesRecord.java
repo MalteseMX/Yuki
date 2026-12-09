@@ -78,31 +78,59 @@ public class OauthIdentitiesRecord extends UpdatableRecordImpl<OauthIdentitiesRe
     }
 
     /**
-     * Setter for <code>public.oauth_identities.email</code>.
+     * Setter for <code>public.oauth_identities.provider_username</code>.
      */
-    public void setEmail(String value) {
+    public void setProviderUsername(String value) {
         set(4, value);
     }
 
     /**
-     * Getter for <code>public.oauth_identities.email</code>.
+     * Getter for <code>public.oauth_identities.provider_username</code>.
      */
-    public String getEmail() {
+    public String getProviderUsername() {
         return (String) get(4);
+    }
+
+    /**
+     * Setter for <code>public.oauth_identities.provider_email</code>.
+     */
+    public void setProviderEmail(String value) {
+        set(5, value);
+    }
+
+    /**
+     * Getter for <code>public.oauth_identities.provider_email</code>.
+     */
+    public String getProviderEmail() {
+        return (String) get(5);
+    }
+
+    /**
+     * Setter for <code>public.oauth_identities.avatar_url</code>.
+     */
+    public void setAvatarUrl(String value) {
+        set(6, value);
+    }
+
+    /**
+     * Getter for <code>public.oauth_identities.avatar_url</code>.
+     */
+    public String getAvatarUrl() {
+        return (String) get(6);
     }
 
     /**
      * Setter for <code>public.oauth_identities.created_at</code>.
      */
     public void setCreatedAt(OffsetDateTime value) {
-        set(5, value);
+        set(7, value);
     }
 
     /**
      * Getter for <code>public.oauth_identities.created_at</code>.
      */
     public OffsetDateTime getCreatedAt() {
-        return (OffsetDateTime) get(5);
+        return (OffsetDateTime) get(7);
     }
 
     // -------------------------------------------------------------------------
@@ -128,14 +156,16 @@ public class OauthIdentitiesRecord extends UpdatableRecordImpl<OauthIdentitiesRe
     /**
      * Create a detached, initialised OauthIdentitiesRecord
      */
-    public OauthIdentitiesRecord(UUID id, UUID userId, String provider, String providerUserId, String email, OffsetDateTime createdAt) {
+    public OauthIdentitiesRecord(UUID id, UUID userId, String provider, String providerUserId, String providerUsername, String providerEmail, String avatarUrl, OffsetDateTime createdAt) {
         super(OauthIdentities.OAUTH_IDENTITIES);
 
         setId(id);
         setUserId(userId);
         setProvider(provider);
         setProviderUserId(providerUserId);
-        setEmail(email);
+        setProviderUsername(providerUsername);
+        setProviderEmail(providerEmail);
+        setAvatarUrl(avatarUrl);
         setCreatedAt(createdAt);
         resetTouchedOnNotNull();
     }

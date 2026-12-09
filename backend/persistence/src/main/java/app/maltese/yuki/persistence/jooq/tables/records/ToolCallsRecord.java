@@ -51,16 +51,16 @@ public class ToolCallsRecord extends UpdatableRecordImpl<ToolCallsRecord> {
     }
 
     /**
-     * Setter for <code>public.tool_calls.conversation_id</code>.
+     * Setter for <code>public.tool_calls.assistant_id</code>.
      */
-    public void setConversationId(UUID value) {
+    public void setAssistantId(UUID value) {
         set(2, value);
     }
 
     /**
-     * Getter for <code>public.tool_calls.conversation_id</code>.
+     * Getter for <code>public.tool_calls.assistant_id</code>.
      */
-    public UUID getConversationId() {
+    public UUID getAssistantId() {
         return (UUID) get(2);
     }
 
@@ -311,12 +311,12 @@ public class ToolCallsRecord extends UpdatableRecordImpl<ToolCallsRecord> {
     /**
      * Create a detached, initialised ToolCallsRecord
      */
-    public ToolCallsRecord(UUID id, UUID userId, UUID conversationId, UUID runId, Integer epoch, Integer stepNo, UUID parentToolCallId, Integer programCallIndex, String providerCallId, String toolName, JSONB argumentsJson, String status, String reviewDecision, String reviewReason, String outputContent, JSONB inspectAssets, Integer durationMs, OffsetDateTime startedAt, OffsetDateTime finishedAt) {
+    public ToolCallsRecord(UUID id, UUID userId, UUID assistantId, UUID runId, Integer epoch, Integer stepNo, UUID parentToolCallId, Integer programCallIndex, String providerCallId, String toolName, JSONB argumentsJson, String status, String reviewDecision, String reviewReason, String outputContent, JSONB inspectAssets, Integer durationMs, OffsetDateTime startedAt, OffsetDateTime finishedAt) {
         super(ToolCalls.TOOL_CALLS);
 
         setId(id);
         setUserId(userId);
-        setConversationId(conversationId);
+        setAssistantId(assistantId);
         setRunId(runId);
         setEpoch(epoch);
         setStepNo(stepNo);

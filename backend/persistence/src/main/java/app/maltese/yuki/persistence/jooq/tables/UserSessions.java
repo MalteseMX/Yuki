@@ -16,6 +16,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
+import org.jooq.Check;
 import org.jooq.Condition;
 import org.jooq.Field;
 import org.jooq.ForeignKey;
@@ -77,14 +78,29 @@ public class UserSessions extends TableImpl<UserSessionsRecord> {
     public final TableField<UserSessionsRecord, String> REFRESH_TOKEN_HASH = createField(DSL.name("refresh_token_hash"), SQLDataType.CLOB.nullable(false), this, "");
 
     /**
-     * The column <code>public.user_sessions.device_info</code>.
+     * The column <code>public.user_sessions.device_id</code>.
      */
-    public final TableField<UserSessionsRecord, String> DEVICE_INFO = createField(DSL.name("device_info"), SQLDataType.CLOB.nullable(false).defaultValue(DSL.field(DSL.raw("''::text"), SQLDataType.CLOB)), this, "");
+    public final TableField<UserSessionsRecord, String> DEVICE_ID = createField(DSL.name("device_id"), SQLDataType.CLOB.nullable(false).defaultValue(DSL.field(DSL.raw("''::text"), SQLDataType.CLOB)), this, "");
+
+    /**
+     * The column <code>public.user_sessions.device_name</code>.
+     */
+    public final TableField<UserSessionsRecord, String> DEVICE_NAME = createField(DSL.name("device_name"), SQLDataType.CLOB.nullable(false).defaultValue(DSL.field(DSL.raw("''::text"), SQLDataType.CLOB)), this, "");
+
+    /**
+     * The column <code>public.user_sessions.platform</code>.
+     */
+    public final TableField<UserSessionsRecord, String> PLATFORM = createField(DSL.name("platform"), SQLDataType.CLOB.nullable(false).defaultValue(DSL.field(DSL.raw("'web'::text"), SQLDataType.CLOB)), this, "");
 
     /**
      * The column <code>public.user_sessions.expires_at</code>.
      */
     public final TableField<UserSessionsRecord, OffsetDateTime> EXPIRES_AT = createField(DSL.name("expires_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6).nullable(false), this, "");
+
+    /**
+     * The column <code>public.user_sessions.last_seen_at</code>.
+     */
+    public final TableField<UserSessionsRecord, OffsetDateTime> LAST_SEEN_AT = createField(DSL.name("last_seen_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6).nullable(false).defaultValue(DSL.field(DSL.raw("now()"), SQLDataType.TIMESTAMPWITHTIMEZONE)), this, "");
 
     /**
      * The column <code>public.user_sessions.revoked_at</code>.
@@ -194,6 +210,13 @@ public class UserSessions extends TableImpl<UserSessionsRecord> {
             _userAccounts = new UserAccountsPath(this, Keys.USER_SESSIONS__USER_SESSIONS_USER_ID_FKEY, null);
 
         return _userAccounts;
+    }
+
+    @Override
+    public List<Check<UserSessionsRecord>> getChecks() {
+        return Arrays.asList(
+            Internal.createCheck(this, DSL.name("user_sessions_platform_check"), "((platform = ANY (ARRAY['ios'::text, 'android'::text, 'web'::text])))", true)
+        );
     }
 
     @Override

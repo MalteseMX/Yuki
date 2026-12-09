@@ -8,8 +8,8 @@ import app.maltese.yuki.persistence.jooq.Indexes;
 import app.maltese.yuki.persistence.jooq.Keys;
 import app.maltese.yuki.persistence.jooq.Public;
 import app.maltese.yuki.persistence.jooq.tables.AgentRuns.AgentRunsPath;
+import app.maltese.yuki.persistence.jooq.tables.Assistants.AssistantsPath;
 import app.maltese.yuki.persistence.jooq.tables.ContextItems.ContextItemsPath;
-import app.maltese.yuki.persistence.jooq.tables.Conversations.ConversationsPath;
 import app.maltese.yuki.persistence.jooq.tables.UserAccounts.UserAccountsPath;
 import app.maltese.yuki.persistence.jooq.tables.records.MessagesRecord;
 
@@ -77,14 +77,9 @@ public class Messages extends TableImpl<MessagesRecord> {
     public final TableField<MessagesRecord, UUID> USER_ID = createField(DSL.name("user_id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
-     * The column <code>public.messages.conversation_id</code>.
+     * The column <code>public.messages.assistant_id</code>.
      */
-    public final TableField<MessagesRecord, UUID> CONVERSATION_ID = createField(DSL.name("conversation_id"), SQLDataType.UUID.nullable(false), this, "");
-
-    /**
-     * The column <code>public.messages.run_id</code>.
-     */
-    public final TableField<MessagesRecord, UUID> RUN_ID = createField(DSL.name("run_id"), SQLDataType.UUID, this, "");
+    public final TableField<MessagesRecord, UUID> ASSISTANT_ID = createField(DSL.name("assistant_id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
      * The column <code>public.messages.seq</code>.
@@ -92,9 +87,29 @@ public class Messages extends TableImpl<MessagesRecord> {
     public final TableField<MessagesRecord, Long> SEQ = createField(DSL.name("seq"), SQLDataType.BIGINT.nullable(false), this, "");
 
     /**
+     * The column <code>public.messages.client_msg_id</code>.
+     */
+    public final TableField<MessagesRecord, String> CLIENT_MSG_ID = createField(DSL.name("client_msg_id"), SQLDataType.CLOB, this, "");
+
+    /**
      * The column <code>public.messages.role</code>.
      */
     public final TableField<MessagesRecord, String> ROLE = createField(DSL.name("role"), SQLDataType.CLOB.nullable(false), this, "");
+
+    /**
+     * The column <code>public.messages.sender_type</code>.
+     */
+    public final TableField<MessagesRecord, String> SENDER_TYPE = createField(DSL.name("sender_type"), SQLDataType.CLOB.nullable(false), this, "");
+
+    /**
+     * The column <code>public.messages.run_id</code>.
+     */
+    public final TableField<MessagesRecord, UUID> RUN_ID = createField(DSL.name("run_id"), SQLDataType.UUID, this, "");
+
+    /**
+     * The column <code>public.messages.tool_call_id</code>.
+     */
+    public final TableField<MessagesRecord, UUID> TOOL_CALL_ID = createField(DSL.name("tool_call_id"), SQLDataType.UUID, this, "");
 
     /**
      * The column <code>public.messages.content_text</code>.
@@ -107,9 +122,19 @@ public class Messages extends TableImpl<MessagesRecord> {
     public final TableField<MessagesRecord, JSONB> PARTS_JSON = createField(DSL.name("parts_json"), SQLDataType.JSONB.nullable(false).defaultValue(DSL.field(DSL.raw("'[]'::jsonb"), SQLDataType.JSONB)), this, "");
 
     /**
+     * The column <code>public.messages.reply_to_seq</code>.
+     */
+    public final TableField<MessagesRecord, Long> REPLY_TO_SEQ = createField(DSL.name("reply_to_seq"), SQLDataType.BIGINT, this, "");
+
+    /**
      * The column <code>public.messages.created_at</code>.
      */
     public final TableField<MessagesRecord, OffsetDateTime> CREATED_AT = createField(DSL.name("created_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6).nullable(false).defaultValue(DSL.field(DSL.raw("now()"), SQLDataType.TIMESTAMPWITHTIMEZONE)), this, "");
+
+    /**
+     * The column <code>public.messages.updated_at</code>.
+     */
+    public final TableField<MessagesRecord, OffsetDateTime> UPDATED_AT = createField(DSL.name("updated_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6).nullable(false).defaultValue(DSL.field(DSL.raw("now()"), SQLDataType.TIMESTAMPWITHTIMEZONE)), this, "");
 
     private Messages(Name alias, Table<MessagesRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
@@ -180,7 +205,7 @@ public class Messages extends TableImpl<MessagesRecord> {
 
     @Override
     public List<Index> getIndexes() {
-        return Arrays.asList(Indexes.IDX_MESSAGES_CONVERSATION_SEQ);
+        return Arrays.asList(Indexes.IDX_MESSAGES_ASSISTANT_CLIENT_MSG, Indexes.IDX_MESSAGES_ASSISTANT_SEQ);
     }
 
     @Override
@@ -190,25 +215,24 @@ public class Messages extends TableImpl<MessagesRecord> {
 
     @Override
     public List<UniqueKey<MessagesRecord>> getUniqueKeys() {
-        return Arrays.asList(Keys.MESSAGES_CONVERSATION_ID_SEQ_KEY);
+        return Arrays.asList(Keys.MESSAGES_ASSISTANT_ID_SEQ_KEY);
     }
 
     @Override
     public List<ForeignKey<MessagesRecord, ?>> getReferences() {
-        return Arrays.asList(Keys.MESSAGES__MESSAGES_CONVERSATION_ID_FKEY, Keys.MESSAGES__MESSAGES_RUN_ID_FKEY, Keys.MESSAGES__MESSAGES_USER_ID_FKEY);
+        return Arrays.asList(Keys.MESSAGES__MESSAGES_ASSISTANT_ID_FKEY, Keys.MESSAGES__MESSAGES_RUN_ID_FKEY, Keys.MESSAGES__MESSAGES_USER_ID_FKEY);
     }
 
-    private transient ConversationsPath _conversations;
+    private transient AssistantsPath _assistants;
 
     /**
-     * Get the implicit join path to the <code>public.conversations</code>
-     * table.
+     * Get the implicit join path to the <code>public.assistants</code> table.
      */
-    public ConversationsPath conversations() {
-        if (_conversations == null)
-            _conversations = new ConversationsPath(this, Keys.MESSAGES__MESSAGES_CONVERSATION_ID_FKEY, null);
+    public AssistantsPath assistants() {
+        if (_assistants == null)
+            _assistants = new AssistantsPath(this, Keys.MESSAGES__MESSAGES_ASSISTANT_ID_FKEY, null);
 
-        return _conversations;
+        return _assistants;
     }
 
     private transient AgentRunsPath _agentRuns;
@@ -252,7 +276,9 @@ public class Messages extends TableImpl<MessagesRecord> {
     @Override
     public List<Check<MessagesRecord>> getChecks() {
         return Arrays.asList(
-            Internal.createCheck(this, DSL.name("messages_role_check"), "((role = ANY (ARRAY['user'::text, 'assistant'::text, 'system'::text])))", true),
+            Internal.createCheck(this, DSL.name("messages_reply_to_seq_check"), "(((reply_to_seq IS NULL) OR (reply_to_seq > 0)))", true),
+            Internal.createCheck(this, DSL.name("messages_role_check"), "((role = ANY (ARRAY['user'::text, 'assistant'::text, 'system_event'::text])))", true),
+            Internal.createCheck(this, DSL.name("messages_sender_type_check"), "((sender_type = ANY (ARRAY['user'::text, 'send_message_tool'::text, 'system'::text])))", true),
             Internal.createCheck(this, DSL.name("messages_seq_check"), "((seq > 0))", true)
         );
     }

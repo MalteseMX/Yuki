@@ -51,101 +51,185 @@ public class UserAccountsRecord extends UpdatableRecordImpl<UserAccountsRecord> 
     }
 
     /**
+     * Setter for <code>public.user_accounts.username</code>.
+     */
+    public void setUsername(String value) {
+        set(2, value);
+    }
+
+    /**
+     * Getter for <code>public.user_accounts.username</code>.
+     */
+    public String getUsername() {
+        return (String) get(2);
+    }
+
+    /**
      * Setter for <code>public.user_accounts.password_hash</code>.
      */
     public void setPasswordHash(String value) {
-        set(2, value);
+        set(3, value);
     }
 
     /**
      * Getter for <code>public.user_accounts.password_hash</code>.
      */
     public String getPasswordHash() {
-        return (String) get(2);
+        return (String) get(3);
     }
 
     /**
      * Setter for <code>public.user_accounts.display_name</code>.
      */
     public void setDisplayName(String value) {
-        set(3, value);
+        set(4, value);
     }
 
     /**
      * Getter for <code>public.user_accounts.display_name</code>.
      */
     public String getDisplayName() {
-        return (String) get(3);
-    }
-
-    /**
-     * Setter for <code>public.user_accounts.timezone</code>.
-     */
-    public void setTimezone(String value) {
-        set(4, value);
-    }
-
-    /**
-     * Getter for <code>public.user_accounts.timezone</code>.
-     */
-    public String getTimezone() {
         return (String) get(4);
+    }
+
+    /**
+     * Setter for <code>public.user_accounts.avatar_asset_id</code>.
+     */
+    public void setAvatarAssetId(UUID value) {
+        set(5, value);
+    }
+
+    /**
+     * Getter for <code>public.user_accounts.avatar_asset_id</code>.
+     */
+    public UUID getAvatarAssetId() {
+        return (UUID) get(5);
     }
 
     /**
      * Setter for <code>public.user_accounts.status</code>.
      */
     public void setStatus(String value) {
-        set(5, value);
+        set(6, value);
     }
 
     /**
      * Getter for <code>public.user_accounts.status</code>.
      */
     public String getStatus() {
-        return (String) get(5);
+        return (String) get(6);
+    }
+
+    /**
+     * Setter for <code>public.user_accounts.email_verified_at</code>.
+     */
+    public void setEmailVerifiedAt(OffsetDateTime value) {
+        set(7, value);
+    }
+
+    /**
+     * Getter for <code>public.user_accounts.email_verified_at</code>.
+     */
+    public OffsetDateTime getEmailVerifiedAt() {
+        return (OffsetDateTime) get(7);
+    }
+
+    /**
+     * Setter for <code>public.user_accounts.totp_secret_enc</code>.
+     */
+    public void setTotpSecretEnc(String value) {
+        set(8, value);
+    }
+
+    /**
+     * Getter for <code>public.user_accounts.totp_secret_enc</code>.
+     */
+    public String getTotpSecretEnc() {
+        return (String) get(8);
+    }
+
+    /**
+     * Setter for <code>public.user_accounts.totp_enabled</code>.
+     */
+    public void setTotpEnabled(Boolean value) {
+        set(9, value);
+    }
+
+    /**
+     * Getter for <code>public.user_accounts.totp_enabled</code>.
+     */
+    public Boolean getTotpEnabled() {
+        return (Boolean) get(9);
+    }
+
+    /**
+     * Setter for <code>public.user_accounts.local_db_key_enc</code>.
+     */
+    public void setLocalDbKeyEnc(String value) {
+        set(10, value);
+    }
+
+    /**
+     * Getter for <code>public.user_accounts.local_db_key_enc</code>.
+     */
+    public String getLocalDbKeyEnc() {
+        return (String) get(10);
     }
 
     /**
      * Setter for <code>public.user_accounts.settings_json</code>.
      */
     public void setSettingsJson(JSONB value) {
-        set(6, value);
+        set(11, value);
     }
 
     /**
      * Getter for <code>public.user_accounts.settings_json</code>.
      */
     public JSONB getSettingsJson() {
-        return (JSONB) get(6);
+        return (JSONB) get(11);
     }
 
     /**
      * Setter for <code>public.user_accounts.created_at</code>.
      */
     public void setCreatedAt(OffsetDateTime value) {
-        set(7, value);
+        set(12, value);
     }
 
     /**
      * Getter for <code>public.user_accounts.created_at</code>.
      */
     public OffsetDateTime getCreatedAt() {
-        return (OffsetDateTime) get(7);
+        return (OffsetDateTime) get(12);
     }
 
     /**
      * Setter for <code>public.user_accounts.updated_at</code>.
      */
     public void setUpdatedAt(OffsetDateTime value) {
-        set(8, value);
+        set(13, value);
     }
 
     /**
      * Getter for <code>public.user_accounts.updated_at</code>.
      */
     public OffsetDateTime getUpdatedAt() {
-        return (OffsetDateTime) get(8);
+        return (OffsetDateTime) get(13);
+    }
+
+    /**
+     * Setter for <code>public.user_accounts.deleted_at</code>.
+     */
+    public void setDeletedAt(OffsetDateTime value) {
+        set(14, value);
+    }
+
+    /**
+     * Getter for <code>public.user_accounts.deleted_at</code>.
+     */
+    public OffsetDateTime getDeletedAt() {
+        return (OffsetDateTime) get(14);
     }
 
     // -------------------------------------------------------------------------
@@ -171,18 +255,24 @@ public class UserAccountsRecord extends UpdatableRecordImpl<UserAccountsRecord> 
     /**
      * Create a detached, initialised UserAccountsRecord
      */
-    public UserAccountsRecord(UUID id, String email, String passwordHash, String displayName, String timezone, String status, JSONB settingsJson, OffsetDateTime createdAt, OffsetDateTime updatedAt) {
+    public UserAccountsRecord(UUID id, String email, String username, String passwordHash, String displayName, UUID avatarAssetId, String status, OffsetDateTime emailVerifiedAt, String totpSecretEnc, Boolean totpEnabled, String localDbKeyEnc, JSONB settingsJson, OffsetDateTime createdAt, OffsetDateTime updatedAt, OffsetDateTime deletedAt) {
         super(UserAccounts.USER_ACCOUNTS);
 
         setId(id);
         setEmail(email);
+        setUsername(username);
         setPasswordHash(passwordHash);
         setDisplayName(displayName);
-        setTimezone(timezone);
+        setAvatarAssetId(avatarAssetId);
         setStatus(status);
+        setEmailVerifiedAt(emailVerifiedAt);
+        setTotpSecretEnc(totpSecretEnc);
+        setTotpEnabled(totpEnabled);
+        setLocalDbKeyEnc(localDbKeyEnc);
         setSettingsJson(settingsJson);
         setCreatedAt(createdAt);
         setUpdatedAt(updatedAt);
+        setDeletedAt(deletedAt);
         resetTouchedOnNotNull();
     }
 }

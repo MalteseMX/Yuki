@@ -36,59 +36,87 @@ public class CreditAccountsRecord extends UpdatableRecordImpl<CreditAccountsReco
     }
 
     /**
-     * Setter for <code>public.credit_accounts.balance_micros</code>.
+     * Setter for <code>public.credit_accounts.balance_usd_micros</code>.
      */
-    public void setBalanceMicros(Long value) {
+    public void setBalanceUsdMicros(Long value) {
         set(1, value);
     }
 
     /**
-     * Getter for <code>public.credit_accounts.balance_micros</code>.
+     * Getter for <code>public.credit_accounts.balance_usd_micros</code>.
      */
-    public Long getBalanceMicros() {
+    public Long getBalanceUsdMicros() {
         return (Long) get(1);
     }
 
     /**
-     * Setter for <code>public.credit_accounts.reserved_micros</code>.
+     * Setter for <code>public.credit_accounts.reserved_usd_micros</code>.
      */
-    public void setReservedMicros(Long value) {
+    public void setReservedUsdMicros(Long value) {
         set(2, value);
     }
 
     /**
-     * Getter for <code>public.credit_accounts.reserved_micros</code>.
+     * Getter for <code>public.credit_accounts.reserved_usd_micros</code>.
      */
-    public Long getReservedMicros() {
+    public Long getReservedUsdMicros() {
         return (Long) get(2);
     }
 
     /**
-     * Setter for <code>public.credit_accounts.frozen</code>.
+     * Setter for <code>public.credit_accounts.status</code>.
      */
-    public void setFrozen(Boolean value) {
+    public void setStatus(String value) {
         set(3, value);
     }
 
     /**
-     * Getter for <code>public.credit_accounts.frozen</code>.
+     * Getter for <code>public.credit_accounts.status</code>.
      */
-    public Boolean getFrozen() {
-        return (Boolean) get(3);
+    public String getStatus() {
+        return (String) get(3);
+    }
+
+    /**
+     * Setter for <code>public.credit_accounts.frozen_reason</code>.
+     */
+    public void setFrozenReason(String value) {
+        set(4, value);
+    }
+
+    /**
+     * Getter for <code>public.credit_accounts.frozen_reason</code>.
+     */
+    public String getFrozenReason() {
+        return (String) get(4);
+    }
+
+    /**
+     * Setter for <code>public.credit_accounts.frozen_at</code>.
+     */
+    public void setFrozenAt(OffsetDateTime value) {
+        set(5, value);
+    }
+
+    /**
+     * Getter for <code>public.credit_accounts.frozen_at</code>.
+     */
+    public OffsetDateTime getFrozenAt() {
+        return (OffsetDateTime) get(5);
     }
 
     /**
      * Setter for <code>public.credit_accounts.updated_at</code>.
      */
     public void setUpdatedAt(OffsetDateTime value) {
-        set(4, value);
+        set(6, value);
     }
 
     /**
      * Getter for <code>public.credit_accounts.updated_at</code>.
      */
     public OffsetDateTime getUpdatedAt() {
-        return (OffsetDateTime) get(4);
+        return (OffsetDateTime) get(6);
     }
 
     // -------------------------------------------------------------------------
@@ -114,13 +142,15 @@ public class CreditAccountsRecord extends UpdatableRecordImpl<CreditAccountsReco
     /**
      * Create a detached, initialised CreditAccountsRecord
      */
-    public CreditAccountsRecord(UUID userId, Long balanceMicros, Long reservedMicros, Boolean frozen, OffsetDateTime updatedAt) {
+    public CreditAccountsRecord(UUID userId, Long balanceUsdMicros, Long reservedUsdMicros, String status, String frozenReason, OffsetDateTime frozenAt, OffsetDateTime updatedAt) {
         super(CreditAccounts.CREDIT_ACCOUNTS);
 
         setUserId(userId);
-        setBalanceMicros(balanceMicros);
-        setReservedMicros(reservedMicros);
-        setFrozen(frozen);
+        setBalanceUsdMicros(balanceUsdMicros);
+        setReservedUsdMicros(reservedUsdMicros);
+        setStatus(status);
+        setFrozenReason(frozenReason);
+        setFrozenAt(frozenAt);
         setUpdatedAt(updatedAt);
         resetTouchedOnNotNull();
     }

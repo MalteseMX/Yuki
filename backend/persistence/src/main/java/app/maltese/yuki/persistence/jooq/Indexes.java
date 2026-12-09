@@ -4,12 +4,14 @@
 package app.maltese.yuki.persistence.jooq;
 
 
-import app.maltese.yuki.persistence.jooq.tables.AgentProfiles;
 import app.maltese.yuki.persistence.jooq.tables.AgentRuns;
+import app.maltese.yuki.persistence.jooq.tables.AssistantSchedules;
+import app.maltese.yuki.persistence.jooq.tables.AssistantTemplates;
+import app.maltese.yuki.persistence.jooq.tables.AssistantWebhooks;
+import app.maltese.yuki.persistence.jooq.tables.Assistants;
 import app.maltese.yuki.persistence.jooq.tables.AuditEvents;
-import app.maltese.yuki.persistence.jooq.tables.ChannelBindings;
+import app.maltese.yuki.persistence.jooq.tables.AuthVerificationCodes;
 import app.maltese.yuki.persistence.jooq.tables.ContextItems;
-import app.maltese.yuki.persistence.jooq.tables.Conversations;
 import app.maltese.yuki.persistence.jooq.tables.CoreMemoryEntries;
 import app.maltese.yuki.persistence.jooq.tables.CoreMemoryRevisions;
 import app.maltese.yuki.persistence.jooq.tables.CreditLedger;
@@ -17,15 +19,16 @@ import app.maltese.yuki.persistence.jooq.tables.CreditReservations;
 import app.maltese.yuki.persistence.jooq.tables.EpisodicMemories;
 import app.maltese.yuki.persistence.jooq.tables.EpochSummaries;
 import app.maltese.yuki.persistence.jooq.tables.EpochSummaryChunks;
-import app.maltese.yuki.persistence.jooq.tables.Folders;
 import app.maltese.yuki.persistence.jooq.tables.McpServers;
 import app.maltese.yuki.persistence.jooq.tables.MediaAssets;
 import app.maltese.yuki.persistence.jooq.tables.Messages;
 import app.maltese.yuki.persistence.jooq.tables.ModelPrices;
 import app.maltese.yuki.persistence.jooq.tables.OauthIdentities;
 import app.maltese.yuki.persistence.jooq.tables.RiskPolicies;
-import app.maltese.yuki.persistence.jooq.tables.Schedules;
 import app.maltese.yuki.persistence.jooq.tables.ToolCalls;
+import app.maltese.yuki.persistence.jooq.tables.TotpRecoveryCodes;
+import app.maltese.yuki.persistence.jooq.tables.UserAccounts;
+import app.maltese.yuki.persistence.jooq.tables.UserDevices;
 import app.maltese.yuki.persistence.jooq.tables.UserSessions;
 import app.maltese.yuki.persistence.jooq.tables.WorkspaceNodes;
 
@@ -45,37 +48,40 @@ public class Indexes {
     // INDEX definitions
     // -------------------------------------------------------------------------
 
-    public static final Index IDX_AGENT_PROFILES_BUILTIN_SLUG = Internal.createIndex(DSL.name("idx_agent_profiles_builtin_slug"), AgentProfiles.AGENT_PROFILES, new OrderField[] { AgentProfiles.AGENT_PROFILES.SLUG }, true);
-    public static final Index IDX_AGENT_PROFILES_USER_SLUG = Internal.createIndex(DSL.name("idx_agent_profiles_user_slug"), AgentProfiles.AGENT_PROFILES, new OrderField[] { AgentProfiles.AGENT_PROFILES.USER_ID, AgentProfiles.AGENT_PROFILES.SLUG }, true);
-    public static final Index IDX_AGENT_RUNS_CONVERSATION = Internal.createIndex(DSL.name("idx_agent_runs_conversation"), AgentRuns.AGENT_RUNS, new OrderField[] { AgentRuns.AGENT_RUNS.CONVERSATION_ID, AgentRuns.AGENT_RUNS.STARTED_AT.desc() }, false);
+    public static final Index IDX_AGENT_RUNS_ASSISTANT = Internal.createIndex(DSL.name("idx_agent_runs_assistant"), AgentRuns.AGENT_RUNS, new OrderField[] { AgentRuns.AGENT_RUNS.ASSISTANT_ID, AgentRuns.AGENT_RUNS.STARTED_AT.desc() }, false);
     public static final Index IDX_AGENT_RUNS_ROOT = Internal.createIndex(DSL.name("idx_agent_runs_root"), AgentRuns.AGENT_RUNS, new OrderField[] { AgentRuns.AGENT_RUNS.ROOT_RUN_ID, AgentRuns.AGENT_RUNS.DEPTH, AgentRuns.AGENT_RUNS.STARTED_AT }, false);
     public static final Index IDX_AGENT_RUNS_STATUS = Internal.createIndex(DSL.name("idx_agent_runs_status"), AgentRuns.AGENT_RUNS, new OrderField[] { AgentRuns.AGENT_RUNS.STATUS, AgentRuns.AGENT_RUNS.STARTED_AT.desc() }, false);
+    public static final Index IDX_ASSISTANT_SCHEDULES_USER_ACTIVE = Internal.createIndex(DSL.name("idx_assistant_schedules_user_active"), AssistantSchedules.ASSISTANT_SCHEDULES, new OrderField[] { AssistantSchedules.ASSISTANT_SCHEDULES.USER_ID, AssistantSchedules.ASSISTANT_SCHEDULES.ASSISTANT_ID, AssistantSchedules.ASSISTANT_SCHEDULES.CREATED_AT.desc() }, false);
+    public static final Index IDX_ASSISTANT_TEMPLATES_ENABLED = Internal.createIndex(DSL.name("idx_assistant_templates_enabled"), AssistantTemplates.ASSISTANT_TEMPLATES, new OrderField[] { AssistantTemplates.ASSISTANT_TEMPLATES.SORT_ORDER, AssistantTemplates.ASSISTANT_TEMPLATES.CREATED_AT }, false);
+    public static final Index IDX_ASSISTANT_WEBHOOKS_ASSISTANT_ACTIVE = Internal.createIndex(DSL.name("idx_assistant_webhooks_assistant_active"), AssistantWebhooks.ASSISTANT_WEBHOOKS, new OrderField[] { AssistantWebhooks.ASSISTANT_WEBHOOKS.USER_ID, AssistantWebhooks.ASSISTANT_WEBHOOKS.ASSISTANT_ID, AssistantWebhooks.ASSISTANT_WEBHOOKS.CREATED_AT.desc() }, false);
+    public static final Index IDX_ASSISTANTS_USER_RECENT = Internal.createIndex(DSL.name("idx_assistants_user_recent"), Assistants.ASSISTANTS, new OrderField[] { Assistants.ASSISTANTS.USER_ID, Assistants.ASSISTANTS.PINNED.desc(), Assistants.ASSISTANTS.LAST_MESSAGE_AT.desc(), Assistants.ASSISTANTS.UPDATED_AT.desc() }, false);
     public static final Index IDX_AUDIT_EVENTS_OCCURRED = Internal.createIndex(DSL.name("idx_audit_events_occurred"), AuditEvents.AUDIT_EVENTS, new OrderField[] { AuditEvents.AUDIT_EVENTS.OCCURRED_AT.desc() }, false);
     public static final Index IDX_AUDIT_EVENTS_USER = Internal.createIndex(DSL.name("idx_audit_events_user"), AuditEvents.AUDIT_EVENTS, new OrderField[] { AuditEvents.AUDIT_EVENTS.USER_ID, AuditEvents.AUDIT_EVENTS.OCCURRED_AT.desc() }, false);
-    public static final Index IDX_CHANNEL_BINDINGS_USER = Internal.createIndex(DSL.name("idx_channel_bindings_user"), ChannelBindings.CHANNEL_BINDINGS, new OrderField[] { ChannelBindings.CHANNEL_BINDINGS.USER_ID, ChannelBindings.CHANNEL_BINDINGS.CHANNEL_TYPE }, false);
-    public static final Index IDX_CONTEXT_ITEMS_CONV_EPOCH = Internal.createIndex(DSL.name("idx_context_items_conv_epoch"), ContextItems.CONTEXT_ITEMS, new OrderField[] { ContextItems.CONTEXT_ITEMS.CONVERSATION_ID, ContextItems.CONTEXT_ITEMS.EPOCH, ContextItems.CONTEXT_ITEMS.ID }, false);
-    public static final Index IDX_CONVERSATIONS_FOLDER = Internal.createIndex(DSL.name("idx_conversations_folder"), Conversations.CONVERSATIONS, new OrderField[] { Conversations.CONVERSATIONS.USER_ID, Conversations.CONVERSATIONS.FOLDER_ID, Conversations.CONVERSATIONS.UPDATED_AT.desc() }, false);
-    public static final Index IDX_CONVERSATIONS_USER_RECENT = Internal.createIndex(DSL.name("idx_conversations_user_recent"), Conversations.CONVERSATIONS, new OrderField[] { Conversations.CONVERSATIONS.USER_ID, Conversations.CONVERSATIONS.PINNED.desc(), Conversations.CONVERSATIONS.UPDATED_AT.desc() }, false);
+    public static final Index IDX_AUTH_VERIFICATION_CODES_LOOKUP = Internal.createIndex(DSL.name("idx_auth_verification_codes_lookup"), AuthVerificationCodes.AUTH_VERIFICATION_CODES, new OrderField[] { AuthVerificationCodes.AUTH_VERIFICATION_CODES.EMAIL, AuthVerificationCodes.AUTH_VERIFICATION_CODES.PURPOSE, AuthVerificationCodes.AUTH_VERIFICATION_CODES.EXPIRES_AT.desc() }, false);
+    public static final Index IDX_CONTEXT_ITEMS_ASSISTANT_EPOCH = Internal.createIndex(DSL.name("idx_context_items_assistant_epoch"), ContextItems.CONTEXT_ITEMS, new OrderField[] { ContextItems.CONTEXT_ITEMS.ASSISTANT_ID, ContextItems.CONTEXT_ITEMS.EPOCH, ContextItems.CONTEXT_ITEMS.ID }, false);
     public static final Index IDX_CORE_MEMORY_ENTRIES_ACTIVE_KEY = Internal.createIndex(DSL.name("idx_core_memory_entries_active_key"), CoreMemoryEntries.CORE_MEMORY_ENTRIES, new OrderField[] { CoreMemoryEntries.CORE_MEMORY_ENTRIES.SECTION_ID, CoreMemoryEntries.CORE_MEMORY_ENTRIES.ENTRY_KEY }, true);
-    public static final Index IDX_CORE_MEMORY_ENTRIES_USER = Internal.createIndex(DSL.name("idx_core_memory_entries_user"), CoreMemoryEntries.CORE_MEMORY_ENTRIES, new OrderField[] { CoreMemoryEntries.CORE_MEMORY_ENTRIES.USER_ID }, false);
-    public static final Index IDX_CORE_MEMORY_REVISIONS_USER_REV = Internal.createIndex(DSL.name("idx_core_memory_revisions_user_rev"), CoreMemoryRevisions.CORE_MEMORY_REVISIONS, new OrderField[] { CoreMemoryRevisions.CORE_MEMORY_REVISIONS.USER_ID, CoreMemoryRevisions.CORE_MEMORY_REVISIONS.REV }, false);
-    public static final Index IDX_CREDIT_LEDGER_USER_OCCURRED = Internal.createIndex(DSL.name("idx_credit_ledger_user_occurred"), CreditLedger.CREDIT_LEDGER, new OrderField[] { CreditLedger.CREDIT_LEDGER.USER_ID, CreditLedger.CREDIT_LEDGER.OCCURRED_AT.desc() }, false);
+    public static final Index IDX_CORE_MEMORY_ENTRIES_ASSISTANT = Internal.createIndex(DSL.name("idx_core_memory_entries_assistant"), CoreMemoryEntries.CORE_MEMORY_ENTRIES, new OrderField[] { CoreMemoryEntries.CORE_MEMORY_ENTRIES.ASSISTANT_ID }, false);
+    public static final Index IDX_CORE_MEMORY_REVISIONS_ASSISTANT_REV = Internal.createIndex(DSL.name("idx_core_memory_revisions_assistant_rev"), CoreMemoryRevisions.CORE_MEMORY_REVISIONS, new OrderField[] { CoreMemoryRevisions.CORE_MEMORY_REVISIONS.ASSISTANT_ID, CoreMemoryRevisions.CORE_MEMORY_REVISIONS.REV }, false);
+    public static final Index IDX_CREDIT_LEDGER_USER_CREATED = Internal.createIndex(DSL.name("idx_credit_ledger_user_created"), CreditLedger.CREDIT_LEDGER, new OrderField[] { CreditLedger.CREDIT_LEDGER.USER_ID, CreditLedger.CREDIT_LEDGER.ID.desc() }, false);
+    public static final Index IDX_CREDIT_LEDGER_USER_SOURCE = Internal.createIndex(DSL.name("idx_credit_ledger_user_source"), CreditLedger.CREDIT_LEDGER, new OrderField[] { CreditLedger.CREDIT_LEDGER.USER_ID, CreditLedger.CREDIT_LEDGER.SOURCE_TYPE, CreditLedger.CREDIT_LEDGER.ID.desc() }, false);
     public static final Index IDX_CREDIT_RESERVATIONS_EXPIRING = Internal.createIndex(DSL.name("idx_credit_reservations_expiring"), CreditReservations.CREDIT_RESERVATIONS, new OrderField[] { CreditReservations.CREDIT_RESERVATIONS.EXPIRES_AT }, false);
+    public static final Index IDX_EPISODIC_MEMORIES_ASSISTANT_ACTIVE = Internal.createIndex(DSL.name("idx_episodic_memories_assistant_active"), EpisodicMemories.EPISODIC_MEMORIES, new OrderField[] { EpisodicMemories.EPISODIC_MEMORIES.ASSISTANT_ID, EpisodicMemories.EPISODIC_MEMORIES.CREATED_AT.desc() }, false);
     public static final Index IDX_EPISODIC_MEMORIES_TAGS = Internal.createIndex(DSL.name("idx_episodic_memories_tags"), EpisodicMemories.EPISODIC_MEMORIES, new OrderField[] { EpisodicMemories.EPISODIC_MEMORIES.TAGS }, false);
-    public static final Index IDX_EPISODIC_MEMORIES_USER_ACTIVE = Internal.createIndex(DSL.name("idx_episodic_memories_user_active"), EpisodicMemories.EPISODIC_MEMORIES, new OrderField[] { EpisodicMemories.EPISODIC_MEMORIES.USER_ID, EpisodicMemories.EPISODIC_MEMORIES.CREATED_AT.desc() }, false);
     public static final Index IDX_EPOCH_SUMMARIES_PENDING = Internal.createIndex(DSL.name("idx_epoch_summaries_pending"), EpochSummaries.EPOCH_SUMMARIES, new OrderField[] { EpochSummaries.EPOCH_SUMMARIES.STATUS, EpochSummaries.EPOCH_SUMMARIES.CREATED_AT }, false);
-    public static final Index IDX_EPOCH_SUMMARY_CHUNKS_USER = Internal.createIndex(DSL.name("idx_epoch_summary_chunks_user"), EpochSummaryChunks.EPOCH_SUMMARY_CHUNKS, new OrderField[] { EpochSummaryChunks.EPOCH_SUMMARY_CHUNKS.USER_ID, EpochSummaryChunks.EPOCH_SUMMARY_CHUNKS.CONVERSATION_ID, EpochSummaryChunks.EPOCH_SUMMARY_CHUNKS.EPOCH }, false);
-    public static final Index IDX_FOLDERS_USER_ACTIVE = Internal.createIndex(DSL.name("idx_folders_user_active"), Folders.FOLDERS, new OrderField[] { Folders.FOLDERS.USER_ID, Folders.FOLDERS.SORT_ORDER, Folders.FOLDERS.CREATED_AT }, false);
+    public static final Index IDX_EPOCH_SUMMARY_CHUNKS_ASSISTANT = Internal.createIndex(DSL.name("idx_epoch_summary_chunks_assistant"), EpochSummaryChunks.EPOCH_SUMMARY_CHUNKS, new OrderField[] { EpochSummaryChunks.EPOCH_SUMMARY_CHUNKS.ASSISTANT_ID, EpochSummaryChunks.EPOCH_SUMMARY_CHUNKS.EPOCH }, false);
     public static final Index IDX_MCP_SERVERS_USER = Internal.createIndex(DSL.name("idx_mcp_servers_user"), McpServers.MCP_SERVERS, new OrderField[] { McpServers.MCP_SERVERS.USER_ID, McpServers.MCP_SERVERS.ENABLED }, false);
     public static final Index IDX_MEDIA_ASSETS_USER = Internal.createIndex(DSL.name("idx_media_assets_user"), MediaAssets.MEDIA_ASSETS, new OrderField[] { MediaAssets.MEDIA_ASSETS.USER_ID, MediaAssets.MEDIA_ASSETS.CREATED_AT.desc() }, false);
-    public static final Index IDX_MESSAGES_CONVERSATION_SEQ = Internal.createIndex(DSL.name("idx_messages_conversation_seq"), Messages.MESSAGES, new OrderField[] { Messages.MESSAGES.CONVERSATION_ID, Messages.MESSAGES.SEQ }, false);
+    public static final Index IDX_MESSAGES_ASSISTANT_CLIENT_MSG = Internal.createIndex(DSL.name("idx_messages_assistant_client_msg"), Messages.MESSAGES, new OrderField[] { Messages.MESSAGES.ASSISTANT_ID, Messages.MESSAGES.CLIENT_MSG_ID }, true);
+    public static final Index IDX_MESSAGES_ASSISTANT_SEQ = Internal.createIndex(DSL.name("idx_messages_assistant_seq"), Messages.MESSAGES, new OrderField[] { Messages.MESSAGES.ASSISTANT_ID, Messages.MESSAGES.SEQ }, false);
     public static final Index IDX_MODEL_PRICES_MODEL_EFFECTIVE = Internal.createIndex(DSL.name("idx_model_prices_model_effective"), ModelPrices.MODEL_PRICES, new OrderField[] { ModelPrices.MODEL_PRICES.MODEL_NAME, ModelPrices.MODEL_PRICES.EFFECTIVE_FROM.desc() }, false);
     public static final Index IDX_OAUTH_IDENTITIES_USER = Internal.createIndex(DSL.name("idx_oauth_identities_user"), OauthIdentities.OAUTH_IDENTITIES, new OrderField[] { OauthIdentities.OAUTH_IDENTITIES.USER_ID }, false);
     public static final Index IDX_RISK_POLICIES_SINGLE_ACTIVE = Internal.createIndex(DSL.name("idx_risk_policies_single_active"), RiskPolicies.RISK_POLICIES, new OrderField[] { RiskPolicies.RISK_POLICIES.ACTIVE }, true);
-    public static final Index IDX_SCHEDULES_USER_ACTIVE = Internal.createIndex(DSL.name("idx_schedules_user_active"), Schedules.SCHEDULES, new OrderField[] { Schedules.SCHEDULES.USER_ID, Schedules.SCHEDULES.NEXT_TRIGGER_AT }, false);
     public static final Index IDX_TOOL_CALLS_PROGRAM_CHILD = Internal.createIndex(DSL.name("idx_tool_calls_program_child"), ToolCalls.TOOL_CALLS, new OrderField[] { ToolCalls.TOOL_CALLS.PARENT_TOOL_CALL_ID, ToolCalls.TOOL_CALLS.PROGRAM_CALL_INDEX }, true);
     public static final Index IDX_TOOL_CALLS_RUN_STEP = Internal.createIndex(DSL.name("idx_tool_calls_run_step"), ToolCalls.TOOL_CALLS, new OrderField[] { ToolCalls.TOOL_CALLS.RUN_ID, ToolCalls.TOOL_CALLS.STEP_NO, ToolCalls.TOOL_CALLS.STARTED_AT }, false);
+    public static final Index IDX_TOTP_RECOVERY_CODES_USER_UNUSED = Internal.createIndex(DSL.name("idx_totp_recovery_codes_user_unused"), TotpRecoveryCodes.TOTP_RECOVERY_CODES, new OrderField[] { TotpRecoveryCodes.TOTP_RECOVERY_CODES.USER_ID }, false);
+    public static final Index IDX_USER_ACCOUNTS_ACTIVE = Internal.createIndex(DSL.name("idx_user_accounts_active"), UserAccounts.USER_ACCOUNTS, new OrderField[] { UserAccounts.USER_ACCOUNTS.STATUS, UserAccounts.USER_ACCOUNTS.CREATED_AT.desc() }, false);
+    public static final Index IDX_USER_DEVICES_USER = Internal.createIndex(DSL.name("idx_user_devices_user"), UserDevices.USER_DEVICES, new OrderField[] { UserDevices.USER_DEVICES.USER_ID }, false);
     public static final Index IDX_USER_SESSIONS_USER_ACTIVE = Internal.createIndex(DSL.name("idx_user_sessions_user_active"), UserSessions.USER_SESSIONS, new OrderField[] { UserSessions.USER_SESSIONS.USER_ID, UserSessions.USER_SESSIONS.EXPIRES_AT.desc() }, false);
-    public static final Index IDX_WORKSPACE_NODES_USER_PARENT_ACTIVE = Internal.createIndex(DSL.name("idx_workspace_nodes_user_parent_active"), WorkspaceNodes.WORKSPACE_NODES, new OrderField[] { WorkspaceNodes.WORKSPACE_NODES.USER_ID, WorkspaceNodes.WORKSPACE_NODES.PARENT_PATH, WorkspaceNodes.WORKSPACE_NODES.NODE_TYPE, WorkspaceNodes.WORKSPACE_NODES.NAME }, false);
-    public static final Index IDX_WORKSPACE_NODES_USER_PATH_ACTIVE = Internal.createIndex(DSL.name("idx_workspace_nodes_user_path_active"), WorkspaceNodes.WORKSPACE_NODES, new OrderField[] { WorkspaceNodes.WORKSPACE_NODES.USER_ID, WorkspaceNodes.WORKSPACE_NODES.PATH }, true);
+    public static final Index IDX_WORKSPACE_NODES_ASSISTANT_PARENT_ACTIVE = Internal.createIndex(DSL.name("idx_workspace_nodes_assistant_parent_active"), WorkspaceNodes.WORKSPACE_NODES, new OrderField[] { WorkspaceNodes.WORKSPACE_NODES.ASSISTANT_ID, WorkspaceNodes.WORKSPACE_NODES.PARENT_PATH, WorkspaceNodes.WORKSPACE_NODES.NODE_TYPE, WorkspaceNodes.WORKSPACE_NODES.NAME }, false);
+    public static final Index IDX_WORKSPACE_NODES_ASSISTANT_PATH_ACTIVE = Internal.createIndex(DSL.name("idx_workspace_nodes_assistant_path_active"), WorkspaceNodes.WORKSPACE_NODES, new OrderField[] { WorkspaceNodes.WORKSPACE_NODES.ASSISTANT_ID, WorkspaceNodes.WORKSPACE_NODES.PATH }, true);
 }

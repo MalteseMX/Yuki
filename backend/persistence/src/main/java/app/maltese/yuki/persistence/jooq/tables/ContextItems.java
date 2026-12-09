@@ -8,7 +8,7 @@ import app.maltese.yuki.persistence.jooq.Indexes;
 import app.maltese.yuki.persistence.jooq.Keys;
 import app.maltese.yuki.persistence.jooq.Public;
 import app.maltese.yuki.persistence.jooq.tables.AgentRuns.AgentRunsPath;
-import app.maltese.yuki.persistence.jooq.tables.Conversations.ConversationsPath;
+import app.maltese.yuki.persistence.jooq.tables.Assistants.AssistantsPath;
 import app.maltese.yuki.persistence.jooq.tables.Messages.MessagesPath;
 import app.maltese.yuki.persistence.jooq.tables.UserAccounts.UserAccountsPath;
 import app.maltese.yuki.persistence.jooq.tables.records.ContextItemsRecord;
@@ -77,9 +77,9 @@ public class ContextItems extends TableImpl<ContextItemsRecord> {
     public final TableField<ContextItemsRecord, UUID> USER_ID = createField(DSL.name("user_id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
-     * The column <code>public.context_items.conversation_id</code>.
+     * The column <code>public.context_items.assistant_id</code>.
      */
-    public final TableField<ContextItemsRecord, UUID> CONVERSATION_ID = createField(DSL.name("conversation_id"), SQLDataType.UUID.nullable(false), this, "");
+    public final TableField<ContextItemsRecord, UUID> ASSISTANT_ID = createField(DSL.name("assistant_id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
      * The column <code>public.context_items.run_id</code>.
@@ -200,7 +200,7 @@ public class ContextItems extends TableImpl<ContextItemsRecord> {
 
     @Override
     public List<Index> getIndexes() {
-        return Arrays.asList(Indexes.IDX_CONTEXT_ITEMS_CONV_EPOCH);
+        return Arrays.asList(Indexes.IDX_CONTEXT_ITEMS_ASSISTANT_EPOCH);
     }
 
     @Override
@@ -210,20 +210,19 @@ public class ContextItems extends TableImpl<ContextItemsRecord> {
 
     @Override
     public List<ForeignKey<ContextItemsRecord, ?>> getReferences() {
-        return Arrays.asList(Keys.CONTEXT_ITEMS__CONTEXT_ITEMS_CONVERSATION_ID_FKEY, Keys.CONTEXT_ITEMS__CONTEXT_ITEMS_REF_MESSAGE_ID_FKEY, Keys.CONTEXT_ITEMS__CONTEXT_ITEMS_RUN_ID_FKEY, Keys.CONTEXT_ITEMS__CONTEXT_ITEMS_USER_ID_FKEY);
+        return Arrays.asList(Keys.CONTEXT_ITEMS__CONTEXT_ITEMS_ASSISTANT_ID_FKEY, Keys.CONTEXT_ITEMS__CONTEXT_ITEMS_REF_MESSAGE_ID_FKEY, Keys.CONTEXT_ITEMS__CONTEXT_ITEMS_RUN_ID_FKEY, Keys.CONTEXT_ITEMS__CONTEXT_ITEMS_USER_ID_FKEY);
     }
 
-    private transient ConversationsPath _conversations;
+    private transient AssistantsPath _assistants;
 
     /**
-     * Get the implicit join path to the <code>public.conversations</code>
-     * table.
+     * Get the implicit join path to the <code>public.assistants</code> table.
      */
-    public ConversationsPath conversations() {
-        if (_conversations == null)
-            _conversations = new ConversationsPath(this, Keys.CONTEXT_ITEMS__CONTEXT_ITEMS_CONVERSATION_ID_FKEY, null);
+    public AssistantsPath assistants() {
+        if (_assistants == null)
+            _assistants = new AssistantsPath(this, Keys.CONTEXT_ITEMS__CONTEXT_ITEMS_ASSISTANT_ID_FKEY, null);
 
-        return _conversations;
+        return _assistants;
     }
 
     private transient MessagesPath _messages;

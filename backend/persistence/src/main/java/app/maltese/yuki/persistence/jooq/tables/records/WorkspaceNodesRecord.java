@@ -50,185 +50,199 @@ public class WorkspaceNodesRecord extends UpdatableRecordImpl<WorkspaceNodesReco
     }
 
     /**
+     * Setter for <code>public.workspace_nodes.assistant_id</code>.
+     */
+    public void setAssistantId(UUID value) {
+        set(2, value);
+    }
+
+    /**
+     * Getter for <code>public.workspace_nodes.assistant_id</code>.
+     */
+    public UUID getAssistantId() {
+        return (UUID) get(2);
+    }
+
+    /**
      * Setter for <code>public.workspace_nodes.path</code>.
      */
     public void setPath(String value) {
-        set(2, value);
+        set(3, value);
     }
 
     /**
      * Getter for <code>public.workspace_nodes.path</code>.
      */
     public String getPath() {
-        return (String) get(2);
+        return (String) get(3);
     }
 
     /**
      * Setter for <code>public.workspace_nodes.parent_path</code>.
      */
     public void setParentPath(String value) {
-        set(3, value);
+        set(4, value);
     }
 
     /**
      * Getter for <code>public.workspace_nodes.parent_path</code>.
      */
     public String getParentPath() {
-        return (String) get(3);
+        return (String) get(4);
     }
 
     /**
      * Setter for <code>public.workspace_nodes.name</code>.
      */
     public void setName(String value) {
-        set(4, value);
+        set(5, value);
     }
 
     /**
      * Getter for <code>public.workspace_nodes.name</code>.
      */
     public String getName() {
-        return (String) get(4);
+        return (String) get(5);
     }
 
     /**
      * Setter for <code>public.workspace_nodes.node_type</code>.
      */
     public void setNodeType(String value) {
-        set(5, value);
+        set(6, value);
     }
 
     /**
      * Getter for <code>public.workspace_nodes.node_type</code>.
      */
     public String getNodeType() {
-        return (String) get(5);
+        return (String) get(6);
     }
 
     /**
      * Setter for <code>public.workspace_nodes.mime_type</code>.
      */
     public void setMimeType(String value) {
-        set(6, value);
+        set(7, value);
     }
 
     /**
      * Getter for <code>public.workspace_nodes.mime_type</code>.
      */
     public String getMimeType() {
-        return (String) get(6);
+        return (String) get(7);
     }
 
     /**
      * Setter for <code>public.workspace_nodes.size_bytes</code>.
      */
     public void setSizeBytes(Long value) {
-        set(7, value);
+        set(8, value);
     }
 
     /**
      * Getter for <code>public.workspace_nodes.size_bytes</code>.
      */
     public Long getSizeBytes() {
-        return (Long) get(7);
+        return (Long) get(8);
     }
 
     /**
      * Setter for <code>public.workspace_nodes.etag</code>.
      */
     public void setEtag(String value) {
-        set(8, value);
+        set(9, value);
     }
 
     /**
      * Getter for <code>public.workspace_nodes.etag</code>.
      */
     public String getEtag() {
-        return (String) get(8);
+        return (String) get(9);
     }
 
     /**
      * Setter for <code>public.workspace_nodes.version</code>.
      */
     public void setVersion(Long value) {
-        set(9, value);
+        set(10, value);
     }
 
     /**
      * Getter for <code>public.workspace_nodes.version</code>.
      */
     public Long getVersion() {
-        return (Long) get(9);
+        return (Long) get(10);
     }
 
     /**
      * Setter for <code>public.workspace_nodes.storage_key</code>.
      */
     public void setStorageKey(String value) {
-        set(10, value);
+        set(11, value);
     }
 
     /**
      * Getter for <code>public.workspace_nodes.storage_key</code>.
      */
     public String getStorageKey() {
-        return (String) get(10);
+        return (String) get(11);
     }
 
     /**
      * Setter for <code>public.workspace_nodes.text_preview</code>.
      */
     public void setTextPreview(String value) {
-        set(11, value);
+        set(12, value);
     }
 
     /**
      * Getter for <code>public.workspace_nodes.text_preview</code>.
      */
     public String getTextPreview() {
-        return (String) get(11);
+        return (String) get(12);
     }
 
     /**
      * Setter for <code>public.workspace_nodes.created_at</code>.
      */
     public void setCreatedAt(OffsetDateTime value) {
-        set(12, value);
+        set(13, value);
     }
 
     /**
      * Getter for <code>public.workspace_nodes.created_at</code>.
      */
     public OffsetDateTime getCreatedAt() {
-        return (OffsetDateTime) get(12);
+        return (OffsetDateTime) get(13);
     }
 
     /**
      * Setter for <code>public.workspace_nodes.updated_at</code>.
      */
     public void setUpdatedAt(OffsetDateTime value) {
-        set(13, value);
+        set(14, value);
     }
 
     /**
      * Getter for <code>public.workspace_nodes.updated_at</code>.
      */
     public OffsetDateTime getUpdatedAt() {
-        return (OffsetDateTime) get(13);
+        return (OffsetDateTime) get(14);
     }
 
     /**
      * Setter for <code>public.workspace_nodes.deleted_at</code>.
      */
     public void setDeletedAt(OffsetDateTime value) {
-        set(14, value);
+        set(15, value);
     }
 
     /**
      * Getter for <code>public.workspace_nodes.deleted_at</code>.
      */
     public OffsetDateTime getDeletedAt() {
-        return (OffsetDateTime) get(14);
+        return (OffsetDateTime) get(15);
     }
 
     // -------------------------------------------------------------------------
@@ -254,11 +268,12 @@ public class WorkspaceNodesRecord extends UpdatableRecordImpl<WorkspaceNodesReco
     /**
      * Create a detached, initialised WorkspaceNodesRecord
      */
-    public WorkspaceNodesRecord(UUID id, UUID userId, String path, String parentPath, String name, String nodeType, String mimeType, Long sizeBytes, String etag, Long version, String storageKey, String textPreview, OffsetDateTime createdAt, OffsetDateTime updatedAt, OffsetDateTime deletedAt) {
+    public WorkspaceNodesRecord(UUID id, UUID userId, UUID assistantId, String path, String parentPath, String name, String nodeType, String mimeType, Long sizeBytes, String etag, Long version, String storageKey, String textPreview, OffsetDateTime createdAt, OffsetDateTime updatedAt, OffsetDateTime deletedAt) {
         super(WorkspaceNodes.WORKSPACE_NODES);
 
         setId(id);
         setUserId(userId);
+        setAssistantId(assistantId);
         setPath(path);
         setParentPath(parentPath);
         setName(name);

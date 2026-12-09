@@ -50,16 +50,16 @@ public class EpisodicMemoriesRecord extends UpdatableRecordImpl<EpisodicMemories
     }
 
     /**
-     * Setter for <code>public.episodic_memories.source_conversation_id</code>.
+     * Setter for <code>public.episodic_memories.assistant_id</code>.
      */
-    public void setSourceConversationId(UUID value) {
+    public void setAssistantId(UUID value) {
         set(2, value);
     }
 
     /**
-     * Getter for <code>public.episodic_memories.source_conversation_id</code>.
+     * Getter for <code>public.episodic_memories.assistant_id</code>.
      */
-    public UUID getSourceConversationId() {
+    public UUID getAssistantId() {
         return (UUID) get(2);
     }
 
@@ -198,12 +198,12 @@ public class EpisodicMemoriesRecord extends UpdatableRecordImpl<EpisodicMemories
     /**
      * Create a detached, initialised EpisodicMemoriesRecord
      */
-    public EpisodicMemoriesRecord(UUID id, UUID userId, UUID sourceConversationId, UUID sourceRunId, String content, String[] tags, Short importance, UUID supersedesId, OffsetDateTime invalidatedAt, OffsetDateTime createdAt, OffsetDateTime updatedAt) {
+    public EpisodicMemoriesRecord(UUID id, UUID userId, UUID assistantId, UUID sourceRunId, String content, String[] tags, Short importance, UUID supersedesId, OffsetDateTime invalidatedAt, OffsetDateTime createdAt, OffsetDateTime updatedAt) {
         super(EpisodicMemories.EPISODIC_MEMORIES);
 
         setId(id);
         setUserId(userId);
-        setSourceConversationId(sourceConversationId);
+        setAssistantId(assistantId);
         setSourceRunId(sourceRunId);
         setContent(content);
         setTags(tags);

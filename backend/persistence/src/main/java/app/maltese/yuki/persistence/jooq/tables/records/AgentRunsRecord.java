@@ -51,16 +51,16 @@ public class AgentRunsRecord extends UpdatableRecordImpl<AgentRunsRecord> {
     }
 
     /**
-     * Setter for <code>public.agent_runs.conversation_id</code>.
+     * Setter for <code>public.agent_runs.assistant_id</code>.
      */
-    public void setConversationId(UUID value) {
+    public void setAssistantId(UUID value) {
         set(2, value);
     }
 
     /**
-     * Getter for <code>public.agent_runs.conversation_id</code>.
+     * Getter for <code>public.agent_runs.assistant_id</code>.
      */
-    public UUID getConversationId() {
+    public UUID getAssistantId() {
         return (UUID) get(2);
     }
 
@@ -297,12 +297,12 @@ public class AgentRunsRecord extends UpdatableRecordImpl<AgentRunsRecord> {
     /**
      * Create a detached, initialised AgentRunsRecord
      */
-    public AgentRunsRecord(UUID id, UUID userId, UUID conversationId, UUID rootRunId, UUID parentRunId, Integer depth, String agentRole, String workflowId, String triggerType, String status, Integer stepCount, Long inputTokens, Long cachedTokens, Long outputTokens, Long reasoningTokens, JSONB errorJson, OffsetDateTime startedAt, OffsetDateTime finishedAt) {
+    public AgentRunsRecord(UUID id, UUID userId, UUID assistantId, UUID rootRunId, UUID parentRunId, Integer depth, String agentRole, String workflowId, String triggerType, String status, Integer stepCount, Long inputTokens, Long cachedTokens, Long outputTokens, Long reasoningTokens, JSONB errorJson, OffsetDateTime startedAt, OffsetDateTime finishedAt) {
         super(AgentRuns.AGENT_RUNS);
 
         setId(id);
         setUserId(userId);
-        setConversationId(conversationId);
+        setAssistantId(assistantId);
         setRootRunId(rootRunId);
         setParentRunId(parentRunId);
         setDepth(depth);

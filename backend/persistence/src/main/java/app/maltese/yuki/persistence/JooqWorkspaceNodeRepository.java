@@ -25,22 +25,26 @@ public final class JooqWorkspaceNodeRepository implements WorkspaceNodeRepositor
     }
 
     @Override
-    public Optional<WorkspaceNode> findActiveByPath(UUID userId, String normalizedPath) {
+    public Optional<WorkspaceNode> findActiveByPath(UUID userId, UUID assistantId, String normalizedPath) {
         DomainPreconditions.requireNonNull(userId, "userId");
+        DomainPreconditions.requireNonNull(assistantId, "assistantId");
         String path = PathNormalizer.normalizeNonRoot(normalizedPath);
         return dsl.selectFrom(WORKSPACE_NODES)
                 .where(WORKSPACE_NODES.USER_ID.eq(userId)
+                        .and(WORKSPACE_NODES.ASSISTANT_ID.eq(assistantId))
                         .and(WORKSPACE_NODES.PATH.eq(path))
                         .and(WORKSPACE_NODES.DELETED_AT.isNull()))
                 .fetchOptional(JooqWorkspaceNodeRepository::map);
     }
 
     @Override
-    public List<WorkspaceNode> listChildren(UUID userId, String normalizedParentPath) {
+    public List<WorkspaceNode> listChildren(UUID userId, UUID assistantId, String normalizedParentPath) {
         DomainPreconditions.requireNonNull(userId, "userId");
+        DomainPreconditions.requireNonNull(assistantId, "assistantId");
         String parent = PathNormalizer.normalizeAllowRoot(normalizedParentPath);
         return dsl.selectFrom(WORKSPACE_NODES)
                 .where(WORKSPACE_NODES.USER_ID.eq(userId)
+                        .and(WORKSPACE_NODES.ASSISTANT_ID.eq(assistantId))
                         .and(WORKSPACE_NODES.PARENT_PATH.eq(parent))
                         .and(WORKSPACE_NODES.DELETED_AT.isNull()))
                 .orderBy(WORKSPACE_NODES.NODE_TYPE.asc(), WORKSPACE_NODES.NAME.asc())
@@ -48,8 +52,9 @@ public final class JooqWorkspaceNodeRepository implements WorkspaceNodeRepositor
     }
 
     @Override
-    public WorkspaceNode upsertDirectory(UUID userId, String normalizedPath) {
+    public WorkspaceNode upsertDirectory(UUID userId, UUID assistantId, String normalizedPath) {
         DomainPreconditions.requireNonNull(userId, "userId");
+        DomainPreconditions.requireNonNull(assistantId, "assistantId");
         String path = PathNormalizer.normalizeNonRoot(normalizedPath);
         String parent = PathNormalizer.parentPath(path);
         String name = PathNormalizer.fileName(path);
@@ -58,6 +63,7 @@ public final class JooqWorkspaceNodeRepository implements WorkspaceNodeRepositor
             DSLContext tx = cfg.dsl();
             Optional<WorkspaceNodesRecord> existing = tx.selectFrom(WORKSPACE_NODES)
                     .where(WORKSPACE_NODES.USER_ID.eq(userId)
+                            .and(WORKSPACE_NODES.ASSISTANT_ID.eq(assistantId))
                             .and(WORKSPACE_NODES.PATH.eq(path))
                             .and(WORKSPACE_NODES.DELETED_AT.isNull()))
                     .forUpdate()
@@ -71,6 +77,7 @@ public final class JooqWorkspaceNodeRepository implements WorkspaceNodeRepositor
             }
             WorkspaceNodesRecord inserted = tx.insertInto(WORKSPACE_NODES)
                     .set(WORKSPACE_NODES.USER_ID, userId)
+                    .set(WORKSPACE_NODES.ASSISTANT_ID, assistantId)
                     .set(WORKSPACE_NODES.PATH, path)
                     .set(WORKSPACE_NODES.PARENT_PATH, parent)
                     .set(WORKSPACE_NODES.NAME, name)
@@ -85,6 +92,7 @@ public final class JooqWorkspaceNodeRepository implements WorkspaceNodeRepositor
     @Override
     public WorkspaceNode upsertFile(
             UUID userId,
+            UUID assistantId,
             String normalizedPath,
             String mimeType,
             long sizeBytes,
@@ -93,6 +101,7 @@ public final class JooqWorkspaceNodeRepository implements WorkspaceNodeRepositor
             String storageKey,
             String textPreview) {
         DomainPreconditions.requireNonNull(userId, "userId");
+        DomainPreconditions.requireNonNull(assistantId, "assistantId");
         String path = PathNormalizer.normalizeNonRoot(normalizedPath);
         String parent = PathNormalizer.parentPath(path);
         String name = PathNormalizer.fileName(path);
@@ -103,6 +112,7 @@ public final class JooqWorkspaceNodeRepository implements WorkspaceNodeRepositor
             OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
             Optional<WorkspaceNodesRecord> existing = tx.selectFrom(WORKSPACE_NODES)
                     .where(WORKSPACE_NODES.USER_ID.eq(userId)
+                            .and(WORKSPACE_NODES.ASSISTANT_ID.eq(assistantId))
                             .and(WORKSPACE_NODES.PATH.eq(path))
                             .and(WORKSPACE_NODES.DELETED_AT.isNull()))
                     .forUpdate()
@@ -136,6 +146,7 @@ public final class JooqWorkspaceNodeRepository implements WorkspaceNodeRepositor
             }
             WorkspaceNodesRecord inserted = tx.insertInto(WORKSPACE_NODES)
                     .set(WORKSPACE_NODES.USER_ID, userId)
+                    .set(WORKSPACE_NODES.ASSISTANT_ID, assistantId)
                     .set(WORKSPACE_NODES.PATH, path)
                     .set(WORKSPACE_NODES.PARENT_PATH, parent)
                     .set(WORKSPACE_NODES.NAME, name)
@@ -152,8 +163,9 @@ public final class JooqWorkspaceNodeRepository implements WorkspaceNodeRepositor
     }
 
     @Override
-    public int softDeleteSubtree(UUID userId, String normalizedPath) {
+    public int softDeleteSubtree(UUID userId, UUID assistantId, String normalizedPath) {
         DomainPreconditions.requireNonNull(userId, "userId");
+        DomainPreconditions.requireNonNull(assistantId, "assistantId");
         String path = PathNormalizer.normalizeNonRoot(normalizedPath);
         String prefix = path + "/";
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
@@ -161,6 +173,7 @@ public final class JooqWorkspaceNodeRepository implements WorkspaceNodeRepositor
                 .set(WORKSPACE_NODES.DELETED_AT, now)
                 .set(WORKSPACE_NODES.UPDATED_AT, now)
                 .where(WORKSPACE_NODES.USER_ID.eq(userId)
+                        .and(WORKSPACE_NODES.ASSISTANT_ID.eq(assistantId))
                         .and(WORKSPACE_NODES.DELETED_AT.isNull())
                         .and(WORKSPACE_NODES.PATH.eq(path)
                                 .or(WORKSPACE_NODES.PATH.startsWith(prefix))))
@@ -168,10 +181,13 @@ public final class JooqWorkspaceNodeRepository implements WorkspaceNodeRepositor
     }
 
     @Override
-    public List<WorkspaceNode> listSubtree(UUID userId, String normalizedPrefix) {
+    public List<WorkspaceNode> listSubtree(UUID userId, UUID assistantId, String normalizedPrefix) {
         DomainPreconditions.requireNonNull(userId, "userId");
+        DomainPreconditions.requireNonNull(assistantId, "assistantId");
         String prefix = PathNormalizer.normalizeAllowRoot(normalizedPrefix);
-        var cond = WORKSPACE_NODES.USER_ID.eq(userId).and(WORKSPACE_NODES.DELETED_AT.isNull());
+        var cond = WORKSPACE_NODES.USER_ID.eq(userId)
+                .and(WORKSPACE_NODES.ASSISTANT_ID.eq(assistantId))
+                .and(WORKSPACE_NODES.DELETED_AT.isNull());
         if (!prefix.isEmpty()) {
             cond = cond.and(WORKSPACE_NODES.PATH.eq(prefix).or(WORKSPACE_NODES.PATH.startsWith(prefix + "/")));
         }
@@ -182,13 +198,15 @@ public final class JooqWorkspaceNodeRepository implements WorkspaceNodeRepositor
     }
 
     @Override
-    public List<WorkspaceNode> searchByPathOrPreview(UUID userId, String query, int limit) {
+    public List<WorkspaceNode> searchByPathOrPreview(UUID userId, UUID assistantId, String query, int limit) {
         DomainPreconditions.requireNonNull(userId, "userId");
+        DomainPreconditions.requireNonNull(assistantId, "assistantId");
         DomainPreconditions.requireNonBlank(query, "query");
         int bounded = Math.max(1, Math.min(100, limit));
         String pattern = "%" + query.trim() + "%";
         return dsl.selectFrom(WORKSPACE_NODES)
                 .where(WORKSPACE_NODES.USER_ID.eq(userId)
+                        .and(WORKSPACE_NODES.ASSISTANT_ID.eq(assistantId))
                         .and(WORKSPACE_NODES.DELETED_AT.isNull())
                         .and(WORKSPACE_NODES.PATH.likeIgnoreCase(pattern)
                                 .or(WORKSPACE_NODES.TEXT_PREVIEW.likeIgnoreCase(pattern))))
@@ -198,12 +216,13 @@ public final class JooqWorkspaceNodeRepository implements WorkspaceNodeRepositor
     }
 
     @Override
-    public WorkspaceNode moveSubtree(UUID userId, String fromPath, String toPath) {
+    public WorkspaceNode moveSubtree(UUID userId, UUID assistantId, String fromPath, String toPath) {
         DomainPreconditions.requireNonNull(userId, "userId");
+        DomainPreconditions.requireNonNull(assistantId, "assistantId");
         String src = PathNormalizer.normalizeNonRoot(fromPath);
         String dst = PathNormalizer.normalizeNonRoot(toPath);
         if (src.equals(dst)) {
-            return findActiveByPath(userId, src)
+            return findActiveByPath(userId, assistantId, src)
                     .orElseThrow(() -> new IllegalStateException("source path not found: " + src));
         }
         if (dst.startsWith(src + "/")) {
@@ -216,6 +235,7 @@ public final class JooqWorkspaceNodeRepository implements WorkspaceNodeRepositor
 
             WorkspaceNodesRecord root = tx.selectFrom(WORKSPACE_NODES)
                     .where(WORKSPACE_NODES.USER_ID.eq(userId)
+                            .and(WORKSPACE_NODES.ASSISTANT_ID.eq(assistantId))
                             .and(WORKSPACE_NODES.PATH.eq(src))
                             .and(WORKSPACE_NODES.DELETED_AT.isNull()))
                     .forUpdate()
@@ -225,6 +245,7 @@ public final class JooqWorkspaceNodeRepository implements WorkspaceNodeRepositor
             boolean targetExists = tx.fetchExists(tx.selectOne()
                     .from(WORKSPACE_NODES)
                     .where(WORKSPACE_NODES.USER_ID.eq(userId)
+                            .and(WORKSPACE_NODES.ASSISTANT_ID.eq(assistantId))
                             .and(WORKSPACE_NODES.PATH.eq(dst))
                             .and(WORKSPACE_NODES.DELETED_AT.isNull())));
             if (targetExists) {
@@ -233,6 +254,7 @@ public final class JooqWorkspaceNodeRepository implements WorkspaceNodeRepositor
 
             List<WorkspaceNodesRecord> descendants = tx.selectFrom(WORKSPACE_NODES)
                     .where(WORKSPACE_NODES.USER_ID.eq(userId)
+                            .and(WORKSPACE_NODES.ASSISTANT_ID.eq(assistantId))
                             .and(WORKSPACE_NODES.PATH.startsWith(src + "/"))
                             .and(WORKSPACE_NODES.DELETED_AT.isNull()))
                     .forUpdate()
@@ -270,6 +292,7 @@ public final class JooqWorkspaceNodeRepository implements WorkspaceNodeRepositor
         return new WorkspaceNode(
                 r.getId(),
                 r.getUserId(),
+                r.getAssistantId(),
                 r.getPath(),
                 r.getParentPath(),
                 r.getName(),

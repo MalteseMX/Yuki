@@ -1,13 +1,20 @@
 package app.maltese.yuki.persistence;
 
 import app.maltese.yuki.domain.billing.CreditAccount;
+import app.maltese.yuki.domain.billing.CreditAccountStatus;
+import app.maltese.yuki.domain.billing.CreditLedgerEntry;
+import app.maltese.yuki.domain.billing.CreditLedgerKind;
 import app.maltese.yuki.domain.billing.CreditRepository;
 import app.maltese.yuki.domain.billing.CreditReservation;
+import app.maltese.yuki.domain.billing.CreditSourceType;
 import app.maltese.yuki.domain.billing.ReservationStatus;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
+import app.maltese.yuki.domain.shared.JsonObject;
 import app.maltese.yuki.domain.shared.Money;
 import app.maltese.yuki.persistence.jooq.tables.records.CreditAccountsRecord;
+import app.maltese.yuki.persistence.jooq.tables.records.CreditLedgerRecord;
 import app.maltese.yuki.persistence.jooq.tables.records.CreditReservationsRecord;
+import org.jooq.Condition;
 import org.jooq.DSLContext;
 
 import java.time.Instant;
@@ -54,15 +61,18 @@ public final class JooqCreditRepository implements CreditRepository {
     @Override
     public CreditAccount adjust(
             UUID userId,
+            UUID assistantId,
             String idempotencyKey,
-            String category,
-            String source,
+            CreditLedgerKind kind,
+            CreditSourceType sourceType,
+            String productKey,
+            String reason,
             Money delta,
-            String metadataJson) {
+            String usageLinesJson) {
         DomainPreconditions.requireNonNull(userId, "userId");
         DomainPreconditions.requireNonBlank(idempotencyKey, "idempotencyKey");
-        DomainPreconditions.requireNonBlank(category, "category");
-        DomainPreconditions.requireNonBlank(source, "source");
+        DomainPreconditions.requireNonNull(kind, "kind");
+        DomainPreconditions.requireNonNull(sourceType, "sourceType");
         DomainPreconditions.requireNonNull(delta, "delta");
 
         return dsl.transactionResult(cfg -> {
@@ -84,14 +94,14 @@ public final class JooqCreditRepository implements CreditRepository {
                 return mapAccount(account);
             }
 
-            long nextBalance = Math.addExact(account.getBalanceMicros(), delta.micros());
-            if (nextBalance < account.getReservedMicros()) {
+            long nextBalance = Math.addExact(account.getBalanceUsdMicros(), delta.micros());
+            if (nextBalance < account.getReservedUsdMicros()) {
                 throw new IllegalStateException("insufficient available credits for adjustment");
             }
 
             OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
             CreditAccountsRecord updated = tx.update(CREDIT_ACCOUNTS)
-                    .set(CREDIT_ACCOUNTS.BALANCE_MICROS, nextBalance)
+                    .set(CREDIT_ACCOUNTS.BALANCE_USD_MICROS, nextBalance)
                     .set(CREDIT_ACCOUNTS.UPDATED_AT, now)
                     .where(CREDIT_ACCOUNTS.USER_ID.eq(userId))
                     .returning()
@@ -99,14 +109,17 @@ public final class JooqCreditRepository implements CreditRepository {
 
             tx.insertInto(CREDIT_LEDGER)
                     .set(CREDIT_LEDGER.USER_ID, userId)
+                    .set(CREDIT_LEDGER.ASSISTANT_ID, assistantId)
                     .set(CREDIT_LEDGER.IDEMPOTENCY_KEY, idempotencyKey)
-                    .set(CREDIT_LEDGER.CATEGORY, category)
-                    .set(CREDIT_LEDGER.SOURCE, source)
+                    .set(CREDIT_LEDGER.KIND, JooqSupport.wire(kind))
+                    .set(CREDIT_LEDGER.SOURCE_TYPE, JooqSupport.wire(sourceType))
+                    .set(CREDIT_LEDGER.PRODUCT_KEY, productKey == null ? "" : productKey)
+                    .set(CREDIT_LEDGER.REASON, reason == null ? "" : reason)
                     .set(CREDIT_LEDGER.BILLABLE, true)
-                    .set(CREDIT_LEDGER.DELTA_MICROS, delta.micros())
-                    .set(CREDIT_LEDGER.BALANCE_AFTER_MICROS, nextBalance)
-                    .set(CREDIT_LEDGER.METADATA_JSON, JooqSupport.toJsonb(metadataJson, "{}"))
-                    .set(CREDIT_LEDGER.OCCURRED_AT, now)
+                    .set(CREDIT_LEDGER.DELTA_USD_MICROS, delta.micros())
+                    .set(CREDIT_LEDGER.BALANCE_AFTER_USD_MICROS, nextBalance)
+                    .set(CREDIT_LEDGER.USAGE_LINES_JSON, JooqSupport.toJsonb(usageLinesJson, "[]"))
+                    .set(CREDIT_LEDGER.CREATED_AT, now)
                     .execute();
 
             return mapAccount(updated);
@@ -116,14 +129,15 @@ public final class JooqCreditRepository implements CreditRepository {
     @Override
     public CreditReservation reserve(
             UUID userId,
+            UUID assistantId,
             String idempotencyKey,
             UUID runId,
-            String source,
+            CreditSourceType sourceType,
             Money amount,
             Instant expiresAt) {
         DomainPreconditions.requireNonNull(userId, "userId");
         DomainPreconditions.requireNonBlank(idempotencyKey, "idempotencyKey");
-        DomainPreconditions.requireNonBlank(source, "source");
+        DomainPreconditions.requireNonNull(sourceType, "sourceType");
         DomainPreconditions.requireNonNull(amount, "amount");
         DomainPreconditions.requirePositive(amount.micros(), "amount");
         DomainPreconditions.requireNonNull(expiresAt, "expiresAt");
@@ -148,27 +162,29 @@ public final class JooqCreditRepository implements CreditRepository {
                     .forUpdate()
                     .fetchSingle();
 
-            if (Boolean.TRUE.equals(account.getFrozen())) {
+            if (CreditAccountStatus.FROZEN.wireValue().equals(account.getStatus())) {
                 throw new IllegalStateException("credit account is frozen");
             }
-            long available = account.getBalanceMicros() - account.getReservedMicros();
+            long available = account.getBalanceUsdMicros() - account.getReservedUsdMicros();
             if (available < amount.micros()) {
-                throw new IllegalStateException("insufficient credits: available=" + available + " required=" + amount.micros());
+                throw new IllegalStateException(
+                        "insufficient credits: available=" + available + " required=" + amount.micros());
             }
 
             OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
             tx.update(CREDIT_ACCOUNTS)
-                    .set(CREDIT_ACCOUNTS.RESERVED_MICROS, account.getReservedMicros() + amount.micros())
+                    .set(CREDIT_ACCOUNTS.RESERVED_USD_MICROS, account.getReservedUsdMicros() + amount.micros())
                     .set(CREDIT_ACCOUNTS.UPDATED_AT, now)
                     .where(CREDIT_ACCOUNTS.USER_ID.eq(userId))
                     .execute();
 
             CreditReservationsRecord inserted = tx.insertInto(CREDIT_RESERVATIONS)
                     .set(CREDIT_RESERVATIONS.USER_ID, userId)
+                    .set(CREDIT_RESERVATIONS.ASSISTANT_ID, assistantId)
                     .set(CREDIT_RESERVATIONS.IDEMPOTENCY_KEY, idempotencyKey)
                     .set(CREDIT_RESERVATIONS.RUN_ID, runId)
-                    .set(CREDIT_RESERVATIONS.SOURCE, source)
-                    .set(CREDIT_RESERVATIONS.RESERVED_MICROS, amount.micros())
+                    .set(CREDIT_RESERVATIONS.SOURCE_TYPE, JooqSupport.wire(sourceType))
+                    .set(CREDIT_RESERVATIONS.RESERVED_USD_MICROS, amount.micros())
                     .set(CREDIT_RESERVATIONS.STATUS, ReservationStatus.RESERVED.wireValue())
                     .set(CREDIT_RESERVATIONS.EXPIRES_AT, JooqSupport.toOffsetDateTime(expiresAt))
                     .returning()
@@ -181,15 +197,15 @@ public final class JooqCreditRepository implements CreditRepository {
     public CreditReservation settle(
             UUID reservationId,
             String idempotencyKey,
-            String category,
-            String source,
+            CreditSourceType sourceType,
+            String productKey,
+            String reason,
             boolean billable,
             Money actualCost,
-            String metadataJson) {
+            String usageLinesJson) {
         DomainPreconditions.requireNonNull(reservationId, "reservationId");
         DomainPreconditions.requireNonBlank(idempotencyKey, "idempotencyKey");
-        DomainPreconditions.requireNonBlank(category, "category");
-        DomainPreconditions.requireNonBlank(source, "source");
+        DomainPreconditions.requireNonNull(sourceType, "sourceType");
         DomainPreconditions.requireNonNull(actualCost, "actualCost");
         DomainPreconditions.requireNonNegative(actualCost.micros(), "actualCost");
 
@@ -214,28 +230,26 @@ public final class JooqCreditRepository implements CreditRepository {
                     .fetchSingle();
 
             long chargeMicros = billable ? actualCost.micros() : 0L;
-            long nextReserved = account.getReservedMicros() - res.getReservedMicros();
-            long nextBalance = account.getBalanceMicros() - chargeMicros;
+            long nextReserved = account.getReservedUsdMicros() - res.getReservedUsdMicros();
+            long nextBalance = account.getBalanceUsdMicros() - chargeMicros;
             if (nextReserved < 0) {
                 throw new IllegalStateException("reserved balance underflow for user " + res.getUserId());
             }
             if (nextBalance < nextReserved) {
-                // Clamp charge to available balance if actual exceeded pre-reserved estimate slightly,
-                // preventing CHECK constraint violation while recording full actual usage in metadata.
-                chargeMicros = Math.max(0L, account.getBalanceMicros() - nextReserved);
-                nextBalance = account.getBalanceMicros() - chargeMicros;
+                chargeMicros = Math.max(0L, account.getBalanceUsdMicros() - nextReserved);
+                nextBalance = account.getBalanceUsdMicros() - chargeMicros;
             }
 
             OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
             tx.update(CREDIT_ACCOUNTS)
-                    .set(CREDIT_ACCOUNTS.BALANCE_MICROS, nextBalance)
-                    .set(CREDIT_ACCOUNTS.RESERVED_MICROS, nextReserved)
+                    .set(CREDIT_ACCOUNTS.BALANCE_USD_MICROS, nextBalance)
+                    .set(CREDIT_ACCOUNTS.RESERVED_USD_MICROS, nextReserved)
                     .set(CREDIT_ACCOUNTS.UPDATED_AT, now)
                     .where(CREDIT_ACCOUNTS.USER_ID.eq(res.getUserId()))
                     .execute();
 
             CreditReservationsRecord settled = tx.update(CREDIT_RESERVATIONS)
-                    .set(CREDIT_RESERVATIONS.SETTLED_MICROS, chargeMicros)
+                    .set(CREDIT_RESERVATIONS.SETTLED_USD_MICROS, chargeMicros)
                     .set(CREDIT_RESERVATIONS.STATUS, ReservationStatus.SETTLED.wireValue())
                     .set(CREDIT_RESERVATIONS.UPDATED_AT, now)
                     .where(CREDIT_RESERVATIONS.ID.eq(reservationId))
@@ -244,15 +258,18 @@ public final class JooqCreditRepository implements CreditRepository {
 
             tx.insertInto(CREDIT_LEDGER)
                     .set(CREDIT_LEDGER.USER_ID, res.getUserId())
+                    .set(CREDIT_LEDGER.ASSISTANT_ID, res.getAssistantId())
                     .set(CREDIT_LEDGER.RESERVATION_ID, reservationId)
                     .set(CREDIT_LEDGER.IDEMPOTENCY_KEY, idempotencyKey)
-                    .set(CREDIT_LEDGER.CATEGORY, category)
-                    .set(CREDIT_LEDGER.SOURCE, source)
+                    .set(CREDIT_LEDGER.KIND, CreditLedgerKind.USAGE.wireValue())
+                    .set(CREDIT_LEDGER.SOURCE_TYPE, JooqSupport.wire(sourceType))
+                    .set(CREDIT_LEDGER.PRODUCT_KEY, productKey == null ? "" : productKey)
+                    .set(CREDIT_LEDGER.REASON, reason == null ? "" : reason)
                     .set(CREDIT_LEDGER.BILLABLE, billable)
-                    .set(CREDIT_LEDGER.DELTA_MICROS, -chargeMicros)
-                    .set(CREDIT_LEDGER.BALANCE_AFTER_MICROS, nextBalance)
-                    .set(CREDIT_LEDGER.METADATA_JSON, JooqSupport.toJsonb(metadataJson, "{}"))
-                    .set(CREDIT_LEDGER.OCCURRED_AT, now)
+                    .set(CREDIT_LEDGER.DELTA_USD_MICROS, -chargeMicros)
+                    .set(CREDIT_LEDGER.BALANCE_AFTER_USD_MICROS, nextBalance)
+                    .set(CREDIT_LEDGER.USAGE_LINES_JSON, JooqSupport.toJsonb(usageLinesJson, "[]"))
+                    .set(CREDIT_LEDGER.CREATED_AT, now)
                     .onConflict(CREDIT_LEDGER.IDEMPOTENCY_KEY)
                     .doNothing()
                     .execute();
@@ -290,6 +307,24 @@ public final class JooqCreditRepository implements CreditRepository {
         return count;
     }
 
+    @Override
+    public List<CreditLedgerEntry> listLedger(UUID userId, CreditSourceType sourceFilter, Long beforeId, int limit) {
+        DomainPreconditions.requireNonNull(userId, "userId");
+        int bounded = Math.max(1, Math.min(100, limit));
+        Condition where = CREDIT_LEDGER.USER_ID.eq(userId);
+        if (sourceFilter != null) {
+            where = where.and(CREDIT_LEDGER.SOURCE_TYPE.eq(JooqSupport.wire(sourceFilter)));
+        }
+        if (beforeId != null && beforeId > 0) {
+            where = where.and(CREDIT_LEDGER.ID.lt(beforeId));
+        }
+        return dsl.selectFrom(CREDIT_LEDGER)
+                .where(where)
+                .orderBy(CREDIT_LEDGER.ID.desc())
+                .limit(bounded)
+                .fetch(JooqCreditRepository::mapLedger);
+    }
+
     private CreditReservation releaseInTx(DSLContext tx, UUID reservationId, ReservationStatus targetStatus) {
         CreditReservationsRecord res = tx.selectFrom(CREDIT_RESERVATIONS)
                 .where(CREDIT_RESERVATIONS.ID.eq(reservationId))
@@ -306,11 +341,11 @@ public final class JooqCreditRepository implements CreditRepository {
                 .forUpdate()
                 .fetchSingle();
 
-        long nextReserved = Math.max(0L, account.getReservedMicros() - res.getReservedMicros());
+        long nextReserved = Math.max(0L, account.getReservedUsdMicros() - res.getReservedUsdMicros());
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
 
         tx.update(CREDIT_ACCOUNTS)
-                .set(CREDIT_ACCOUNTS.RESERVED_MICROS, nextReserved)
+                .set(CREDIT_ACCOUNTS.RESERVED_USD_MICROS, nextReserved)
                 .set(CREDIT_ACCOUNTS.UPDATED_AT, now)
                 .where(CREDIT_ACCOUNTS.USER_ID.eq(res.getUserId()))
                 .execute();
@@ -327,9 +362,11 @@ public final class JooqCreditRepository implements CreditRepository {
     private static CreditAccount mapAccount(CreditAccountsRecord r) {
         return new CreditAccount(
                 r.getUserId(),
-                Money.ofMicros(r.getBalanceMicros()),
-                Money.ofMicros(r.getReservedMicros()),
-                Boolean.TRUE.equals(r.getFrozen()),
+                Money.ofMicros(r.getBalanceUsdMicros()),
+                Money.ofMicros(r.getReservedUsdMicros()),
+                JooqSupport.wire(CreditAccountStatus.class, r.getStatus()),
+                r.getFrozenReason(),
+                JooqSupport.toInstant(r.getFrozenAt()),
                 JooqSupport.toInstant(r.getUpdatedAt()));
     }
 
@@ -337,14 +374,36 @@ public final class JooqCreditRepository implements CreditRepository {
         return new CreditReservation(
                 r.getId(),
                 r.getUserId(),
+                r.getAssistantId(),
                 r.getIdempotencyKey(),
                 r.getRunId(),
-                r.getSource(),
-                Money.ofMicros(r.getReservedMicros()),
-                r.getSettledMicros() == null ? null : Money.ofMicros(r.getSettledMicros()),
+                JooqSupport.wire(CreditSourceType.class, r.getSourceType()),
+                Money.ofMicros(r.getReservedUsdMicros()),
+                r.getSettledUsdMicros() == null ? null : Money.ofMicros(r.getSettledUsdMicros()),
                 JooqSupport.wire(ReservationStatus.class, r.getStatus()),
                 JooqSupport.toInstant(r.getExpiresAt()),
                 JooqSupport.toInstant(r.getCreatedAt()),
                 JooqSupport.toInstant(r.getUpdatedAt()));
+    }
+
+    private static CreditLedgerEntry mapLedger(CreditLedgerRecord r) {
+        return new CreditLedgerEntry(
+                r.getId(),
+                r.getUserId(),
+                r.getAssistantId(),
+                r.getReservationId(),
+                r.getIdempotencyKey(),
+                JooqSupport.wire(CreditLedgerKind.class, r.getKind()),
+                JooqSupport.wire(CreditSourceType.class, r.getSourceType()),
+                r.getProductKey(),
+                r.getReason(),
+                r.getReferenceType(),
+                r.getReferenceId(),
+                r.getReversesEntryId(),
+                Boolean.TRUE.equals(r.getBillable()),
+                Money.ofMicros(r.getDeltaUsdMicros()),
+                Money.ofMicros(r.getBalanceAfterUsdMicros()),
+                JooqSupport.fromJsonb(r.getUsageLinesJson(), JsonObject.EMPTY_ARRAY),
+                JooqSupport.toInstant(r.getCreatedAt()));
     }
 }

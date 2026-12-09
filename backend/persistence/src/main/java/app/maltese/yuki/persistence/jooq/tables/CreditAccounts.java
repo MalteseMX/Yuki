@@ -68,19 +68,29 @@ public class CreditAccounts extends TableImpl<CreditAccountsRecord> {
     public final TableField<CreditAccountsRecord, UUID> USER_ID = createField(DSL.name("user_id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
-     * The column <code>public.credit_accounts.balance_micros</code>.
+     * The column <code>public.credit_accounts.balance_usd_micros</code>.
      */
-    public final TableField<CreditAccountsRecord, Long> BALANCE_MICROS = createField(DSL.name("balance_micros"), SQLDataType.BIGINT.nullable(false).defaultValue(DSL.field(DSL.raw("0"), SQLDataType.BIGINT)), this, "");
+    public final TableField<CreditAccountsRecord, Long> BALANCE_USD_MICROS = createField(DSL.name("balance_usd_micros"), SQLDataType.BIGINT.nullable(false).defaultValue(DSL.field(DSL.raw("0"), SQLDataType.BIGINT)), this, "");
 
     /**
-     * The column <code>public.credit_accounts.reserved_micros</code>.
+     * The column <code>public.credit_accounts.reserved_usd_micros</code>.
      */
-    public final TableField<CreditAccountsRecord, Long> RESERVED_MICROS = createField(DSL.name("reserved_micros"), SQLDataType.BIGINT.nullable(false).defaultValue(DSL.field(DSL.raw("0"), SQLDataType.BIGINT)), this, "");
+    public final TableField<CreditAccountsRecord, Long> RESERVED_USD_MICROS = createField(DSL.name("reserved_usd_micros"), SQLDataType.BIGINT.nullable(false).defaultValue(DSL.field(DSL.raw("0"), SQLDataType.BIGINT)), this, "");
 
     /**
-     * The column <code>public.credit_accounts.frozen</code>.
+     * The column <code>public.credit_accounts.status</code>.
      */
-    public final TableField<CreditAccountsRecord, Boolean> FROZEN = createField(DSL.name("frozen"), SQLDataType.BOOLEAN.nullable(false).defaultValue(DSL.field(DSL.raw("false"), SQLDataType.BOOLEAN)), this, "");
+    public final TableField<CreditAccountsRecord, String> STATUS = createField(DSL.name("status"), SQLDataType.CLOB.nullable(false).defaultValue(DSL.field(DSL.raw("'active'::text"), SQLDataType.CLOB)), this, "");
+
+    /**
+     * The column <code>public.credit_accounts.frozen_reason</code>.
+     */
+    public final TableField<CreditAccountsRecord, String> FROZEN_REASON = createField(DSL.name("frozen_reason"), SQLDataType.CLOB.nullable(false).defaultValue(DSL.field(DSL.raw("''::text"), SQLDataType.CLOB)), this, "");
+
+    /**
+     * The column <code>public.credit_accounts.frozen_at</code>.
+     */
+    public final TableField<CreditAccountsRecord, OffsetDateTime> FROZEN_AT = createField(DSL.name("frozen_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6), this, "");
 
     /**
      * The column <code>public.credit_accounts.updated_at</code>.
@@ -206,7 +216,8 @@ public class CreditAccounts extends TableImpl<CreditAccountsRecord> {
     @Override
     public List<Check<CreditAccountsRecord>> getChecks() {
         return Arrays.asList(
-            Internal.createCheck(this, DSL.name("credit_accounts_check"), "(((reserved_micros >= 0) AND (balance_micros >= reserved_micros)))", true)
+            Internal.createCheck(this, DSL.name("credit_accounts_check"), "(((reserved_usd_micros >= 0) AND (balance_usd_micros >= reserved_usd_micros)))", true),
+            Internal.createCheck(this, DSL.name("credit_accounts_status_check"), "((status = ANY (ARRAY['active'::text, 'frozen'::text])))", true)
         );
     }
 

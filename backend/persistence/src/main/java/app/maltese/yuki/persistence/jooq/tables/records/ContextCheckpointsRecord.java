@@ -50,16 +50,16 @@ public class ContextCheckpointsRecord extends UpdatableRecordImpl<ContextCheckpo
     }
 
     /**
-     * Setter for <code>public.context_checkpoints.conversation_id</code>.
+     * Setter for <code>public.context_checkpoints.assistant_id</code>.
      */
-    public void setConversationId(UUID value) {
+    public void setAssistantId(UUID value) {
         set(2, value);
     }
 
     /**
-     * Getter for <code>public.context_checkpoints.conversation_id</code>.
+     * Getter for <code>public.context_checkpoints.assistant_id</code>.
      */
-    public UUID getConversationId() {
+    public UUID getAssistantId() {
         return (UUID) get(2);
     }
 
@@ -200,12 +200,12 @@ public class ContextCheckpointsRecord extends UpdatableRecordImpl<ContextCheckpo
     /**
      * Create a detached, initialised ContextCheckpointsRecord
      */
-    public ContextCheckpointsRecord(Long id, UUID userId, UUID conversationId, Integer epoch, String summaryText, String coreBaselineSnapshot, Long baselineCoreRev, Long coversUntilItemId, Long coversUntilSeq, Integer tokenCount, OffsetDateTime createdAt) {
+    public ContextCheckpointsRecord(Long id, UUID userId, UUID assistantId, Integer epoch, String summaryText, String coreBaselineSnapshot, Long baselineCoreRev, Long coversUntilItemId, Long coversUntilSeq, Integer tokenCount, OffsetDateTime createdAt) {
         super(ContextCheckpoints.CONTEXT_CHECKPOINTS);
 
         setId(id);
         setUserId(userId);
-        setConversationId(conversationId);
+        setAssistantId(assistantId);
         setEpoch(epoch);
         setSummaryText(summaryText);
         setCoreBaselineSnapshot(coreBaselineSnapshot);

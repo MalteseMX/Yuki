@@ -7,7 +7,7 @@ package app.maltese.yuki.persistence.jooq.tables;
 import app.maltese.yuki.persistence.jooq.Indexes;
 import app.maltese.yuki.persistence.jooq.Keys;
 import app.maltese.yuki.persistence.jooq.Public;
-import app.maltese.yuki.persistence.jooq.tables.Conversations.ConversationsPath;
+import app.maltese.yuki.persistence.jooq.tables.Assistants.AssistantsPath;
 import app.maltese.yuki.persistence.jooq.tables.EpochSummaryChunks.EpochSummaryChunksPath;
 import app.maltese.yuki.persistence.jooq.tables.UserAccounts.UserAccountsPath;
 import app.maltese.yuki.persistence.jooq.tables.records.EpochSummariesRecord;
@@ -75,9 +75,9 @@ public class EpochSummaries extends TableImpl<EpochSummariesRecord> {
     public final TableField<EpochSummariesRecord, UUID> USER_ID = createField(DSL.name("user_id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
-     * The column <code>public.epoch_summaries.conversation_id</code>.
+     * The column <code>public.epoch_summaries.assistant_id</code>.
      */
-    public final TableField<EpochSummariesRecord, UUID> CONVERSATION_ID = createField(DSL.name("conversation_id"), SQLDataType.UUID.nullable(false), this, "");
+    public final TableField<EpochSummariesRecord, UUID> ASSISTANT_ID = createField(DSL.name("assistant_id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
      * The column <code>public.epoch_summaries.epoch</code>.
@@ -238,25 +238,24 @@ public class EpochSummaries extends TableImpl<EpochSummariesRecord> {
 
     @Override
     public List<UniqueKey<EpochSummariesRecord>> getUniqueKeys() {
-        return Arrays.asList(Keys.EPOCH_SUMMARIES_CONVERSATION_ID_EPOCH_KEY);
+        return Arrays.asList(Keys.EPOCH_SUMMARIES_ASSISTANT_ID_EPOCH_KEY);
     }
 
     @Override
     public List<ForeignKey<EpochSummariesRecord, ?>> getReferences() {
-        return Arrays.asList(Keys.EPOCH_SUMMARIES__EPOCH_SUMMARIES_CONVERSATION_ID_FKEY, Keys.EPOCH_SUMMARIES__EPOCH_SUMMARIES_USER_ID_FKEY);
+        return Arrays.asList(Keys.EPOCH_SUMMARIES__EPOCH_SUMMARIES_ASSISTANT_ID_FKEY, Keys.EPOCH_SUMMARIES__EPOCH_SUMMARIES_USER_ID_FKEY);
     }
 
-    private transient ConversationsPath _conversations;
+    private transient AssistantsPath _assistants;
 
     /**
-     * Get the implicit join path to the <code>public.conversations</code>
-     * table.
+     * Get the implicit join path to the <code>public.assistants</code> table.
      */
-    public ConversationsPath conversations() {
-        if (_conversations == null)
-            _conversations = new ConversationsPath(this, Keys.EPOCH_SUMMARIES__EPOCH_SUMMARIES_CONVERSATION_ID_FKEY, null);
+    public AssistantsPath assistants() {
+        if (_assistants == null)
+            _assistants = new AssistantsPath(this, Keys.EPOCH_SUMMARIES__EPOCH_SUMMARIES_ASSISTANT_ID_FKEY, null);
 
-        return _conversations;
+        return _assistants;
     }
 
     private transient UserAccountsPath _userAccounts;

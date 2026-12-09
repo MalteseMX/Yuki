@@ -50,16 +50,16 @@ public class EpochSummariesRecord extends UpdatableRecordImpl<EpochSummariesReco
     }
 
     /**
-     * Setter for <code>public.epoch_summaries.conversation_id</code>.
+     * Setter for <code>public.epoch_summaries.assistant_id</code>.
      */
-    public void setConversationId(UUID value) {
+    public void setAssistantId(UUID value) {
         set(2, value);
     }
 
     /**
-     * Getter for <code>public.epoch_summaries.conversation_id</code>.
+     * Getter for <code>public.epoch_summaries.assistant_id</code>.
      */
-    public UUID getConversationId() {
+    public UUID getAssistantId() {
         return (UUID) get(2);
     }
 
@@ -310,12 +310,12 @@ public class EpochSummariesRecord extends UpdatableRecordImpl<EpochSummariesReco
     /**
      * Create a detached, initialised EpochSummariesRecord
      */
-    public EpochSummariesRecord(UUID id, UUID userId, UUID conversationId, Integer epoch, String status, String summaryMd, String summaryText, String lang, Integer sourceTokens, Integer summaryTokens, String model, Integer attempts, String errorMessage, OffsetDateTime timeFrom, OffsetDateTime timeTo, OffsetDateTime finishedAt, OffsetDateTime indexedAt, OffsetDateTime createdAt, OffsetDateTime updatedAt) {
+    public EpochSummariesRecord(UUID id, UUID userId, UUID assistantId, Integer epoch, String status, String summaryMd, String summaryText, String lang, Integer sourceTokens, Integer summaryTokens, String model, Integer attempts, String errorMessage, OffsetDateTime timeFrom, OffsetDateTime timeTo, OffsetDateTime finishedAt, OffsetDateTime indexedAt, OffsetDateTime createdAt, OffsetDateTime updatedAt) {
         super(EpochSummaries.EPOCH_SUMMARIES);
 
         setId(id);
         setUserId(userId);
-        setConversationId(conversationId);
+        setAssistantId(assistantId);
         setEpoch(epoch);
         setStatus(status);
         setSummaryMd(summaryMd);
