@@ -27,6 +27,7 @@ import app.maltese.yuki.persistence.jooq.tables.McpServers.McpServersPath;
 import app.maltese.yuki.persistence.jooq.tables.MediaAssets.MediaAssetsPath;
 import app.maltese.yuki.persistence.jooq.tables.Messages.MessagesPath;
 import app.maltese.yuki.persistence.jooq.tables.OauthIdentities.OauthIdentitiesPath;
+import app.maltese.yuki.persistence.jooq.tables.ToolApprovals.ToolApprovalsPath;
 import app.maltese.yuki.persistence.jooq.tables.ToolCalls.ToolCallsPath;
 import app.maltese.yuki.persistence.jooq.tables.TotpRecoveryCodes.TotpRecoveryCodesPath;
 import app.maltese.yuki.persistence.jooq.tables.UserDevices.UserDevicesPath;
@@ -502,6 +503,19 @@ public class UserAccounts extends TableImpl<UserAccountsRecord> {
             _oauthIdentities = new OauthIdentitiesPath(this, null, Keys.OAUTH_IDENTITIES__OAUTH_IDENTITIES_USER_ID_FKEY.getInverseKey());
 
         return _oauthIdentities;
+    }
+
+    private transient ToolApprovalsPath _toolApprovals;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.tool_approvals</code> table
+     */
+    public ToolApprovalsPath toolApprovals() {
+        if (_toolApprovals == null)
+            _toolApprovals = new ToolApprovalsPath(this, null, Keys.TOOL_APPROVALS__TOOL_APPROVALS_USER_ID_FKEY.getInverseKey());
+
+        return _toolApprovals;
     }
 
     private transient ToolCallsPath _toolCalls;

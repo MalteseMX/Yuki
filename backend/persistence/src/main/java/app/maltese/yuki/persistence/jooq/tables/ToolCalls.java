@@ -9,6 +9,7 @@ import app.maltese.yuki.persistence.jooq.Keys;
 import app.maltese.yuki.persistence.jooq.Public;
 import app.maltese.yuki.persistence.jooq.tables.AgentRuns.AgentRunsPath;
 import app.maltese.yuki.persistence.jooq.tables.Assistants.AssistantsPath;
+import app.maltese.yuki.persistence.jooq.tables.ToolApprovals.ToolApprovalsPath;
 import app.maltese.yuki.persistence.jooq.tables.ToolCalls.ToolCallsPath;
 import app.maltese.yuki.persistence.jooq.tables.UserAccounts.UserAccountsPath;
 import app.maltese.yuki.persistence.jooq.tables.records.ToolCallsRecord;
@@ -292,13 +293,26 @@ public class ToolCalls extends TableImpl<ToolCallsRecord> {
         return _userAccounts;
     }
 
+    private transient ToolApprovalsPath _toolApprovals;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.tool_approvals</code> table
+     */
+    public ToolApprovalsPath toolApprovals() {
+        if (_toolApprovals == null)
+            _toolApprovals = new ToolApprovalsPath(this, null, Keys.TOOL_APPROVALS__TOOL_APPROVALS_TOOL_CALL_ID_FKEY.getInverseKey());
+
+        return _toolApprovals;
+    }
+
     @Override
     public List<Check<ToolCallsRecord>> getChecks() {
         return Arrays.asList(
             Internal.createCheck(this, DSL.name("tool_calls_duration_ms_check"), "((duration_ms >= 0))", true),
             Internal.createCheck(this, DSL.name("tool_calls_epoch_check"), "((epoch > 0))", true),
             Internal.createCheck(this, DSL.name("tool_calls_program_child_check"), "((((parent_tool_call_id IS NULL) AND (program_call_index IS NULL)) OR ((parent_tool_call_id IS NOT NULL) AND (program_call_index IS NOT NULL) AND (program_call_index > 0) AND (provider_call_id = ''::text))))", true),
-            Internal.createCheck(this, DSL.name("tool_calls_review_decision_check"), "((review_decision = ANY (ARRAY['skipped'::text, 'allow'::text, 'deny'::text])))", true),
+            Internal.createCheck(this, DSL.name("tool_calls_review_decision_check"), "((review_decision = ANY (ARRAY['skipped'::text, 'allow'::text, 'deny'::text, 'escalate_to_user'::text])))", true),
             Internal.createCheck(this, DSL.name("tool_calls_status_check"), "((status = ANY (ARRAY['running'::text, 'succeeded'::text, 'failed'::text, 'blocked_by_reviewer'::text, 'outcome_unknown'::text])))", true),
             Internal.createCheck(this, DSL.name("tool_calls_step_no_check"), "((step_no >= 0))", true)
         );

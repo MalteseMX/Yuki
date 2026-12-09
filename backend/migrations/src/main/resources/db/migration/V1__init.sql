@@ -325,7 +325,7 @@ CREATE TABLE tool_calls (
     status              text NOT NULL DEFAULT 'running'
         CHECK (status IN ('running', 'succeeded', 'failed', 'blocked_by_reviewer', 'outcome_unknown')),
     review_decision     text NOT NULL DEFAULT 'skipped'
-        CHECK (review_decision IN ('skipped', 'allow', 'deny')),
+        CHECK (review_decision IN ('skipped', 'allow', 'deny', 'escalate_to_user')),
     review_reason       text NOT NULL DEFAULT '',
     output_content      text NOT NULL DEFAULT '',
     inspect_assets      jsonb NOT NULL DEFAULT '[]'::jsonb,
@@ -652,6 +652,34 @@ CREATE TABLE risk_policies (
 CREATE UNIQUE INDEX idx_risk_policies_single_active
     ON risk_policies (active)
     WHERE active = true;
+
+CREATE TABLE tool_approvals (
+    id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id          uuid NOT NULL REFERENCES user_accounts(id) ON DELETE CASCADE,
+    assistant_id     uuid NOT NULL REFERENCES assistants(id) ON DELETE CASCADE,
+    run_id           uuid NOT NULL REFERENCES agent_runs(id) ON DELETE CASCADE,
+    tool_call_id     uuid NOT NULL REFERENCES tool_calls(id) ON DELETE CASCADE,
+    tool_name        text NOT NULL,
+    arguments_json   jsonb NOT NULL DEFAULT '{}'::jsonb,
+    arguments_sha256 text NOT NULL,
+    risk_level       text NOT NULL DEFAULT 'high'
+        CHECK (risk_level IN ('low', 'medium', 'high', 'critical')),
+    user_summary     text NOT NULL,
+    reason           text NOT NULL DEFAULT '',
+    status           text NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'approved', 'rejected', 'expired')),
+    decided_note     text NOT NULL DEFAULT '',
+    decided_at       timestamptz,
+    expires_at       timestamptz NOT NULL,
+    created_at       timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX idx_tool_approvals_assistant_status
+    ON tool_approvals (user_id, assistant_id, status, created_at DESC);
+
+CREATE INDEX idx_tool_approvals_pending_expiry
+    ON tool_approvals (expires_at ASC)
+    WHERE status = 'pending';
 
 CREATE TABLE audit_events (
     id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),

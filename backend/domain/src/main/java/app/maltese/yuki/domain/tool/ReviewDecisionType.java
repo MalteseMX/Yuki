@@ -6,7 +6,8 @@ import app.maltese.yuki.domain.shared.WireEnums;
 public enum ReviewDecisionType implements WireEnum {
     SKIPPED("skipped"),
     ALLOW("allow"),
-    DENY("deny");
+    DENY("deny"),
+    ESCALATE_TO_USER("escalate_to_user");
 
     private final String wireValue;
 

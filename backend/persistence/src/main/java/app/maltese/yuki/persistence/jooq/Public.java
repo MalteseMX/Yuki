@@ -34,6 +34,7 @@ import app.maltese.yuki.persistence.jooq.tables.ModelProviders;
 import app.maltese.yuki.persistence.jooq.tables.OauthIdentities;
 import app.maltese.yuki.persistence.jooq.tables.OutboxEvents;
 import app.maltese.yuki.persistence.jooq.tables.RiskPolicies;
+import app.maltese.yuki.persistence.jooq.tables.ToolApprovals;
 import app.maltese.yuki.persistence.jooq.tables.ToolCalls;
 import app.maltese.yuki.persistence.jooq.tables.TotpRecoveryCodes;
 import app.maltese.yuki.persistence.jooq.tables.UserAccounts;
@@ -214,6 +215,11 @@ public class Public extends SchemaImpl {
     public final RiskPolicies RISK_POLICIES = RiskPolicies.RISK_POLICIES;
 
     /**
+     * The table <code>public.tool_approvals</code>.
+     */
+    public final ToolApprovals TOOL_APPROVALS = ToolApprovals.TOOL_APPROVALS;
+
+    /**
      * The table <code>public.tool_calls</code>.
      */
     public final ToolCalls TOOL_CALLS = ToolCalls.TOOL_CALLS;
@@ -289,6 +295,7 @@ public class Public extends SchemaImpl {
             OauthIdentities.OAUTH_IDENTITIES,
             OutboxEvents.OUTBOX_EVENTS,
             RiskPolicies.RISK_POLICIES,
+            ToolApprovals.TOOL_APPROVALS,
             ToolCalls.TOOL_CALLS,
             TotpRecoveryCodes.TOTP_RECOVERY_CODES,
             UserAccounts.USER_ACCOUNTS,

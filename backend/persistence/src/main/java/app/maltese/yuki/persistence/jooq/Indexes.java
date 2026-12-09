@@ -25,6 +25,7 @@ import app.maltese.yuki.persistence.jooq.tables.Messages;
 import app.maltese.yuki.persistence.jooq.tables.ModelPrices;
 import app.maltese.yuki.persistence.jooq.tables.OauthIdentities;
 import app.maltese.yuki.persistence.jooq.tables.RiskPolicies;
+import app.maltese.yuki.persistence.jooq.tables.ToolApprovals;
 import app.maltese.yuki.persistence.jooq.tables.ToolCalls;
 import app.maltese.yuki.persistence.jooq.tables.TotpRecoveryCodes;
 import app.maltese.yuki.persistence.jooq.tables.UserAccounts;
@@ -76,6 +77,8 @@ public class Indexes {
     public static final Index IDX_MODEL_PRICES_MODEL_EFFECTIVE = Internal.createIndex(DSL.name("idx_model_prices_model_effective"), ModelPrices.MODEL_PRICES, new OrderField[] { ModelPrices.MODEL_PRICES.MODEL_NAME, ModelPrices.MODEL_PRICES.EFFECTIVE_FROM.desc() }, false);
     public static final Index IDX_OAUTH_IDENTITIES_USER = Internal.createIndex(DSL.name("idx_oauth_identities_user"), OauthIdentities.OAUTH_IDENTITIES, new OrderField[] { OauthIdentities.OAUTH_IDENTITIES.USER_ID }, false);
     public static final Index IDX_RISK_POLICIES_SINGLE_ACTIVE = Internal.createIndex(DSL.name("idx_risk_policies_single_active"), RiskPolicies.RISK_POLICIES, new OrderField[] { RiskPolicies.RISK_POLICIES.ACTIVE }, true);
+    public static final Index IDX_TOOL_APPROVALS_ASSISTANT_STATUS = Internal.createIndex(DSL.name("idx_tool_approvals_assistant_status"), ToolApprovals.TOOL_APPROVALS, new OrderField[] { ToolApprovals.TOOL_APPROVALS.USER_ID, ToolApprovals.TOOL_APPROVALS.ASSISTANT_ID, ToolApprovals.TOOL_APPROVALS.STATUS, ToolApprovals.TOOL_APPROVALS.CREATED_AT.desc() }, false);
+    public static final Index IDX_TOOL_APPROVALS_PENDING_EXPIRY = Internal.createIndex(DSL.name("idx_tool_approvals_pending_expiry"), ToolApprovals.TOOL_APPROVALS, new OrderField[] { ToolApprovals.TOOL_APPROVALS.EXPIRES_AT }, false);
     public static final Index IDX_TOOL_CALLS_PROGRAM_CHILD = Internal.createIndex(DSL.name("idx_tool_calls_program_child"), ToolCalls.TOOL_CALLS, new OrderField[] { ToolCalls.TOOL_CALLS.PARENT_TOOL_CALL_ID, ToolCalls.TOOL_CALLS.PROGRAM_CALL_INDEX }, true);
     public static final Index IDX_TOOL_CALLS_RUN_STEP = Internal.createIndex(DSL.name("idx_tool_calls_run_step"), ToolCalls.TOOL_CALLS, new OrderField[] { ToolCalls.TOOL_CALLS.RUN_ID, ToolCalls.TOOL_CALLS.STEP_NO, ToolCalls.TOOL_CALLS.STARTED_AT }, false);
     public static final Index IDX_TOTP_RECOVERY_CODES_USER_UNUSED = Internal.createIndex(DSL.name("idx_totp_recovery_codes_user_unused"), TotpRecoveryCodes.TOTP_RECOVERY_CODES, new OrderField[] { TotpRecoveryCodes.TOTP_RECOVERY_CODES.USER_ID }, false);

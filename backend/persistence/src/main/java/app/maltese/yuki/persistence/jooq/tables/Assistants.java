@@ -22,6 +22,7 @@ import app.maltese.yuki.persistence.jooq.tables.EpisodicMemories.EpisodicMemorie
 import app.maltese.yuki.persistence.jooq.tables.EpochSummaries.EpochSummariesPath;
 import app.maltese.yuki.persistence.jooq.tables.EpochSummaryChunks.EpochSummaryChunksPath;
 import app.maltese.yuki.persistence.jooq.tables.Messages.MessagesPath;
+import app.maltese.yuki.persistence.jooq.tables.ToolApprovals.ToolApprovalsPath;
 import app.maltese.yuki.persistence.jooq.tables.ToolCalls.ToolCallsPath;
 import app.maltese.yuki.persistence.jooq.tables.UserAccounts.UserAccountsPath;
 import app.maltese.yuki.persistence.jooq.tables.WorkspaceNodes.WorkspaceNodesPath;
@@ -468,6 +469,19 @@ public class Assistants extends TableImpl<AssistantsRecord> {
             _messages = new MessagesPath(this, null, Keys.MESSAGES__MESSAGES_ASSISTANT_ID_FKEY.getInverseKey());
 
         return _messages;
+    }
+
+    private transient ToolApprovalsPath _toolApprovals;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.tool_approvals</code> table
+     */
+    public ToolApprovalsPath toolApprovals() {
+        if (_toolApprovals == null)
+            _toolApprovals = new ToolApprovalsPath(this, null, Keys.TOOL_APPROVALS__TOOL_APPROVALS_ASSISTANT_ID_FKEY.getInverseKey());
+
+        return _toolApprovals;
     }
 
     private transient ToolCallsPath _toolCalls;

@@ -34,6 +34,7 @@ import app.maltese.yuki.persistence.jooq.tables.ModelProviders;
 import app.maltese.yuki.persistence.jooq.tables.OauthIdentities;
 import app.maltese.yuki.persistence.jooq.tables.OutboxEvents;
 import app.maltese.yuki.persistence.jooq.tables.RiskPolicies;
+import app.maltese.yuki.persistence.jooq.tables.ToolApprovals;
 import app.maltese.yuki.persistence.jooq.tables.ToolCalls;
 import app.maltese.yuki.persistence.jooq.tables.TotpRecoveryCodes;
 import app.maltese.yuki.persistence.jooq.tables.UserAccounts;
@@ -197,6 +198,11 @@ public class Tables {
      * The table <code>public.risk_policies</code>.
      */
     public static final RiskPolicies RISK_POLICIES = RiskPolicies.RISK_POLICIES;
+
+    /**
+     * The table <code>public.tool_approvals</code>.
+     */
+    public static final ToolApprovals TOOL_APPROVALS = ToolApprovals.TOOL_APPROVALS;
 
     /**
      * The table <code>public.tool_calls</code>.
