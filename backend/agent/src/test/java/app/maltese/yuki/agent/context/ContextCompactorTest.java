@@ -1,23 +1,22 @@
 package app.maltese.yuki.agent.context;
 
-import app.maltese.yuki.common.pagination.PageRequest;
 import app.maltese.yuki.domain.agent.ContextCheckpoint;
 import app.maltese.yuki.domain.agent.ContextItem;
 import app.maltese.yuki.domain.agent.ContextItemType;
 import app.maltese.yuki.domain.agent.ContextRepository;
 import app.maltese.yuki.domain.agent.NewContextCheckpoint;
 import app.maltese.yuki.domain.agent.NewContextItem;
-import app.maltese.yuki.domain.conversation.Conversation;
-import app.maltese.yuki.domain.conversation.ConversationRepository;
-import app.maltese.yuki.domain.conversation.Message;
-import app.maltese.yuki.domain.conversation.MessageRole;
-import app.maltese.yuki.domain.conversation.NewConversation;
+import app.maltese.yuki.domain.assistant.Assistant;
+import app.maltese.yuki.domain.assistant.AssistantMessage;
+import app.maltese.yuki.domain.assistant.AssistantRepository;
+import app.maltese.yuki.domain.assistant.AssistantUpdate;
+import app.maltese.yuki.domain.assistant.NewAssistant;
+import app.maltese.yuki.domain.assistant.NewAssistantMessage;
 import app.maltese.yuki.domain.llm.LlmClient;
 import app.maltese.yuki.domain.llm.LlmInputItem;
 import app.maltese.yuki.domain.llm.LlmRequest;
 import app.maltese.yuki.domain.llm.LlmResponse;
 import app.maltese.yuki.domain.shared.JsonObject;
-import app.maltese.yuki.domain.shared.ReasoningEffort;
 import app.maltese.yuki.domain.shared.TokenUsage;
 import org.junit.jupiter.api.Test;
 
@@ -38,12 +37,12 @@ class ContextCompactorTest {
     @Test
     void compactorPreservesToolCallPairsSkipsEncryptedReasoningAndAdvancesEpoch() {
         UUID userId = UUID.randomUUID();
-        UUID convId = UUID.randomUUID();
+        UUID assistantId = UUID.randomUUID();
         UUID runId = UUID.randomUUID();
         ContextItemCodec codec = new ContextItemCodec(null);
 
         InMemoryContextRepo contextRepo = new InMemoryContextRepo();
-        InMemoryConversationRepo convRepo = new InMemoryConversationRepo(userId, convId);
+        InMemoryAssistantRepo assistantRepo = new InMemoryAssistantRepo(userId, assistantId);
         AtomicReference<LlmRequest> capturedReq = new AtomicReference<>();
 
         LlmClient mockLlm = (req, listener) -> {
@@ -56,43 +55,31 @@ class ContextCompactorTest {
                     20);
         };
 
-        // Epoch 1 items:
-        // 0: old user message (500 tokens)
-        // 1: old opaque reasoning (300 tokens) - must NOT appear in summary prompt
-        // 2: old assistant message (500 tokens)
-        // 3: recent user message (200 tokens)
-        // 4: recent reasoning (100 tokens) -> paired with function_call at 5
-        // 5: function_call call_1 (100 tokens)
-        // 6: function_call_output call_1 (300 tokens) -> tail 25% of 2000 = 500 -> lands inside tool pair!
         List<ContextItem> epoch1 = contextRepo.appendItems(List.of(
-                item(userId, convId, 1, 1, ContextItemType.USER_MESSAGE, codec.encode(LlmInputItem.userText("Old question")), 500),
-                item(userId, convId, 1, 1, ContextItemType.REASONING, codec.encode(LlmInputItem.reasoning("r1", "SECRET_CIPHERTEXT_XYZ", List.of("secret"))), 300),
-                item(userId, convId, 1, 1, ContextItemType.ASSISTANT_MESSAGE, codec.encode(LlmInputItem.assistantText("a1", "Old answer")), 500),
-                item(userId, convId, 1, 2, ContextItemType.USER_MESSAGE, codec.encode(LlmInputItem.userText("Now run tool")), 200),
-                item(userId, convId, 1, 2, ContextItemType.REASONING, codec.encode(LlmInputItem.reasoning("r2", "KEEP_ME_CIPHER", List.of("plan tool"))), 100),
-                item(userId, convId, 1, 2, ContextItemType.FUNCTION_CALL, codec.encode(LlmInputItem.functionCall("fc1", "call_1", "workspace_read", "{\"path\":\"a.md\"}")), 100),
-                item(userId, convId, 1, 2, ContextItemType.FUNCTION_CALL_OUTPUT, codec.encode(LlmInputItem.functionCallOutput("call_1", "file content")), 300)
+                item(userId, assistantId, 1, 1, ContextItemType.USER_MESSAGE, codec.encode(LlmInputItem.userText("Old question")), 500),
+                item(userId, assistantId, 1, 1, ContextItemType.REASONING, codec.encode(LlmInputItem.reasoning("r1", "SECRET_CIPHERTEXT_XYZ", List.of("secret"))), 300),
+                item(userId, assistantId, 1, 1, ContextItemType.ASSISTANT_MESSAGE, codec.encode(LlmInputItem.assistantText("a1", "Old answer")), 500),
+                item(userId, assistantId, 1, 2, ContextItemType.USER_MESSAGE, codec.encode(LlmInputItem.userText("Now run tool")), 200),
+                item(userId, assistantId, 1, 2, ContextItemType.REASONING, codec.encode(LlmInputItem.reasoning("r2", "KEEP_ME_CIPHER", List.of("plan tool"))), 100),
+                item(userId, assistantId, 1, 2, ContextItemType.FUNCTION_CALL, codec.encode(LlmInputItem.functionCall("fc1", "call_1", "workspace_read", "{\"path\":\"a.md\"}")), 100),
+                item(userId, assistantId, 1, 2, ContextItemType.FUNCTION_CALL_OUTPUT, codec.encode(LlmInputItem.functionCallOutput("call_1", "file content")), 300)
         ));
 
         ContextAssembler assembler = new ContextAssembler(contextRepo, codec, null);
-        AssembledContext assembled = assembler.assemble(userId, convId, 1);
+        AssembledContext assembled = assembler.assemble(userId, assistantId, 1);
 
-        ContextCompactor compactor = new ContextCompactor(mockLlm, contextRepo, convRepo, null, codec);
+        ContextCompactor compactor = new ContextCompactor(mockLlm, contextRepo, assistantRepo, null, codec);
 
-        // Below 80% threshold -> does not compact unless forced.
-        assertThat(compactor.compactIfNeeded(convRepo.current, assembled, runId, 2, 10_000, 0.80, false)).isEmpty();
+        assertThat(compactor.compactIfNeeded(assistantRepo.current, assembled, runId, 2, 10_000, 0.80, false)).isEmpty();
 
-        // Trigger compaction at 80% of 2,500 (= 2,000 == assembled tokens).
         CompactionResult result = compactor.compactIfNeeded(
-                convRepo.current, assembled, runId, 2, 2_500, 0.80, false).orElseThrow();
+                assistantRepo.current, assembled, runId, 2, 2_500, 0.80, false).orElseThrow();
 
         assertThat(result.oldEpoch()).isEqualTo(1);
         assertThat(result.newEpoch()).isEqualTo(2);
-        // Retained items must include the complete reasoning + function_call + function_call_output group!
         assertThat(result.retainedItems()).isGreaterThanOrEqualTo(3);
         assertThat(result.summarizedItems() + result.retainedItems()).isEqualTo(epoch1.size());
 
-        // Verify compact call was non-billable and omitted SECRET_CIPHERTEXT_XYZ.
         LlmRequest req = capturedReq.get();
         assertThat(req.billable()).isFalse();
         assertThat(req.billingSource()).isEqualTo("compact");
@@ -100,17 +87,16 @@ class ContextCompactorTest {
                 .contains("Old question")
                 .doesNotContain("SECRET_CIPHERTEXT_XYZ");
 
-        // Verify epoch 2 checkpoint and retained items preserve the function_call / function_call_output pair.
-        assertThat(convRepo.current.currentEpoch()).isEqualTo(2);
-        assertThat(contextRepo.findCheckpoint(convId, 2)).isPresent();
-        List<ContextItem> epoch2 = contextRepo.listEpochItems(convId, 2);
+        assertThat(assistantRepo.current.currentEpoch()).isEqualTo(2);
+        assertThat(contextRepo.findCheckpoint(assistantId, 2)).isPresent();
+        List<ContextItem> epoch2 = contextRepo.listEpochItems(assistantId, 2);
         assertThat(epoch2).extracting(ContextItem::itemType)
                 .containsSubsequence(ContextItemType.REASONING, ContextItemType.FUNCTION_CALL, ContextItemType.FUNCTION_CALL_OUTPUT);
     }
 
     private static NewContextItem item(
-            UUID userId, UUID convId, int epoch, int step, ContextItemType type, String json, int tokens) {
-        return new NewContextItem(userId, convId, null, epoch, step, type, null, null, json, "", tokens);
+            UUID userId, UUID assistantId, int epoch, int step, ContextItemType type, String json, int tokens) {
+        return new NewContextItem(userId, assistantId, null, epoch, step, type, null, null, json, "", tokens);
     }
 
     private static final class InMemoryContextRepo implements ContextRepository {
@@ -119,17 +105,17 @@ class ContextCompactorTest {
         private final List<ContextItem> items = new ArrayList<>();
 
         @Override
-        public Optional<ContextCheckpoint> findCheckpoint(UUID conversationId, int epoch) {
-            return Optional.ofNullable(checkpoints.get(conversationId + ":" + epoch));
+        public Optional<ContextCheckpoint> findCheckpoint(UUID assistantId, int epoch) {
+            return Optional.ofNullable(checkpoints.get(assistantId + ":" + epoch));
         }
 
         @Override
         public ContextCheckpoint saveCheckpoint(NewContextCheckpoint cp) {
             ContextCheckpoint saved = new ContextCheckpoint(
-                    seq.getAndIncrement(), cp.userId(), cp.conversationId(), cp.epoch(),
+                    seq.getAndIncrement(), cp.userId(), cp.assistantId(), cp.epoch(),
                     cp.summaryText(), cp.coreBaselineSnapshot(), cp.baselineCoreRev(),
                     cp.coversUntilItemId(), cp.coversUntilSeq(), cp.tokenCount(), Instant.now());
-            checkpoints.put(cp.conversationId() + ":" + cp.epoch(), saved);
+            checkpoints.put(cp.assistantId() + ":" + cp.epoch(), saved);
             return saved;
         }
 
@@ -138,7 +124,7 @@ class ContextCompactorTest {
             List<ContextItem> added = new ArrayList<>();
             for (NewContextItem n : newItems) {
                 ContextItem ci = new ContextItem(
-                        seq.getAndIncrement(), n.userId(), n.conversationId(), n.runId(),
+                        seq.getAndIncrement(), n.userId(), n.assistantId(), n.runId(),
                         n.epoch(), n.stepNo(), n.itemType(), n.refMessageId(), n.coreRevInjected(),
                         n.payloadJson(), n.searchText(), n.tokenCount(), Instant.now());
                 items.add(ci);
@@ -148,74 +134,92 @@ class ContextCompactorTest {
         }
 
         @Override
-        public List<ContextItem> listEpochItems(UUID conversationId, int epoch) {
+        public List<ContextItem> listEpochItems(UUID assistantId, int epoch) {
             return items.stream()
-                    .filter(i -> i.conversationId().equals(conversationId) && i.epoch() == epoch)
+                    .filter(i -> i.assistantId().equals(assistantId) && i.epoch() == epoch)
                     .toList();
         }
 
         @Override
-        public int sumEpochTokens(UUID conversationId, int epoch) {
-            return listEpochItems(conversationId, epoch).stream().mapToInt(ContextItem::tokenCount).sum();
+        public int sumEpochTokens(UUID assistantId, int epoch) {
+            return listEpochItems(assistantId, epoch).stream().mapToInt(ContextItem::tokenCount).sum();
         }
     }
 
-    private static final class InMemoryConversationRepo implements ConversationRepository {
-        Conversation current;
+    private static final class InMemoryAssistantRepo implements AssistantRepository {
+        Assistant current;
 
-        InMemoryConversationRepo(UUID userId, UUID convId) {
+        InMemoryAssistantRepo(UUID userId, UUID assistantId) {
             Instant now = Instant.now();
-            this.current = new Conversation(
-                    convId, userId, null, "Test", null, "gpt-5.2",
-                    ReasoningEffort.MEDIUM, JsonObject.EMPTY_OBJECT,
-                    1, 0L, 2L, false, null, now, now);
+            this.current = new Assistant(
+                    assistantId, userId, "Yuki", null, "", "", "gpt-5.2",
+                    JsonObject.EMPTY_OBJECT, JsonObject.EMPTY_OBJECT,
+                    2L, 2L, 0, 1, 0L, false, false, now, now, now);
         }
 
         @Override
-        public Conversation create(NewConversation conversation) {
+        public Assistant create(NewAssistant assistant) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public Optional<Conversation> findById(UUID userId, UUID conversationId) {
+        public Optional<Assistant> findById(UUID userId, UUID assistantId) {
             return Optional.of(current);
         }
 
         @Override
-        public List<Conversation> listRecent(UUID userId, UUID folderId, PageRequest page) {
+        public List<Assistant> listByUser(UUID userId, Boolean archived) {
             return List.of(current);
         }
 
         @Override
-        public Message appendMessage(UUID userId, UUID conversationId, UUID runId, MessageRole role, String contentText, String partsJson) {
+        public Optional<Assistant> update(UUID userId, UUID assistantId, AssistantUpdate patch) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public List<Message> listMessages(UUID userId, UUID conversationId, long afterSeq, int limit) {
+        public boolean softDelete(UUID userId, UUID assistantId) {
+            return false;
+        }
+
+        @Override
+        public AssistantMessage appendMessage(NewAssistantMessage message) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<AssistantMessage> listMessagesAfterSeq(UUID userId, UUID assistantId, long afterSeq, int limit) {
             return List.of();
         }
 
         @Override
-        public boolean advanceEpoch(UUID userId, UUID conversationId, int expectedEpoch, int newEpoch) {
+        public List<AssistantMessage> listMessagesBeforeSeq(UUID userId, UUID assistantId, long beforeSeq, int limit) {
+            return List.of();
+        }
+
+        @Override
+        public Optional<Assistant> markRead(UUID userId, UUID assistantId, long lastReadSeq) {
+            return Optional.of(current);
+        }
+
+        @Override
+        public boolean advanceEpoch(UUID userId, UUID assistantId, int expectedEpoch, int newEpoch) {
             if (current.currentEpoch() != expectedEpoch) {
                 return false;
             }
-            current = new Conversation(
-                    current.id(), current.userId(), current.folderId(), current.title(),
-                    current.defaultAgentProfileId(), current.modelName(), current.reasoningEffort(),
-                    current.modelConfig(), newEpoch, current.lastInjectedCoreRev(), current.lastSeq(),
-                    current.pinned(), current.archivedAt(), current.createdAt(), Instant.now());
+            current = new Assistant(
+                    current.id(), current.userId(), current.name(), current.avatarAssetId(),
+                    current.bio(), current.systemPrompt(), current.modelName(),
+                    current.modelConfig(), current.toolConfig(),
+                    current.lastSeq(), current.lastReadSeq(), current.unreadCount(),
+                    newEpoch, current.coreMemoryRev(), current.pinned(), current.archived(),
+                    current.lastMessageAt(), current.createdAt(), Instant.now());
             return true;
         }
 
         @Override
-        public void updateLastInjectedCoreRev(UUID userId, UUID conversationId, long coreRev) {
-            current = new Conversation(
-                    current.id(), current.userId(), current.folderId(), current.title(),
-                    current.defaultAgentProfileId(), current.modelName(), current.reasoningEffort(),
-                    current.modelConfig(), current.currentEpoch(), Math.max(current.lastInjectedCoreRev(), coreRev),
-                    current.lastSeq(), current.pinned(), current.archivedAt(), current.createdAt(), Instant.now());
+        public long incrementCoreMemoryRev(UUID userId, UUID assistantId) {
+            return current.coreMemoryRev() + 1;
         }
     }
 }

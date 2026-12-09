@@ -9,6 +9,7 @@ import java.util.UUID;
 
 public record ReminderInput(
         UUID userId,
+        UUID assistantId,
         String timezone,
         Instant now,
         int stepNo,
@@ -20,6 +21,7 @@ public record ReminderInput(
 
     public ReminderInput {
         DomainPreconditions.requireNonNull(userId, "userId");
+        DomainPreconditions.requireNonNull(assistantId, "assistantId");
         timezone = (timezone == null || timezone.isBlank()) ? "Asia/Shanghai" : timezone.trim();
         now = now == null ? Instant.now() : now;
         DomainPreconditions.requireNonNegative(stepNo, "stepNo");

@@ -1,8 +1,10 @@
 package app.maltese.yuki.agent.billing;
 
 import app.maltese.yuki.domain.billing.CreditAccount;
+import app.maltese.yuki.domain.billing.CreditLedgerKind;
 import app.maltese.yuki.domain.billing.CreditRepository;
 import app.maltese.yuki.domain.billing.CreditReservation;
+import app.maltese.yuki.domain.billing.CreditSourceType;
 import app.maltese.yuki.domain.catalog.ModelCatalogRepository;
 import app.maltese.yuki.domain.catalog.ModelPrice;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
@@ -43,8 +45,23 @@ public final class CreditService {
         return credits.ensureAccount(userId);
     }
 
-    public CreditAccount adjust(UUID userId, String idempotencyKey, String source, Money delta, String metadataJson) {
-        return credits.adjust(userId, idempotencyKey, "adjustment", source, delta, metadataJson);
+    public CreditAccount adjust(
+            UUID userId,
+            String idempotencyKey,
+            CreditLedgerKind kind,
+            String reason,
+            Money delta,
+            String usageLinesJson) {
+        return credits.adjust(
+                userId,
+                null,
+                idempotencyKey,
+                kind,
+                CreditSourceType.ADJUSTMENT,
+                "admin_adjustment",
+                reason,
+                delta,
+                usageLinesJson);
     }
 
     public Money estimateCost(String modelName, long estimatedInputTokens, long estimatedOutputTokens) {
@@ -64,6 +81,7 @@ public final class CreditService {
 
     public CreditReservation reserveForLlm(
             UUID userId,
+            UUID assistantId,
             String idempotencyKey,
             UUID runId,
             String modelName,
@@ -71,18 +89,26 @@ public final class CreditService {
             long estimatedOutputTokens) {
         Money hold = estimateCost(modelName, estimatedInputTokens, estimatedOutputTokens);
         Instant expiresAt = clock.instant().plus(reservationTtl);
-        return credits.reserve(userId, idempotencyKey, runId, "chat", hold, expiresAt);
+        return credits.reserve(userId, assistantId, idempotencyKey, runId, CreditSourceType.LLM, hold, expiresAt);
     }
 
     public CreditReservation settleLlm(
             UUID reservationId,
             String idempotencyKey,
-            String billingSource,
+            String billingReason,
             String modelName,
             TokenUsage usage,
-            String metadataJson) {
+            String usageLinesJson) {
         Money actual = calculateActualCost(modelName, usage);
-        return credits.settle(reservationId, idempotencyKey, "llm", billingSource, true, actual, metadataJson);
+        return credits.settle(
+                reservationId,
+                idempotencyKey,
+                CreditSourceType.LLM,
+                modelName,
+                billingReason,
+                true,
+                actual,
+                usageLinesJson);
     }
 
     public CreditReservation releaseReservation(UUID reservationId) {

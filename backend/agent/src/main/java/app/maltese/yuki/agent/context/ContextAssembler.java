@@ -34,13 +34,13 @@ public final class ContextAssembler {
         this.mediaHydrator = mediaHydrator == null ? MediaHydrator.empty() : mediaHydrator;
     }
 
-    public AssembledContext assemble(UUID userId, UUID conversationId, int epoch) {
+    public AssembledContext assemble(UUID userId, UUID assistantId, int epoch) {
         DomainPreconditions.requireNonNull(userId, "userId");
-        DomainPreconditions.requireNonNull(conversationId, "conversationId");
+        DomainPreconditions.requireNonNull(assistantId, "assistantId");
         DomainPreconditions.requirePositive(epoch, "epoch");
 
-        ContextCheckpoint checkpoint = contextRepository.findCheckpoint(conversationId, epoch).orElse(null);
-        List<ContextItem> items = contextRepository.listEpochItems(conversationId, epoch);
+        ContextCheckpoint checkpoint = contextRepository.findCheckpoint(assistantId, epoch).orElse(null);
+        List<ContextItem> items = contextRepository.listEpochItems(assistantId, epoch);
 
         List<LlmInputItem> llmItems = new ArrayList<>(items.size() + 1);
         int estimatedTokens = 0;

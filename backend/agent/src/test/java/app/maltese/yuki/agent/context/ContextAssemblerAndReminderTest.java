@@ -85,13 +85,16 @@ class ContextAssemblerAndReminderTest {
     @Test
     void reminderBuilderInjectsLocalTimeDeltaSteeringScheduleAndSoftStepWarning() {
         UUID userId = UUID.randomUUID();
-        ReminderBuilder builder = new ReminderBuilder((uid, sinceRev) -> {
+        UUID assistantId = UUID.randomUUID();
+        ReminderBuilder builder = new ReminderBuilder((uid, aid, sinceRev) -> {
+            assertThat(aid).isEqualTo(assistantId);
             assertThat(sinceRev).isEqualTo(5L);
             return Optional.of(new CoreMemoryDelta(5L, 8L, false, "- preference: concise tables"));
         });
 
         ReminderOutput out = builder.build(new ReminderInput(
                 userId,
+                assistantId,
                 "Asia/Shanghai",
                 Instant.parse("2026-12-14T01:30:00Z"),
                 500,

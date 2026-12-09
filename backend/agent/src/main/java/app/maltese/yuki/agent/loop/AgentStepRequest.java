@@ -11,10 +11,11 @@ import java.util.UUID;
  */
 public record AgentStepRequest(
         UUID userId,
-        UUID conversationId,
+        UUID assistantId,
         UUID rootRunId,
         UUID runId,
         UUID parentRunId,
+        int depth,
         String agentRole,
         String instructions,
         int stepNo,
@@ -30,9 +31,13 @@ public record AgentStepRequest(
 
     public AgentStepRequest {
         DomainPreconditions.requireNonNull(userId, "userId");
-        DomainPreconditions.requireNonNull(conversationId, "conversationId");
+        DomainPreconditions.requireNonNull(assistantId, "assistantId");
         DomainPreconditions.requireNonNull(runId, "runId");
         rootRunId = rootRunId == null ? runId : rootRunId;
+        if (depth < 0 || depth > PlatformLimits.MAX_SUBAGENT_DEPTH) {
+            throw new IllegalArgumentException(
+                    "depth must be in [0, " + PlatformLimits.MAX_SUBAGENT_DEPTH + "]: " + depth);
+        }
         agentRole = (agentRole == null || agentRole.isBlank()) ? "main" : agentRole;
         instructions = instructions == null ? "" : instructions;
         DomainPreconditions.requirePositive(stepNo, "stepNo");

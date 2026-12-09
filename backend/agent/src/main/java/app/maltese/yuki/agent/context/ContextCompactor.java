@@ -9,8 +9,8 @@ import app.maltese.yuki.domain.agent.CoreMemoryDelta;
 import app.maltese.yuki.domain.agent.CoreMemoryDeltaProvider;
 import app.maltese.yuki.domain.agent.NewContextCheckpoint;
 import app.maltese.yuki.domain.agent.NewContextItem;
-import app.maltese.yuki.domain.conversation.Conversation;
-import app.maltese.yuki.domain.conversation.ConversationRepository;
+import app.maltese.yuki.domain.assistant.Assistant;
+import app.maltese.yuki.domain.assistant.AssistantRepository;
 import app.maltese.yuki.domain.llm.LlmClient;
 import app.maltese.yuki.domain.llm.LlmContentPart;
 import app.maltese.yuki.domain.llm.LlmInputItem;
@@ -59,19 +59,19 @@ public final class ContextCompactor {
 
     private final LlmClient llmClient;
     private final ContextRepository contextRepository;
-    private final ConversationRepository conversationRepository;
+    private final AssistantRepository assistantRepository;
     private final CoreMemoryDeltaProvider coreMemoryDeltaProvider;
     private final ContextItemCodec codec;
 
     public ContextCompactor(
             LlmClient llmClient,
             ContextRepository contextRepository,
-            ConversationRepository conversationRepository,
+            AssistantRepository assistantRepository,
             CoreMemoryDeltaProvider coreMemoryDeltaProvider,
             ContextItemCodec codec) {
         this.llmClient = DomainPreconditions.requireNonNull(llmClient, "llmClient");
         this.contextRepository = DomainPreconditions.requireNonNull(contextRepository, "contextRepository");
-        this.conversationRepository = DomainPreconditions.requireNonNull(conversationRepository, "conversationRepository");
+        this.assistantRepository = DomainPreconditions.requireNonNull(assistantRepository, "assistantRepository");
         this.coreMemoryDeltaProvider = coreMemoryDeltaProvider == null
                 ? CoreMemoryDeltaProvider.empty()
                 : coreMemoryDeltaProvider;
@@ -79,14 +79,14 @@ public final class ContextCompactor {
     }
 
     public Optional<CompactionResult> compactIfNeeded(
-            Conversation conversation,
+            Assistant assistant,
             AssembledContext assembled,
             UUID runId,
             int stepNo,
             int maxInputTokens,
             double compactRatio,
             boolean force) {
-        DomainPreconditions.requireNonNull(conversation, "conversation");
+        DomainPreconditions.requireNonNull(assistant, "assistant");
         DomainPreconditions.requireNonNull(assembled, "assembled");
 
         if (!force && !PlatformLimits.shouldCompact(assembled.estimatedTokens(), maxInputTokens, compactRatio)) {
@@ -99,7 +99,6 @@ public final class ContextCompactor {
 
         int splitIndex = findSafeSplitIndex(items, assembled.estimatedTokens(), DEFAULT_RETAIN_RATIO);
         if (splitIndex <= 0) {
-            // Nothing can be safely summarized without breaking a single indivisible tool sequence.
             return Optional.empty();
         }
 
@@ -107,26 +106,27 @@ public final class ContextCompactor {
         List<ContextItem> toRetain = items.subList(splitIndex, items.size());
 
         String summaryPrompt = buildSummaryTranscript(assembled.checkpoint(), toSummarize);
-        String summaryText = requestSummary(conversation, runId, stepNo, summaryPrompt);
+        String summaryText = requestSummary(assistant, runId, stepNo, summaryPrompt);
         int summaryTokens = TokenEstimator.estimateText(summaryText);
 
-        Optional<CoreMemoryDelta> baselineOpt = coreMemoryDeltaProvider.loadDelta(conversation.userId(), 0L);
+        Optional<CoreMemoryDelta> baselineOpt = coreMemoryDeltaProvider.loadDelta(
+                assistant.userId(), assistant.id(), 0L);
         String coreSnapshot = baselineOpt.map(CoreMemoryDelta::renderedText).orElse("");
-        long baselineCoreRev = baselineOpt.map(CoreMemoryDelta::toRev).orElse(conversation.lastInjectedCoreRev());
+        long baselineCoreRev = baselineOpt.map(CoreMemoryDelta::toRev).orElse(assistant.coreMemoryRev());
 
-        int oldEpoch = conversation.currentEpoch();
+        int oldEpoch = assistant.currentEpoch();
         int newEpoch = oldEpoch + 1;
         long coversUntilItemId = toSummarize.get(toSummarize.size() - 1).id();
 
         contextRepository.saveCheckpoint(new NewContextCheckpoint(
-                conversation.userId(),
-                conversation.id(),
+                assistant.userId(),
+                assistant.id(),
                 newEpoch,
                 summaryText,
                 coreSnapshot,
                 baselineCoreRev,
                 coversUntilItemId,
-                conversation.lastSeq(),
+                assistant.lastSeq(),
                 summaryTokens));
 
         if (!toRetain.isEmpty()) {
@@ -134,7 +134,7 @@ public final class ContextCompactor {
             for (ContextItem item : toRetain) {
                 copied.add(new NewContextItem(
                         item.userId(),
-                        item.conversationId(),
+                        item.assistantId(),
                         item.runId(),
                         newEpoch,
                         item.stepNo(),
@@ -148,14 +148,10 @@ public final class ContextCompactor {
             contextRepository.appendItems(copied);
         }
 
-        boolean advanced = conversationRepository.advanceEpoch(
-                conversation.userId(), conversation.id(), oldEpoch, newEpoch);
+        boolean advanced = assistantRepository.advanceEpoch(
+                assistant.userId(), assistant.id(), oldEpoch, newEpoch);
         if (!advanced) {
             return Optional.empty();
-        }
-        if (baselineCoreRev > conversation.lastInjectedCoreRev()) {
-            conversationRepository.updateLastInjectedCoreRev(
-                    conversation.userId(), conversation.id(), baselineCoreRev);
         }
 
         int retainedTokens = toRetain.stream().mapToInt(ContextItem::tokenCount).sum();
@@ -278,23 +274,23 @@ public final class ContextCompactor {
         return sb.toString();
     }
 
-    private String requestSummary(Conversation conversation, UUID runId, int stepNo, String transcript) {
+    private String requestSummary(Assistant assistant, UUID runId, int stepNo, String transcript) {
         LlmRequest request = new LlmRequest(
-                conversation.modelName(),
+                assistant.modelName(),
                 COMPACT_INSTRUCTIONS,
                 List.of(LlmInputItem.userText(transcript)),
                 List.of(),
                 COMPACT_MAX_OUTPUT_TOKENS,
                 ReasoningEffort.LOW,
-                "compact:" + conversation.id() + ":" + conversation.currentEpoch(),
+                "compact:" + assistant.id() + ":" + assistant.currentEpoch(),
                 false,
-                conversation.userId(),
-                conversation.id(),
+                assistant.userId(),
+                assistant.id(),
                 runId,
                 stepNo,
                 "compact",
                 false,
-                "compact:" + conversation.id() + ":" + conversation.currentEpoch() + ":" + stepNo);
+                "compact:" + assistant.id() + ":" + assistant.currentEpoch() + ":" + stepNo);
 
         LlmResponse response = llmClient.streamResponse(request, LlmStreamListener.NOOP);
         StringBuilder out = new StringBuilder();

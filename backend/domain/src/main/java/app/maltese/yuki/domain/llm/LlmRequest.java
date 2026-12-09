@@ -20,7 +20,7 @@ public record LlmRequest(
         String promptCacheKey,
         boolean parallelToolCalls,
         UUID userId,
-        UUID conversationId,
+        UUID assistantId,
         UUID runId,
         int stepNo,
         String billingSource,

@@ -2,8 +2,12 @@ package app.maltese.yuki.agent.billing;
 
 import app.maltese.yuki.agent.llm.LlmGatewayException;
 import app.maltese.yuki.domain.billing.CreditAccount;
+import app.maltese.yuki.domain.billing.CreditAccountStatus;
+import app.maltese.yuki.domain.billing.CreditLedgerEntry;
+import app.maltese.yuki.domain.billing.CreditLedgerKind;
 import app.maltese.yuki.domain.billing.CreditRepository;
 import app.maltese.yuki.domain.billing.CreditReservation;
+import app.maltese.yuki.domain.billing.CreditSourceType;
 import app.maltese.yuki.domain.billing.ReservationStatus;
 import app.maltese.yuki.domain.catalog.ModelCatalogRepository;
 import app.maltese.yuki.domain.catalog.ModelPrice;
@@ -51,7 +55,6 @@ class BillingLlmClientTest {
 
         LlmResponse resp = client.streamResponse(req, LlmStreamListener.NOOP);
         assertThat(resp.responseId()).isEqualTo("resp-1");
-        // 1000 * 2 + 500 * 8 = 6000 micros
         assertThat(settledCost.get()).isEqualTo(Money.ofMicros(6_000L));
         assertThat(released.get()).isFalse();
     }
@@ -97,17 +100,22 @@ class BillingLlmClientTest {
             }
 
             @Override
-            public CreditAccount adjust(UUID userId, String idempotencyKey, String category, String source, Money delta, String metadataJson) {
+            public CreditAccount adjust(UUID userId, UUID assistantId, String idempotencyKey, CreditLedgerKind kind,
+                                        CreditSourceType sourceType, String productKey, String reason,
+                                        Money delta, String usageLinesJson) {
                 throw new AssertionError("should not touch credit account");
             }
 
             @Override
-            public CreditReservation reserve(UUID userId, String idempotencyKey, UUID runId, String source, Money amount, Instant expiresAt) {
+            public CreditReservation reserve(UUID userId, UUID assistantId, String idempotencyKey, UUID runId,
+                                             CreditSourceType sourceType, Money amount, Instant expiresAt) {
                 throw new AssertionError("non-billable call must not reserve");
             }
 
             @Override
-            public CreditReservation settle(UUID reservationId, String idempotencyKey, String category, String source, boolean billable, Money actualCost, String metadataJson) {
+            public CreditReservation settle(UUID reservationId, String idempotencyKey, CreditSourceType sourceType,
+                                            String productKey, String reason, boolean billable, Money actualCost,
+                                            String usageLinesJson) {
                 throw new AssertionError("non-billable call must not settle");
             }
 
@@ -119,6 +127,11 @@ class BillingLlmClientTest {
             @Override
             public int releaseExpiredReservations(Instant now, int batchLimit) {
                 return 0;
+            }
+
+            @Override
+            public List<CreditLedgerEntry> listLedger(UUID userId, CreditSourceType sourceFilter, Long beforeId, int limit) {
+                return List.of();
             }
         };
 
@@ -183,7 +196,8 @@ class BillingLlmClientTest {
         return new CreditRepository() {
             @Override
             public CreditAccount ensureAccount(UUID userId) {
-                return new CreditAccount(userId, Money.ofUsd(10), Money.ZERO, false, Instant.now());
+                return new CreditAccount(
+                        userId, Money.ofUsd(10), Money.ZERO, CreditAccountStatus.ACTIVE, "", null, Instant.now());
             }
 
             @Override
@@ -192,22 +206,27 @@ class BillingLlmClientTest {
             }
 
             @Override
-            public CreditAccount adjust(UUID userId, String idempotencyKey, String category, String source, Money delta, String metadataJson) {
+            public CreditAccount adjust(UUID userId, UUID assistantId, String idempotencyKey, CreditLedgerKind kind,
+                                        CreditSourceType sourceType, String productKey, String reason,
+                                        Money delta, String usageLinesJson) {
                 return ensureAccount(userId);
             }
 
             @Override
-            public CreditReservation reserve(UUID userId, String idempotencyKey, UUID runId, String source, Money amount, Instant expiresAt) {
+            public CreditReservation reserve(UUID userId, UUID assistantId, String idempotencyKey, UUID runId,
+                                             CreditSourceType sourceType, Money amount, Instant expiresAt) {
                 return new CreditReservation(
-                        UUID.randomUUID(), userId, idempotencyKey, runId, source, amount, null,
+                        UUID.randomUUID(), userId, assistantId, idempotencyKey, runId, sourceType, amount, null,
                         ReservationStatus.RESERVED, expiresAt, Instant.now(), Instant.now());
             }
 
             @Override
-            public CreditReservation settle(UUID reservationId, String idempotencyKey, String category, String source, boolean billable, Money actualCost, String metadataJson) {
+            public CreditReservation settle(UUID reservationId, String idempotencyKey, CreditSourceType sourceType,
+                                            String productKey, String reason, boolean billable, Money actualCost,
+                                            String usageLinesJson) {
                 settledCost.set(actualCost);
                 return new CreditReservation(
-                        reservationId, UUID.randomUUID(), idempotencyKey, null, source, actualCost, actualCost,
+                        reservationId, UUID.randomUUID(), null, idempotencyKey, null, sourceType, actualCost, actualCost,
                         ReservationStatus.SETTLED, Instant.now(), Instant.now(), Instant.now());
             }
 
@@ -215,13 +234,19 @@ class BillingLlmClientTest {
             public CreditReservation release(UUID reservationId) {
                 released.set(true);
                 return new CreditReservation(
-                        reservationId, UUID.randomUUID(), "rel", null, "chat", Money.ofMicros(1000L), null,
-                        ReservationStatus.RELEASED, Instant.now(), Instant.now(), Instant.now());
+                        reservationId, UUID.randomUUID(), null, "rel", null, CreditSourceType.LLM,
+                        Money.ofMicros(1000L), null, ReservationStatus.RELEASED,
+                        Instant.now(), Instant.now(), Instant.now());
             }
 
             @Override
             public int releaseExpiredReservations(Instant now, int batchLimit) {
                 return 0;
+            }
+
+            @Override
+            public List<CreditLedgerEntry> listLedger(UUID userId, CreditSourceType sourceFilter, Long beforeId, int limit) {
+                return List.of();
             }
         };
     }

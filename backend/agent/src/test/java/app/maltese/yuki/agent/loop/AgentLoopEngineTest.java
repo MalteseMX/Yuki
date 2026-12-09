@@ -4,7 +4,6 @@ import app.maltese.yuki.agent.context.ContextAssembler;
 import app.maltese.yuki.agent.context.ContextCompactor;
 import app.maltese.yuki.agent.context.ContextItemCodec;
 import app.maltese.yuki.agent.context.ReminderBuilder;
-import app.maltese.yuki.common.pagination.PageRequest;
 import app.maltese.yuki.domain.account.AccountStatus;
 import app.maltese.yuki.domain.account.NewUserAccount;
 import app.maltese.yuki.domain.account.UserAccount;
@@ -20,19 +19,19 @@ import app.maltese.yuki.domain.agent.NewAgentRun;
 import app.maltese.yuki.domain.agent.NewContextCheckpoint;
 import app.maltese.yuki.domain.agent.NewContextItem;
 import app.maltese.yuki.domain.agent.RunCancellationPort;
-import app.maltese.yuki.domain.agent.RunEventPublisher;
-import app.maltese.yuki.domain.agent.RunEventType;
-import app.maltese.yuki.domain.conversation.Conversation;
-import app.maltese.yuki.domain.conversation.ConversationRepository;
-import app.maltese.yuki.domain.conversation.Message;
-import app.maltese.yuki.domain.conversation.MessageRole;
-import app.maltese.yuki.domain.conversation.NewConversation;
+import app.maltese.yuki.domain.agent.WsEventPublisher;
+import app.maltese.yuki.domain.agent.WsEventType;
+import app.maltese.yuki.domain.assistant.Assistant;
+import app.maltese.yuki.domain.assistant.AssistantMessage;
+import app.maltese.yuki.domain.assistant.AssistantRepository;
+import app.maltese.yuki.domain.assistant.AssistantUpdate;
+import app.maltese.yuki.domain.assistant.NewAssistant;
+import app.maltese.yuki.domain.assistant.NewAssistantMessage;
 import app.maltese.yuki.domain.llm.LlmClient;
 import app.maltese.yuki.domain.llm.LlmInputItem;
 import app.maltese.yuki.domain.llm.LlmResponse;
 import app.maltese.yuki.domain.shared.JsonObject;
 import app.maltese.yuki.domain.shared.PlatformLimits;
-import app.maltese.yuki.domain.shared.ReasoningEffort;
 import app.maltese.yuki.domain.shared.TokenUsage;
 import app.maltese.yuki.domain.tool.ProgramAccess;
 import app.maltese.yuki.domain.tool.ToolDispatcher;
@@ -61,14 +60,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 class AgentLoopEngineTest {
 
     @Test
-    void twoStepToolLoopStreamsDeltasExecutesToolsConcurrentlyAndPersistsContext() {
+    void twoStepToolLoopExecutesToolsConcurrentlyAndPublishesWsEvents() {
         TestHarness h = new TestHarness();
         AtomicInteger callCount = new AtomicInteger();
 
         LlmClient llm = (req, listener) -> {
             int n = callCount.incrementAndGet();
             if (n == 1) {
-                listener.onReasoningDelta("Need to read two files");
                 listener.onHeartbeat();
                 return new LlmResponse(
                         "resp_1",
@@ -80,13 +78,10 @@ class AgentLoopEngineTest {
                         15,
                         30);
             }
-            // Step 2 must see both function_call_outputs and verbatim ENC_1 reasoning.
             assertThat(req.input()).anyMatch(i -> "reasoning".equals(i.type()) && "ENC_1".equals(i.encryptedContent()));
             assertThat(req.input()).anyMatch(i -> "function_call_output".equals(i.type()) && "call_a".equals(i.callId()));
             assertThat(req.input()).anyMatch(i -> "function_call_output".equals(i.type()) && "call_b".equals(i.callId()));
 
-            listener.onTextDelta("Here is ");
-            listener.onTextDelta("your plan.");
             return new LlmResponse(
                     "resp_2",
                     List.of(LlmInputItem.assistantText("msg_2", "Here is your plan.")),
@@ -108,12 +103,10 @@ class AgentLoopEngineTest {
         assertThat(step2.persistedMessageId()).isNotNull();
 
         assertThat(h.publishedEvents).contains(
-                RunEventType.RUN_STEP_STARTED,
-                RunEventType.RUN_REASONING_DELTA,
-                RunEventType.RUN_TOOL_STARTED,
-                RunEventType.RUN_TOOL_FINISHED,
-                RunEventType.RUN_MESSAGE_DELTA,
-                RunEventType.RUN_MESSAGE_COMPLETED);
+                WsEventType.ASSISTANT_STATUS,
+                WsEventType.RUN_TOOL_STARTED,
+                WsEventType.RUN_TOOL_FINISHED,
+                WsEventType.MESSAGE_CREATED);
         assertThat(h.contextItems).extracting(ContextItem::itemType)
                 .contains(ContextItemType.REASONING, ContextItemType.FUNCTION_CALL,
                         ContextItemType.FUNCTION_CALL_OUTPUT, ContextItemType.ASSISTANT_MESSAGE);
@@ -124,7 +117,6 @@ class AgentLoopEngineTest {
     void cancellationDuringStreamingForceStopAndInsufficientCreditsReturnTerminalOutcomes() {
         TestHarness h = new TestHarness();
 
-        // 1. Cancelled during streaming heartbeat
         LlmClient streamingLlm = (req, listener) -> {
             h.cancellationPort.requestCancel(h.runId);
             listener.onHeartbeat();
@@ -135,14 +127,12 @@ class AgentLoopEngineTest {
         assertThat(cancelled.outcome()).isEqualTo(AgentStepOutcome.CANCELLED);
         h.cancellationPort.clear(h.runId);
 
-        // 2. Hard step limit (550) -> FORCE_STOPPED
         AgentStepResult forceStopped = h.buildEngine(streamingLlm).executeStep(
                 h.stepRequest(PlatformLimits.DEFAULT_SOFT_STEP_WARN + PlatformLimits.DEFAULT_HARD_STEP_GRACE, List.of()),
                 () -> {
                 });
         assertThat(forceStopped.outcome()).isEqualTo(AgentStepOutcome.FORCE_STOPPED);
 
-        // 3. Insufficient credits -> INSUFFICIENT_CREDITS
         LlmClient noCreditLlm = (req, listener) -> {
             throw new IllegalStateException("insufficient available credits");
         };
@@ -153,13 +143,13 @@ class AgentLoopEngineTest {
 
     private static final class TestHarness {
         final UUID userId = UUID.randomUUID();
-        final UUID convId = UUID.randomUUID();
+        final UUID assistantId = UUID.randomUUID();
         final UUID runId = UUID.randomUUID();
         final ObjectMapper mapper = new ObjectMapper();
         final ContextItemCodec codec = new ContextItemCodec(mapper);
         final List<ContextItem> contextItems = Collections.synchronizedList(new ArrayList<>());
-        final List<Message> messages = Collections.synchronizedList(new ArrayList<>());
-        final List<RunEventType> publishedEvents = Collections.synchronizedList(new ArrayList<>());
+        final List<AssistantMessage> messages = Collections.synchronizedList(new ArrayList<>());
+        final List<WsEventType> publishedEvents = Collections.synchronizedList(new ArrayList<>());
         final AtomicLong msgSeq = new AtomicLong(1);
         final AtomicInteger itemSeq = new AtomicInteger(1);
         final AtomicInteger lastStepCount = new AtomicInteger(0);
@@ -182,60 +172,89 @@ class AgentLoopEngineTest {
             }
         };
 
-        final Conversation conversation;
+        final Assistant assistant;
 
         TestHarness() {
             Instant now = Instant.now();
-            this.conversation = new Conversation(
-                    convId, userId, null, "Test Conv", null, "gpt-5.2",
-                    ReasoningEffort.MEDIUM, JsonObject.EMPTY_OBJECT,
-                    1, 0L, 1L, false, null, now, now);
+            this.assistant = new Assistant(
+                    assistantId, userId, "Yuki", null, "", "You are Yuki.", "gpt-5.2",
+                    JsonObject.EMPTY_OBJECT, JsonObject.EMPTY_OBJECT,
+                    1L, 1L, 0, 1, 0L, false, false, now, now, now);
             contextItems.add(new ContextItem(
-                    itemSeq.getAndIncrement(), userId, convId, runId, 1, 0,
+                    itemSeq.getAndIncrement(), userId, assistantId, runId, 1, 0,
                     ContextItemType.USER_MESSAGE, null, null,
                     codec.encode(LlmInputItem.userText("Plan my week")), "Plan my week", 10, now));
         }
 
         AgentStepRequest stepRequest(int stepNo, List<String> steering) {
             return new AgentStepRequest(
-                    userId, convId, runId, runId, null, "main", "",
+                    userId, assistantId, runId, runId, null, 0, "main", "",
                     stepNo, PlatformLimits.DEFAULT_SOFT_STEP_WARN,
                     PlatformLimits.DEFAULT_MAX_INPUT_TOKENS, PlatformLimits.DEFAULT_COMPACT_RATIO,
                     4096, steering, "", "Plan my week", 0);
         }
 
         AgentLoopEngine buildEngine(LlmClient llm) {
-            ConversationRepository convRepo = new ConversationRepository() {
+            AssistantRepository assistantRepo = new AssistantRepository() {
                 @Override
-                public Conversation create(NewConversation c) {
+                public Assistant create(NewAssistant a) {
                     throw new UnsupportedOperationException();
                 }
 
                 @Override
-                public Optional<Conversation> findById(UUID uid, UUID cid) {
-                    return Optional.of(conversation);
+                public Optional<Assistant> findById(UUID uid, UUID aid) {
+                    return Optional.of(assistant);
                 }
 
                 @Override
-                public List<Conversation> listRecent(UUID uid, UUID fid, PageRequest page) {
-                    return List.of(conversation);
+                public List<Assistant> listByUser(UUID uid, Boolean archived) {
+                    return List.of(assistant);
                 }
 
                 @Override
-                public Message appendMessage(UUID uid, UUID cid, UUID rid, MessageRole role, String text, String parts) {
-                    Message m = new Message(UUID.randomUUID(), uid, cid, rid, msgSeq.incrementAndGet(),
-                            role, text, new JsonObject(parts), Instant.now());
+                public Optional<Assistant> update(UUID uid, UUID aid, AssistantUpdate patch) {
+                    return Optional.of(assistant);
+                }
+
+                @Override
+                public boolean softDelete(UUID uid, UUID aid) {
+                    return false;
+                }
+
+                @Override
+                public AssistantMessage appendMessage(NewAssistantMessage msg) {
+                    Instant now = Instant.now();
+                    AssistantMessage m = new AssistantMessage(
+                            UUID.randomUUID(), msg.userId(), msg.assistantId(), msgSeq.incrementAndGet(),
+                            msg.clientMsgId(), msg.role(), msg.senderType(), msg.runId(), msg.toolCallId(),
+                            msg.contentText(), msg.partsJson(), msg.replyToSeq(), now, now);
                     messages.add(m);
                     return m;
                 }
 
                 @Override
-                public List<Message> listMessages(UUID uid, UUID cid, long afterSeq, int limit) {
+                public List<AssistantMessage> listMessagesAfterSeq(UUID uid, UUID aid, long afterSeq, int limit) {
                     return messages;
                 }
 
                 @Override
-                public void updateLastInjectedCoreRev(UUID uid, UUID cid, long rev) {
+                public List<AssistantMessage> listMessagesBeforeSeq(UUID uid, UUID aid, long beforeSeq, int limit) {
+                    return messages;
+                }
+
+                @Override
+                public Optional<Assistant> markRead(UUID uid, UUID aid, long lastReadSeq) {
+                    return Optional.of(assistant);
+                }
+
+                @Override
+                public boolean advanceEpoch(UUID uid, UUID aid, int expectedEpoch, int newEpoch) {
+                    return true;
+                }
+
+                @Override
+                public long incrementCoreMemoryRev(UUID uid, UUID aid) {
+                    return 1L;
                 }
             };
 
@@ -248,13 +267,50 @@ class AgentLoopEngineTest {
                 @Override
                 public Optional<UserAccount> findById(UUID id) {
                     return Optional.of(new UserAccount(
-                            userId, "u@yuki.dev", "h", "User", "Asia/Shanghai",
-                            AccountStatus.ACTIVE, JsonObject.EMPTY_OBJECT, Instant.now(), Instant.now()));
+                            userId, "u@yuki.dev", "user1", "h", "User", null,
+                            AccountStatus.ACTIVE, null, "", false, "",
+                            new JsonObject("{\"timezone\":\"Asia/Shanghai\"}"),
+                            Instant.now(), Instant.now(), null));
                 }
 
                 @Override
                 public Optional<UserAccount> findByEmail(String email) {
                     return Optional.empty();
+                }
+
+                @Override
+                public Optional<UserAccount> findByUsername(String username) {
+                    return Optional.empty();
+                }
+
+                @Override
+                public Optional<UserAccount> findByIdentifier(String identifier) {
+                    return Optional.empty();
+                }
+
+                @Override
+                public Optional<UserAccount> updateProfile(UUID uid, String displayName, UUID avatarAssetId, JsonObject settingsJson) {
+                    return Optional.empty();
+                }
+
+                @Override
+                public boolean updatePasswordHash(UUID uid, String passwordHash) {
+                    return false;
+                }
+
+                @Override
+                public boolean markEmailVerified(UUID uid, Instant verifiedAt) {
+                    return false;
+                }
+
+                @Override
+                public boolean updateTotp(UUID uid, String totpSecretEnc, boolean enabled) {
+                    return false;
+                }
+
+                @Override
+                public boolean softDelete(UUID uid, Instant deletedAt) {
+                    return false;
                 }
             };
 
@@ -270,7 +326,7 @@ class AgentLoopEngineTest {
                 }
 
                 @Override
-                public Optional<AgentRun> findActiveRootRun(UUID uid, UUID cid) {
+                public Optional<AgentRun> findActiveRootRun(UUID uid, UUID aid) {
                     return Optional.empty();
                 }
 
@@ -292,7 +348,7 @@ class AgentLoopEngineTest {
 
             ContextRepository ctxRepo = new ContextRepository() {
                 @Override
-                public Optional<ContextCheckpoint> findCheckpoint(UUID cid, int epoch) {
+                public Optional<ContextCheckpoint> findCheckpoint(UUID aid, int epoch) {
                     return Optional.empty();
                 }
 
@@ -306,7 +362,7 @@ class AgentLoopEngineTest {
                     List<ContextItem> added = new ArrayList<>();
                     for (NewContextItem n : items) {
                         ContextItem ci = new ContextItem(
-                                itemSeq.getAndIncrement(), n.userId(), n.conversationId(), n.runId(),
+                                itemSeq.getAndIncrement(), n.userId(), n.assistantId(), n.runId(),
                                 n.epoch(), n.stepNo(), n.itemType(), n.refMessageId(), n.coreRevInjected(),
                                 n.payloadJson(), n.searchText(), n.tokenCount(), Instant.now());
                         contextItems.add(ci);
@@ -316,12 +372,12 @@ class AgentLoopEngineTest {
                 }
 
                 @Override
-                public List<ContextItem> listEpochItems(UUID cid, int epoch) {
+                public List<ContextItem> listEpochItems(UUID aid, int epoch) {
                     return new ArrayList<>(contextItems);
                 }
 
                 @Override
-                public int sumEpochTokens(UUID cid, int epoch) {
+                public int sumEpochTokens(UUID aid, int epoch) {
                     return contextItems.stream().mapToInt(ContextItem::tokenCount).sum();
                 }
             };
@@ -340,25 +396,13 @@ class AgentLoopEngineTest {
                 }
             };
 
-            RunEventPublisher publisher = new RunEventPublisher() {
-                @Override
-                public String publishRunEvent(UUID rid, RunEventType type, String dataJson) {
-                    publishedEvents.add(type);
-                    return "1-0";
-                }
-
-                @Override
-                public String publishUserEvent(UUID uid, RunEventType type, String dataJson) {
-                    publishedEvents.add(type);
-                    return "1-0";
-                }
-            };
+            WsEventPublisher publisher = (uid, aid, type, dataJson) -> publishedEvents.add(type);
 
             ContextAssembler assembler = new ContextAssembler(ctxRepo, codec, null);
             ReminderBuilder reminder = new ReminderBuilder(null);
-            ContextCompactor compactor = new ContextCompactor(llm, ctxRepo, convRepo, null, codec);
+            ContextCompactor compactor = new ContextCompactor(llm, ctxRepo, assistantRepo, null, codec);
             return new AgentLoopEngine(
-                    convRepo, userRepo, runRepo, ctxRepo,
+                    assistantRepo, userRepo, runRepo, ctxRepo,
                     assembler, reminder, compactor, llm, tools,
                     publisher, cancellationPort, codec, mapper,
                     Clock.fixed(Instant.parse("2026-12-14T08:00:00Z"), ZoneOffset.UTC));

@@ -16,12 +16,15 @@ import app.maltese.yuki.domain.agent.ContextItemType;
 import app.maltese.yuki.domain.agent.ContextRepository;
 import app.maltese.yuki.domain.agent.NewContextItem;
 import app.maltese.yuki.domain.agent.RunCancellationPort;
-import app.maltese.yuki.domain.agent.RunEventPublisher;
-import app.maltese.yuki.domain.agent.RunEventType;
-import app.maltese.yuki.domain.conversation.Conversation;
-import app.maltese.yuki.domain.conversation.ConversationRepository;
-import app.maltese.yuki.domain.conversation.Message;
-import app.maltese.yuki.domain.conversation.MessageRole;
+import app.maltese.yuki.domain.agent.WsEventPublisher;
+import app.maltese.yuki.domain.agent.WsEventType;
+import app.maltese.yuki.domain.assistant.Assistant;
+import app.maltese.yuki.domain.assistant.AssistantMessage;
+import app.maltese.yuki.domain.assistant.AssistantRepository;
+import app.maltese.yuki.domain.assistant.AssistantStatus;
+import app.maltese.yuki.domain.assistant.MessageRole;
+import app.maltese.yuki.domain.assistant.MessageSenderType;
+import app.maltese.yuki.domain.assistant.NewAssistantMessage;
 import app.maltese.yuki.domain.llm.LlmClient;
 import app.maltese.yuki.domain.llm.LlmContentPart;
 import app.maltese.yuki.domain.llm.LlmInputItem;
@@ -29,11 +32,14 @@ import app.maltese.yuki.domain.llm.LlmRequest;
 import app.maltese.yuki.domain.llm.LlmResponse;
 import app.maltese.yuki.domain.llm.LlmStreamListener;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
+import app.maltese.yuki.domain.shared.JsonObject;
 import app.maltese.yuki.domain.shared.PlatformLimits;
+import app.maltese.yuki.domain.shared.ReasoningEffort;
 import app.maltese.yuki.domain.tool.ToolDispatcher;
 import app.maltese.yuki.domain.tool.ToolExecContext;
 import app.maltese.yuki.domain.tool.ToolResult;
 import app.maltese.yuki.domain.tool.ToolSpec;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Clock;
@@ -51,25 +57,25 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 /**
- * Core 6-step cognitive loop engine executing one durable iteration at a time:
+ * Core 6-step cognitive loop engine executing one durable iteration at a time for a personal Assistant:
  * <ol>
- *   <li>Assemble L0 context window (preserving encrypted reasoning & Base64 hydrating images).</li>
- *   <li>Build Step 2 reminder (local time, global L1 delta, schedule notice, steering, 500-step warning).</li>
- *   <li>Run synchronous 80% compaction if needed and reload new epoch context.</li>
- *   <li>Stream stateless LLM response while forwarding SSE deltas and activity heartbeats.</li>
- *   <li>Dispatch tool calls concurrently on Java 21 virtual threads via {@link ToolDispatcher}.</li>
- *   <li>Persist context items, structured assistant message, and run progress atomically.</li>
+ *   <li>Assemble active per-assistant L0 context window (preserving encrypted reasoning & Base64 images).</li>
+ *   <li>Build Step 2 reminder (local time, per-assistant L1 delta, schedule notice, steering, soft step warn).</li>
+ *   <li>Run synchronous 80% compaction if needed and reload the new epoch window.</li>
+ *   <li>Call stateless OpenAI Responses API with activity heartbeats & fast-path cancellation checks.</li>
+ *   <li>Execute tool calls concurrently on Java 21 virtual threads via {@link ToolDispatcher} (including {@code send_message}).</li>
+ *   <li>Persist context items, fallback direct message (if model answered without calling {@code send_message}), and run progress.</li>
  * </ol>
  */
 public final class AgentLoopEngine {
 
     private static final String DEFAULT_INSTRUCTIONS = """
-            You are Yuki, a helpful, precise personal AI workspace assistant.
-            Use available tools when needed, keep responses well-structured in Markdown,
-            and respect all user preferences and workspace constraints.
+            You are Yuki, a helpful, attentive personal AI assistant.
+            Use the send_message tool to send messages to the user, use workspace and memory tools when needed,
+            and respect all user preferences and safety constraints.
             """;
 
-    private final ConversationRepository conversationRepository;
+    private final AssistantRepository assistantRepository;
     private final UserAccountRepository userAccountRepository;
     private final AgentRunRepository agentRunRepository;
     private final ContextRepository contextRepository;
@@ -78,14 +84,14 @@ public final class AgentLoopEngine {
     private final ContextCompactor contextCompactor;
     private final LlmClient llmClient;
     private final ToolDispatcher toolDispatcher;
-    private final RunEventPublisher eventPublisher;
+    private final WsEventPublisher wsPublisher;
     private final RunCancellationPort cancellationPort;
     private final ContextItemCodec codec;
     private final ObjectMapper mapper;
     private final Clock clock;
 
     public AgentLoopEngine(
-            ConversationRepository conversationRepository,
+            AssistantRepository assistantRepository,
             UserAccountRepository userAccountRepository,
             AgentRunRepository agentRunRepository,
             ContextRepository contextRepository,
@@ -94,12 +100,12 @@ public final class AgentLoopEngine {
             ContextCompactor contextCompactor,
             LlmClient llmClient,
             ToolDispatcher toolDispatcher,
-            RunEventPublisher eventPublisher,
+            WsEventPublisher wsPublisher,
             RunCancellationPort cancellationPort,
             ContextItemCodec codec,
             ObjectMapper mapper,
             Clock clock) {
-        this.conversationRepository = DomainPreconditions.requireNonNull(conversationRepository, "conversationRepository");
+        this.assistantRepository = DomainPreconditions.requireNonNull(assistantRepository, "assistantRepository");
         this.userAccountRepository = DomainPreconditions.requireNonNull(userAccountRepository, "userAccountRepository");
         this.agentRunRepository = DomainPreconditions.requireNonNull(agentRunRepository, "agentRunRepository");
         this.contextRepository = DomainPreconditions.requireNonNull(contextRepository, "contextRepository");
@@ -108,7 +114,7 @@ public final class AgentLoopEngine {
         this.contextCompactor = DomainPreconditions.requireNonNull(contextCompactor, "contextCompactor");
         this.llmClient = DomainPreconditions.requireNonNull(llmClient, "llmClient");
         this.toolDispatcher = DomainPreconditions.requireNonNull(toolDispatcher, "toolDispatcher");
-        this.eventPublisher = eventPublisher == null ? RunEventPublisher.noop() : eventPublisher;
+        this.wsPublisher = wsPublisher == null ? WsEventPublisher.noop() : wsPublisher;
         this.cancellationPort = cancellationPort == null ? RunCancellationPort.noop() : cancellationPort;
         this.codec = codec == null ? new ContextItemCodec(mapper) : codec;
         this.mapper = mapper == null ? new ObjectMapper() : mapper;
@@ -120,9 +126,9 @@ public final class AgentLoopEngine {
         Runnable safeHeartbeat = heartbeat == null ? () -> {
         } : heartbeat;
 
-        Conversation conversation = conversationRepository.findById(req.userId(), req.conversationId())
-                .orElseThrow(() -> new IllegalStateException("conversation not found: " + req.conversationId()));
-        int epoch = conversation.currentEpoch();
+        Assistant assistant = assistantRepository.findById(req.userId(), req.assistantId())
+                .orElseThrow(() -> new IllegalStateException("assistant not found: " + req.assistantId()));
+        int epoch = assistant.currentEpoch();
 
         int hardLimit = req.softWarnStep() + PlatformLimits.DEFAULT_HARD_STEP_GRACE;
         if (req.stepNo() >= hardLimit) {
@@ -138,29 +144,22 @@ public final class AgentLoopEngine {
                     AgentStepOutcome.CANCELLED, req.stepNo(), epoch, "RUN_CANCELLED", "Cancelled before step");
         }
 
-        publishStepStarted(req);
+        // Step 1: Assemble active per-assistant L0 context window.
+        AssembledContext assembled = contextAssembler.assemble(req.userId(), req.assistantId(), epoch);
 
-        // Step 1: Assemble active L0 context window.
-        AssembledContext assembled = contextAssembler.assemble(req.userId(), req.conversationId(), epoch);
-
-        // Step 2: Build dynamic system reminder (time, L1 delta, schedule, steering, 500-step warning).
-        String timezone = userAccountRepository.findById(req.userId())
-                .map(UserAccount::timezone)
-                .orElse("Asia/Shanghai");
+        // Step 2: Build dynamic system reminder (time, per-assistant L1 delta, schedule, steering, soft step warn).
+        String timezone = extractUserTimezone(userAccountRepository.findById(req.userId()).orElse(null));
+        long lastInjectedCoreRev = findLatestInjectedCoreRev(assembled);
         ReminderOutput reminder = reminderBuilder.build(new ReminderInput(
                 req.userId(),
+                req.assistantId(),
                 timezone,
                 clock.instant(),
                 req.stepNo(),
                 req.softWarnStep(),
-                conversation.lastInjectedCoreRev(),
+                lastInjectedCoreRev,
                 req.steeringMessages(),
                 req.scheduleNotice()));
-
-        if (reminder.injectedCoreRev() != null) {
-            conversationRepository.updateLastInjectedCoreRev(
-                    req.userId(), req.conversationId(), reminder.injectedCoreRev());
-        }
 
         // Step 3: Synchronous 80% self-compaction if over threshold.
         int projectedTokens = assembled.estimatedTokens() + reminder.estimatedTokens();
@@ -170,8 +169,11 @@ public final class AgentLoopEngine {
                 assembled.persistedItems(),
                 assembled.llmInputItems(),
                 projectedTokens);
+        if (PlatformLimits.shouldCompact(projectedTokens, req.maxInputTokens(), req.compactRatio())) {
+            publishStatus(req, AssistantStatus.COMPACTING);
+        }
         Optional<CompactionResult> compacted = contextCompactor.compactIfNeeded(
-                conversation,
+                assistant,
                 projected,
                 req.runId(),
                 req.stepNo(),
@@ -179,31 +181,31 @@ public final class AgentLoopEngine {
                 req.compactRatio(),
                 false);
         if (compacted.isPresent()) {
-            CompactionResult cr = compacted.get();
-            epoch = cr.newEpoch();
-            publishCompacted(req, cr);
-            assembled = contextAssembler.assemble(req.userId(), req.conversationId(), epoch);
+            epoch = compacted.get().newEpoch();
+            assembled = contextAssembler.assemble(req.userId(), req.assistantId(), epoch);
         }
 
         // Step 4: Call stateless LLM via streaming Responses API.
+        publishStatus(req, AssistantStatus.TYPING);
         List<LlmInputItem> inputItems = new ArrayList<>(assembled.llmInputItems().size() + 1);
         inputItems.addAll(assembled.llmInputItems());
         inputItems.add(reminder.inputItem());
 
         List<ToolSpec> tools = toolDispatcher.listAvailableTools(req.userId(), req.agentRole());
-        String instructions = req.instructions().isBlank() ? DEFAULT_INSTRUCTIONS : req.instructions();
+        String instructions = resolveInstructions(req, assistant);
+        ReasoningEffort reasoningEffort = extractReasoningEffort(assistant.modelConfig());
 
         LlmRequest llmRequest = new LlmRequest(
-                conversation.modelName(),
+                assistant.modelName(),
                 instructions,
                 inputItems,
                 tools,
                 req.maxOutputTokens(),
-                conversation.reasoningEffort(),
-                "yuki:" + req.conversationId() + ":e" + epoch,
+                reasoningEffort,
+                "yuki:" + req.assistantId() + ":e" + epoch,
                 true,
                 req.userId(),
-                req.conversationId(),
+                req.assistantId(),
                 req.runId(),
                 req.stepNo(),
                 "chat",
@@ -213,20 +215,6 @@ public final class AgentLoopEngine {
         LlmResponse response;
         try {
             response = llmClient.streamResponse(llmRequest, new LlmStreamListener() {
-                @Override
-                public void onReasoningDelta(String delta) {
-                    if (delta != null && !delta.isEmpty()) {
-                        publishDelta(req, RunEventType.RUN_REASONING_DELTA, delta);
-                    }
-                }
-
-                @Override
-                public void onTextDelta(String delta) {
-                    if (delta != null && !delta.isEmpty()) {
-                        publishDelta(req, RunEventType.RUN_MESSAGE_DELTA, delta);
-                    }
-                }
-
                 @Override
                 public void onHeartbeat() {
                     safeHeartbeat.run();
@@ -256,21 +244,10 @@ public final class AgentLoopEngine {
                     AgentStepOutcome.CANCELLED, req.stepNo(), epoch, "RUN_CANCELLED", "Cancelled after LLM step");
         }
 
-        // Partition model outputs into reasoning, assistant text, and function_call invocations.
         List<LlmInputItem> functionCalls = new ArrayList<>();
         StringBuilder assistantText = new StringBuilder();
-        List<Map<String, Object>> messageParts = new ArrayList<>();
-
         for (LlmInputItem outItem : response.outputItems()) {
             switch (outItem.type()) {
-                case "reasoning" -> {
-                    if (!outItem.reasoningSummary().isEmpty()) {
-                        Map<String, Object> part = new LinkedHashMap<>();
-                        part.put("type", "reasoning");
-                        part.put("summary", String.join("\n", outItem.reasoningSummary()));
-                        messageParts.add(part);
-                    }
-                }
                 case "message" -> {
                     for (LlmContentPart cp : outItem.content()) {
                         if (cp.text() != null && !cp.text().isEmpty()) {
@@ -278,10 +255,6 @@ public final class AgentLoopEngine {
                                 assistantText.append('\n');
                             }
                             assistantText.append(cp.text());
-                            Map<String, Object> part = new LinkedHashMap<>();
-                            part.put("type", "text");
-                            part.put("text", cp.text());
-                            messageParts.add(part);
                         }
                     }
                 }
@@ -294,31 +267,22 @@ public final class AgentLoopEngine {
         // Step 5: Execute tool calls concurrently on Java 21 virtual threads, preserving declaration order.
         List<ExecutedToolCall> executedTools = List.of();
         if (!functionCalls.isEmpty()) {
+            publishStatus(req, AssistantStatus.RUNNING_TOOL);
             try {
                 executedTools = executeToolsConcurrently(req, epoch, functionCalls, safeHeartbeat);
             } catch (RunCancelledException cancelled) {
                 return AgentStepResult.terminal(
                         AgentStepOutcome.CANCELLED, req.stepNo(), epoch, "RUN_CANCELLED", cancelled.getMessage());
             }
-            for (ExecutedToolCall etc : executedTools) {
-                Map<String, Object> part = new LinkedHashMap<>();
-                part.put("type", "tool_call");
-                part.put("tool_call_id", etc.toolCallId().toString());
-                part.put("tool_name", etc.call().name());
-                part.put("status", etc.result().error() ? "failed" : "succeeded");
-                part.put("duration_ms", etc.durationMs());
-                part.put("result_preview", preview(etc.result().output(), 240));
-                messageParts.add(part);
-            }
         }
 
-        // Step 6: Persist context items, structured assistant message (if applicable), and run progress.
+        // Step 6: Persist context items, fallback bubble if needed, and run progress.
         List<NewContextItem> toPersist = new ArrayList<>();
         if (shouldPersistReminder(req, reminder)) {
             String reminderPayload = codec.encode(reminder.inputItem());
             toPersist.add(new NewContextItem(
                     req.userId(),
-                    req.conversationId(),
+                    req.assistantId(),
                     req.runId(),
                     epoch,
                     req.stepNo(),
@@ -332,18 +296,26 @@ public final class AgentLoopEngine {
 
         UUID persistedMessageId = null;
         Long persistedMessageSeq = null;
-        if (!assistantText.isEmpty() || !messageParts.isEmpty()) {
-            String partsJson = mapper.writeValueAsString(messageParts);
-            Message savedMsg = conversationRepository.appendMessage(
+        boolean usedSendMessageTool = executedTools.stream()
+                .anyMatch(etc -> "send_message".equals(etc.call().name()) && !etc.result().error());
+        // If main assistant answered directly in plain text without calling send_message, deliver a bubble.
+        if (req.depth() == 0 && !usedSendMessageTool && functionCalls.isEmpty() && !assistantText.toString().isBlank()) {
+            String text = assistantText.toString().trim();
+            List<Map<String, Object>> parts = List.of(Map.of("type", "text", "text", text));
+            AssistantMessage savedMsg = assistantRepository.appendMessage(new NewAssistantMessage(
                     req.userId(),
-                    req.conversationId(),
-                    req.runId(),
+                    req.assistantId(),
+                    null,
                     MessageRole.ASSISTANT,
-                    assistantText.toString(),
-                    partsJson);
+                    MessageSenderType.SYSTEM,
+                    req.runId(),
+                    null,
+                    text,
+                    new JsonObject(mapper.writeValueAsString(parts)),
+                    null));
             persistedMessageId = savedMsg.id();
             persistedMessageSeq = savedMsg.seq();
-            publishMessageCompleted(req, savedMsg, messageParts);
+            publishMessageCreated(req, savedMsg, parts);
         }
 
         for (LlmInputItem outItem : response.outputItems()) {
@@ -360,7 +332,7 @@ public final class AgentLoopEngine {
             String searchText = ContextItemCodec.extractSearchText(outItem);
             toPersist.add(new NewContextItem(
                     req.userId(),
-                    req.conversationId(),
+                    req.assistantId(),
                     req.runId(),
                     epoch,
                     req.stepNo(),
@@ -377,7 +349,7 @@ public final class AgentLoopEngine {
             String payload = codec.encode(outputItem);
             toPersist.add(new NewContextItem(
                     req.userId(),
-                    req.conversationId(),
+                    req.assistantId(),
                     req.runId(),
                     epoch,
                     req.stepNo(),
@@ -429,9 +401,10 @@ public final class AgentLoopEngine {
                     long startMs = System.currentTimeMillis();
                     ToolExecContext execCtx = new ToolExecContext(
                             req.userId(),
-                            req.conversationId(),
+                            req.assistantId(),
                             req.rootRunId(),
                             req.runId(),
+                            req.depth(),
                             epoch,
                             req.stepNo(),
                             toolCallId,
@@ -472,6 +445,59 @@ public final class AgentLoopEngine {
         return results;
     }
 
+    private String resolveInstructions(AgentStepRequest req, Assistant assistant) {
+        if (!req.instructions().isBlank()) {
+            return req.instructions();
+        }
+        if (!assistant.systemPrompt().isBlank()) {
+            return assistant.systemPrompt();
+        }
+        return DEFAULT_INSTRUCTIONS;
+    }
+
+    private String extractUserTimezone(UserAccount user) {
+        if (user == null || user.settingsJson() == null) {
+            return "Asia/Shanghai";
+        }
+        try {
+            JsonNode node = mapper.readTree(user.settingsJson().raw());
+            JsonNode tz = node.get("timezone");
+            if (tz != null && !tz.isNull() && !tz.asString().isBlank()) {
+                return tz.asString().trim();
+            }
+        } catch (RuntimeException ignored) {
+        }
+        return "Asia/Shanghai";
+    }
+
+    private ReasoningEffort extractReasoningEffort(JsonObject modelConfig) {
+        if (modelConfig == null) {
+            return ReasoningEffort.MEDIUM;
+        }
+        try {
+            JsonNode node = mapper.readTree(modelConfig.raw());
+            JsonNode eff = node.get("reasoningEffort");
+            if (eff == null || eff.isNull()) {
+                eff = node.get("reasoning_effort");
+            }
+            if (eff != null && !eff.isNull() && !eff.asString().isBlank()) {
+                return ReasoningEffort.fromWire(eff.asString());
+            }
+        } catch (RuntimeException ignored) {
+        }
+        return ReasoningEffort.MEDIUM;
+    }
+
+    private static long findLatestInjectedCoreRev(AssembledContext assembled) {
+        long rev = assembled.checkpoint() == null ? 0L : assembled.checkpoint().baselineCoreRev();
+        for (var item : assembled.persistedItems()) {
+            if (item.coreRevInjected() != null && item.coreRevInjected() > rev) {
+                rev = item.coreRevInjected();
+            }
+        }
+        return rev;
+    }
+
     private static boolean shouldPersistReminder(AgentStepRequest req, ReminderOutput reminder) {
         return reminder.injectedCoreRev() != null
                 || !req.steeringMessages().isEmpty()
@@ -484,79 +510,57 @@ public final class AgentLoopEngine {
         return msg != null && msg.toLowerCase(Locale.ROOT).contains("insufficient");
     }
 
-    private void publishStepStarted(AgentStepRequest req) {
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("root_run_id", req.rootRunId().toString());
-        data.put("run_id", req.runId().toString());
-        data.put("parent_run_id", req.parentRunId() == null ? null : req.parentRunId().toString());
-        data.put("agent_role", req.agentRole());
-        data.put("step_no", req.stepNo());
-        eventPublisher.publishRunEvent(req.rootRunId(), RunEventType.RUN_STEP_STARTED, toJson(data));
-    }
-
-    private void publishCompacted(AgentStepRequest req, CompactionResult cr) {
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("run_id", req.runId().toString());
-        data.put("old_epoch", cr.oldEpoch());
-        data.put("new_epoch", cr.newEpoch());
-        data.put("summarized_items", cr.summarizedItems());
-        data.put("retained_items", cr.retainedItems());
-        eventPublisher.publishRunEvent(req.rootRunId(), RunEventType.RUN_COMPACTED, toJson(data));
-    }
-
-    private void publishDelta(AgentStepRequest req, RunEventType type, String delta) {
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("root_run_id", req.rootRunId().toString());
-        data.put("run_id", req.runId().toString());
-        data.put("agent_role", req.agentRole());
-        data.put("delta", delta);
-        eventPublisher.publishRunEvent(req.rootRunId(), type, toJson(data));
+    private void publishStatus(AgentStepRequest req, AssistantStatus status) {
+        if (req.depth() > 0) {
+            return;
+        }
+        wsPublisher.publishToUser(
+                req.userId(),
+                req.assistantId(),
+                WsEventType.ASSISTANT_STATUS,
+                toJson(Map.of("status", status.wireValue())));
     }
 
     private void publishToolStarted(AgentStepRequest req, UUID toolCallId, LlmInputItem call) {
         Map<String, Object> data = new LinkedHashMap<>();
-        data.put("root_run_id", req.rootRunId().toString());
-        data.put("run_id", req.runId().toString());
-        data.put("agent_role", req.agentRole());
-        data.put("tool_call_id", toolCallId.toString());
-        data.put("parent_tool_call_id", null);
-        data.put("tool_name", call.name());
-        data.put("arguments_preview", preview(call.arguments(), 240));
-        eventPublisher.publishRunEvent(req.rootRunId(), RunEventType.RUN_TOOL_STARTED, toJson(data));
+        data.put("runId", req.runId().toString());
+        data.put("toolCallId", toolCallId.toString());
+        data.put("toolName", call.name());
+        wsPublisher.publishToUser(req.userId(), req.assistantId(), WsEventType.RUN_TOOL_STARTED, toJson(data));
     }
 
     private void publishToolFinished(
             AgentStepRequest req, UUID toolCallId, LlmInputItem call, ToolResult result, long durationMs) {
         Map<String, Object> data = new LinkedHashMap<>();
-        data.put("root_run_id", req.rootRunId().toString());
-        data.put("run_id", req.runId().toString());
-        data.put("agent_role", req.agentRole());
-        data.put("tool_call_id", toolCallId.toString());
-        data.put("tool_name", call.name());
+        data.put("runId", req.runId().toString());
+        data.put("toolCallId", toolCallId.toString());
+        data.put("toolName", call.name());
         data.put("status", result.error() ? "failed" : "succeeded");
-        data.put("duration_ms", durationMs);
-        data.put("result_preview", preview(result.output(), 240));
-        eventPublisher.publishRunEvent(req.rootRunId(), RunEventType.RUN_TOOL_FINISHED, toJson(data));
+        data.put("durationMs", durationMs);
+        wsPublisher.publishToUser(req.userId(), req.assistantId(), WsEventType.RUN_TOOL_FINISHED, toJson(data));
     }
 
-    private void publishMessageCompleted(AgentStepRequest req, Message msg, List<Map<String, Object>> parts) {
+    private void publishMessageCreated(AgentStepRequest req, AssistantMessage msg, List<Map<String, Object>> parts) {
         Map<String, Object> data = new LinkedHashMap<>();
-        data.put("run_id", req.runId().toString());
-        data.put("message_id", msg.id().toString());
+        data.put("id", msg.id().toString());
+        data.put("userId", msg.userId().toString());
+        data.put("assistantId", msg.assistantId().toString());
         data.put("seq", msg.seq());
+        data.put("clientMsgId", msg.clientMsgId());
+        data.put("role", msg.role().wireValue());
+        data.put("senderType", msg.senderType().wireValue());
+        data.put("runId", msg.runId() == null ? null : msg.runId().toString());
+        data.put("toolCallId", msg.toolCallId() == null ? null : msg.toolCallId().toString());
+        data.put("contentText", msg.contentText());
         data.put("parts", parts);
-        eventPublisher.publishRunEvent(req.rootRunId(), RunEventType.RUN_MESSAGE_COMPLETED, toJson(data));
+        data.put("replyToSeq", msg.replyToSeq());
+        data.put("createdAt", msg.createdAt().toString());
+        data.put("updatedAt", msg.updatedAt().toString());
+        wsPublisher.publishToUser(req.userId(), req.assistantId(), WsEventType.MESSAGE_CREATED, toJson(data));
     }
 
     private String toJson(Object obj) {
         return mapper.writeValueAsString(obj);
-    }
-
-    private static String preview(String s, int maxLen) {
-        if (s == null) {
-            return "";
-        }
-        return s.length() <= maxLen ? s : s.substring(0, maxLen) + "...";
     }
 
     private record ExecutedToolCall(UUID toolCallId, LlmInputItem call, ToolResult result, long durationMs) {

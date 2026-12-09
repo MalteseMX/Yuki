@@ -42,7 +42,7 @@ public final class ReminderBuilder {
 
         Long injectedCoreRev = null;
         Optional<CoreMemoryDelta> maybeDelta = coreMemoryDeltaProvider.loadDelta(
-                input.userId(), input.lastInjectedCoreRev());
+                input.userId(), input.assistantId(), input.lastInjectedCoreRev());
         if (maybeDelta.isPresent()) {
             CoreMemoryDelta delta = maybeDelta.get();
             if (delta.hasContent()) {

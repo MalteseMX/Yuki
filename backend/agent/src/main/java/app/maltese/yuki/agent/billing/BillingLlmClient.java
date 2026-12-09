@@ -13,14 +13,12 @@ import org.slf4j.LoggerFactory;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
  * {@link LlmClient} decorator enforcing TCC credit reservation before billable upstream LLM calls,
  * exact micro-USD settlement upon completion, and immediate release on upstream failure.
- *
- * <p>Internal maintenance calls ({@code billable=false}: compact, reviewer, curator) bypass user
- * balance holds so platform operations never stall on low balances.
  */
 public final class BillingLlmClient implements LlmClient {
 
@@ -54,6 +52,7 @@ public final class BillingLlmClient implements LlmClient {
         String reserveKey = "llm:reserve:" + request.idempotencyKey();
         CreditReservation reservation = creditService.reserveForLlm(
                 request.userId(),
+                request.assistantId(),
                 reserveKey,
                 request.runId(),
                 request.model(),
@@ -72,14 +71,16 @@ public final class BillingLlmClient implements LlmClient {
             throw ex;
         }
 
-        Map<String, Object> meta = new LinkedHashMap<>();
-        meta.put("model", request.model());
-        meta.put("response_id", response.responseId());
-        meta.put("input_tokens", response.usage().inputTokens());
-        meta.put("cached_tokens", response.usage().cachedTokens());
-        meta.put("output_tokens", response.usage().outputTokens());
-        meta.put("reasoning_tokens", response.usage().reasoningTokens());
-        String metaJson = mapper.writeValueAsString(meta);
+        Map<String, Object> usageLine = new LinkedHashMap<>();
+        usageLine.put("meter", "llm_tokens");
+        usageLine.put("quantity", response.usage().totalTokens());
+        usageLine.put("unitSize", 1_000_000L);
+        usageLine.put("usdMicrosPerUnit", 0L);
+        usageLine.put("usdMicros", creditService.calculateActualCost(request.model(), response.usage()).micros());
+        usageLine.put("dimensions", Map.of(
+                "modelId", request.model(),
+                "responseId", response.responseId() == null ? "" : response.responseId()));
+        String usageLinesJson = mapper.writeValueAsString(List.of(usageLine));
 
         creditService.settleLlm(
                 reservation.id(),
@@ -87,7 +88,7 @@ public final class BillingLlmClient implements LlmClient {
                 request.billingSource(),
                 request.model(),
                 response.usage(),
-                metaJson);
+                usageLinesJson);
         return response;
     }
 
