@@ -11,7 +11,7 @@
 
 ## 技术栈与架构红线
 
-- **后端底座**：Java 21（虚拟线程）+ Spring Boot `4.1.1` + Jackson 3（`snake_case` JSON）+ jOOQ `3.21.5`（从真实 PostgreSQL 反向工程）+ Flyway + Testcontainers
+- **后端底座**：Java 21（虚拟线程）+ Spring Boot `4.1.1` + Jackson 3（`camelCase` JSON）+ jOOQ `3.21.5`（从真实 PostgreSQL 反向工程）+ Flyway + Testcontainers
 - **基础设施**：PostgreSQL 17（`wal_level=logical`）+ Debezium CDC（Outbox Event Router）+ Redis 7 + Apache Kafka（KRaft）+ ClickHouse `25.8` + Elasticsearch 8（IK + kNN）+ Temporal + RustFS（S3 兼容）
 - **客户端**：移动端 `frontend/app`（Expo React Native + 原生 VNC 模块）与 Web 端 `frontend/web`（视觉与交互保持一致；当前阶段聚焦后端实现，暂不改动前端 UI）
 - **10 模块严格 DAG**：
@@ -57,7 +57,7 @@
   - [x] Redis + Lua RPM/TPM 双层分布式限流（真实 Redis 7 Testcontainers 已验证）
   - [x] `BillingLlmClient` TCC 预冻结/实结/释放装饰器 + `worker` 超期冻结对账
 - [ ] **对齐 `frontend/app` 认证与计费 REST 契约（`api`）**
-  - [ ] `api` 全局 Jackson 切换为 `snake_case` + 直出资源体与 `{ code, error }` 错误格式 + `GET /healthz`
+  - [ ] `api` 采用默认 `camelCase` JSON + 直出资源体与 `{ code, error }` 错误格式 + `GET /healthz`（同步改造 `frontend/app` 协议字段为 `camelCase`）
   - [ ] 完善 `/api/v1/auth/*` 与 `/api/v1/me/*`（`identifier` 登录、`username` 注册、多设备 Session 管理、TOTP MFA、邮箱验证/找回密码、OAuth 绑定、`/auth/local-key`、`/auth/ws-ticket`、`/devices/{id}/push-token`）
   - [ ] 完善 `/api/v1/credits/account`、`GET /api/v1/credits/summary`（月度每日热力图）与 `GET /api/v1/credits/ledger`
 

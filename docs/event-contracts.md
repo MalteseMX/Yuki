@@ -54,7 +54,7 @@ WSS /api/v1/ws?ticket=<one_time_ticket>
   "id": "evt_...",
   "type": "message.created",
   "ts": "2026-12-15T10:00:00.123Z",
-  "assistant_id": "uuid",
+  "assistantId": "uuid",
   "data": {}
 }
 ```
@@ -64,28 +64,28 @@ WSS /api/v1/ws?ticket=<one_time_ticket>
 | `type` | `data` 字段 | 说明 |
 | :--- | :--- | :--- |
 | `ping` | `{}` | 25s 应用层心跳保活（服务端立即回 `pong`） |
-| `ack_read` | `assistant_id`, `last_read_seq` | 标记当前查看助手已读游标，多端同步未读数 |
+| `ack_read` | `assistantId`, `lastReadSeq` | 标记当前查看助手已读游标，多端同步未读数 |
 
 ### 3.2 服务端下行帧（Server → Client）
 
 | `type` | 核心 `data` 字段 | 说明 |
 | :--- | :--- | :--- |
 | `pong` | `{}` | 心跳响应 |
-| `message.created` | 完整 `Message` 对象（含 `id`, `seq`, `client_msg_id`, `role`, `sender_type`, `content_text`, `parts`, `reply_to_seq`, `created_at`） | 用户发消息多端回显，或助手调用 `send_message` 工具发送的新气泡消息 |
+| `message.created` | 完整 `Message` 对象（含 `id`, `seq`, `clientMsgId`, `role`, `senderType`, `contentText`, `parts`, `replyToSeq`, `createdAt`） | 用户发消息多端回显，或助手调用 `send_message` 工具发送的新气泡消息 |
 | `assistant.status` | `status`（`idle` / `typing` / `running_tool` / `compacting`） | 助手实时状态指示 |
-| `assistant.unread_updated` | `unread_count`, `last_read_seq` | 某设备已读后同步给该用户其他在线设备 |
+| `assistant.unread_updated` | `unreadCount`, `lastReadSeq` | 某设备已读后同步给该用户其他在线设备 |
 | `assistant.deleted` | `{}` | 助手被删除时通知各端移除本地缓存 |
-| `run.started` | `run_id`, `trigger_type` | 主运行启动 |
-| `run.tool.started` | `run_id`, `tool_call_id`, `tool_name` | 工具调用开始 |
-| `run.tool.finished` | `run_id`, `tool_call_id`, `tool_name`, `status`, `duration_ms` | 工具调用结束 |
-| `subagent.started` | `root_run_id`, `run_id`, `task_summary` | 临时 Sub-Agent 子分身启动 |
-| `subagent.completed` | `root_run_id`, `run_id`, `status`, `summary` | 临时 Sub-Agent 子分身完成 |
-| `run.completed` | `run_id`, `usage` | 运行正常完成 |
-| `run.failed` | `run_id`, `code`, `error` | 运行异常终止（含余额不足等） |
-| `run.cancelled` | `run_id` | 用户主动取消完成 |
-| `run.force_stopped` | `run_id`, `reason` | 达到步数硬上限强制结束 |
+| `run.started` | `runId`, `triggerType` | 主运行启动 |
+| `run.tool.started` | `runId`, `toolCallId`, `toolName` | 工具调用开始 |
+| `run.tool.finished` | `runId`, `toolCallId`, `toolName`, `status`, `durationMs` | 工具调用结束 |
+| `subagent.started` | `rootRunId`, `runId`, `taskSummary` | 临时 Sub-Agent 子分身启动 |
+| `subagent.completed` | `rootRunId`, `runId`, `status`, `summary` | 临时 Sub-Agent 子分身完成 |
+| `run.completed` | `runId`, `usage` | 运行正常完成 |
+| `run.failed` | `runId`, `code`, `error` | 运行异常终止（含余额不足等） |
+| `run.cancelled` | `runId` | 用户主动取消完成 |
+| `run.force_stopped` | `runId`, `reason` | 达到步数硬上限强制结束 |
 
-断线重连后，客户端自动调用 `GET /api/v1/sync/delta?cursors={assistant_id}:{last_seq},...` 补齐离线期间遗漏的全部 `messages`，确保最终一致、零丢消息。
+断线重连后，客户端自动调用 `GET /api/v1/sync/delta?cursors={assistantId}:{lastSeq},...` 补齐离线期间遗漏的全部 `messages`，确保最终一致、零丢消息。
 
 ---
 

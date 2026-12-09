@@ -3,7 +3,7 @@
 所有业务接口统一挂载在 `/api/v1` 前缀下，健康检查挂载在 `GET /healthz`。
 
 ### 序列化与错误约定
-- **字段命名**：JSON 请求体与响应体统一采用 **`snake_case`**；
+- **字段命名**：JSON 请求体、响应体及查询参数统一采用 **`camelCase`**（与 Spring Boot 4 / Jackson 3 默认策略及 TypeScript 习惯一致）；
 - **成功响应**：直接返回资源对象，集合列表返回 `{ "items": [...] }`；无内容返回 HTTP `204 No Content`；
 - **错误响应**：返回标准 HTTP 状态码（`400`/`401`/`402`/`403`/`404`/`409`/`413`/`429`/`501`/`500`）与统一错误体：
   ```json
@@ -16,45 +16,45 @@
 ---
 
 ## 1. 认证、安全与设备（`/api/v1/auth`, `/api/v1/me`, `/api/v1/devices`）
-- `POST /api/v1/auth/register` — 邮箱 + 用户名注册（含 `device_id`, `device_name`, `platform`, `timezone`），返回 `AuthTokens`（含 `access_token`, `refresh_token`, `expires_at`, `user`, `local_db_key`）
-- `POST /api/v1/auth/login` — 邮箱或用户名登录（`identifier`, `password`, 设备信息）；开启 TOTP 时返回 `{ mfa_required: true, mfa_token }`
-- `POST /api/v1/auth/refresh` — 轮换 Refresh Token 并签发新 `AuthTokens`
+- `POST /api/v1/auth/register` — 邮箱 + 用户名注册（含 `displayName`, `deviceId`, `deviceName`, `platform`, `timezone`），返回 `AuthTokens`（含 `accessToken`, `refreshToken`, `expiresAt`, `user`, `localDbKey`）
+- `POST /api/v1/auth/login` — 邮箱或用户名登录（`identifier`, `password`, 设备信息）；开启 TOTP 时返回 `{ mfaRequired: true, mfaToken }`
+- `POST /api/v1/auth/refresh` — 轮换 Refresh Token（`{ refreshToken }`）并签发新 `AuthTokens`
 - `POST /api/v1/auth/logout` — 吊销当前设备 Session
-- `POST /api/v1/auth/mfa/verify` — 验证 TOTP 验证码或恢复码完成登录
-- `POST /api/v1/auth/password/forgot` / `POST /api/v1/auth/password/reset` — 找回与重置密码
+- `POST /api/v1/auth/mfa/verify` — 验证 TOTP 验证码或恢复码（`mfaToken`, `code`, 设备信息）完成登录
+- `POST /api/v1/auth/password/forgot` / `POST /api/v1/auth/password/reset` — 找回与重置密码（`email`, `code`, `newPassword`）
 - `POST /api/v1/auth/email/resend` / `POST /api/v1/auth/email/verify` — 邮箱验证
-- `GET /api/v1/auth/oauth/providers` / `GET /api/v1/auth/oauth/{provider}/start` / `POST /api/v1/auth/oauth/exchange` — 第三方 OAuth 登录
-- `GET /api/v1/auth/local-key` — 获取端侧加密数据库密钥（64 位十六进制）
-- `POST /api/v1/auth/ws-ticket` — 签发 60 秒一次性 WebSocket 握手票据 `{ ticket, expires_at }`
+- `GET /api/v1/auth/oauth/providers` / `GET /api/v1/auth/oauth/{provider}/start?redirectUri=` / `POST /api/v1/auth/oauth/exchange` — 第三方 OAuth 登录
+- `GET /api/v1/auth/local-key` — 获取端侧加密数据库密钥 `{ localDbKey }`（64 位十六进制）
+- `POST /api/v1/auth/ws-ticket` — 签发 60 秒一次性 WebSocket 握手票据 `{ ticket, expiresAt }`
 - `GET /api/v1/me` / `PATCH /api/v1/me` / `DELETE /api/v1/me` — 个人信息、偏好设置与注销账号
-- `POST /api/v1/me/password` — 修改密码
-- `POST /api/v1/me/totp/setup` / `enable` / `disable` — TOTP 两步验证管理
+- `POST /api/v1/me/password` — 修改密码（`currentPassword`, `newPassword`）
+- `POST /api/v1/me/totp/setup` / `enable` / `disable` — TOTP 两步验证管理（`otpauthUri`, `recoveryCodes`）
 - `GET /api/v1/me/sessions` / `DELETE /api/v1/me/sessions/{id}` / `POST /api/v1/me/sessions/revoke-others` — 多端登录设备管理
-- `GET /api/v1/me/identities` / `GET /api/v1/me/identities/{provider}/start` / `DELETE /api/v1/me/identities/{provider}` — 第三方账号绑定管理
+- `GET /api/v1/me/identities` / `GET /api/v1/me/identities/{provider}/start?redirectUri=` / `DELETE /api/v1/me/identities/{provider}` — 第三方账号绑定管理
 - `GET /api/v1/interests` — 获取引导兴趣主题列表
-- `PUT /api/v1/devices/{deviceId}/push-token` — 上报或更新移动端 Push Token
+- `PUT /api/v1/devices/{deviceId}/push-token` — 上报或更新移动端 Push Token（`{ pushToken }`）
 
 ---
 
 ## 2. 增量同步与实时 WebSocket（`/api/v1/sync`, `/api/v1/ws`）
-- `GET /api/v1/sync/bootstrap` — 首次启动拉取 `{ server_time, assistants }`（含每助手最新消息、未读数与实时状态）
-- `GET /api/v1/sync/delta?cursors={assistant_id}:{seq},...&limit=100` — 按各助手游标拉取断线期间漏收增量 `{ deltas: [{ assistant_id, last_seq, last_read_seq, unread_count, messages }] }`
+- `GET /api/v1/sync/bootstrap` — 首次启动拉取 `{ serverTime, assistants }`（含每助手最新消息、未读数与实时状态）
+- `GET /api/v1/sync/delta?cursors={assistantId}:{seq},...&limit=100` — 按各助手游标拉取断线期间漏收增量 `{ deltas: [{ assistantId, lastSeq, lastReadSeq, unreadCount, messages }] }`
 - `GET /api/v1/ws?ticket=...` — 升级为 WebSocket 长连接，收发实时事件帧（详见 [event-contracts.md](./event-contracts.md)）
 
 ---
 
 ## 3. 助手模板与多助手管理（`/api/v1/assistant-templates`, `/api/v1/assistants`）
 - `GET /api/v1/assistant-templates` — 列出系统内置助手模板 `{ items }`
-- `GET /api/v1/assistants?include_archived=false` — 列出当前用户的全部助手 `{ items }`
-- `POST /api/v1/assistants` — 创建新助手（可传 `template_id`、`name`、`bio`、`system_prompt`、`model_config`、`tool_config`、`pinned`）
+- `GET /api/v1/assistants?includeArchived=false` — 列出当前用户的全部助手 `{ items }`
+- `POST /api/v1/assistants` — 创建新助手（可传 `templateId`、`name`、`bio`、`systemPrompt`、`modelConfig`、`toolConfig`、`pinned`）
 - `GET /api/v1/assistants/{id}` / `PATCH /api/v1/assistants/{id}` / `DELETE /api/v1/assistants/{id}` — 查询、更新或软删助手
 
 ---
 
 ## 4. 消息、已读状态与运行控制
-- `GET /api/v1/assistants/{id}/messages?before_seq=&after_seq=&limit=` — 按 `seq` 分页拉取助手时间线消息 `{ items }`
-- `POST /api/v1/assistants/{id}/messages` — 发送用户消息（`client_msg_id`, `content_text`, `parts`, `reply_to_seq`），同事务落库并通过 Debezium Outbox 派发至 Temporal `AssistantLoopWorkflow`，返回持久化后的 `Message`
-- `POST /api/v1/assistants/{id}/read` — 上报已读游标 `{ last_read_seq }`，返回 `{ last_read_seq, unread_count }` 并广播 `assistant.unread_updated`
+- `GET /api/v1/assistants/{id}/messages?beforeSeq=&afterSeq=&limit=` — 按 `seq` 分页拉取助手时间线消息 `{ items }`
+- `POST /api/v1/assistants/{id}/messages` — 发送用户消息（`clientMsgId`, `contentText`, `parts`, `replyToSeq`），同事务落库并通过 Debezium Outbox 派发至 Temporal `AssistantLoopWorkflow`，返回持久化后的 `Message`
+- `POST /api/v1/assistants/{id}/read` — 上报已读游标 `{ lastReadSeq }`，返回 `{ lastReadSeq, unreadCount }` 并广播 `assistant.unread_updated`
 - `POST /api/v1/runs/{runId}/cancel` — 取消运行中的 Agent Run（写 Redis 快通道标志 + Outbox 通知 Temporal 取消并级联中止所有子分身）
 
 ---
@@ -62,7 +62,7 @@
 ## 5. 定时日程与入站 Webhook
 - **日程（Schedules）**
   - `GET /api/v1/schedules` — 列出用户全部助手的日程 `{ items }`
-  - `GET /api/v1/assistants/{id}/schedules` / `POST /api/v1/assistants/{id}/schedules` — 查询或创建助手日程（`schedule_type: cron/once/interval`, `cron_expr`, `interval_minutes`, `run_at`, `timezone`, `prompt_payload`, `enabled`）
+  - `GET /api/v1/assistants/{id}/schedules` / `POST /api/v1/assistants/{id}/schedules` — 查询或创建助手日程（`scheduleType: cron/once/interval`, `cronExpr`, `intervalMinutes`, `runAt`, `timezone`, `promptPayload`, `enabled`）
   - `PATCH /api/v1/schedules/{scheduleId}` / `DELETE /api/v1/schedules/{scheduleId}` — 更新或删除日程
 - **入站 Webhook（Webhooks）**
   - `GET /api/v1/assistants/{id}/webhooks` / `POST /api/v1/assistants/{id}/webhooks` — 查询或创建助手入站 Webhook（创建时返回一次性明文 `token` 与回调 `path`）
@@ -73,11 +73,11 @@
 
 ## 6. 分助手记忆、媒体资产与扩展工具
 - **分助手热记忆（Core Memory）**
-  - `GET /api/v1/assistants/{id}/core-memory` — 返回该助手的章节树与 `latest_rev`
+  - `GET /api/v1/assistants/{id}/core-memory` — 返回该助手的章节树与 `latestRev`
   - `DELETE /api/v1/assistants/{id}/core-memory/entries/{entryId}` — 删除指定记忆条目
 - **媒体上传与下载**
   - `POST /api/v1/media/presign` / `POST /api/v1/media/uploads` / `POST /api/v1/media/{assetId}/complete` — 申请并完成媒体上传至 RustFS
-  - `GET /api/v1/media/{assetId}/url` — 获取带签名的下载与缩略图地址 `{ asset_id, url, thumbnail_url, expires_at }`
+  - `GET /api/v1/media/{assetId}/url` — 获取带签名的下载与缩略图地址 `{ assetId, url, thumbnailUrl, expiresAt }`
 - **工具清单与个人 MCP 服务**
   - `GET /api/v1/tools` — 列出可用工具清单 `{ items }`
   - `GET /api/v1/mcp-servers` / `POST /api/v1/mcp-servers` / `PATCH /api/v1/mcp-servers/{id}` / `DELETE /api/v1/mcp-servers/{id}` — 管理个人 HTTP MCP 服务
@@ -87,9 +87,9 @@
 ---
 
 ## 7. 计费账本与月度汇总（`/api/v1/credits`）
-- `GET /api/v1/credits/account` — 返回 `{ user_id, balance_usd_micros, reserved_usd_micros, available_usd_micros, status, updated_at }`
-- `GET /api/v1/credits/summary?month=YYYY-MM&tz_offset=480` — 返回当月汇总（`account`, `totals`, 每日 `days` 供月度消费热力图渲染）
-- `GET /api/v1/credits/ledger?month=&tz_offset=&category=&limit=30&offset=0` — 分页不可变账本流水 `{ items }`
+- `GET /api/v1/credits/account` — 返回 `{ userId, balanceUsdMicros, reservedUsdMicros, availableUsdMicros, status, updatedAt }`
+- `GET /api/v1/credits/summary?month=YYYY-MM&tzOffset=480` — 返回当月汇总（`account`, `totals`, 每日 `days` 供月度消费热力图渲染）
+- `GET /api/v1/credits/ledger?month=&tzOffset=&category=&limit=30&offset=0` — 分页不可变账本流水 `{ items }`
 
 ---
 
@@ -107,5 +107,5 @@
 > 当前 Phase 0–7 保持关闭（`yuki.desktop.enabled=false` 时返回 `501 desktop_disabled`），契约与客户端原生 VNC 模块提前对齐：
 
 - `GET /api/v1/assistants/{id}/desktop` — 查询该助手云桌面状态（`DesktopSandbox`）
-- `POST /api/v1/assistants/{id}/desktop/start` — 唤醒或创建云桌面，签发短效票据写入 Redis，返回 `{ desktop, viewer: { rfb_ws_url, control_ws_url, vnc_password, expires_at, runtime_remaining_sec } }`
+- `POST /api/v1/assistants/{id}/desktop/start` — 唤醒或创建云桌面，签发短效票据写入 Redis，返回 `{ desktop, viewer: { rfbWsUrl, controlWsUrl, vncPassword, expiresAt, runtimeRemainingSec } }`
 - `POST /api/v1/assistants/{id}/desktop/pause` — 暂停云桌面并触发快照备份
