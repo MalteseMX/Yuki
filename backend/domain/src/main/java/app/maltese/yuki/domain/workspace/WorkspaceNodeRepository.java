@@ -5,21 +5,22 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Persistence repository for managed workspace directory tree metadata.
+ * Persistence repository for per-assistant managed workspace directory tree metadata.
  */
 public interface WorkspaceNodeRepository {
 
-    Optional<WorkspaceNode> findActiveByPath(UUID userId, String normalizedPath);
+    Optional<WorkspaceNode> findActiveByPath(UUID userId, UUID assistantId, String normalizedPath);
 
-    List<WorkspaceNode> listChildren(UUID userId, String normalizedParentPath);
+    List<WorkspaceNode> listChildren(UUID userId, UUID assistantId, String normalizedParentPath);
 
-    WorkspaceNode upsertDirectory(UUID userId, String normalizedPath);
+    WorkspaceNode upsertDirectory(UUID userId, UUID assistantId, String normalizedPath);
 
     /**
      * Inserts or updates a file node, enforcing optimistic ETag check when {@code expectedEtag} is non-null.
      */
     WorkspaceNode upsertFile(
             UUID userId,
+            UUID assistantId,
             String normalizedPath,
             String mimeType,
             long sizeBytes,
@@ -28,11 +29,11 @@ public interface WorkspaceNodeRepository {
             String storageKey,
             String textPreview);
 
-    int softDeleteSubtree(UUID userId, String normalizedPath);
+    int softDeleteSubtree(UUID userId, UUID assistantId, String normalizedPath);
 
-    List<WorkspaceNode> listSubtree(UUID userId, String normalizedPrefix);
+    List<WorkspaceNode> listSubtree(UUID userId, UUID assistantId, String normalizedPrefix);
 
-    List<WorkspaceNode> searchByPathOrPreview(UUID userId, String query, int limit);
+    List<WorkspaceNode> searchByPathOrPreview(UUID userId, UUID assistantId, String query, int limit);
 
-    WorkspaceNode moveSubtree(UUID userId, String fromPath, String toPath);
+    WorkspaceNode moveSubtree(UUID userId, UUID assistantId, String fromPath, String toPath);
 }

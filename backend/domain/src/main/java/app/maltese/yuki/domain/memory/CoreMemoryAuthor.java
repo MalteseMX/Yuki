@@ -6,8 +6,7 @@ import app.maltese.yuki.domain.shared.WireEnums;
 public enum CoreMemoryAuthor implements WireEnum {
     MAIN_AGENT("main_agent"),
     MEMORY_CURATOR("memory_curator"),
-    USER("user"),
-    WORKSPACE_SYNC("workspace_sync");
+    USER("user");
 
     private final String wireValue;
 

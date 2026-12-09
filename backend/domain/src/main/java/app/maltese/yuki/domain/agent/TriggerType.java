@@ -7,6 +7,7 @@ public enum TriggerType implements WireEnum {
     USER_MESSAGE("user_message"),
     SCHEDULE("schedule"),
     WEBHOOK("webhook"),
+    PROACTIVE("proactive"),
     SUBAGENT("subagent");
 
     private final String wireValue;

@@ -1,7 +1,8 @@
 package app.maltese.yuki.domain.shared;
 
 /**
- * Platform invariants for context budgeting, synchronous compaction, and soft step warnings.
+ * Platform invariants for context budgeting, synchronous compaction, message coalescing,
+ * and sub-agent spawning limits.
  */
 public final class PlatformLimits {
 
@@ -10,7 +11,8 @@ public final class PlatformLimits {
     public static final double DEFAULT_COMPACT_RATIO = 0.80;
     public static final int DEFAULT_SOFT_STEP_WARN = 500;
     public static final int DEFAULT_HARD_STEP_GRACE = 50;
-    public static final int MAX_DELEGATION_DEPTH = 2;
+    public static final int DEFAULT_COALESCE_MS = 1_500;
+    public static final int MAX_SUBAGENT_DEPTH = 1;
 
     private PlatformLimits() {
     }

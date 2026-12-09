@@ -8,7 +8,7 @@ import java.util.UUID;
 public record ToolCallRecord(
         UUID id,
         UUID userId,
-        UUID conversationId,
+        UUID assistantId,
         UUID runId,
         int epoch,
         int stepNo,
@@ -29,7 +29,7 @@ public record ToolCallRecord(
     public ToolCallRecord {
         DomainPreconditions.requireNonNull(id, "id");
         DomainPreconditions.requireNonNull(userId, "userId");
-        DomainPreconditions.requireNonNull(conversationId, "conversationId");
+        DomainPreconditions.requireNonNull(assistantId, "assistantId");
         DomainPreconditions.requireNonNull(runId, "runId");
         DomainPreconditions.requirePositive(epoch, "epoch");
         DomainPreconditions.requireNonNegative(stepNo, "stepNo");

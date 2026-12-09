@@ -9,24 +9,40 @@ import java.util.UUID;
 public record UserAccount(
         UUID id,
         String email,
+        String username,
         String passwordHash,
         String displayName,
-        String timezone,
+        UUID avatarAssetId,
         AccountStatus status,
+        Instant emailVerifiedAt,
+        String totpSecretEnc,
+        boolean totpEnabled,
+        String localDbKeyEnc,
         JsonObject settingsJson,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        Instant deletedAt
 ) {
 
     public UserAccount {
         DomainPreconditions.requireNonNull(id, "id");
         DomainPreconditions.requireNonBlank(email, "email");
-        DomainPreconditions.requireNonBlank(passwordHash, "passwordHash");
-        DomainPreconditions.requireNonNull(displayName, "displayName");
-        DomainPreconditions.requireNonBlank(timezone, "timezone");
+        DomainPreconditions.requireNonBlank(username, "username");
+        passwordHash = passwordHash == null ? "" : passwordHash;
+        displayName = displayName == null ? "" : displayName;
         DomainPreconditions.requireNonNull(status, "status");
-        DomainPreconditions.requireNonNull(settingsJson, "settingsJson");
+        totpSecretEnc = totpSecretEnc == null ? "" : totpSecretEnc;
+        localDbKeyEnc = localDbKeyEnc == null ? "" : localDbKeyEnc;
+        settingsJson = settingsJson == null ? JsonObject.EMPTY_OBJECT : settingsJson;
         DomainPreconditions.requireNonNull(createdAt, "createdAt");
         DomainPreconditions.requireNonNull(updatedAt, "updatedAt");
+    }
+
+    public boolean hasPassword() {
+        return !passwordHash.isBlank();
+    }
+
+    public boolean isEmailVerified() {
+        return emailVerifiedAt != null;
     }
 }

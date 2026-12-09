@@ -7,7 +7,7 @@ import java.util.UUID;
 public record NewToolCall(
         UUID id,
         UUID userId,
-        UUID conversationId,
+        UUID assistantId,
         UUID runId,
         int epoch,
         int stepNo,
@@ -21,7 +21,7 @@ public record NewToolCall(
     public NewToolCall {
         id = id == null ? UUID.randomUUID() : id;
         DomainPreconditions.requireNonNull(userId, "userId");
-        DomainPreconditions.requireNonNull(conversationId, "conversationId");
+        DomainPreconditions.requireNonNull(assistantId, "assistantId");
         DomainPreconditions.requireNonNull(runId, "runId");
         DomainPreconditions.requirePositive(epoch, "epoch");
         DomainPreconditions.requireNonNegative(stepNo, "stepNo");

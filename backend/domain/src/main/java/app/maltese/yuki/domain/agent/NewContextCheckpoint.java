@@ -6,7 +6,7 @@ import java.util.UUID;
 
 public record NewContextCheckpoint(
         UUID userId,
-        UUID conversationId,
+        UUID assistantId,
         int epoch,
         String summaryText,
         String coreBaselineSnapshot,
@@ -18,7 +18,7 @@ public record NewContextCheckpoint(
 
     public NewContextCheckpoint {
         DomainPreconditions.requireNonNull(userId, "userId");
-        DomainPreconditions.requireNonNull(conversationId, "conversationId");
+        DomainPreconditions.requireNonNull(assistantId, "assistantId");
         DomainPreconditions.requirePositive(epoch, "epoch");
         summaryText = summaryText == null ? "" : summaryText;
         coreBaselineSnapshot = coreBaselineSnapshot == null ? "" : coreBaselineSnapshot;

@@ -9,6 +9,7 @@ import java.util.UUID;
 public record WorkspaceNode(
         UUID id,
         UUID userId,
+        UUID assistantId,
         String path,
         String parentPath,
         String name,
@@ -26,6 +27,7 @@ public record WorkspaceNode(
     public WorkspaceNode {
         DomainPreconditions.requireNonNull(id, "id");
         DomainPreconditions.requireNonNull(userId, "userId");
+        DomainPreconditions.requireNonNull(assistantId, "assistantId");
         path = PathNormalizer.normalizeNonRoot(path);
         parentPath = PathNormalizer.normalizeAllowRoot(parentPath);
         DomainPreconditions.requireNonBlank(name, "name");

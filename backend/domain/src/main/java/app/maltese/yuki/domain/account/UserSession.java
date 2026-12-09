@@ -9,8 +9,11 @@ public record UserSession(
         UUID id,
         UUID userId,
         String refreshTokenHash,
-        String deviceInfo,
+        String deviceId,
+        String deviceName,
+        DevicePlatform platform,
         Instant expiresAt,
+        Instant lastSeenAt,
         Instant revokedAt,
         Instant createdAt
 ) {
@@ -19,8 +22,11 @@ public record UserSession(
         DomainPreconditions.requireNonNull(id, "id");
         DomainPreconditions.requireNonNull(userId, "userId");
         DomainPreconditions.requireNonBlank(refreshTokenHash, "refreshTokenHash");
-        deviceInfo = deviceInfo == null ? "" : deviceInfo;
+        deviceId = deviceId == null ? "" : deviceId;
+        deviceName = deviceName == null ? "" : deviceName;
+        DomainPreconditions.requireNonNull(platform, "platform");
         DomainPreconditions.requireNonNull(expiresAt, "expiresAt");
+        DomainPreconditions.requireNonNull(lastSeenAt, "lastSeenAt");
         DomainPreconditions.requireNonNull(createdAt, "createdAt");
     }
 

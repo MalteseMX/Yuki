@@ -3,18 +3,18 @@ package app.maltese.yuki.common.kafka;
 import java.util.UUID;
 
 /**
- * Deterministic Kafka partition key builders to preserve ordering per conversation or user.
+ * Deterministic Kafka partition key builders to preserve ordering per assistant or user.
  */
 public final class KafkaPartitionKeys {
 
     private KafkaPartitionKeys() {
     }
 
-    public static String forConversation(UUID conversationId) {
-        if (conversationId == null) {
-            throw new IllegalArgumentException("conversationId must not be null");
+    public static String forAssistant(UUID assistantId) {
+        if (assistantId == null) {
+            throw new IllegalArgumentException("assistantId must not be null");
         }
-        return conversationId.toString();
+        return assistantId.toString();
     }
 
     public static String forUser(UUID userId) {

@@ -1,6 +1,7 @@
 package app.maltese.yuki.domain.shared;
 
 import app.maltese.yuki.domain.billing.CreditAccount;
+import app.maltese.yuki.domain.billing.CreditAccountStatus;
 import app.maltese.yuki.domain.workspace.WorkspaceNode;
 import app.maltese.yuki.domain.workspace.WorkspaceNodeType;
 import org.junit.jupiter.api.Test;
@@ -21,8 +22,15 @@ class DomainValueObjectsTests {
         assertThat(balance.minus(reserved).micros()).isEqualTo(9_750_000L);
 
         CreditAccount account = new CreditAccount(
-                UUID.randomUUID(), balance, reserved, false, Instant.now());
+                UUID.randomUUID(),
+                balance,
+                reserved,
+                CreditAccountStatus.ACTIVE,
+                "",
+                null,
+                Instant.now());
         assertThat(account.available()).isEqualTo(Money.ofMicros(9_750_000L));
+        assertThat(account.isFrozen()).isFalse();
     }
 
     @Test
@@ -30,6 +38,8 @@ class DomainValueObjectsTests {
         assertThat(PlatformLimits.compactThresholdTokens(1_000_000, 0.80)).isEqualTo(800_000);
         assertThat(PlatformLimits.shouldCompact(799_999, 1_000_000, 0.80)).isFalse();
         assertThat(PlatformLimits.shouldCompact(800_000, 1_000_000, 0.80)).isTrue();
+        assertThat(PlatformLimits.MAX_SUBAGENT_DEPTH).isEqualTo(1);
+        assertThat(PlatformLimits.DEFAULT_COALESCE_MS).isEqualTo(1_500);
     }
 
     @Test
@@ -45,6 +55,7 @@ class DomainValueObjectsTests {
         WorkspaceNode node = new WorkspaceNode(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
+                UUID.randomUUID(),
                 "/research-notes/plan.md",
                 "/research-notes/",
                 "plan.md",
@@ -53,7 +64,7 @@ class DomainValueObjectsTests {
                 128,
                 "etag-1",
                 1,
-                "users/1/plan.md",
+                "assistants/1/plan.md",
                 "# Plan",
                 now,
                 now);
@@ -61,6 +72,7 @@ class DomainValueObjectsTests {
         assertThat(node.parentPath()).isEqualTo("research-notes");
 
         assertThatThrownBy(() -> new WorkspaceNode(
+                UUID.randomUUID(),
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 "../escape.txt",

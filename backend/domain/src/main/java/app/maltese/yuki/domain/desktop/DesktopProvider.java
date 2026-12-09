@@ -6,7 +6,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Reserved Phase 8 cloud desktop provider port (decoupled from hot-path desktop-gateway).
+ * Reserved Phase 8 per-assistant cloud desktop provider port (decoupled from hot-path desktop-gateway).
  */
 public interface DesktopProvider {
 
@@ -15,7 +15,8 @@ public interface DesktopProvider {
             Instant expiresAt,
             String rfbWsUrl,
             String controlWsUrl,
-            String vncPassword
+            String vncPassword,
+            long runtimeRemainingSec
     ) {
         public ViewerTicket {
             DomainPreconditions.requireNonNull(protocol, "protocol");
@@ -23,10 +24,11 @@ public interface DesktopProvider {
             DomainPreconditions.requireNonBlank(rfbWsUrl, "rfbWsUrl");
             DomainPreconditions.requireNonBlank(controlWsUrl, "controlWsUrl");
             DomainPreconditions.requireNonBlank(vncPassword, "vncPassword");
+            DomainPreconditions.requireNonNegative(runtimeRemainingSec, "runtimeRemainingSec");
         }
     }
 
     boolean isEnabled();
 
-    ViewerTicket issueViewerTicket(UUID userId);
+    ViewerTicket issueViewerTicket(UUID userId, UUID assistantId);
 }

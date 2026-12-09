@@ -1,5 +1,8 @@
 package app.maltese.yuki.common.event;
 
+import app.maltese.yuki.common.kafka.KafkaConsumerGroups;
+import app.maltese.yuki.common.kafka.KafkaPartitionKeys;
+import app.maltese.yuki.common.kafka.KafkaTopics;
 import app.maltese.yuki.common.logging.LogContext;
 import app.maltese.yuki.common.logging.LogFields;
 import app.maltese.yuki.common.pagination.PageRequest;
@@ -24,12 +27,15 @@ class CommonContractsTests {
         MDC.put(LogFields.REQUEST_ID, "outer-req");
         try (LogContext ignored = LogContext.open(Map.of(
                 LogFields.REQUEST_ID, "inner-req",
-                LogFields.USER_ID, "u-1"))) {
+                LogFields.USER_ID, "u-1",
+                LogFields.ASSISTANT_ID, "a-1"))) {
             assertThat(MDC.get(LogFields.REQUEST_ID)).isEqualTo("inner-req");
             assertThat(MDC.get(LogFields.USER_ID)).isEqualTo("u-1");
+            assertThat(MDC.get(LogFields.ASSISTANT_ID)).isEqualTo("a-1");
         }
         assertThat(MDC.get(LogFields.REQUEST_ID)).isEqualTo("outer-req");
         assertThat(MDC.get(LogFields.USER_ID)).isNull();
+        assertThat(MDC.get(LogFields.ASSISTANT_ID)).isNull();
         MDC.clear();
     }
 
@@ -37,13 +43,28 @@ class CommonContractsTests {
     void redisKeysBuildNamespacedKeysAndRejectColons() {
         RedisKeys keys = RedisKeys.of("dev");
         UUID id = UUID.randomUUID();
-        assertThat(keys.runStream(id)).isEqualTo("yuki:dev:stream:run:" + id);
-        assertThat(keys.userStream(id)).isEqualTo("yuki:dev:stream:user:" + id);
+        assertThat(keys.wsTicket("tkt123")).isEqualTo("yuki:dev:ws:ticket:tkt123");
+        assertThat(keys.wsUserChannel(id)).isEqualTo("yuki:dev:ws:user:" + id);
         assertThat(keys.runCancelFlag(id)).isEqualTo("yuki:dev:cancel:run:" + id);
         assertThat(keys.dispatchDedup(id)).isEqualTo("yuki:dev:dedup:dispatch:" + id);
         assertThat(keys.desktopTicket("tok123")).isEqualTo("yuki:dev:desktop:ticket:tok123");
+        assertThatThrownBy(() -> keys.wsTicket("bad:ticket"))
+                .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> keys.desktopTicket("bad:token"))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void kafkaTopicsAndPartitionKeysAlignWithMultiAssistantContracts() {
+        UUID assistantId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        assertThat(KafkaTopics.ASSISTANT_DISPATCH).isEqualTo("yuki." + KafkaTopics.AGGREGATE_ASSISTANT_DISPATCH);
+        assertThat(KafkaTopics.MEMORY_INDEX).isEqualTo("yuki." + KafkaTopics.AGGREGATE_MEMORY_INDEX);
+        assertThat(KafkaTopics.PUSH_OUTBOUND).isEqualTo("yuki." + KafkaTopics.AGGREGATE_PUSH_OUTBOUND);
+        assertThat(KafkaConsumerGroups.ASSISTANT_DISPATCHER).isEqualTo("yuki-assistant-dispatcher");
+        assertThat(KafkaConsumerGroups.PUSH_SENDER).isEqualTo("yuki-push-sender");
+        assertThat(KafkaPartitionKeys.forAssistant(assistantId)).isEqualTo(assistantId.toString());
+        assertThat(KafkaPartitionKeys.forUser(userId)).isEqualTo(userId.toString());
     }
 
     @Test
@@ -57,19 +78,16 @@ class CommonContractsTests {
 
         EventEnvelope<String> env = new EventEnvelope<>(
                 UUID.randomUUID(),
-                EventType.MEMORY_INDEX_UPSERT,
+                EventType.ASSISTANT_MESSAGE_CREATED,
                 SchemaVersion.V1,
                 Instant.now(),
                 EventProducer.DEBEZIUM,
                 UUID.randomUUID(),
                 "00-trace",
                 "{}");
-        assertThat(env.eventType().wireValue()).isEqualTo("memory.index.upsert");
-        assertThat(EventType.fromWireValue("memory.index.upsert"))
-                .isEqualTo(EventType.MEMORY_INDEX_UPSERT);
-        assertThat(EventType.fromWireValue("conversation.run.cancel"))
-                .isEqualTo(EventType.CONVERSATION_RUN_CANCEL);
-        assertThat(EventType.fromWireValue("conversation.compact.requested"))
-                .isEqualTo(EventType.CONVERSATION_COMPACT_REQUESTED);
+        assertThat(env.eventType().wireValue()).isEqualTo("assistant.message.created");
+        for (EventType type : EventType.values()) {
+            assertThat(EventType.fromWireValue(type.wireValue())).isEqualTo(type);
+        }
     }
 }

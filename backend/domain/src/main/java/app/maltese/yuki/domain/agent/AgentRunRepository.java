@@ -12,7 +12,7 @@ public interface AgentRunRepository {
 
     Optional<AgentRun> findById(UUID userId, UUID runId);
 
-    Optional<AgentRun> findActiveRootRun(UUID userId, UUID conversationId);
+    Optional<AgentRun> findActiveRootRun(UUID userId, UUID assistantId);
 
     List<AgentRun> listByRootRunId(UUID userId, UUID rootRunId);
 

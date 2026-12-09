@@ -9,9 +9,10 @@ import java.util.UUID;
 public record CreditReservation(
         UUID id,
         UUID userId,
+        UUID assistantId,
         String idempotencyKey,
         UUID runId,
-        String source,
+        CreditSourceType sourceType,
         Money reserved,
         Money settled,
         ReservationStatus status,
@@ -24,7 +25,7 @@ public record CreditReservation(
         DomainPreconditions.requireNonNull(id, "id");
         DomainPreconditions.requireNonNull(userId, "userId");
         DomainPreconditions.requireNonBlank(idempotencyKey, "idempotencyKey");
-        DomainPreconditions.requireNonBlank(source, "source");
+        DomainPreconditions.requireNonNull(sourceType, "sourceType");
         DomainPreconditions.requireNonNull(reserved, "reserved");
         DomainPreconditions.requireNonNull(status, "status");
         DomainPreconditions.requireNonNull(expiresAt, "expiresAt");

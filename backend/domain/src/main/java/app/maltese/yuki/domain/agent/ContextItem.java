@@ -8,7 +8,7 @@ import java.util.UUID;
 public record ContextItem(
         long id,
         UUID userId,
-        UUID conversationId,
+        UUID assistantId,
         UUID runId,
         int epoch,
         int stepNo,
@@ -24,7 +24,7 @@ public record ContextItem(
     public ContextItem {
         DomainPreconditions.requirePositive(id, "id");
         DomainPreconditions.requireNonNull(userId, "userId");
-        DomainPreconditions.requireNonNull(conversationId, "conversationId");
+        DomainPreconditions.requireNonNull(assistantId, "assistantId");
         DomainPreconditions.requirePositive(epoch, "epoch");
         DomainPreconditions.requireNonNegative(stepNo, "stepNo");
         DomainPreconditions.requireNonNull(itemType, "itemType");

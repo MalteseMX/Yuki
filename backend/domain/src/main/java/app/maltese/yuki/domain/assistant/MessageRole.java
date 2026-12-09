@@ -1,4 +1,4 @@
-package app.maltese.yuki.domain.conversation;
+package app.maltese.yuki.domain.assistant;
 
 import app.maltese.yuki.domain.shared.WireEnum;
 import app.maltese.yuki.domain.shared.WireEnums;
@@ -6,7 +6,7 @@ import app.maltese.yuki.domain.shared.WireEnums;
 public enum MessageRole implements WireEnum {
     USER("user"),
     ASSISTANT("assistant"),
-    SYSTEM("system");
+    SYSTEM_EVENT("system_event");
 
     private final String wireValue;
 

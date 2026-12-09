@@ -5,26 +5,26 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * High-level managed workspace filesystem port combining PG metadata, RustFS content storage,
- * optimistic ETag locking, and SSE tree-change notifications.
+ * High-level per-assistant managed workspace filesystem port combining PG metadata, RustFS content storage,
+ * and optimistic ETag locking.
  */
 public interface WorkspaceFileSystem {
 
-    List<WorkspaceTreeNode> listTree(UUID userId, String path, int depth);
+    List<WorkspaceTreeNode> listTree(UUID userId, UUID assistantId, String path, int depth);
 
-    Optional<WorkspaceFileContent> readFile(UUID userId, String path);
+    Optional<WorkspaceFileContent> readFile(UUID userId, UUID assistantId, String path);
 
-    WorkspaceNode writeTextFile(UUID userId, String path, String content, String expectedEtag);
+    WorkspaceNode writeTextFile(UUID userId, UUID assistantId, String path, String content, String expectedEtag);
 
-    WorkspaceNode writeBinaryFile(UUID userId, String path, byte[] bytes, String mimeType, String expectedEtag);
+    WorkspaceNode writeBinaryFile(UUID userId, UUID assistantId, String path, byte[] bytes, String mimeType, String expectedEtag);
 
-    WorkspaceNode mkdir(UUID userId, String path);
+    WorkspaceNode mkdir(UUID userId, UUID assistantId, String path);
 
-    WorkspaceNode move(UUID userId, String fromPath, String toPath);
+    WorkspaceNode move(UUID userId, UUID assistantId, String fromPath, String toPath);
 
-    int delete(UUID userId, String path, boolean recursive);
+    int delete(UUID userId, UUID assistantId, String path, boolean recursive);
 
-    List<WorkspaceSearchHit> search(UUID userId, String query, int limit);
+    List<WorkspaceSearchHit> search(UUID userId, UUID assistantId, String query, int limit);
 
-    List<WorkspaceSearchHit> grep(UUID userId, String pathPrefix, String pattern, int maxMatches);
+    List<WorkspaceSearchHit> grep(UUID userId, UUID assistantId, String pathPrefix, String pattern, int maxMatches);
 }

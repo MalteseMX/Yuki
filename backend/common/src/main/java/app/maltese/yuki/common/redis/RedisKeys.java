@@ -23,20 +23,12 @@ public final class RedisKeys {
         return prefix;
     }
 
-    public String runStream(UUID runId) {
-        return prefix + "stream:run:" + requireId(runId, "runId");
+    public String wsTicket(String ticket) {
+        return prefix + "ws:ticket:" + segment(ticket, "ticket");
     }
 
-    public String userStream(UUID userId) {
-        return prefix + "stream:user:" + requireId(userId, "userId");
-    }
-
-    public String runWakeupChannel() {
-        return prefix + "wakeup:run";
-    }
-
-    public String userWakeupChannel() {
-        return prefix + "wakeup:user";
+    public String wsUserChannel(UUID userId) {
+        return prefix + "ws:user:" + requireId(userId, "userId");
     }
 
     public String runCancelFlag(UUID runId) {

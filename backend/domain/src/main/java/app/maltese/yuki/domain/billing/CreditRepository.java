@@ -3,6 +3,7 @@ package app.maltese.yuki.domain.billing;
 import app.maltese.yuki.domain.shared.Money;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -16,19 +17,43 @@ public interface CreditRepository {
     Optional<CreditAccount> findAccount(UUID userId);
 
     /**
-     * Appends an immutable signed ledger delta (e.g. top-up or manual adjustment).
+     * Appends an immutable signed ledger delta (e.g. grant, top-up, adjustment, or reversal).
      */
-    CreditAccount adjust(UUID userId, String idempotencyKey, String category, String source, Money delta, String metadataJson);
+    CreditAccount adjust(
+            UUID userId,
+            UUID assistantId,
+            String idempotencyKey,
+            CreditLedgerKind kind,
+            CreditSourceType sourceType,
+            String productKey,
+            String reason,
+            Money delta,
+            String usageLinesJson);
 
     /**
      * TCC Try: atomically freezes {@code amount} from available balance under row lock.
      */
-    CreditReservation reserve(UUID userId, String idempotencyKey, UUID runId, String source, Money amount, Instant expiresAt);
+    CreditReservation reserve(
+            UUID userId,
+            UUID assistantId,
+            String idempotencyKey,
+            UUID runId,
+            CreditSourceType sourceType,
+            Money amount,
+            Instant expiresAt);
 
     /**
      * TCC Confirm: settles actual cost (refunding unused reserved amount) and writes an immutable ledger entry.
      */
-    CreditReservation settle(UUID reservationId, String idempotencyKey, String category, String source, boolean billable, Money actualCost, String metadataJson);
+    CreditReservation settle(
+            UUID reservationId,
+            String idempotencyKey,
+            CreditSourceType sourceType,
+            String productKey,
+            String reason,
+            boolean billable,
+            Money actualCost,
+            String usageLinesJson);
 
     /**
      * TCC Cancel: releases a reserved hold when an upstream request fails before billing.
@@ -39,4 +64,6 @@ public interface CreditRepository {
      * Reconciles and releases expired reservations past {@code now}.
      */
     int releaseExpiredReservations(Instant now, int batchLimit);
+
+    List<CreditLedgerEntry> listLedger(UUID userId, CreditSourceType sourceFilter, Long beforeId, int limit);
 }

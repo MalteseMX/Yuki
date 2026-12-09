@@ -10,7 +10,9 @@ public record CreditAccount(
         UUID userId,
         Money balance,
         Money reserved,
-        boolean frozen,
+        CreditAccountStatus status,
+        String frozenReason,
+        Instant frozenAt,
         Instant updatedAt
 ) {
 
@@ -21,7 +23,13 @@ public record CreditAccount(
         if (reserved.micros() < 0) {
             throw new IllegalArgumentException("reserved must not be negative");
         }
+        DomainPreconditions.requireNonNull(status, "status");
+        frozenReason = frozenReason == null ? "" : frozenReason;
         DomainPreconditions.requireNonNull(updatedAt, "updatedAt");
+    }
+
+    public boolean isFrozen() {
+        return status == CreditAccountStatus.FROZEN;
     }
 
     public Money available() {

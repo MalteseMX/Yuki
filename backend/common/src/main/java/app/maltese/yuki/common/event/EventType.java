@@ -4,12 +4,14 @@ package app.maltese.yuki.common.event;
  * Canonical asynchronous event types transported over Kafka and Debezium Outbox.
  */
 public enum EventType {
-    CONVERSATION_MESSAGE_CREATED("conversation.message.created"),
-    CONVERSATION_RUN_CANCEL("conversation.run.cancel"),
-    CONVERSATION_COMPACT_REQUESTED("conversation.compact.requested"),
+    ASSISTANT_MESSAGE_CREATED("assistant.message.created"),
+    ASSISTANT_SCHEDULE_TRIGGERED("assistant.schedule.triggered"),
+    ASSISTANT_WEBHOOK_TRIGGERED("assistant.webhook.triggered"),
+    ASSISTANT_RUN_CANCEL("assistant.run.cancel"),
+    ASSISTANT_COMPACT_REQUESTED("assistant.compact.requested"),
     MEMORY_INDEX_UPSERT("memory.index.upsert"),
     MEMORY_INDEX_DELETE("memory.index.delete"),
-    CHANNEL_OUTBOUND_SEND("channel.outbound.send"),
+    PUSH_OUTBOUND_SEND("push.outbound.send"),
     TELEMETRY_LLM_SPAN("telemetry.llm_span"),
     TELEMETRY_TOOL_CALL("telemetry.tool_call"),
     TELEMETRY_AUDIT("telemetry.audit");
