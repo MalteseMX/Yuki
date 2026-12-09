@@ -17,12 +17,14 @@ import app.maltese.yuki.domain.agent.ContextRepository;
 import app.maltese.yuki.domain.agent.CoreMemoryDeltaProvider;
 import app.maltese.yuki.domain.agent.MediaHydrator;
 import app.maltese.yuki.domain.agent.RunCancellationPort;
-import app.maltese.yuki.domain.agent.RunEventPublisher;
+import app.maltese.yuki.domain.agent.WsEventPublisher;
+import app.maltese.yuki.domain.tool.ToolApprovalRepository;
+import app.maltese.yuki.domain.assistant.AssistantRepository;
 import app.maltese.yuki.domain.billing.CreditRepository;
 import app.maltese.yuki.domain.catalog.ModelCatalogRepository;
-import app.maltese.yuki.domain.conversation.ConversationRepository;
 import app.maltese.yuki.domain.llm.LlmClient;
 import app.maltese.yuki.domain.llm.RateLimitPort;
+import app.maltese.yuki.domain.outbox.OutboxRepository;
 import app.maltese.yuki.domain.tool.ToolAvcEvaluator;
 import app.maltese.yuki.domain.tool.ToolCallRepository;
 import app.maltese.yuki.domain.tool.ToolDispatcher;
@@ -33,24 +35,27 @@ import app.maltese.yuki.domain.workspace.WorkspaceFileSystem;
 import app.maltese.yuki.domain.workspace.WorkspaceNodeRepository;
 import app.maltese.yuki.execution.tool.DefaultToolDispatcher;
 import app.maltese.yuki.execution.tool.DefaultToolRegistry;
+import app.maltese.yuki.execution.tool.SendMessageTool;
 import app.maltese.yuki.execution.workspace.InMemoryObjectStorage;
 import app.maltese.yuki.execution.workspace.ManagedWorkspaceFileSystem;
 import app.maltese.yuki.execution.workspace.S3ObjectStorage;
 import app.maltese.yuki.execution.workspace.WorkspaceTools;
 import app.maltese.yuki.persistence.JooqAgentRunRepository;
+import app.maltese.yuki.persistence.JooqAssistantRepository;
 import app.maltese.yuki.persistence.JooqContextRepository;
-import app.maltese.yuki.persistence.JooqConversationRepository;
 import app.maltese.yuki.persistence.JooqCreditRepository;
 import app.maltese.yuki.persistence.JooqModelCatalogRepository;
+import app.maltese.yuki.persistence.JooqOutboxRepository;
+import app.maltese.yuki.persistence.JooqToolApprovalRepository;
 import app.maltese.yuki.persistence.JooqToolCallRepository;
 import app.maltese.yuki.persistence.JooqUserAccountRepository;
 import app.maltese.yuki.persistence.JooqWorkspaceNodeRepository;
-import org.springframework.beans.factory.ObjectProvider;
 import app.maltese.yuki.worker.stream.RedisRunCancellationPort;
-import app.maltese.yuki.worker.stream.RedisRunEventPublisher;
-import app.maltese.yuki.worker.temporal.ConversationLoopActivities;
-import app.maltese.yuki.worker.temporal.ConversationLoopActivitiesImpl;
+import app.maltese.yuki.worker.stream.RedisWsEventPublisher;
+import app.maltese.yuki.worker.temporal.AssistantLoopActivities;
+import app.maltese.yuki.worker.temporal.AssistantLoopActivitiesImpl;
 import org.jooq.DSLContext;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
@@ -61,8 +66,6 @@ import tools.jackson.databind.ObjectMapper;
 import java.net.http.HttpClient;
 import java.time.Clock;
 import java.time.Duration;
-import java.util.List;
-import java.util.UUID;
 
 @Configuration
 public class WorkerCoreConfig {
@@ -95,8 +98,13 @@ public class WorkerCoreConfig {
     }
 
     @Bean
-    public ConversationRepository conversationRepository(DSLContext dsl) {
-        return new JooqConversationRepository(dsl);
+    public AssistantRepository assistantRepository(DSLContext dsl) {
+        return new JooqAssistantRepository(dsl);
+    }
+
+    @Bean
+    public OutboxRepository outboxRepository(DSLContext dsl) {
+        return new JooqOutboxRepository(dsl);
     }
 
     @Bean
@@ -112,6 +120,11 @@ public class WorkerCoreConfig {
     @Bean
     public ModelCatalogRepository modelCatalogRepository(DSLContext dsl) {
         return new JooqModelCatalogRepository(dsl);
+    }
+
+    @Bean
+    public ToolApprovalRepository toolApprovalRepository(DSLContext dsl) {
+        return new JooqToolApprovalRepository(dsl);
     }
 
     @Bean
@@ -154,8 +167,12 @@ public class WorkerCoreConfig {
     }
 
     @Bean
-    public RunEventPublisher runEventPublisher(StringRedisTemplate redis, RedisKeys keys) {
-        return new RedisRunEventPublisher(redis, keys);
+    public WsEventPublisher wsEventPublisher(
+            StringRedisTemplate redis,
+            RedisKeys keys,
+            ObjectMapper mapper,
+            Clock clock) {
+        return new RedisWsEventPublisher(redis, keys, mapper, clock);
     }
 
     @Bean
@@ -202,15 +219,19 @@ public class WorkerCoreConfig {
     @Bean
     public WorkspaceFileSystem workerWorkspaceFileSystem(
             WorkspaceNodeRepository repository,
-            ObjectStoragePort storage,
-            RunEventPublisher eventPublisher,
-            ObjectMapper mapper) {
-        return new ManagedWorkspaceFileSystem(repository, storage, eventPublisher, mapper);
+            ObjectStoragePort storage) {
+        return new ManagedWorkspaceFileSystem(repository, storage);
     }
 
     @Bean
-    public ToolRegistry workerToolRegistry(WorkspaceFileSystem workspaceFileSystem, ObjectMapper mapper) {
+    public ToolRegistry workerToolRegistry(
+            AssistantRepository assistantRepository,
+            WsEventPublisher wsPublisher,
+            OutboxRepository outboxRepository,
+            WorkspaceFileSystem workspaceFileSystem,
+            ObjectMapper mapper) {
         DefaultToolRegistry registry = new DefaultToolRegistry();
+        registry.register(new SendMessageTool(assistantRepository, wsPublisher, outboxRepository, mapper));
         WorkspaceTools.registerAll(registry, workspaceFileSystem, mapper);
         return registry;
     }
@@ -221,14 +242,12 @@ public class WorkerCoreConfig {
             ToolCallRepository toolCallRepository,
             ObjectProvider<ToolAvcEvaluator> avcEvaluator,
             ObjectProvider<ToolReviewer> reviewer,
-            RunEventPublisher eventPublisher,
             ObjectMapper mapper) {
         return new DefaultToolDispatcher(
                 registry,
                 toolCallRepository,
                 avcEvaluator.getIfAvailable(),
                 reviewer.getIfAvailable(),
-                eventPublisher,
                 mapper);
     }
 
@@ -254,15 +273,15 @@ public class WorkerCoreConfig {
     public ContextCompactor contextCompactor(
             LlmClient llmClient,
             ContextRepository contextRepository,
-            ConversationRepository conversationRepository,
+            AssistantRepository assistantRepository,
             CoreMemoryDeltaProvider coreMemoryDeltaProvider,
             ContextItemCodec codec) {
-        return new ContextCompactor(llmClient, contextRepository, conversationRepository, coreMemoryDeltaProvider, codec);
+        return new ContextCompactor(llmClient, contextRepository, assistantRepository, coreMemoryDeltaProvider, codec);
     }
 
     @Bean
     public AgentLoopEngine agentLoopEngine(
-            ConversationRepository conversationRepository,
+            AssistantRepository assistantRepository,
             UserAccountRepository userAccountRepository,
             AgentRunRepository agentRunRepository,
             ContextRepository contextRepository,
@@ -271,13 +290,13 @@ public class WorkerCoreConfig {
             ContextCompactor contextCompactor,
             LlmClient llmClient,
             ToolDispatcher toolDispatcher,
-            RunEventPublisher eventPublisher,
+            WsEventPublisher wsPublisher,
             RunCancellationPort cancellationPort,
             ContextItemCodec codec,
             ObjectMapper mapper,
             Clock clock) {
         return new AgentLoopEngine(
-                conversationRepository,
+                assistantRepository,
                 userAccountRepository,
                 agentRunRepository,
                 contextRepository,
@@ -286,7 +305,7 @@ public class WorkerCoreConfig {
                 contextCompactor,
                 llmClient,
                 toolDispatcher,
-                eventPublisher,
+                wsPublisher,
                 cancellationPort,
                 codec,
                 mapper,
@@ -294,22 +313,22 @@ public class WorkerCoreConfig {
     }
 
     @Bean
-    public ConversationLoopActivities conversationLoopActivities(
+    public AssistantLoopActivities assistantLoopActivities(
             AgentLoopEngine engine,
             AgentRunRepository agentRunRepository,
-            ConversationRepository conversationRepository,
+            AssistantRepository assistantRepository,
             ContextAssembler contextAssembler,
             ContextCompactor contextCompactor,
-            RunEventPublisher eventPublisher,
+            WsEventPublisher wsPublisher,
             RunCancellationPort cancellationPort,
             ObjectMapper mapper) {
-        return new ConversationLoopActivitiesImpl(
+        return new AssistantLoopActivitiesImpl(
                 engine,
                 agentRunRepository,
-                conversationRepository,
+                assistantRepository,
                 contextAssembler,
                 contextCompactor,
-                eventPublisher,
+                wsPublisher,
                 cancellationPort,
                 mapper);
     }

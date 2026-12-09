@@ -7,7 +7,8 @@ import app.maltese.yuki.common.logging.LogContext;
 import app.maltese.yuki.common.logging.LogFields;
 import app.maltese.yuki.common.redis.RedisKeys;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
-import app.maltese.yuki.worker.temporal.ConversationMessageSignal;
+import app.maltese.yuki.worker.temporal.ApprovalDecisionSignal;
+import app.maltese.yuki.worker.temporal.AssistantMessageSignal;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.header.Header;
@@ -27,24 +28,24 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Consumes Debezium CDC Outbox events from {@code yuki.conversation.dispatch},
- * enforces Redis {@code event_id} idempotency, dispatches into Temporal {@code ConversationLoopWorkflow},
- * and routes unrecoverable records to {@code yuki.conversation.dispatch.dlq}.
+ * Consumes Debezium CDC Outbox events from {@code yuki.assistant.dispatch},
+ * enforces Redis {@code event_id} idempotency, dispatches into Temporal {@code AssistantLoopWorkflow},
+ * and routes unrecoverable records to {@code yuki.assistant.dispatch.dlq}.
  */
 @Component
-public class ConversationDispatchConsumer {
+public class AssistantDispatchConsumer {
 
-    private static final Logger log = LoggerFactory.getLogger(ConversationDispatchConsumer.class);
+    private static final Logger log = LoggerFactory.getLogger(AssistantDispatchConsumer.class);
     private static final Duration DEDUP_TTL = Duration.ofHours(24);
 
-    private final ConversationWorkflowDispatcher dispatcher;
+    private final AssistantWorkflowDispatcher dispatcher;
     private final StringRedisTemplate redis;
     private final RedisKeys redisKeys;
     private final KafkaTemplate<String, String> kafkaTemplate;
     private final ObjectMapper mapper;
 
-    public ConversationDispatchConsumer(
-            ConversationWorkflowDispatcher dispatcher,
+    public AssistantDispatchConsumer(
+            AssistantWorkflowDispatcher dispatcher,
             StringRedisTemplate redis,
             RedisKeys redisKeys,
             KafkaTemplate<String, String> kafkaTemplate,
@@ -57,8 +58,8 @@ public class ConversationDispatchConsumer {
     }
 
     @KafkaListener(
-            topics = KafkaTopics.CONVERSATION_DISPATCH,
-            groupId = KafkaConsumerGroups.CONVERSATION_DISPATCHER,
+            topics = KafkaTopics.ASSISTANT_DISPATCH,
+            groupId = KafkaConsumerGroups.ASSISTANT_DISPATCHER,
             autoStartup = "${yuki.kafka.dispatch.enabled:true}")
     public void onRecord(ConsumerRecord<String, String> record) {
         String eventIdRaw = header(record, "id");
@@ -69,46 +70,46 @@ public class ConversationDispatchConsumer {
         try {
             JsonNode payload = mapper.readTree(record.value());
             if (eventIdRaw == null || eventIdRaw.isBlank()) {
-                eventIdRaw = text(payload, "event_id");
+                eventIdRaw = textAny(payload, "eventId", "event_id");
             }
             if (eventTypeRaw == null || eventTypeRaw.isBlank()) {
-                eventTypeRaw = text(payload, "event_type");
+                eventTypeRaw = textAny(payload, "eventType", "event_type");
             }
             String userIdRaw = (userIdHeader != null && !userIdHeader.isBlank())
                     ? userIdHeader
-                    : text(payload, "user_id");
-            String convIdRaw = text(payload, "conversation_id");
-            if (convIdRaw == null || convIdRaw.isBlank()) {
-                convIdRaw = record.key();
+                    : textAny(payload, "userId", "user_id");
+            String assistantIdRaw = textAny(payload, "assistantId", "assistant_id");
+            if (assistantIdRaw == null || assistantIdRaw.isBlank()) {
+                assistantIdRaw = record.key();
             }
 
-            UUID eventId = eventIdRaw == null || eventIdRaw.isBlank()
+            UUID eventId = (eventIdRaw == null || eventIdRaw.isBlank())
                     ? null
                     : UUID.fromString(eventIdRaw);
-            UUID userId = UUID.fromString(DomainPreconditions.requireNonBlank(userIdRaw, "user_id"));
-            UUID conversationId = UUID.fromString(DomainPreconditions.requireNonBlank(convIdRaw, "conversation_id"));
+            UUID userId = UUID.fromString(DomainPreconditions.requireNonBlank(userIdRaw, "userId"));
+            UUID assistantId = UUID.fromString(DomainPreconditions.requireNonBlank(assistantIdRaw, "assistantId"));
             EventType eventType = EventType.fromWireValue(eventTypeRaw);
 
             if (eventId != null) {
                 Boolean acquired = redis.opsForValue()
                         .setIfAbsent(redisKeys.dispatchDedup(eventId), "1", DEDUP_TTL);
                 if (Boolean.FALSE.equals(acquired)) {
-                    log.debug("Skipping duplicate conversation dispatch event {}", eventId);
+                    log.debug("Skipping duplicate assistant dispatch event {}", eventId);
                     return;
                 }
             }
 
             Map<String, String> mdc = new LinkedHashMap<>();
             mdc.put(LogFields.USER_ID, userId.toString());
-            mdc.put(LogFields.CONVERSATION_ID, conversationId.toString());
+            mdc.put(LogFields.ASSISTANT_ID, assistantId.toString());
             if (traceId != null && !traceId.isBlank()) {
                 mdc.put(LogFields.TRACE_ID, traceId);
             }
             try (LogContext ignored = LogContext.open(mdc)) {
-                dispatch(eventId, eventType, userId, conversationId, payload);
+                dispatch(eventId, eventType, userId, assistantId, payload);
             }
         } catch (Exception ex) {
-            log.error("Failed to process conversation dispatch record key={} offset={}",
+            log.error("Failed to process assistant dispatch record key={} offset={}",
                     record.key(), record.offset(), ex);
             sendToDlq(record, ex);
         }
@@ -118,26 +119,40 @@ public class ConversationDispatchConsumer {
             UUID eventId,
             EventType eventType,
             UUID userId,
-            UUID conversationId,
+            UUID assistantId,
             JsonNode payload) {
         switch (eventType) {
-            case CONVERSATION_MESSAGE_CREATED -> {
-                ConversationMessageSignal signal = new ConversationMessageSignal(
+            case ASSISTANT_MESSAGE_CREATED, ASSISTANT_SCHEDULE_TRIGGERED, ASSISTANT_WEBHOOK_TRIGGERED -> {
+                String defaultTrigger = switch (eventType) {
+                    case ASSISTANT_SCHEDULE_TRIGGERED -> "schedule";
+                    case ASSISTANT_WEBHOOK_TRIGGERED -> "webhook";
+                    default -> "user_message";
+                };
+                int coalesceMs = intAny(payload, 0, "coalesceMs", "coalesce_ms");
+                AssistantMessageSignal signal = new AssistantMessageSignal(
                         eventId == null ? "" : eventId.toString(),
-                        text(payload, "run_id"),
-                        text(payload, "message_id"),
-                        text(payload, "content_text"),
-                        defaultIfBlank(text(payload, "trigger_type"), "user_message"),
-                        defaultIfBlank(text(payload, "schedule_notice"), ""));
-                dispatcher.signalWithStartMessage(userId, conversationId, signal);
+                        textAny(payload, "runId", "run_id"),
+                        textAny(payload, "messageId", "message_id"),
+                        textAny(payload, "contentText", "content_text"),
+                        defaultIfBlank(textAny(payload, "triggerType", "trigger_type"), defaultTrigger),
+                        defaultIfBlank(textAny(payload, "scheduleNotice", "schedule_notice"), ""),
+                        coalesceMs);
+                dispatcher.signalWithStartMessage(userId, assistantId, signal);
             }
-            case CONVERSATION_RUN_CANCEL -> {
-                String runIdRaw = text(payload, "run_id");
+            case ASSISTANT_RUN_CANCEL -> {
+                String runIdRaw = textAny(payload, "runId", "run_id");
                 UUID runId = (runIdRaw == null || runIdRaw.isBlank()) ? null : UUID.fromString(runIdRaw);
-                dispatcher.signalCancel(userId, conversationId, runId);
+                dispatcher.signalCancel(userId, assistantId, runId);
             }
-            case CONVERSATION_COMPACT_REQUESTED -> dispatcher.signalCompact(userId, conversationId);
-            default -> log.warn("Ignoring unsupported event type {} on {}", eventType, KafkaTopics.CONVERSATION_DISPATCH);
+            case ASSISTANT_COMPACT_REQUESTED -> dispatcher.signalCompact(userId, assistantId);
+            case ASSISTANT_APPROVAL_DECIDED -> {
+                ApprovalDecisionSignal decision = new ApprovalDecisionSignal(
+                        textAny(payload, "approvalId", "approval_id"),
+                        textAny(payload, "decision", "status"),
+                        defaultIfBlank(textAny(payload, "comment", "decisionComment"), ""));
+                dispatcher.signalApprovalDecision(userId, assistantId, decision);
+            }
+            default -> log.warn("Ignoring unsupported event type {} on {}", eventType, KafkaTopics.ASSISTANT_DISPATCH);
         }
     }
 
@@ -146,7 +161,7 @@ public class ConversationDispatchConsumer {
             return;
         }
         ProducerRecord<String, String> dlq = new ProducerRecord<>(
-                KafkaTopics.CONVERSATION_DISPATCH_DLQ,
+                KafkaTopics.ASSISTANT_DISPATCH_DLQ,
                 record.key(),
                 record.value());
         record.headers().forEach(h -> dlq.headers().add(h));
@@ -163,12 +178,30 @@ public class ConversationDispatchConsumer {
         return new String(header.value(), StandardCharsets.UTF_8);
     }
 
-    private static String text(JsonNode node, String field) {
+    private static String textAny(JsonNode node, String... fields) {
         if (node == null) {
             return null;
         }
-        JsonNode child = node.get(field);
-        return (child == null || child.isNull()) ? null : child.asString();
+        for (String field : fields) {
+            JsonNode child = node.get(field);
+            if (child != null && !child.isNull()) {
+                return child.asString();
+            }
+        }
+        return null;
+    }
+
+    private static int intAny(JsonNode node, int fallback, String... fields) {
+        if (node == null) {
+            return fallback;
+        }
+        for (String field : fields) {
+            JsonNode child = node.get(field);
+            if (child != null && child.isNumber()) {
+                return child.asInt();
+            }
+        }
+        return fallback;
     }
 
     private static String defaultIfBlank(String s, String fallback) {

@@ -6,9 +6,10 @@ import java.util.List;
 public class StepActivityInput {
 
     public String userId;
-    public String conversationId;
+    public String assistantId;
     public String rootRunId;
     public String runId;
+    public int depth;
     public String agentRole;
     public int stepNo;
     public List<String> steeringMessages = new ArrayList<>();

@@ -21,7 +21,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class ConversationLoopWorkflowTest {
+class AssistantLoopWorkflowTest {
 
     private TestWorkflowEnvironment testEnv;
     private Worker worker;
@@ -30,8 +30,8 @@ class ConversationLoopWorkflowTest {
     @BeforeEach
     void setUp() {
         testEnv = TestWorkflowEnvironment.newInstance();
-        worker = testEnv.newWorker(ConversationWorkflowIds.TASK_QUEUE);
-        worker.registerWorkflowImplementationTypes(ConversationLoopWorkflowImpl.class);
+        worker = testEnv.newWorker(AssistantWorkflowIds.TASK_QUEUE);
+        worker.registerWorkflowImplementationTypes(AssistantLoopWorkflowImpl.class);
         client = testEnv.getWorkflowClient();
     }
 
@@ -46,9 +46,9 @@ class ConversationLoopWorkflowTest {
         List<List<String>> seenSteering = Collections.synchronizedList(new ArrayList<>());
         AtomicReference<String> finishedStatus = new AtomicReference<>();
 
-        worker.registerActivitiesImplementations(new ConversationLoopActivities() {
+        worker.registerActivitiesImplementations(new AssistantLoopActivities() {
             @Override
-            public void markRunStarted(String runId, String conversationId, String userId, String triggerType) {
+            public void markRunStarted(String runId, String assistantId, String userId, String triggerType) {
             }
 
             @Override
@@ -63,47 +63,45 @@ class ConversationLoopWorkflowTest {
             }
 
             @Override
-            public void finishRun(String runId, String conversationId, String userId, String status, String errorCode, String errorMessage) {
+            public void finishRun(String runId, String assistantId, String userId, String status, String errorCode, String errorMessage) {
                 finishedStatus.set(status);
             }
 
             @Override
-            public void runManualCompact(String userId, String conversationId) {
+            public void runManualCompact(String userId, String assistantId) {
             }
         });
         testEnv.start();
 
         UUID userId = UUID.randomUUID();
-        UUID convId = UUID.randomUUID();
+        UUID assistantId = UUID.randomUUID();
         UUID runId = UUID.randomUUID();
-        String wfId = ConversationWorkflowIds.conversationLoop(userId, convId);
+        String wfId = AssistantWorkflowIds.assistantLoop(userId, assistantId);
 
-        ConversationLoopState state = ConversationLoopState.initial(userId.toString(), convId.toString());
-        state.stepsBeforeContinueAsNew = 2; // exercise ContinueAsNew between step 2 and step 3
+        AssistantLoopState state = AssistantLoopState.initial(userId.toString(), assistantId.toString());
+        state.stepsBeforeContinueAsNew = 2;
         state.idleHibernationSeconds = 15L * 60L;
 
-        ConversationLoopWorkflow stub = client.newWorkflowStub(
-                ConversationLoopWorkflow.class,
+        AssistantLoopWorkflow stub = client.newWorkflowStub(
+                AssistantLoopWorkflow.class,
                 WorkflowOptions.newBuilder()
                         .setWorkflowId(wfId)
-                        .setTaskQueue(ConversationWorkflowIds.TASK_QUEUE)
+                        .setTaskQueue(AssistantWorkflowIds.TASK_QUEUE)
                         .build());
 
-        ConversationMessageSignal initialMsg = new ConversationMessageSignal(
+        AssistantMessageSignal initialMsg = new AssistantMessageSignal(
                 UUID.randomUUID().toString(), runId.toString(), UUID.randomUUID().toString(),
-                "Plan my week", "user_message", "");
+                "Plan my week", "user_message", "", 0);
 
         CompletableFuture<Void> execution = CompletableFuture.runAsync(() ->
                 WorkflowClient.start(stub::run, state));
         execution.get(5, TimeUnit.SECONDS);
 
         stub.onMessage(initialMsg);
-        // Send a mid-loop steering signal while the run is active or transitioning.
-        stub.onMessage(new ConversationMessageSignal(
+        stub.onMessage(new AssistantMessageSignal(
                 UUID.randomUUID().toString(), runId.toString(), UUID.randomUUID().toString(),
-                "Keep mornings free", "user_message", ""));
+                "Keep mornings free", "user_message", "", 0));
 
-        // Fast-forward virtual clock past the 15-minute idle hibernation timeout so workflow finishes cleanly.
         testEnv.sleep(Duration.ofMinutes(20));
 
         assertThat(stepCalls.get()).isGreaterThanOrEqualTo(3);
@@ -116,9 +114,9 @@ class ConversationLoopWorkflowTest {
     void workflowHonorsCancelSignal() {
         AtomicReference<String> finishedStatus = new AtomicReference<>();
 
-        worker.registerActivitiesImplementations(new ConversationLoopActivities() {
+        worker.registerActivitiesImplementations(new AssistantLoopActivities() {
             @Override
-            public void markRunStarted(String runId, String conversationId, String userId, String triggerType) {
+            public void markRunStarted(String runId, String assistantId, String userId, String triggerType) {
             }
 
             @Override
@@ -127,33 +125,33 @@ class ConversationLoopWorkflowTest {
             }
 
             @Override
-            public void finishRun(String runId, String conversationId, String userId, String status, String errorCode, String errorMessage) {
+            public void finishRun(String runId, String assistantId, String userId, String status, String errorCode, String errorMessage) {
                 finishedStatus.set(status);
             }
 
             @Override
-            public void runManualCompact(String userId, String conversationId) {
+            public void runManualCompact(String userId, String assistantId) {
             }
         });
         testEnv.start();
 
         UUID userId = UUID.randomUUID();
-        UUID convId = UUID.randomUUID();
+        UUID assistantId = UUID.randomUUID();
         UUID runId = UUID.randomUUID();
-        ConversationLoopState state = ConversationLoopState.initial(userId.toString(), convId.toString());
+        AssistantLoopState state = AssistantLoopState.initial(userId.toString(), assistantId.toString());
         state.idleHibernationSeconds = 30;
 
-        ConversationLoopWorkflow stub = client.newWorkflowStub(
-                ConversationLoopWorkflow.class,
+        AssistantLoopWorkflow stub = client.newWorkflowStub(
+                AssistantLoopWorkflow.class,
                 WorkflowOptions.newBuilder()
-                        .setWorkflowId(ConversationWorkflowIds.conversationLoop(userId, convId))
-                        .setTaskQueue(ConversationWorkflowIds.TASK_QUEUE)
+                        .setWorkflowId(AssistantWorkflowIds.assistantLoop(userId, assistantId))
+                        .setTaskQueue(AssistantWorkflowIds.TASK_QUEUE)
                         .build());
 
         WorkflowClient.start(stub::run, state);
-        stub.onMessage(new ConversationMessageSignal(
+        stub.onMessage(new AssistantMessageSignal(
                 UUID.randomUUID().toString(), runId.toString(), UUID.randomUUID().toString(),
-                "Long task", "user_message", ""));
+                "Long task", "user_message", "", 0));
         stub.onCancel(runId.toString());
 
         testEnv.sleep(Duration.ofMinutes(2));

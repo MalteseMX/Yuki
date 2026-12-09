@@ -12,16 +12,16 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Deterministic Temporal implementation of {@link ConversationLoopWorkflow}.
+ * Deterministic Temporal implementation of {@link AssistantLoopWorkflow}.
  */
-public final class ConversationLoopWorkflowImpl implements ConversationLoopWorkflow {
+public final class AssistantLoopWorkflowImpl implements AssistantLoopWorkflow {
 
-    private static final Logger log = Workflow.getLogger(ConversationLoopWorkflowImpl.class);
+    private static final Logger log = Workflow.getLogger(AssistantLoopWorkflowImpl.class);
 
-    private ConversationLoopState state;
-    private final ConversationLoopActivities activities;
+    private AssistantLoopState state;
+    private final AssistantLoopActivities activities;
 
-    public ConversationLoopWorkflowImpl() {
+    public AssistantLoopWorkflowImpl() {
         ActivityOptions options = ActivityOptions.newBuilder()
                 .setStartToCloseTimeout(Duration.ofMinutes(15))
                 .setHeartbeatTimeout(Duration.ofSeconds(30))
@@ -31,26 +31,26 @@ public final class ConversationLoopWorkflowImpl implements ConversationLoopWorkf
                         .setBackoffCoefficient(2.0)
                         .build())
                 .build();
-        this.activities = Workflow.newActivityStub(ConversationLoopActivities.class, options);
+        this.activities = Workflow.newActivityStub(AssistantLoopActivities.class, options);
     }
 
     @Override
-    public void run(ConversationLoopState initialState) {
-        this.state = initialState == null ? new ConversationLoopState() : initialState;
+    public void run(AssistantLoopState initialState) {
+        this.state = initialState == null ? new AssistantLoopState() : initialState;
         int stepsInCurrentExecution = 0;
         int maxStepsPerExecution = state.stepsBeforeContinueAsNew > 0
                 ? state.stepsBeforeContinueAsNew
-                : ConversationLoopState.DEFAULT_STEPS_BEFORE_CONTINUE_AS_NEW;
+                : AssistantLoopState.DEFAULT_STEPS_BEFORE_CONTINUE_AS_NEW;
         Duration idleTimeout = Duration.ofSeconds(state.idleHibernationSeconds > 0
                 ? state.idleHibernationSeconds
-                : ConversationLoopState.DEFAULT_IDLE_HIBERNATION_SECONDS);
+                : AssistantLoopState.DEFAULT_IDLE_HIBERNATION_SECONDS);
 
         while (true) {
             while (!state.cancelledPendingRunIds.isEmpty()) {
                 String cancelledId = state.cancelledPendingRunIds.remove(0);
                 activities.finishRun(
                         cancelledId,
-                        state.conversationId,
+                        state.assistantId,
                         state.userId,
                         AgentRunStatus.CANCELLED.wireValue(),
                         "RUN_CANCELLED",
@@ -59,7 +59,7 @@ public final class ConversationLoopWorkflowImpl implements ConversationLoopWorkf
 
             if (state.compactRequested && state.activeRunId == null) {
                 state.compactRequested = false;
-                activities.runManualCompact(state.userId, state.conversationId);
+                activities.runManualCompact(state.userId, state.assistantId);
             }
 
             if (state.activeRunId == null) {
@@ -73,14 +73,17 @@ public final class ConversationLoopWorkflowImpl implements ConversationLoopWorkf
                             && state.pendingRuns.isEmpty()
                             && state.cancelledPendingRunIds.isEmpty()
                             && !state.compactRequested) {
-                        log.info("ConversationLoopWorkflow hibernating after idle timeout: conv={}",
-                                state.conversationId);
+                        log.info("AssistantLoopWorkflow hibernating after idle timeout: assistant={}",
+                                state.assistantId);
                         return;
                     }
                     continue;
                 }
 
-                ConversationMessageSignal next = state.pendingRuns.remove(0);
+                AssistantMessageSignal next = state.pendingRuns.remove(0);
+                if (next.coalesceMs > 0) {
+                    Workflow.sleep(Duration.ofMillis(next.coalesceMs));
+                }
                 state.activeRunId = next.runId;
                 state.activeTriggerType = next.triggerType == null ? "user_message" : next.triggerType;
                 state.activeGoal = next.text == null ? "" : next.text;
@@ -89,7 +92,7 @@ public final class ConversationLoopWorkflowImpl implements ConversationLoopWorkf
                 state.toolCallsExecuted = 0;
                 state.cancelRequestedRunId = null;
                 activities.markRunStarted(
-                        state.activeRunId, state.conversationId, state.userId, state.activeTriggerType);
+                        state.activeRunId, state.assistantId, state.userId, state.activeTriggerType);
             }
 
             // Execute steps for activeRunId until terminal outcome or ContinueAsNew boundary.
@@ -100,8 +103,8 @@ public final class ConversationLoopWorkflowImpl implements ConversationLoopWorkf
                 }
 
                 if (stepsInCurrentExecution >= maxStepsPerExecution) {
-                    log.info("ConversationLoopWorkflow continuing as new after {} steps: conv={} run={}",
-                            stepsInCurrentExecution, state.conversationId, state.activeRunId);
+                    log.info("AssistantLoopWorkflow continuing as new after {} steps: assistant={} run={}",
+                            stepsInCurrentExecution, state.assistantId, state.activeRunId);
                     Workflow.continueAsNew(state);
                     return;
                 }
@@ -109,9 +112,10 @@ public final class ConversationLoopWorkflowImpl implements ConversationLoopWorkf
                 List<String> steeringBatch = drainSteering();
                 StepActivityInput input = new StepActivityInput();
                 input.userId = state.userId;
-                input.conversationId = state.conversationId;
+                input.assistantId = state.assistantId;
                 input.rootRunId = state.activeRunId;
                 input.runId = state.activeRunId;
+                input.depth = 0;
                 input.agentRole = "main";
                 input.stepNo = state.stepNo;
                 input.steeringMessages = steeringBatch;
@@ -140,7 +144,6 @@ public final class ConversationLoopWorkflowImpl implements ConversationLoopWorkf
                     continue;
                 }
                 if (outcome == AgentStepOutcome.COMPLETED && !state.pendingSteering.isEmpty()) {
-                    // User sent mid-loop steering while the model was finishing; run another step to honor it.
                     state.stepNo++;
                     continue;
                 }
@@ -151,7 +154,7 @@ public final class ConversationLoopWorkflowImpl implements ConversationLoopWorkf
     }
 
     @Override
-    public void onMessage(ConversationMessageSignal signal) {
+    public void onMessage(AssistantMessageSignal signal) {
         if (signal == null || state == null) {
             return;
         }
@@ -189,6 +192,14 @@ public final class ConversationLoopWorkflowImpl implements ConversationLoopWorkf
         }
     }
 
+    @Override
+    public void onApprovalDecision(ApprovalDecisionSignal decision) {
+        if (state == null || decision == null || decision.approvalId == null || decision.approvalId.isBlank()) {
+            return;
+        }
+        state.pendingApprovalDecisions.put(decision.approvalId, decision);
+    }
+
     private boolean isCurrentRunCancelled() {
         return state.activeRunId != null && state.activeRunId.equals(state.cancelRequestedRunId);
     }
@@ -206,7 +217,7 @@ public final class ConversationLoopWorkflowImpl implements ConversationLoopWorkf
         String finishedRunId = state.activeRunId;
         activities.finishRun(
                 finishedRunId,
-                state.conversationId,
+                state.assistantId,
                 state.userId,
                 status.wireValue(),
                 errorCode,
