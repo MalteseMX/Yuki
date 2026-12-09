@@ -39,11 +39,11 @@
 ## Phase 1：多 Assistant 领域底座与 PostgreSQL Schema 对齐（`common` + `migrations` + `domain` + `persistence`）
 
 - [x] **`common` 基础工具层**（`logging`、`pagination`、`crypto`、`redis`、`kafka`、`event`）
-- [ ] **契约与 Schema 迁移至多 Assistant 个人助手模型**
-  - [ ] 更新 `common`：`KafkaTopics`（`yuki.assistant.dispatch`、`yuki.memory.index`、`yuki.push.outbound`、`yuki.telemetry.raw`）、`EventType`、`RedisKeys`（`ws:ticket`、`ws:user` Pub/Sub）
-  - [ ] 更新 `migrations`（对齐多 Assistant Schema：`user_accounts` 扩充 `username`/TOTP/`local_db_key`、`user_sessions` 设备字段、`user_devices`、`assistant_templates`、`assistants`、`messages` 含 `client_msg_id`/`sender_type`/`reply_to_seq`、`assistant_schedules`、`assistant_webhooks`、按 `assistant_id` 隔离的四层记忆与 `workspace_nodes`、`credit_accounts`/`credit_ledger` 微美元字段与 `desktop_sandboxes`）
-  - [ ] 对真实 PostgreSQL 17 重新运行 Flyway + `./mvnw -Pjooq-codegen -pl persistence generate-sources`
-  - [ ] 更新 `domain` 与 `persistence`：`Assistant`、`AssistantTemplate`、`AssistantMessage`、`AssistantSchedule`、`AssistantWebhook`、`UserDevice`、`AgentRun`、`ContextItem`、`WorkspaceNode` 及对应 `Jooq*Repository` + Testcontainers 集成测试
+- [x] **契约与 Schema 迁移至多 Assistant 个人助手模型**
+  - [x] 更新 `common`：`KafkaTopics`（`yuki.assistant.dispatch`、`yuki.memory.index`、`yuki.push.outbound`、`yuki.telemetry.raw`）、`EventType`、`RedisKeys`（`ws:ticket`、`ws:user` Pub/Sub）
+  - [x] 更新 `migrations`（对齐多 Assistant Schema：`user_accounts` 扩充 `username`/TOTP/`local_db_key`、`user_sessions` 设备字段、`user_devices`、`assistant_templates`、`assistants`、`messages` 含 `client_msg_id`/`sender_type`/`reply_to_seq`、`assistant_schedules`、`assistant_webhooks`、按 `assistant_id` 隔离的四层记忆与 `workspace_nodes`、`credit_accounts`/`credit_ledger` 微美元字段与 `desktop_sandboxes`）
+  - [x] 对真实 PostgreSQL 17 重新运行 Flyway + `./mvnw -Pjooq-codegen -pl persistence generate-sources`
+  - [x] 更新 `domain` 与 `persistence`：`Assistant`、`AssistantTemplate`、`AssistantMessage`、`AssistantSchedule`、`AssistantWebhook`、`UserDevice`、`AgentRun`、`ContextItem`、`WorkspaceNode` 及对应 `Jooq*Repository` + Testcontainers 集成测试
 
 **验收标准**：`./mvnw -pl common,migrations,domain,persistence test` 全绿；jOOQ 生成代码与 `V1` / `V2` 迁移脚本严格一致。
 
