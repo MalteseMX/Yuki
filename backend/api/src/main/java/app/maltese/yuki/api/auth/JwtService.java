@@ -45,6 +45,10 @@ public final class JwtService {
         this.clock = clock == null ? Clock.systemUTC() : clock;
     }
 
+    public Duration accessTtl() {
+        return accessTtl;
+    }
+
     public Duration refreshTtl() {
         return refreshTtl;
     }

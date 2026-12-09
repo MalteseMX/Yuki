@@ -1,8 +1,6 @@
 package app.maltese.yuki.api.catalog;
 
 import app.maltese.yuki.api.auth.AuthService;
-import app.maltese.yuki.api.response.ApiResponse;
-import app.maltese.yuki.api.web.RequestId;
 import app.maltese.yuki.common.crypto.CredentialCipher;
 import app.maltese.yuki.common.crypto.EncryptedSecret;
 import app.maltese.yuki.domain.catalog.ModelCatalogRepository;
@@ -10,7 +8,6 @@ import app.maltese.yuki.domain.catalog.ModelPrice;
 import app.maltese.yuki.domain.catalog.ModelProvider;
 import app.maltese.yuki.domain.catalog.NewModelPrice;
 import app.maltese.yuki.domain.catalog.NewModelProvider;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -25,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -88,19 +86,17 @@ public final class ProviderAdminController {
     }
 
     @GetMapping("/providers")
-    public ApiResponse<List<ProviderView>> listProviders(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
-            HttpServletRequest request) {
+    public Map<String, List<ProviderView>> listProviders(
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
         authService.requireAdmin(authHeader);
         List<ProviderView> views = catalog.listAllProviders().stream().map(ProviderView::from).toList();
-        return ApiResponse.ok(RequestId.from(request), views);
+        return Map.of("items", views);
     }
 
     @PostMapping("/providers")
-    public ApiResponse<ProviderView> createProvider(
+    public ProviderView createProvider(
             @RequestHeader(value = "Authorization", required = false) String authHeader,
-            @Valid @RequestBody CreateProviderRequest body,
-            HttpServletRequest request) {
+            @Valid @RequestBody CreateProviderRequest body) {
         authService.requireAdmin(authHeader);
         EncryptedSecret secret = cipher.encrypt(body.apiKey());
         ModelProvider created = catalog.createProvider(new NewModelProvider(
@@ -114,32 +110,29 @@ public final class ProviderAdminController {
                 body.enabled(),
                 body.rpmLimit(),
                 body.tpmLimit()));
-        return ApiResponse.ok(RequestId.from(request), ProviderView.from(created));
+        return ProviderView.from(created);
     }
 
     @PatchMapping("/providers/{providerId}/enabled")
-    public ApiResponse<ProviderView> toggleProvider(
+    public ProviderView toggleProvider(
             @RequestHeader(value = "Authorization", required = false) String authHeader,
             @PathVariable UUID providerId,
-            @RequestBody ToggleProviderRequest body,
-            HttpServletRequest request) {
+            @RequestBody ToggleProviderRequest body) {
         authService.requireAdmin(authHeader);
         ModelProvider updated = catalog.updateProviderEnabled(providerId, body.enabled());
-        return ApiResponse.ok(RequestId.from(request), ProviderView.from(updated));
+        return ProviderView.from(updated);
     }
 
     @PostMapping("/prices")
-    public ApiResponse<ModelPrice> createPrice(
+    public ModelPrice createPrice(
             @RequestHeader(value = "Authorization", required = false) String authHeader,
-            @Valid @RequestBody CreatePriceRequest body,
-            HttpServletRequest request) {
+            @Valid @RequestBody CreatePriceRequest body) {
         authService.requireAdmin(authHeader);
-        ModelPrice created = catalog.createPrice(new NewModelPrice(
+        return catalog.createPrice(new NewModelPrice(
                 body.modelName(),
                 body.inputMicrosPer1M(),
                 body.cachedInputMicrosPer1M(),
                 body.outputMicrosPer1M(),
                 body.effectiveFrom()));
-        return ApiResponse.ok(RequestId.from(request), created);
     }
 }

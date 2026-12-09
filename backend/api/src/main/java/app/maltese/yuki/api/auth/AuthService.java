@@ -2,77 +2,215 @@ package app.maltese.yuki.api.auth;
 
 import app.maltese.yuki.api.error.ApiException;
 import app.maltese.yuki.api.error.ErrorCode;
+import app.maltese.yuki.common.crypto.CredentialCipher;
+import app.maltese.yuki.common.crypto.EncryptedSecret;
+import app.maltese.yuki.common.redis.RedisKeys;
 import app.maltese.yuki.domain.account.AccountStatus;
 import app.maltese.yuki.domain.account.AdminAccount;
 import app.maltese.yuki.domain.account.AdminAccountRepository;
 import app.maltese.yuki.domain.account.AdminRole;
+import app.maltese.yuki.domain.account.DevicePlatform;
 import app.maltese.yuki.domain.account.NewAdminAccount;
 import app.maltese.yuki.domain.account.NewUserAccount;
 import app.maltese.yuki.domain.account.UserAccount;
 import app.maltese.yuki.domain.account.UserAccountRepository;
+import app.maltese.yuki.domain.account.UserDeviceRepository;
 import app.maltese.yuki.domain.account.UserSession;
 import app.maltese.yuki.domain.account.UserSessionRepository;
 import app.maltese.yuki.domain.billing.CreditRepository;
+import app.maltese.yuki.domain.shared.JsonObject;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
+import java.security.SecureRandom;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.Base64;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 public final class AuthService {
 
-    public record TokenPair(String accessToken, String refreshToken, UUID userId, String email, String displayName) {
+    private static final Duration WS_TICKET_TTL = Duration.ofSeconds(60);
+    private static final SecureRandom RNG = new SecureRandom();
+
+    public record UserView(
+            UUID id,
+            String email,
+            String username,
+            String displayName,
+            UUID avatarAssetId,
+            String status,
+            boolean hasPassword,
+            boolean emailVerified,
+            Instant emailVerifiedAt,
+            boolean totpEnabled,
+            JsonNode settings,
+            Instant createdAt,
+            Instant updatedAt
+    ) {
+        public static UserView from(UserAccount user, ObjectMapper mapper) {
+            JsonNode settingsNode;
+            try {
+                settingsNode = mapper.readTree(user.settingsJson().raw());
+            } catch (RuntimeException ex) {
+                settingsNode = mapper.createObjectNode();
+            }
+            return new UserView(
+                    user.id(),
+                    user.email(),
+                    user.username(),
+                    user.displayName(),
+                    user.avatarAssetId(),
+                    user.status().wireValue(),
+                    user.hasPassword(),
+                    user.isEmailVerified(),
+                    user.emailVerifiedAt(),
+                    user.totpEnabled(),
+                    settingsNode,
+                    user.createdAt(),
+                    user.updatedAt());
+        }
+    }
+
+    public record AuthTokensView(
+            String accessToken,
+            String refreshToken,
+            Instant expiresAt,
+            UserView user,
+            String localDbKey
+    ) {
+    }
+
+    public record WsTicketView(String ticket, Instant expiresAt) {
+    }
+
+    public record UserSessionView(
+            UUID id,
+            UUID userId,
+            String deviceId,
+            String deviceName,
+            String platform,
+            Instant expiresAt,
+            Instant lastSeenAt,
+            Instant createdAt,
+            boolean isCurrent
+    ) {
     }
 
     private final UserAccountRepository users;
     private final UserSessionRepository sessions;
+    private final UserDeviceRepository devices;
     private final AdminAccountRepository admins;
     private final CreditRepository credits;
     private final PasswordHasher passwordHasher;
     private final JwtService jwtService;
+    private final CredentialCipher cipher;
+    private final StringRedisTemplate redis;
+    private final RedisKeys redisKeys;
+    private final ObjectMapper mapper;
     private final Clock clock;
 
     public AuthService(
             UserAccountRepository users,
             UserSessionRepository sessions,
+            UserDeviceRepository devices,
             AdminAccountRepository admins,
             CreditRepository credits,
             PasswordHasher passwordHasher,
             JwtService jwtService,
+            CredentialCipher cipher,
+            StringRedisTemplate redis,
+            RedisKeys redisKeys,
+            ObjectMapper mapper,
             Clock clock) {
         this.users = users;
         this.sessions = sessions;
+        this.devices = devices;
         this.admins = admins;
         this.credits = credits;
         this.passwordHasher = passwordHasher;
         this.jwtService = jwtService;
+        this.cipher = cipher;
+        this.redis = redis;
+        this.redisKeys = redisKeys;
+        this.mapper = mapper == null ? new ObjectMapper() : mapper;
         this.clock = clock == null ? Clock.systemUTC() : clock;
     }
 
-    public TokenPair register(String email, String password, String displayName, String timezone, String deviceInfo) {
+    public AuthTokensView register(
+            String email,
+            String username,
+            String password,
+            String displayName,
+            String timezone,
+            String deviceId,
+            String deviceName,
+            String platform) {
         String normalizedEmail = normalizeEmail(email);
-        if (users.findByEmail(normalizedEmail).isPresent()) {
-            throw new ApiException(ErrorCode.CONFLICT, "email is already registered");
+        String normalizedUsername = normalizeUsername(username, normalizedEmail);
+        if (password == null || password.length() < 8) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "password must be at least 8 characters");
         }
-        String hash = passwordHasher.hash(password);
-        UserAccount created = users.create(new NewUserAccount(normalizedEmail, hash, displayName, timezone));
+        if (users.findByEmail(normalizedEmail).isPresent()) {
+            throw new ApiException(ErrorCode.CONFLICT, "email already exists");
+        }
+        if (users.findByUsername(normalizedUsername).isPresent()) {
+            throw new ApiException(ErrorCode.CONFLICT, "username already exists");
+        }
+
+        String rawLocalKey = generateLocalDbKeyHex();
+        String encryptedLocalKey = encryptLocalKey(rawLocalKey);
+        Map<String, Object> settings = new LinkedHashMap<>();
+        settings.put("timezone", (timezone == null || timezone.isBlank()) ? "UTC" : timezone.trim());
+        settings.put("locale", "zh-CN");
+        settings.put("onboardingCompleted", false);
+        settings.put("proactiveEnabled", true);
+
+        UserAccount created = users.create(new NewUserAccount(
+                normalizedEmail,
+                normalizedUsername,
+                passwordHasher.hash(password),
+                (displayName == null || displayName.isBlank()) ? normalizedUsername : displayName.trim(),
+                encryptedLocalKey,
+                new JsonObject(mapper.writeValueAsString(settings))));
         credits.ensureAccount(created.id());
-        return issueSession(created, deviceInfo);
+        return issueSession(created, rawLocalKey, deviceId, deviceName, parsePlatform(platform));
     }
 
-    public TokenPair login(String email, String password, String deviceInfo) {
-        String normalizedEmail = normalizeEmail(email);
-        UserAccount user = users.findByEmail(normalizedEmail)
-                .orElseThrow(() -> new ApiException(ErrorCode.UNAUTHORIZED, "invalid email or password"));
-        if (user.status() != AccountStatus.ACTIVE) {
+    public AuthTokensView login(
+            String identifier,
+            String password,
+            String deviceId,
+            String deviceName,
+            String platform) {
+        if (identifier == null || identifier.isBlank() || password == null || password.isBlank()) {
+            throw new ApiException(ErrorCode.UNAUTHORIZED, "invalid credentials");
+        }
+        UserAccount user = users.findByIdentifier(identifier.trim().toLowerCase(Locale.ROOT))
+                .orElseThrow(() -> new ApiException(ErrorCode.UNAUTHORIZED, "invalid credentials"));
+        if (user.status() != AccountStatus.ACTIVE || user.deletedAt() != null) {
             throw new ApiException(ErrorCode.FORBIDDEN, "account is suspended");
         }
         if (!passwordHasher.verify(password, user.passwordHash())) {
-            throw new ApiException(ErrorCode.UNAUTHORIZED, "invalid email or password");
+            throw new ApiException(ErrorCode.UNAUTHORIZED, "invalid credentials");
         }
-        return issueSession(user, deviceInfo);
+        String localKey = decryptLocalKey(user.localDbKeyEnc());
+        return issueSession(user, localKey, deviceId, deviceName, parsePlatform(platform));
     }
 
-    public TokenPair refresh(String refreshToken, String deviceInfo) {
+    public AuthTokensView refresh(
+            String refreshToken,
+            String deviceId,
+            String deviceName,
+            String platform) {
         if (refreshToken == null || refreshToken.isBlank()) {
             throw new ApiException(ErrorCode.UNAUTHORIZED, "missing refresh token");
         }
@@ -85,17 +223,124 @@ public final class AuthService {
         }
         UserAccount user = users.findById(session.userId())
                 .orElseThrow(() -> new ApiException(ErrorCode.UNAUTHORIZED, "user not found"));
-        if (user.status() != AccountStatus.ACTIVE) {
+        if (user.status() != AccountStatus.ACTIVE || user.deletedAt() != null) {
             throw new ApiException(ErrorCode.FORBIDDEN, "account is suspended");
         }
         sessions.revoke(session.id(), now);
-        return issueSession(user, deviceInfo);
+        String effectiveDeviceId = (deviceId == null || deviceId.isBlank()) ? session.deviceId() : deviceId;
+        String effectiveDeviceName = (deviceName == null || deviceName.isBlank()) ? session.deviceName() : deviceName;
+        DevicePlatform effectivePlatform = (platform == null || platform.isBlank())
+                ? session.platform()
+                : parsePlatform(platform);
+        String localKey = decryptLocalKey(user.localDbKeyEnc());
+        return issueSession(user, localKey, effectiveDeviceId, effectiveDeviceName, effectivePlatform);
     }
 
     public void logout(AuthPrincipal principal) {
         if (principal.sessionId() != null) {
             sessions.revoke(principal.sessionId(), clock.instant());
         }
+    }
+
+    public String getLocalDbKey(UUID userId) {
+        UserAccount user = getUser(userId);
+        return decryptLocalKey(user.localDbKeyEnc());
+    }
+
+    public WsTicketView issueWsTicket(UUID userId) {
+        if (redis == null || redisKeys == null) {
+            throw new ApiException(ErrorCode.INTERNAL_ERROR, "websocket ticket store unavailable");
+        }
+        byte[] bytes = new byte[32];
+        RNG.nextBytes(bytes);
+        String ticket = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        redis.opsForValue().set(redisKeys.wsTicket(ticket), userId.toString(), WS_TICKET_TTL);
+        return new WsTicketView(ticket, clock.instant().plus(WS_TICKET_TTL));
+    }
+
+    public Optional<UUID> consumeWsTicket(String ticket) {
+        if (redis == null || redisKeys == null || ticket == null || ticket.isBlank()) {
+            return Optional.empty();
+        }
+        try {
+            String userIdRaw = redis.opsForValue().getAndDelete(redisKeys.wsTicket(ticket.trim()));
+            if (userIdRaw == null || userIdRaw.isBlank()) {
+                return Optional.empty();
+            }
+            return Optional.of(UUID.fromString(userIdRaw));
+        } catch (RuntimeException ex) {
+            return Optional.empty();
+        }
+    }
+
+    public List<UserSessionView> listSessions(UUID userId, UUID currentSessionId) {
+        return sessions.listActiveByUser(userId, clock.instant()).stream()
+                .map(s -> new UserSessionView(
+                        s.id(),
+                        s.userId(),
+                        s.deviceId(),
+                        s.deviceName(),
+                        s.platform().wireValue(),
+                        s.expiresAt(),
+                        s.lastSeenAt(),
+                        s.createdAt(),
+                        s.id().equals(currentSessionId)))
+                .toList();
+    }
+
+    public void revokeSession(UUID userId, UUID sessionId) {
+        UserSession session = sessions.findById(sessionId)
+                .filter(s -> s.userId().equals(userId))
+                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "session not found"));
+        sessions.revoke(session.id(), clock.instant());
+    }
+
+    public void revokeOtherSessions(UUID userId, UUID currentSessionId) {
+        if (currentSessionId == null) {
+            return;
+        }
+        sessions.revokeOthers(userId, currentSessionId, clock.instant());
+    }
+
+    public UserView updateMe(UUID userId, String displayName, UUID avatarAssetId, JsonNode settings) {
+        UserAccount existing = getUser(userId);
+        String nextDisplayName = displayName == null ? existing.displayName() : displayName.trim();
+        UUID nextAvatar = avatarAssetId == null ? existing.avatarAssetId() : avatarAssetId;
+        JsonObject nextSettings = settings == null
+                ? existing.settingsJson()
+                : new JsonObject(mapper.writeValueAsString(settings));
+        UserAccount updated = users.updateProfile(userId, nextDisplayName, nextAvatar, nextSettings)
+                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "user not found"));
+        return UserView.from(updated, mapper);
+    }
+
+    public void changePassword(UUID userId, String currentPassword, String newPassword) {
+        if (newPassword == null || newPassword.length() < 8) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "password must be at least 8 characters");
+        }
+        UserAccount user = getUser(userId);
+        if (user.hasPassword() && !passwordHasher.verify(currentPassword, user.passwordHash())) {
+            throw new ApiException(ErrorCode.UNAUTHORIZED, "current password is incorrect");
+        }
+        users.updatePasswordHash(userId, passwordHasher.hash(newPassword));
+    }
+
+    public void deleteAccount(UUID userId, String password, String confirmation) {
+        if (!"DELETE".equals(confirmation)) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "confirmation must be DELETE");
+        }
+        UserAccount user = getUser(userId);
+        if (user.hasPassword() && (password == null || !passwordHasher.verify(password, user.passwordHash()))) {
+            throw new ApiException(ErrorCode.UNAUTHORIZED, "invalid password");
+        }
+        users.softDelete(userId, clock.instant());
+    }
+
+    public void upsertPushToken(UUID userId, String deviceId, String platform, String pushToken) {
+        if (devices == null) {
+            return;
+        }
+        devices.upsertPushToken(userId, deviceId, parsePlatform(platform), pushToken);
     }
 
     public String loginAdmin(String email, String password) {
@@ -124,7 +369,12 @@ public final class AuthService {
 
     public UserAccount getUser(UUID userId) {
         return users.findById(userId)
+                .filter(u -> u.deletedAt() == null)
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "user not found"));
+    }
+
+    public UserView getUserView(UUID userId) {
+        return UserView.from(getUser(userId), mapper);
     }
 
     public AuthPrincipal authenticateBearer(String authorizationHeader) {
@@ -150,19 +400,85 @@ public final class AuthService {
         return principal;
     }
 
-    private TokenPair issueSession(UserAccount user, String deviceInfo) {
+    private AuthTokensView issueSession(
+            UserAccount user,
+            String localDbKey,
+            String deviceId,
+            String deviceName,
+            DevicePlatform platform) {
         String refreshToken = jwtService.generateRefreshToken();
-        Instant expiresAt = clock.instant().plus(jwtService.refreshTtl());
-        UserSession session = sessions.create(user.id(), jwtService.sha256Hex(refreshToken), deviceInfo, expiresAt);
+        Instant now = clock.instant();
+        Instant refreshExpiresAt = now.plus(jwtService.refreshTtl());
+        UserSession session = sessions.create(
+                user.id(),
+                jwtService.sha256Hex(refreshToken),
+                deviceId == null ? "" : deviceId.trim(),
+                deviceName == null ? "Yuki Client" : deviceName.trim(),
+                platform,
+                refreshExpiresAt);
         String accessToken = jwtService.issueAccessToken(
                 new AuthPrincipal(user.id(), session.id(), user.email(), false, "user"));
-        return new TokenPair(accessToken, refreshToken, user.id(), user.email(), user.displayName());
+        return new AuthTokensView(
+                accessToken,
+                refreshToken,
+                now.plus(jwtService.accessTtl()),
+                UserView.from(user, mapper),
+                localDbKey);
+    }
+
+    private String encryptLocalKey(String hexKey) {
+        if (cipher == null) {
+            return hexKey;
+        }
+        EncryptedSecret enc = cipher.encrypt(hexKey);
+        return enc.keyVersion() + ":" + enc.ciphertext();
+    }
+
+    private String decryptLocalKey(String stored) {
+        if (stored == null || stored.isBlank()) {
+            return generateLocalDbKeyHex();
+        }
+        if (cipher == null) {
+            return stored;
+        }
+        int sep = stored.indexOf(':');
+        if (sep > 0) {
+            return cipher.decrypt(new EncryptedSecret(stored.substring(sep + 1), stored.substring(0, sep)));
+        }
+        return cipher.decrypt(new EncryptedSecret(stored, "v1"));
+    }
+
+    private static String generateLocalDbKeyHex() {
+        byte[] key = new byte[32];
+        RNG.nextBytes(key);
+        return HexFormat.of().formatHex(key);
+    }
+
+    private static DevicePlatform parsePlatform(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return DevicePlatform.WEB;
+        }
+        try {
+            return DevicePlatform.fromWire(raw.trim().toLowerCase(Locale.ROOT));
+        } catch (IllegalArgumentException ex) {
+            return DevicePlatform.WEB;
+        }
     }
 
     private static String normalizeEmail(String email) {
         if (email == null || !email.contains("@")) {
-            throw new ApiException(ErrorCode.VALIDATION_ERROR, "invalid email address");
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "valid email address is required");
         }
-        return email.trim().toLowerCase();
+        return email.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private static String normalizeUsername(String username, String email) {
+        String candidate = (username == null || username.isBlank())
+                ? email.substring(0, email.indexOf('@'))
+                : username.trim().toLowerCase(Locale.ROOT);
+        if (candidate.length() < 3 || candidate.length() > 32) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "username must be between 3 and 32 characters");
+        }
+        return candidate;
     }
 }
