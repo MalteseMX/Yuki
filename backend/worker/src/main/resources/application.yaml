@@ -54,7 +54,8 @@ yuki:
     storage: ${YUKI_WORKSPACE_STORAGE:s3}
   s3:
     endpoint: ${RUSTFS_ENDPOINT:http://localhost:9000}
+    public-endpoint: ${RUSTFS_PUBLIC_ENDPOINT:${RUSTFS_ENDPOINT:http://localhost:9000}}
     region: ${RUSTFS_REGION:us-east-1}
-    access-key: ${RUSTFS_ACCESS_KEY:yuki}
-    secret-key: ${RUSTFS_SECRET_KEY:yukirustfssecret}
-    bucket: ${RUSTFS_BUCKET:yuki-workspaces}
+    access-key: ${RUSTFS_ACCESS_KEY:rustfsadmin}
+    secret-key: ${RUSTFS_SECRET_KEY:rustfsadmin}
+    bucket: ${RUSTFS_BUCKET:yuki-data}

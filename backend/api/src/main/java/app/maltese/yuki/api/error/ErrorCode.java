@@ -8,6 +8,7 @@ public enum ErrorCode {
     FORBIDDEN(HttpStatus.FORBIDDEN, "forbidden"),
     NOT_FOUND(HttpStatus.NOT_FOUND, "not_found"),
     CONFLICT(HttpStatus.CONFLICT, "conflict"),
+    PAYLOAD_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "payload_too_large"),
     RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "rate_limited"),
     INSUFFICIENT_CREDITS(HttpStatus.PAYMENT_REQUIRED, "insufficient_credits"),
     CREDIT_ACCOUNT_FROZEN(HttpStatus.FORBIDDEN, "credit_account_frozen"),

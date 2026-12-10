@@ -40,9 +40,14 @@ yuki:
     gateway-base-url: ${YUKI_DESKTOP_GATEWAY_BASE_URL:wss://desktop-gw.example.com}
   workspace:
     storage: ${YUKI_WORKSPACE_STORAGE:s3}
+  media:
+    part-bytes: ${YUKI_MEDIA_PART_BYTES:5242880}
+    upload-part-ttl-seconds: ${YUKI_MEDIA_UPLOAD_PART_TTL_SECONDS:900}
+    download-ttl-seconds: ${YUKI_MEDIA_DOWNLOAD_TTL_SECONDS:900}
   s3:
     endpoint: ${RUSTFS_ENDPOINT:http://localhost:9000}
+    public-endpoint: ${RUSTFS_PUBLIC_ENDPOINT:${RUSTFS_ENDPOINT:http://localhost:9000}}
     region: ${RUSTFS_REGION:us-east-1}
-    access-key: ${RUSTFS_ACCESS_KEY:yuki}
-    secret-key: ${RUSTFS_SECRET_KEY:yukirustfssecret}
-    bucket: ${RUSTFS_BUCKET:yuki-workspaces}
+    access-key: ${RUSTFS_ACCESS_KEY:rustfsadmin}
+    secret-key: ${RUSTFS_SECRET_KEY:rustfsadmin}
+    bucket: ${RUSTFS_BUCKET:yuki-data}
