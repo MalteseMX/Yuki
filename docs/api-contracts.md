@@ -77,9 +77,12 @@
 - **分助手热记忆（Core Memory）**
   - `GET /api/v1/assistants/{id}/core-memory` — 返回该助手的章节树与 `latestRev`
   - `DELETE /api/v1/assistants/{id}/core-memory/entries/{entryId}` — 删除指定记忆条目
-- **媒体上传与下载**
-  - `POST /api/v1/media/presign` / `POST /api/v1/media/uploads` / `POST /api/v1/media/{assetId}/complete` — 申请并完成媒体上传至 RustFS
-  - `GET /api/v1/media/{assetId}/url` — 获取带签名的下载与缩略图地址 `{ assetId, url, thumbnailUrl, expiresAt }`
+- **媒体预签名分片上传与下载（直传 RustFS/S3）**
+  - `POST /api/v1/media/uploads/init` — 初始化分片上传会话（请求 `{ filename, mimeType, sizeBytes }`，上限 2 GiB），返回 `{ asset: MediaAsset, partBytes }`
+  - `POST /api/v1/media/uploads/{assetId}/parts/{partNumber}` — 为 1-based 分片签发一次性 S3 `UploadPart` 预签名地址 `{ url, headers }`（客户端携带 `credentials: 'omit'` 直传 `PUT`）
+  - `POST /api/v1/media/uploads/{assetId}/complete` — 后端向 RustFS 查询已上传分片（`ListParts`）、校验分片完整性与总字节数后执行 `CompleteMultipartUpload`，将 `uploadStatus` 置为 `uploaded` 并返回 `MediaAsset`
+  - `DELETE /api/v1/media/uploads/{assetId}` — 取消或清理未完成的分片上传（调用 `AbortMultipartUpload` 并将状态标记为 `failed`），返回 `204 No Content`
+  - `GET /api/v1/media/{assetId}/url` — 校验归属权与 `uploaded` 状态后签发短效下载及缩略图地址 `{ assetId, url, thumbnailUrl?, expiresAt }`
 - **工具清单与个人 MCP 服务**
   - `GET /api/v1/tools` — 列出可用工具清单 `{ items }`
   - `GET /api/v1/mcp-servers` / `POST /api/v1/mcp-servers` / `PATCH /api/v1/mcp-servers/{id}` / `DELETE /api/v1/mcp-servers/{id}` — 管理个人 HTTP MCP 服务

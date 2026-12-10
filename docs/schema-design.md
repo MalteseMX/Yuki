@@ -102,7 +102,7 @@
   - `id (UUID PK)`, `user_id (FK)`, `assistant_id (FK)`, `path`, `parent_path`, `name`, `node_type (file / directory)`
   - `mime_type`, `size_bytes`, `etag`, `version`, `storage_key`, `text_preview`, `created_at`, `updated_at`, `deleted_at`
   - 唯一约束：`UNIQUE (assistant_id, path) WHERE deleted_at IS NULL`
-- **`media_assets`**：`id`, `user_id`, `storage_key`, `thumbnail_key`, `mime_type`, `filename`, `size_bytes`, `width`, `height`, `sha256`, `upload_status (pending / uploaded / failed)`, `created_at`
+- **`media_assets`**：`id`, `user_id`, `storage_key`, `thumbnail_key`, `upload_id`, `part_bytes`, `mime_type`, `filename`, `size_bytes`, `width`, `height`, `sha256`, `upload_status (pending / uploaded / failed)`, `created_at`
 - **`mcp_servers`**：`id`, `user_id`, `name`, `transport (http)`, `endpoint_or_cmd`, `args_json`, `headers_enc`, `has_auth (BOOLEAN)`, `enabled`, `cached_tools_json`, `created_at`, `updated_at`
 
 ### 1.6 模型目录与 TCC 不可变微美元账本
