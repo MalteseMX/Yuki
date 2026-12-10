@@ -514,6 +514,8 @@ CREATE TABLE media_assets (
     user_id       uuid NOT NULL REFERENCES user_accounts(id) ON DELETE CASCADE,
     storage_key   text NOT NULL UNIQUE,
     thumbnail_key text NOT NULL DEFAULT '',
+    upload_id     text NOT NULL DEFAULT '',
+    part_bytes    int NOT NULL DEFAULT 5242880 CHECK (part_bytes > 0),
     mime_type     text NOT NULL,
     filename      text NOT NULL,
     size_bytes    bigint NOT NULL DEFAULT 0 CHECK (size_bytes >= 0),

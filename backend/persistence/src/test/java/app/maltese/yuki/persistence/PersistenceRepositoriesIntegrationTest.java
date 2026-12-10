@@ -18,6 +18,9 @@ import app.maltese.yuki.domain.billing.CreditLedgerKind;
 import app.maltese.yuki.domain.billing.CreditReservation;
 import app.maltese.yuki.domain.billing.CreditSourceType;
 import app.maltese.yuki.domain.billing.ReservationStatus;
+import app.maltese.yuki.domain.media.MediaAsset;
+import app.maltese.yuki.domain.media.MediaUploadStatus;
+import app.maltese.yuki.domain.media.NewMediaAsset;
 import app.maltese.yuki.domain.outbox.OutboxEvent;
 import app.maltese.yuki.domain.shared.JsonObject;
 import app.maltese.yuki.domain.shared.Money;
@@ -264,5 +267,45 @@ class PersistenceRepositoriesIntegrationTest {
         CreditAccount finalAccount = credits.findAccount(user.id()).orElseThrow();
         assertThat(finalAccount.reserved().micros()).isZero();
         assertThat(finalAccount.available().micros()).isEqualTo(950_000L);
+    }
+
+    @Test
+    void mediaAssetsMultipartLifecycleAndUserIsolationWork() {
+        JooqUserAccountRepository users = new JooqUserAccountRepository(dsl);
+        JooqMediaAssetRepository media = new JooqMediaAssetRepository(dsl);
+
+        UserAccount owner = users.create(new NewUserAccount(
+                "media-owner@example.com", "mediaowner", "hash", "Owner", "", JsonObject.EMPTY_OBJECT));
+        UserAccount other = users.create(new NewUserAccount(
+                "media-other@example.com", "mediaother", "hash", "Other", "", JsonObject.EMPTY_OBJECT));
+
+        UUID assetId = UUID.randomUUID();
+        MediaAsset created = media.create(new NewMediaAsset(
+                assetId, owner.id(), "media/" + owner.id() + "/" + assetId + "/photo.png",
+                "upload-123", 5 * 1024 * 1024, "image/png", "photo.png", 12_345L));
+        assertThat(created.uploadStatus()).isEqualTo(MediaUploadStatus.PENDING);
+        assertThat(created.uploadId()).isEqualTo("upload-123");
+        assertThat(created.partBytes()).isEqualTo(5 * 1024 * 1024);
+
+        // Other user cannot see or mutate owner's media asset.
+        assertThat(media.findById(other.id(), assetId)).isEmpty();
+        assertThat(media.markUploaded(other.id(), assetId, 12_345L, "")).isEmpty();
+
+        // Owner completes upload -> status transitions pending -> uploaded and upload_id is cleared.
+        MediaAsset uploaded = media.markUploaded(owner.id(), assetId, 12_345L, "sha256-abc").orElseThrow();
+        assertThat(uploaded.uploadStatus()).isEqualTo(MediaUploadStatus.UPLOADED);
+        assertThat(uploaded.uploadId()).isEmpty();
+        assertThat(uploaded.sha256()).isEqualTo("sha256-abc");
+
+        // Second completion/abort on already uploaded asset returns empty (idempotency guard).
+        assertThat(media.markFailed(owner.id(), assetId)).isEmpty();
+
+        // Aborting a pending upload marks it failed.
+        UUID abortedId = UUID.randomUUID();
+        media.create(new NewMediaAsset(
+                abortedId, owner.id(), "media/" + owner.id() + "/" + abortedId + "/doc.pdf",
+                "upload-456", 5 * 1024 * 1024, "application/pdf", "doc.pdf", 1024L));
+        MediaAsset failed = media.markFailed(owner.id(), abortedId).orElseThrow();
+        assertThat(failed.uploadStatus()).isEqualTo(MediaUploadStatus.FAILED);
     }
 }

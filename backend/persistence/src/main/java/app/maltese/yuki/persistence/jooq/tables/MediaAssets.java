@@ -83,6 +83,16 @@ public class MediaAssets extends TableImpl<MediaAssetsRecord> {
     public final TableField<MediaAssetsRecord, String> THUMBNAIL_KEY = createField(DSL.name("thumbnail_key"), SQLDataType.CLOB.nullable(false).defaultValue(DSL.field(DSL.raw("''::text"), SQLDataType.CLOB)), this, "");
 
     /**
+     * The column <code>public.media_assets.upload_id</code>.
+     */
+    public final TableField<MediaAssetsRecord, String> UPLOAD_ID = createField(DSL.name("upload_id"), SQLDataType.CLOB.nullable(false).defaultValue(DSL.field(DSL.raw("''::text"), SQLDataType.CLOB)), this, "");
+
+    /**
+     * The column <code>public.media_assets.part_bytes</code>.
+     */
+    public final TableField<MediaAssetsRecord, Integer> PART_BYTES = createField(DSL.name("part_bytes"), SQLDataType.INTEGER.nullable(false).defaultValue(DSL.field(DSL.raw("5242880"), SQLDataType.INTEGER)), this, "");
+
+    /**
      * The column <code>public.media_assets.mime_type</code>.
      */
     public final TableField<MediaAssetsRecord, String> MIME_TYPE = createField(DSL.name("mime_type"), SQLDataType.CLOB.nullable(false), this, "");
@@ -226,6 +236,7 @@ public class MediaAssets extends TableImpl<MediaAssetsRecord> {
     public List<Check<MediaAssetsRecord>> getChecks() {
         return Arrays.asList(
             Internal.createCheck(this, DSL.name("media_assets_height_check"), "(((height IS NULL) OR (height > 0)))", true),
+            Internal.createCheck(this, DSL.name("media_assets_part_bytes_check"), "((part_bytes > 0))", true),
             Internal.createCheck(this, DSL.name("media_assets_size_bytes_check"), "((size_bytes >= 0))", true),
             Internal.createCheck(this, DSL.name("media_assets_upload_status_check"), "((upload_status = ANY (ARRAY['pending'::text, 'uploaded'::text, 'failed'::text])))", true),
             Internal.createCheck(this, DSL.name("media_assets_width_check"), "(((width IS NULL) OR (width > 0)))", true)
