@@ -83,10 +83,10 @@
 ## Phase 4：工具调度框架 + 内置 `send_message` + 助手工作区与媒体资产（`execution` + `api` + `worker`）
 
 - [x] **统一工具调度框架（`execution`）**：`DefaultToolRegistry`、`JsonSchemaValidator`、`DefaultToolDispatcher`（Schema → AVC → Fail-Closed Reviewer → `tool_calls` 持久化）与 `DisabledDesktopProvider`
-- [ ] **适配多 Assistant 的内置工具与媒体接口**
+- [x] **适配多 Assistant 的内置工具与媒体接口**
   - [x] 实现核心内置工具 `send_message`（持久化结构化消息、更新 `last_seq`/`unread_count`、广播 WS `message.created`、离线写入 `push.outbound` Outbox）
   - [x] `ManagedWorkspaceFileSystem` 与 6 个 `workspace_*` 工具切换为按 `assistant_id` 隔离
-  - [ ] 实现媒体上传与预签名下载接口（`/api/v1/media/uploads`、`/api/v1/media/{assetId}/url`）与 `MediaHydrator`（从 RustFS 读取并转 Base64 供 LLM 视觉理解）
+  - [x] 实现媒体预签名分片上传与下载接口（`/api/v1/media/uploads/init`、`.../parts/{partNumber}`、`.../complete`、`DELETE .../uploads/{assetId}`、`/api/v1/media/{assetId}/url`）与 `StorageMediaHydrator`（从 RustFS 读取并转 Base64 供 LLM 视觉理解）
   - [x] 实现 `/api/v1/assistants/{id}/desktop*` 占位接口（关闭时返回 `501 desktop_disabled`）与 `GET /api/v1/tools`
 
 **验收标准**：用户发消息后助手自主调用工具并经 `send_message` 实时推送多模态消息气泡到端侧；图片附件经 Base64 水合进入 LLM 上下文。
