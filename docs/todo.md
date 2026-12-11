@@ -115,17 +115,17 @@
 
 ## Phase 6：轻量 Sub-Agent 派生 + PTC 代码编排 + 双层安全风控 + MCP/Tavily
 
-- [ ] **轻量 Sub-Agent 派生 + 分级审批 + PTC 代码编排 + 双层风控 + MCP/Tavily**
-  - [ ] 在 `execution` 实现 `spawn_subagent` 工具（`parallel` / `sequential`、`maxDepth = 1` 强制封顶、派发时签发最小权限范围、硬禁止 `send_message` 与写长期记忆）
-  - [ ] 在 `worker` 实现 Temporal `ChildWorkflow`（`SubAgentWorkflow`）并行扇出与 `Promise.allOf` 扇入汇聚、越界权限 Signal 上报主助手审批、主 Run 取消级联中止全部子分身，成本按 `root_run_id` 归因
-  - [ ] 实现三层审批链路：内存静态 AVC（`PolicyCache`）→ 上下文隔离 `LlmToolReviewer` 自动审批（Fail-Closed）→ 敏感/不可逆操作落库 `tool_approvals`（冻结 `arguments_sha256`）并在聊天气泡插入 `approval_request` 选项卡 + `POST /api/v1/approvals/{approvalId}/decide` 唤醒 Temporal 续跑
-- [ ] **PTC 代码编排与幂等日志（`execution`）**
-  - [ ] 对接 `sandbox/js_runtime` 实现 `grpc-java` 双向流 `ExecuteProgram` 客户端与 `run_code` 工具
-  - [ ] 实现 `ProgramJournal`（`agent_program_steps` + 确定性 UUIDv5 `ReserveToolCall` + `outcome_unknown` 防重放）
-- [ ] **双层风控与扩展工具（`audit` + `agent` + `execution` + `api`）**
-  - [ ] 在 `audit` 实现内存读写锁 `PolicyCache`（静态 AVC）+ Redis Pub/Sub 热同步 + 管理端策略接口
-  - [ ] 在 `agent` 实现 Fail-Closed `LlmToolReviewer` 并接入 `DefaultToolDispatcher`
-  - [ ] 在 `execution` 接入个人 HTTP MCP Server 客户端与 Tavily 联网检索，完善 `/api/v1/mcp-servers` CRUD
+- [x] **轻量 Sub-Agent 派生 + 分级审批 + PTC 代码编排 + 双层风控 + MCP/Tavily**
+  - [x] 在 `execution` 实现 `spawn_subagent` 工具（`parallel` / `sequential`、`maxDepth = 1` 强制封顶、派发时签发最小权限范围、硬禁止 `send_message` 与写长期记忆）
+  - [x] 在 `worker` 实现 Temporal `ChildWorkflow`（`SubAgentWorkflow`）并行扇出与 `Promise.allOf` 扇入汇聚、越界权限 Signal 上报主助手审批、主 Run 取消级联中止全部子分身，成本按 `root_run_id` 归因
+  - [x] 实现三层审批链路：内存静态 AVC（`PolicyCache`）→ 上下文隔离 `LlmToolReviewer` 自动审批（Fail-Closed）→ 敏感/不可逆操作落库 `tool_approvals`（冻结 `arguments_sha256`）并在聊天气泡插入 `approval_request` 选项卡 + `POST /api/v1/approvals/{approvalId}/decide` 唤醒 Temporal 续跑
+- [x] **PTC 代码编排与幂等日志（`sandbox/js_runtime` + `execution`）**
+  - [x] 实现 Rust `sandbox/js_runtime`（Tonic gRPC 双向流 + Boa JS 引擎 + 循环/递归/超时安全限制）与 `proto/js_runtime.proto`，并在 `execution` 对接 `grpc-java` 双向流 `ExecuteProgram` 客户端（`GrpcJsRuntimeClient`）与 `run_code` 工具
+  - [x] 实现 `ProgramJournal`（`agent_program_steps` + 确定性 UUIDv5 `reserveToolCall` + `outcome_unknown` 防重放）
+- [x] **双层风控与扩展工具（`audit` + `agent` + `execution` + `api`）**
+  - [x] 在 `audit` 实现内存读写锁 `PolicyCache`（静态 AVC）+ Redis Pub/Sub 热同步 + 管理端策略与审计接口（`/api/v1/admin/risk/policy`、`/api/v1/admin/audit/logs`）
+  - [x] 在 `agent` 实现 Fail-Closed `LlmToolReviewer` 并接入 `DefaultToolDispatcher`
+  - [x] 在 `execution` 接入个人 HTTP MCP Server 客户端（`HttpMcpClient` + SSRF 防护）与 Tavily 联网检索（`web_search`），完善 `/api/v1/mcp-servers` CRUD 与 `/api/v1/tools` 动态工具清单
 
 **验收标准**：主助手并行派发子分身完成多源调研并汇总回复，取消主 Run 立即级联终止所有子分身；PTC 沙箱安全编排工具调用；高危调用被 AVC/Reviewer 拦截并记审计。
 
