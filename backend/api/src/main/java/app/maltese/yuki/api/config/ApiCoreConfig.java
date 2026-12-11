@@ -8,6 +8,9 @@ import app.maltese.yuki.api.auth.JwtService;
 import app.maltese.yuki.api.auth.PasswordHasher;
 import app.maltese.yuki.api.conversation.ApiRunCancellationPort;
 import app.maltese.yuki.api.media.MediaService;
+import app.maltese.yuki.api.ratelimit.RedisRpmTpmRateLimiter;
+import app.maltese.yuki.api.schedule.ScheduleService;
+import app.maltese.yuki.api.webhook.WebhookService;
 import app.maltese.yuki.api.ws.ApiWsEventPublisher;
 import app.maltese.yuki.api.ws.UserWsHub;
 import app.maltese.yuki.api.ws.YukiWebSocketHandler;
@@ -22,12 +25,19 @@ import app.maltese.yuki.domain.agent.ContextRepository;
 import app.maltese.yuki.domain.agent.RunCancellationPort;
 import app.maltese.yuki.domain.agent.WsEventPublisher;
 import app.maltese.yuki.domain.assistant.AssistantRepository;
+import app.maltese.yuki.domain.assistant.AssistantScheduleRepository;
 import app.maltese.yuki.domain.assistant.AssistantTemplateRepository;
+import app.maltese.yuki.domain.assistant.AssistantWebhookRepository;
 import app.maltese.yuki.domain.billing.CreditRepository;
 import app.maltese.yuki.domain.catalog.ModelCatalogRepository;
 import app.maltese.yuki.domain.desktop.DesktopProvider;
+import app.maltese.yuki.domain.llm.RateLimitPort;
 import app.maltese.yuki.domain.media.MediaAssetRepository;
 import app.maltese.yuki.domain.media.MediaStoragePort;
+import app.maltese.yuki.domain.memory.CoreMemoryRepository;
+import app.maltese.yuki.domain.memory.EpisodicMemoryRepository;
+import app.maltese.yuki.domain.memory.EpochSummaryRepository;
+import app.maltese.yuki.domain.memory.MemorySearchPort;
 import app.maltese.yuki.domain.outbox.OutboxRepository;
 import app.maltese.yuki.domain.tool.ToolApprovalRepository;
 import app.maltese.yuki.domain.tool.ToolRegistry;
@@ -37,6 +47,7 @@ import app.maltese.yuki.domain.workspace.WorkspaceNodeRepository;
 import app.maltese.yuki.execution.desktop.DisabledDesktopProvider;
 import app.maltese.yuki.execution.media.InMemoryMediaStorage;
 import app.maltese.yuki.execution.media.S3MediaStorage;
+import app.maltese.yuki.execution.memory.MemoryTools;
 import app.maltese.yuki.execution.tool.DefaultToolRegistry;
 import app.maltese.yuki.execution.tool.SendMessageTool;
 import app.maltese.yuki.execution.workspace.InMemoryObjectStorage;
@@ -46,9 +57,14 @@ import app.maltese.yuki.execution.workspace.WorkspaceTools;
 import app.maltese.yuki.persistence.JooqAdminAccountRepository;
 import app.maltese.yuki.persistence.JooqAgentRunRepository;
 import app.maltese.yuki.persistence.JooqAssistantRepository;
+import app.maltese.yuki.persistence.JooqAssistantScheduleRepository;
 import app.maltese.yuki.persistence.JooqAssistantTemplateRepository;
+import app.maltese.yuki.persistence.JooqAssistantWebhookRepository;
 import app.maltese.yuki.persistence.JooqContextRepository;
+import app.maltese.yuki.persistence.JooqCoreMemoryRepository;
 import app.maltese.yuki.persistence.JooqCreditRepository;
+import app.maltese.yuki.persistence.JooqEpisodicMemoryRepository;
+import app.maltese.yuki.persistence.JooqEpochSummaryRepository;
 import app.maltese.yuki.persistence.JooqMediaAssetRepository;
 import app.maltese.yuki.persistence.JooqModelCatalogRepository;
 import app.maltese.yuki.persistence.JooqOutboxRepository;
@@ -151,6 +167,60 @@ public class ApiCoreConfig {
     }
 
     @Bean
+    public AssistantScheduleRepository assistantScheduleRepository(DSLContext dsl) {
+        return new JooqAssistantScheduleRepository(dsl);
+    }
+
+    @Bean
+    public AssistantWebhookRepository assistantWebhookRepository(DSLContext dsl) {
+        return new JooqAssistantWebhookRepository(dsl);
+    }
+
+    @Bean
+    public CoreMemoryRepository coreMemoryRepository(DSLContext dsl) {
+        return new JooqCoreMemoryRepository(dsl);
+    }
+
+    @Bean
+    public EpisodicMemoryRepository episodicMemoryRepository(DSLContext dsl) {
+        return new JooqEpisodicMemoryRepository(dsl);
+    }
+
+    @Bean
+    public EpochSummaryRepository epochSummaryRepository(DSLContext dsl) {
+        return new JooqEpochSummaryRepository(dsl);
+    }
+
+    @Bean
+    public RateLimitPort apiRateLimitPort(StringRedisTemplate redis, RedisKeys keys) {
+        return new RedisRpmTpmRateLimiter(redis, keys);
+    }
+
+    @Bean
+    public ScheduleService scheduleService(
+            AssistantRepository assistants,
+            AssistantScheduleRepository schedules,
+            OutboxRepository outbox,
+            ObjectMapper mapper,
+            Clock clock) {
+        return new ScheduleService(assistants, schedules, outbox, mapper, clock);
+    }
+
+    @Bean
+    public WebhookService webhookService(
+            AssistantRepository assistants,
+            AssistantWebhookRepository webhooks,
+            AgentRunRepository runs,
+            ContextRepository contexts,
+            OutboxRepository outbox,
+            RateLimitPort rateLimiter,
+            ContextItemCodec codec,
+            ObjectMapper mapper,
+            Clock clock) {
+        return new WebhookService(assistants, webhooks, runs, contexts, outbox, rateLimiter, codec, mapper, clock);
+    }
+
+    @Bean
     public AgentRunRepository agentRunRepository(DSLContext dsl) {
         return new JooqAgentRunRepository(dsl);
     }
@@ -245,6 +315,7 @@ public class ApiCoreConfig {
     @Bean
     public ToolRegistry apiToolRegistry(
             AssistantRepository assistantRepository,
+            CoreMemoryRepository coreMemoryRepository,
             WsEventPublisher wsPublisher,
             OutboxRepository outboxRepository,
             WorkspaceFileSystem workspaceFileSystem,
@@ -252,6 +323,7 @@ public class ApiCoreConfig {
         DefaultToolRegistry registry = new DefaultToolRegistry();
         registry.register(new SendMessageTool(assistantRepository, wsPublisher, outboxRepository, mapper));
         WorkspaceTools.registerAll(registry, workspaceFileSystem, mapper);
+        MemoryTools.registerAll(registry, coreMemoryRepository, MemorySearchPort.empty(), mapper);
         return registry;
     }
 
