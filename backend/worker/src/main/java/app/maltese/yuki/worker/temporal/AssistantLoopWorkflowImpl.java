@@ -3,7 +3,12 @@ package app.maltese.yuki.worker.temporal;
 import app.maltese.yuki.agent.loop.AgentStepOutcome;
 import app.maltese.yuki.domain.agent.AgentRunStatus;
 import io.temporal.activity.ActivityOptions;
+import io.temporal.api.enums.v1.ParentClosePolicy;
 import io.temporal.common.RetryOptions;
+import io.temporal.workflow.Async;
+import io.temporal.workflow.ChildWorkflowCancellationType;
+import io.temporal.workflow.ChildWorkflowOptions;
+import io.temporal.workflow.Promise;
 import io.temporal.workflow.Workflow;
 import org.slf4j.Logger;
 
@@ -139,6 +144,24 @@ public final class AssistantLoopWorkflowImpl implements AssistantLoopWorkflow {
                     finishActiveRun(AgentRunStatus.CANCELLED, "RUN_CANCELLED", "Cancelled during execution");
                     break;
                 }
+                if (outcome == AgentStepOutcome.AWAITING_APPROVAL) {
+                    boolean cancelledWhileWaiting = handlePendingApprovals(output);
+                    if (cancelledWhileWaiting || isCurrentRunCancelled()) {
+                        finishActiveRun(AgentRunStatus.CANCELLED, "RUN_CANCELLED", "Cancelled while awaiting approval");
+                        break;
+                    }
+                    state.stepNo++;
+                    continue;
+                }
+                if (outcome == AgentStepOutcome.SPAWN_SUBAGENTS && output.pendingSubAgentSpawn != null) {
+                    boolean cancelledDuringSubAgents = handleSubAgentSpawn(output);
+                    if (cancelledDuringSubAgents || isCurrentRunCancelled()) {
+                        finishActiveRun(AgentRunStatus.CANCELLED, "RUN_CANCELLED", "Cancelled while running sub-agents");
+                        break;
+                    }
+                    state.stepNo++;
+                    continue;
+                }
                 if (outcome == AgentStepOutcome.CONTINUE_TOOL_LOOP) {
                     state.stepNo++;
                     continue;
@@ -198,6 +221,114 @@ public final class AssistantLoopWorkflowImpl implements AssistantLoopWorkflow {
             return;
         }
         state.pendingApprovalDecisions.put(decision.approvalId, decision);
+    }
+
+    private boolean handlePendingApprovals(StepActivityOutput output) {
+        if (output.pendingApprovals == null || output.pendingApprovals.isEmpty()) {
+            return false;
+        }
+        int idx = 0;
+        for (StepActivityOutput.PendingApprovalPayload pending : output.pendingApprovals) {
+            long nowMs = Workflow.currentTimeMillis();
+            long remainingMs = pending.expiresAtEpochMs > 0
+                    ? Math.max(1_000L, Math.min(600_000L, pending.expiresAtEpochMs - nowMs))
+                    : 300_000L;
+
+            boolean woken = Workflow.await(
+                    Duration.ofMillis(remainingMs),
+                    () -> state.pendingApprovalDecisions.containsKey(pending.approvalId) || isCurrentRunCancelled());
+
+            if (isCurrentRunCancelled()) {
+                return true;
+            }
+
+            ApprovalDecisionSignal sig = state.pendingApprovalDecisions.remove(pending.approvalId);
+            ApprovalResolutionInput res = new ApprovalResolutionInput();
+            res.userId = state.userId;
+            res.assistantId = state.assistantId;
+            res.rootRunId = state.activeRunId;
+            res.runId = state.activeRunId;
+            res.epoch = output.epoch;
+            res.stepNo = output.stepNo;
+            res.approvalId = pending.approvalId;
+            res.toolCallId = pending.toolCallId;
+            res.providerCallId = pending.providerCallId;
+            res.toolName = pending.toolName;
+            res.argumentsJson = pending.argumentsJson;
+            res.recentGoal = state.activeGoal;
+            res.callIndex = state.toolCallsExecuted + (idx++);
+            if (woken && sig != null) {
+                res.decision = sig.decision;
+                res.comment = sig.comment;
+            } else {
+                res.decision = "expired";
+                res.comment = "Approval timed out";
+            }
+            activities.resolveApprovalOutcome(res);
+        }
+        return false;
+    }
+
+    private boolean handleSubAgentSpawn(StepActivityOutput output) {
+        StepActivityOutput.PendingSubAgentPayload spawn = output.pendingSubAgentSpawn;
+        List<SubAgentOutput> results = new ArrayList<>();
+
+        if ("sequential".equalsIgnoreCase(spawn.mode)) {
+            int i = 0;
+            for (StepActivityOutput.SubAgentTaskPayload task : spawn.tasks) {
+                if (isCurrentRunCancelled()) {
+                    return true;
+                }
+                SubAgentWorkflow child = newSubAgentChild(output.stepNo, i++, task.taskId);
+                results.add(child.execute(toSubAgentInput(output.epoch, task)));
+            }
+        } else {
+            List<Promise<SubAgentOutput>> promises = new ArrayList<>(spawn.tasks.size());
+            int i = 0;
+            for (StepActivityOutput.SubAgentTaskPayload task : spawn.tasks) {
+                SubAgentWorkflow child = newSubAgentChild(output.stepNo, i++, task.taskId);
+                SubAgentInput childInput = toSubAgentInput(output.epoch, task);
+                promises.add(Async.function(child::execute, childInput));
+            }
+            Promise.allOf(promises).get();
+            for (Promise<SubAgentOutput> p : promises) {
+                results.add(p.get());
+            }
+        }
+
+        if (isCurrentRunCancelled()) {
+            return true;
+        }
+        activities.recordSubAgentResults(
+                state.userId, state.assistantId, state.activeRunId,
+                output.epoch, output.stepNo, spawn.providerCallId, results);
+        return false;
+    }
+
+    private SubAgentWorkflow newSubAgentChild(int stepNo, int index, String taskId) {
+        String childWfId = "subagent:" + state.activeRunId + ":s" + stepNo + ":" + index + ":" + taskId;
+        ChildWorkflowOptions opts = ChildWorkflowOptions.newBuilder()
+                .setWorkflowId(childWfId)
+                .setTaskQueue(AssistantWorkflowIds.TASK_QUEUE)
+                .setParentClosePolicy(ParentClosePolicy.PARENT_CLOSE_POLICY_REQUEST_CANCEL)
+                .setCancellationType(ChildWorkflowCancellationType.WAIT_CANCELLATION_COMPLETED)
+                .build();
+        return Workflow.newChildWorkflowStub(SubAgentWorkflow.class, opts);
+    }
+
+    private SubAgentInput toSubAgentInput(int epoch, StepActivityOutput.SubAgentTaskPayload task) {
+        SubAgentInput in = new SubAgentInput();
+        in.userId = state.userId;
+        in.assistantId = state.assistantId;
+        in.rootRunId = state.activeRunId;
+        in.parentRunId = state.activeRunId;
+        in.parentEpoch = Math.max(1, epoch);
+        in.taskId = task.taskId;
+        in.goal = task.goal;
+        in.systemPrompt = task.systemPrompt;
+        in.allowedTools = task.allowedTools == null ? new ArrayList<>() : new ArrayList<>(task.allowedTools);
+        in.maxSteps = task.maxSteps;
+        return in;
     }
 
     private boolean isCurrentRunCancelled() {

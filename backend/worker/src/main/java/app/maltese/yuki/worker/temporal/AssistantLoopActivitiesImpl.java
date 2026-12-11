@@ -10,7 +10,9 @@ import app.maltese.yuki.agent.loop.AgentStepResult;
 import app.maltese.yuki.domain.agent.AgentRun;
 import app.maltese.yuki.domain.agent.AgentRunRepository;
 import app.maltese.yuki.domain.agent.AgentRunStatus;
+import app.maltese.yuki.domain.agent.NewAgentRun;
 import app.maltese.yuki.domain.agent.RunCancellationPort;
+import app.maltese.yuki.domain.agent.TriggerType;
 import app.maltese.yuki.domain.agent.WsEventPublisher;
 import app.maltese.yuki.domain.agent.WsEventType;
 import app.maltese.yuki.domain.assistant.Assistant;
@@ -18,15 +20,19 @@ import app.maltese.yuki.domain.assistant.AssistantRepository;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 import app.maltese.yuki.domain.shared.PlatformLimits;
 import app.maltese.yuki.domain.shared.TokenUsage;
+import app.maltese.yuki.domain.tool.SubAgentTaskSpec;
 import io.temporal.activity.Activity;
 import io.temporal.activity.ActivityExecutionContext;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 public final class AssistantLoopActivitiesImpl implements AssistantLoopActivities {
@@ -111,13 +117,175 @@ public final class AssistantLoopActivitiesImpl implements AssistantLoopActivitie
                 input.startingToolCallIndex);
 
         AgentStepResult result = engine.executeStep(req, () -> ctx.heartbeat(input.stepNo));
-        return new StepActivityOutput(
+        StepActivityOutput out = new StepActivityOutput(
                 result.outcome().name(),
                 result.stepNo(),
                 result.epoch(),
                 result.toolCallsExecuted(),
                 result.errorCode(),
                 result.errorMessage());
+
+        for (AgentStepResult.PendingToolCallApproval pending : result.pendingApprovals()) {
+            StepActivityOutput.PendingApprovalPayload p = new StepActivityOutput.PendingApprovalPayload();
+            p.providerCallId = pending.providerCallId();
+            p.approvalId = pending.approval().approvalId().toString();
+            p.toolCallId = pending.approval().toolCallId().toString();
+            p.toolName = pending.approval().toolName();
+            p.argumentsJson = pending.approval().argumentsJson();
+            p.argumentsSha256 = pending.approval().argumentsSha256();
+            p.expiresAtEpochMs = pending.approval().expiresAt().toEpochMilli();
+            out.pendingApprovals.add(p);
+        }
+
+        if (result.pendingSubAgentSpawn() != null) {
+            AgentStepResult.PendingSubAgentSpawn spawn = result.pendingSubAgentSpawn();
+            StepActivityOutput.PendingSubAgentPayload sp = new StepActivityOutput.PendingSubAgentPayload();
+            sp.providerCallId = spawn.providerCallId();
+            sp.toolCallId = spawn.toolCallId().toString();
+            sp.mode = spawn.plan().mode().wireValue();
+            for (SubAgentTaskSpec task : spawn.plan().tasks()) {
+                StepActivityOutput.SubAgentTaskPayload tp = new StepActivityOutput.SubAgentTaskPayload();
+                tp.taskId = task.taskId();
+                tp.goal = task.goal();
+                tp.systemPrompt = task.systemPrompt();
+                tp.allowedTools = new ArrayList<>(task.allowedTools());
+                tp.maxSteps = task.maxSteps();
+                sp.tasks.add(tp);
+            }
+            out.pendingSubAgentSpawn = sp;
+        }
+        return out;
+    }
+
+    @Override
+    public void resolveApprovalOutcome(ApprovalResolutionInput input) {
+        UUID uid = UUID.fromString(input.userId);
+        UUID aid = UUID.fromString(input.assistantId);
+        UUID rootId = UUID.fromString(input.rootRunId);
+        UUID rid = UUID.fromString(input.runId);
+
+        if ("approved".equalsIgnoreCase(input.decision)) {
+            engine.executeApprovedTool(
+                    uid, aid, rootId, rid, input.epoch, input.stepNo,
+                    UUID.fromString(input.approvalId),
+                    input.toolCallId == null || input.toolCallId.isBlank()
+                            ? UUID.randomUUID()
+                            : UUID.fromString(input.toolCallId),
+                    input.providerCallId,
+                    input.toolName,
+                    input.argumentsJson,
+                    input.recentGoal == null ? "" : input.recentGoal,
+                    input.callIndex);
+        } else {
+            String note = (input.comment == null || input.comment.isBlank()) ? "" : " (" + input.comment + ")";
+            String msg = "expired".equalsIgnoreCase(input.decision)
+                    ? "Tool approval for '" + input.toolName + "' expired without user confirmation."
+                    : "User rejected tool call '" + input.toolName + "'" + note + ".";
+            engine.appendToolCallOutput(uid, aid, rid, input.epoch, input.stepNo, input.providerCallId, msg);
+        }
+    }
+
+    @Override
+    public SubAgentOutput executeSubAgent(SubAgentInput input) {
+        ActivityExecutionContext ctx = Activity.getExecutionContext();
+        UUID uid = UUID.fromString(input.userId);
+        UUID aid = UUID.fromString(input.assistantId);
+        UUID rootId = UUID.fromString(input.rootRunId);
+        UUID parentId = UUID.fromString(input.parentRunId);
+        UUID subRunId = UUID.randomUUID();
+
+        String modelName = assistantRepository.findById(uid, aid)
+                .map(Assistant::modelName)
+                .orElse("gpt-4.1");
+
+        agentRunRepository.create(new NewAgentRun(
+                subRunId, uid, aid, rootId, parentId, 1, "subagent", modelName, TriggerType.USER_MESSAGE));
+
+        Map<String, Object> startData = new LinkedHashMap<>();
+        startData.put("rootRunId", rootId.toString());
+        startData.put("runId", subRunId.toString());
+        startData.put("taskSummary", input.goal == null ? "" : input.goal);
+        wsPublisher.publishToUser(uid, aid, WsEventType.SUBAGENT_STARTED, mapper.writeValueAsString(startData));
+
+        Set<String> allowed = input.allowedTools == null ? Set.of() : new LinkedHashSet<>(input.allowedTools);
+        AgentLoopEngine.SubAgentExecutionOutcome res;
+        try {
+            res = engine.executeIsolatedSubAgent(
+                    uid, aid, rootId, subRunId, Math.max(1, input.parentEpoch),
+                    input.goal, input.systemPrompt, allowed, input.maxSteps,
+                    () -> ctx.heartbeat(input.taskId));
+        } catch (RuntimeException ex) {
+            agentRunRepository.finish(subRunId, AgentRunStatus.FAILED,
+                    mapper.writeValueAsString(Map.of("code", "SUBAGENT_ERROR", "message", ex.getMessage())));
+            publishSubAgentCompleted(uid, aid, rootId, subRunId, "failed", ex.getMessage());
+            return new SubAgentOutput(input.taskId, subRunId.toString(), false, "", ex.getMessage(), 0, null, null);
+        }
+
+        AgentRunStatus terminal = res.completed() ? AgentRunStatus.COMPLETED : AgentRunStatus.FAILED;
+        agentRunRepository.finish(
+                subRunId,
+                terminal,
+                res.error() == null || res.error().isBlank()
+                        ? null
+                        : mapper.writeValueAsString(Map.of("code", "SUBAGENT_BLOCKED", "message", res.error())));
+        publishSubAgentCompleted(uid, aid, rootId, subRunId, terminal.wireValue(),
+                res.completed() ? res.summary() : res.error());
+
+        return new SubAgentOutput(
+                input.taskId,
+                subRunId.toString(),
+                res.completed(),
+                res.summary(),
+                res.error(),
+                res.stepsExecuted(),
+                res.requestedPermissionTool(),
+                res.requestedPermissionReason());
+    }
+
+    @Override
+    public void recordSubAgentResults(
+            String userId,
+            String assistantId,
+            String runId,
+            int epoch,
+            int stepNo,
+            String providerCallId,
+            List<SubAgentOutput> outputs) {
+        UUID uid = UUID.fromString(userId);
+        UUID aid = UUID.fromString(assistantId);
+        UUID rid = UUID.fromString(runId);
+
+        List<Map<String, Object>> results = new ArrayList<>();
+        if (outputs != null) {
+            for (SubAgentOutput o : outputs) {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("taskId", o.taskId);
+                item.put("subRunId", o.subRunId);
+                item.put("completed", o.completed);
+                item.put("summary", o.summary == null ? "" : o.summary);
+                if (o.error != null && !o.error.isBlank()) {
+                    item.put("error", o.error);
+                }
+                if (o.requestedPermissionTool != null && !o.requestedPermissionTool.isBlank()) {
+                    item.put("requestedPermissionTool", o.requestedPermissionTool);
+                    item.put("requestedPermissionReason", o.requestedPermissionReason);
+                }
+                results.add(item);
+            }
+        }
+        String payload = mapper.writeValueAsString(Map.of("subAgentResults", results));
+        engine.appendToolCallOutput(uid, aid, rid, epoch, stepNo, providerCallId, payload);
+    }
+
+    private void publishSubAgentCompleted(
+            UUID userId, UUID assistantId, UUID rootRunId, UUID subRunId, String status, String summary) {
+        Map<String, Object> doneData = new LinkedHashMap<>();
+        doneData.put("rootRunId", rootRunId.toString());
+        doneData.put("runId", subRunId.toString());
+        doneData.put("status", status);
+        doneData.put("summary", summary == null ? "" : summary);
+        wsPublisher.publishToUser(userId, assistantId, WsEventType.SUBAGENT_COMPLETED,
+                mapper.writeValueAsString(doneData));
     }
 
     @Override

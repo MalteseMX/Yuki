@@ -65,6 +65,14 @@ yuki:
     enabled: ${YUKI_PUSH_ENABLED:false}
     expo-url: ${YUKI_PUSH_EXPO_URL:https://exp.host/--/api/v2/push/send}
     expo-access-token: ${YUKI_PUSH_EXPO_ACCESS_TOKEN:}
+  safety:
+    reviewer-model: ${YUKI_REVIEWER_MODEL:gpt-4.1-mini}
+  ptc:
+    enabled: ${YUKI_PTC_ENABLED:false}
+    js-runtime-address: ${YUKI_JS_RUNTIME_ADDRESS:localhost:50055}
+  tavily:
+    api-key: ${TAVILY_API_KEY:}
+    endpoint: ${TAVILY_ENDPOINT:https://api.tavily.com/search}
   billing:
     reconcile-interval-ms: 60000
     reconcile-batch-size: 100

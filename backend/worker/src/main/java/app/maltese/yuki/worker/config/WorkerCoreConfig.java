@@ -11,6 +11,8 @@ import app.maltese.yuki.agent.llm.ResilientLlmGateway;
 import app.maltese.yuki.agent.loop.AgentLoopEngine;
 import app.maltese.yuki.agent.memory.EpochSummaryService;
 import app.maltese.yuki.agent.memory.MemoryCurator;
+import app.maltese.yuki.agent.safety.LlmToolReviewer;
+import app.maltese.yuki.audit.PolicyCache;
 import app.maltese.yuki.common.crypto.CredentialCipher;
 import app.maltese.yuki.common.redis.RedisKeys;
 import app.maltese.yuki.domain.account.UserAccountRepository;
@@ -23,10 +25,13 @@ import app.maltese.yuki.domain.agent.RunCancellationPort;
 import app.maltese.yuki.domain.agent.WsEventPublisher;
 import app.maltese.yuki.domain.assistant.AssistantRepository;
 import app.maltese.yuki.domain.assistant.AssistantScheduleRepository;
+import app.maltese.yuki.domain.audit.AuditEventRepository;
+import app.maltese.yuki.domain.audit.RiskPolicyRepository;
 import app.maltese.yuki.domain.billing.CreditRepository;
 import app.maltese.yuki.domain.catalog.ModelCatalogRepository;
 import app.maltese.yuki.domain.llm.LlmClient;
 import app.maltese.yuki.domain.llm.RateLimitPort;
+import app.maltese.yuki.domain.mcp.McpServerRepository;
 import app.maltese.yuki.domain.media.MediaAssetRepository;
 import app.maltese.yuki.domain.media.MediaStoragePort;
 import app.maltese.yuki.domain.memory.CoreMemoryRepository;
@@ -36,6 +41,8 @@ import app.maltese.yuki.domain.memory.EpochSummaryRepository;
 import app.maltese.yuki.domain.memory.MemorySearchPort;
 import app.maltese.yuki.domain.memory.SummaryChunker;
 import app.maltese.yuki.domain.outbox.OutboxRepository;
+import app.maltese.yuki.domain.tool.ProgramRuntimeClient;
+import app.maltese.yuki.domain.tool.ProgramStepRepository;
 import app.maltese.yuki.domain.tool.ToolApprovalRepository;
 import app.maltese.yuki.domain.tool.ToolAvcEvaluator;
 import app.maltese.yuki.domain.tool.ToolCallRepository;
@@ -45,10 +52,16 @@ import app.maltese.yuki.domain.tool.ToolReviewer;
 import app.maltese.yuki.domain.workspace.ObjectStoragePort;
 import app.maltese.yuki.domain.workspace.WorkspaceFileSystem;
 import app.maltese.yuki.domain.workspace.WorkspaceNodeRepository;
+import app.maltese.yuki.execution.mcp.HttpMcpClient;
 import app.maltese.yuki.execution.media.InMemoryMediaStorage;
 import app.maltese.yuki.execution.media.S3MediaStorage;
 import app.maltese.yuki.execution.media.StorageMediaHydrator;
 import app.maltese.yuki.execution.memory.MemoryTools;
+import app.maltese.yuki.execution.ptc.GrpcJsRuntimeClient;
+import app.maltese.yuki.execution.ptc.ProgramJournal;
+import app.maltese.yuki.execution.ptc.RunCodeTool;
+import app.maltese.yuki.execution.search.TavilySearchTool;
+import app.maltese.yuki.execution.subagent.SpawnSubagentTool;
 import app.maltese.yuki.execution.tool.DefaultToolDispatcher;
 import app.maltese.yuki.execution.tool.DefaultToolRegistry;
 import app.maltese.yuki.execution.tool.SendMessageTool;
@@ -65,14 +78,18 @@ import app.maltese.yuki.memory.OpenAiEmbeddingClient;
 import app.maltese.yuki.persistence.JooqAgentRunRepository;
 import app.maltese.yuki.persistence.JooqAssistantRepository;
 import app.maltese.yuki.persistence.JooqAssistantScheduleRepository;
+import app.maltese.yuki.persistence.JooqAuditEventRepository;
 import app.maltese.yuki.persistence.JooqContextRepository;
 import app.maltese.yuki.persistence.JooqCoreMemoryRepository;
 import app.maltese.yuki.persistence.JooqCreditRepository;
 import app.maltese.yuki.persistence.JooqEpisodicMemoryRepository;
 import app.maltese.yuki.persistence.JooqEpochSummaryRepository;
+import app.maltese.yuki.persistence.JooqMcpServerRepository;
 import app.maltese.yuki.persistence.JooqMediaAssetRepository;
 import app.maltese.yuki.persistence.JooqModelCatalogRepository;
 import app.maltese.yuki.persistence.JooqOutboxRepository;
+import app.maltese.yuki.persistence.JooqProgramStepRepository;
+import app.maltese.yuki.persistence.JooqRiskPolicyRepository;
 import app.maltese.yuki.persistence.JooqToolApprovalRepository;
 import app.maltese.yuki.persistence.JooqToolCallRepository;
 import app.maltese.yuki.persistence.JooqUserAccountRepository;
@@ -360,6 +377,81 @@ public class WorkerCoreConfig {
     }
 
     @Bean
+    public RiskPolicyRepository riskPolicyRepository(DSLContext dsl) {
+        return new JooqRiskPolicyRepository(dsl);
+    }
+
+    @Bean
+    public AuditEventRepository auditEventRepository(DSLContext dsl) {
+        return new JooqAuditEventRepository(dsl);
+    }
+
+    @Bean
+    public ProgramStepRepository programStepRepository(DSLContext dsl) {
+        return new JooqProgramStepRepository(dsl);
+    }
+
+    @Bean
+    public McpServerRepository mcpServerRepository(DSLContext dsl) {
+        return new JooqMcpServerRepository(dsl);
+    }
+
+    @Bean
+    public org.springframework.data.redis.listener.RedisMessageListenerContainer workerRedisListenerContainer(
+            org.springframework.data.redis.connection.RedisConnectionFactory connectionFactory) {
+        org.springframework.data.redis.listener.RedisMessageListenerContainer container =
+                new org.springframework.data.redis.listener.RedisMessageListenerContainer();
+        container.setConnectionFactory(connectionFactory);
+        return container;
+    }
+
+    @Bean
+    public PolicyCache workerPolicyCache(
+            RiskPolicyRepository riskPolicyRepository,
+            ObjectMapper mapper,
+            RedisKeys keys,
+            org.springframework.data.redis.listener.RedisMessageListenerContainer listenerContainer) {
+        PolicyCache cache = new PolicyCache(riskPolicyRepository, mapper);
+        listenerContainer.addMessageListener(
+                (msg, pattern) -> cache.reloadFromRepository(),
+                new org.springframework.data.redis.listener.ChannelTopic(keys.riskPolicyChannel()));
+        return cache;
+    }
+
+    @Bean
+    public ToolReviewer workerToolReviewer(
+            LlmClient llmClient,
+            @Value("${yuki.safety.reviewer-model:gpt-4.1-mini}") String reviewerModel,
+            ObjectMapper mapper) {
+        return new LlmToolReviewer(llmClient, reviewerModel, mapper);
+    }
+
+    @Bean
+    public HttpMcpClient workerHttpMcpClient(
+            McpServerRepository mcpServerRepository,
+            CredentialCipher cipher,
+            ObjectMapper mapper) {
+        return new HttpMcpClient(mcpServerRepository, cipher, mapper);
+    }
+
+    @Bean
+    public ProgramJournal programJournal(
+            ProgramStepRepository stepRepository,
+            ToolCallRepository toolCallRepository) {
+        return new ProgramJournal(stepRepository, toolCallRepository);
+    }
+
+    @Bean
+    public ProgramRuntimeClient programRuntimeClient(
+            @Value("${yuki.ptc.enabled:false}") boolean enabled,
+            @Value("${yuki.ptc.js-runtime-address:localhost:50055}") String target) {
+        if (!enabled) {
+            return null;
+        }
+        return new GrpcJsRuntimeClient(target);
+    }
+
+    @Bean
     public ObjectStoragePort workerObjectStorage(
             @Value("${yuki.workspace.storage:s3}") String storageMode,
             @Value("${yuki.s3.endpoint:http://localhost:9000}") String endpoint,
@@ -388,11 +480,15 @@ public class WorkerCoreConfig {
             WsEventPublisher wsPublisher,
             OutboxRepository outboxRepository,
             WorkspaceFileSystem workspaceFileSystem,
+            @Value("${yuki.tavily.api-key:}") String tavilyApiKey,
+            @Value("${yuki.tavily.endpoint:https://api.tavily.com/search}") String tavilyEndpoint,
             ObjectMapper mapper) {
         DefaultToolRegistry registry = new DefaultToolRegistry();
         registry.register(new SendMessageTool(assistantRepository, wsPublisher, outboxRepository, mapper));
         WorkspaceTools.registerAll(registry, workspaceFileSystem, mapper);
         MemoryTools.registerAll(registry, coreMemoryRepository, memorySearchPort, mapper);
+        registry.register(new SpawnSubagentTool(mapper));
+        registry.register(new TavilySearchTool(tavilyApiKey, tavilyEndpoint, null, mapper));
         return registry;
     }
 
@@ -402,13 +498,30 @@ public class WorkerCoreConfig {
             ToolCallRepository toolCallRepository,
             ObjectProvider<ToolAvcEvaluator> avcEvaluator,
             ObjectProvider<ToolReviewer> reviewer,
+            ToolApprovalRepository approvalRepository,
+            AssistantRepository assistantRepository,
+            WsEventPublisher wsPublisher,
+            AuditEventRepository auditRepository,
+            HttpMcpClient mcpClient,
+            ObjectProvider<ProgramRuntimeClient> programRuntimeClientProvider,
+            ProgramJournal programJournal,
             ObjectMapper mapper) {
-        return new DefaultToolDispatcher(
+        DefaultToolDispatcher dispatcher = new DefaultToolDispatcher(
                 registry,
                 toolCallRepository,
                 avcEvaluator.getIfAvailable(),
                 reviewer.getIfAvailable(),
+                approvalRepository,
+                assistantRepository,
+                wsPublisher,
+                auditRepository,
+                mcpClient,
                 mapper);
+        ProgramRuntimeClient ptcClient = programRuntimeClientProvider.getIfAvailable();
+        if (ptcClient != null && registry instanceof DefaultToolRegistry mutableRegistry) {
+            mutableRegistry.register(new RunCodeTool(ptcClient, programJournal, registry, () -> dispatcher, mapper));
+        }
+        return dispatcher;
     }
 
     @Bean

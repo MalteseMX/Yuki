@@ -70,6 +70,20 @@ class AssistantLoopWorkflowTest {
             @Override
             public void runManualCompact(String userId, String assistantId) {
             }
+
+            @Override
+            public void resolveApprovalOutcome(ApprovalResolutionInput input) {
+            }
+
+            @Override
+            public SubAgentOutput executeSubAgent(SubAgentInput input) {
+                return new SubAgentOutput(input.taskId, "", true, "", "", 0, null, null);
+            }
+
+            @Override
+            public void recordSubAgentResults(String userId, String assistantId, String runId,
+                                              int epoch, int stepNo, String providerCallId, List<SubAgentOutput> outputs) {
+            }
         });
         testEnv.start();
 
@@ -131,6 +145,20 @@ class AssistantLoopWorkflowTest {
 
             @Override
             public void runManualCompact(String userId, String assistantId) {
+            }
+
+            @Override
+            public void resolveApprovalOutcome(ApprovalResolutionInput input) {
+            }
+
+            @Override
+            public SubAgentOutput executeSubAgent(SubAgentInput input) {
+                return new SubAgentOutput(input.taskId, "", true, "", "", 0, null, null);
+            }
+
+            @Override
+            public void recordSubAgentResults(String userId, String assistantId, String runId,
+                                              int epoch, int stepNo, String providerCallId, List<SubAgentOutput> outputs) {
             }
         });
         testEnv.start();
