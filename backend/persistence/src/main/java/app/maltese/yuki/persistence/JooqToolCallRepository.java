@@ -12,6 +12,7 @@ import org.jooq.DSLContext;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static app.maltese.yuki.persistence.jooq.tables.ToolCalls.TOOL_CALLS;
@@ -44,6 +45,46 @@ public final class JooqToolCallRepository implements ToolCallRepository {
                 .returning()
                 .fetchSingle();
         return map(record);
+    }
+
+    @Override
+    public boolean insertIfAbsent(NewToolCall call) {
+        DomainPreconditions.requireNonNull(call, "call");
+        int inserted = dsl.insertInto(TOOL_CALLS)
+                .set(TOOL_CALLS.ID, call.id())
+                .set(TOOL_CALLS.USER_ID, call.userId())
+                .set(TOOL_CALLS.ASSISTANT_ID, call.assistantId())
+                .set(TOOL_CALLS.RUN_ID, call.runId())
+                .set(TOOL_CALLS.EPOCH, call.epoch())
+                .set(TOOL_CALLS.STEP_NO, call.stepNo())
+                .set(TOOL_CALLS.PARENT_TOOL_CALL_ID, call.parentToolCallId())
+                .set(TOOL_CALLS.PROGRAM_CALL_INDEX, call.programCallIndex())
+                .set(TOOL_CALLS.PROVIDER_CALL_ID, call.providerCallId())
+                .set(TOOL_CALLS.TOOL_NAME, call.toolName())
+                .set(TOOL_CALLS.ARGUMENTS_JSON, JooqSupport.toJsonb(call.argumentsJson(), "{}"))
+                .set(TOOL_CALLS.STATUS, JooqSupport.wire(ToolCallStatus.RUNNING))
+                .set(TOOL_CALLS.REVIEW_DECISION, JooqSupport.wire(ReviewDecisionType.SKIPPED))
+                .onConflict(TOOL_CALLS.ID)
+                .doNothing()
+                .execute();
+        return inserted > 0;
+    }
+
+    @Override
+    public Optional<ToolCallRecord> findById(UUID id) {
+        DomainPreconditions.requireNonNull(id, "id");
+        return dsl.selectFrom(TOOL_CALLS)
+                .where(TOOL_CALLS.ID.eq(id))
+                .fetchOptional(JooqToolCallRepository::map);
+    }
+
+    @Override
+    public Optional<ToolCallRecord> findByParentAndIndex(UUID parentToolCallId, int programCallIndex) {
+        DomainPreconditions.requireNonNull(parentToolCallId, "parentToolCallId");
+        return dsl.selectFrom(TOOL_CALLS)
+                .where(TOOL_CALLS.PARENT_TOOL_CALL_ID.eq(parentToolCallId)
+                        .and(TOOL_CALLS.PROGRAM_CALL_INDEX.eq(programCallIndex)))
+                .fetchOptional(JooqToolCallRepository::map);
     }
 
     @Override
