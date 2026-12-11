@@ -45,6 +45,8 @@
         <aws-sdk.version>2.31.18</aws-sdk.version>
         <temporal-sdk.version>1.28.0</temporal-sdk.version>
         <resilience4j.version>2.3.0</resilience4j.version>
+        <openai-sdk.version>4.31.0</openai-sdk.version>
+        <elasticsearch-java.version>8.19.1</elasticsearch-java.version>
     </properties>
 
     <dependencyManagement>
@@ -113,6 +115,16 @@
                 <groupId>io.temporal</groupId>
                 <artifactId>temporal-testing</artifactId>
                 <version>${temporal-sdk.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.openai</groupId>
+                <artifactId>openai-java</artifactId>
+                <version>${openai-sdk.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>co.elastic.clients</groupId>
+                <artifactId>elasticsearch-java</artifactId>
+                <version>${elasticsearch-java.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>
