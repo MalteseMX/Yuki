@@ -119,6 +119,23 @@ public final class JooqContextRepository implements ContextRepository {
         return sum == null ? 0 : sum.intValueExact();
     }
 
+    @Override
+    public List<ContextItem> searchByText(UUID userId, UUID assistantId, String query, int limit) {
+        DomainPreconditions.requireNonNull(userId, "userId");
+        DomainPreconditions.requireNonNull(assistantId, "assistantId");
+        if (query == null || query.isBlank()) {
+            return List.of();
+        }
+        int bounded = Math.max(1, Math.min(100, limit));
+        return dsl.selectFrom(CONTEXT_ITEMS)
+                .where(CONTEXT_ITEMS.USER_ID.eq(userId)
+                        .and(CONTEXT_ITEMS.ASSISTANT_ID.eq(assistantId))
+                        .and(CONTEXT_ITEMS.SEARCH_TEXT.containsIgnoreCase(query.trim())))
+                .orderBy(CONTEXT_ITEMS.ID.desc())
+                .limit(bounded)
+                .fetch(JooqContextRepository::mapItem);
+    }
+
     private static ContextCheckpoint mapCheckpoint(ContextCheckpointsRecord r) {
         return new ContextCheckpoint(
                 r.getId(),

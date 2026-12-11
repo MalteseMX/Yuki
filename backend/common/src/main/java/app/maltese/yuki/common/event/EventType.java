@@ -5,6 +5,7 @@ package app.maltese.yuki.common.event;
  */
 public enum EventType {
     ASSISTANT_MESSAGE_CREATED("assistant.message.created"),
+    ASSISTANT_SCHEDULE_SYNC("assistant.schedule.sync"),
     ASSISTANT_SCHEDULE_TRIGGERED("assistant.schedule.triggered"),
     ASSISTANT_WEBHOOK_TRIGGERED("assistant.webhook.triggered"),
     ASSISTANT_RUN_CANCEL("assistant.run.cancel"),

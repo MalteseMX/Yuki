@@ -2,11 +2,13 @@ package app.maltese.yuki.persistence;
 
 import app.maltese.yuki.domain.assistant.AssistantWebhook;
 import app.maltese.yuki.domain.assistant.AssistantWebhookRepository;
+import app.maltese.yuki.domain.assistant.AssistantWebhookUpdate;
 import app.maltese.yuki.domain.assistant.NewAssistantWebhook;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 import app.maltese.yuki.persistence.jooq.tables.records.AssistantWebhooksRecord;
 import org.jooq.DSLContext;
 
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -70,6 +72,70 @@ public final class JooqAssistantWebhookRepository implements AssistantWebhookRep
                         .and(ASSISTANT_WEBHOOKS.DELETED_AT.isNull()))
                 .orderBy(ASSISTANT_WEBHOOKS.CREATED_AT.desc())
                 .fetch(JooqAssistantWebhookRepository::map);
+    }
+
+    @Override
+    public Optional<AssistantWebhook> update(UUID userId, UUID webhookId, AssistantWebhookUpdate patch) {
+        DomainPreconditions.requireNonNull(userId, "userId");
+        DomainPreconditions.requireNonNull(webhookId, "webhookId");
+        DomainPreconditions.requireNonNull(patch, "patch");
+        return dsl.transactionResult(cfg -> {
+            DSLContext tx = cfg.dsl();
+            AssistantWebhooksRecord existing = tx.selectFrom(ASSISTANT_WEBHOOKS)
+                    .where(ASSISTANT_WEBHOOKS.USER_ID.eq(userId)
+                            .and(ASSISTANT_WEBHOOKS.ID.eq(webhookId))
+                            .and(ASSISTANT_WEBHOOKS.DELETED_AT.isNull()))
+                    .fetchOne();
+            if (existing == null) {
+                return Optional.empty();
+            }
+            OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+            AssistantWebhooksRecord updated = tx.update(ASSISTANT_WEBHOOKS)
+                    .set(ASSISTANT_WEBHOOKS.NAME,
+                            patch.name() == null || patch.name().isBlank() ? existing.getName() : patch.name().trim())
+                    .set(ASSISTANT_WEBHOOKS.DESCRIPTION,
+                            patch.description() == null ? existing.getDescription() : patch.description().trim())
+                    .set(ASSISTANT_WEBHOOKS.ENABLED,
+                            patch.enabled() == null ? existing.getEnabled() : patch.enabled())
+                    .set(ASSISTANT_WEBHOOKS.UPDATED_AT, now)
+                    .where(ASSISTANT_WEBHOOKS.ID.eq(webhookId))
+                    .returning()
+                    .fetchSingle();
+            return Optional.of(map(updated));
+        });
+    }
+
+    @Override
+    public Optional<AssistantWebhook> rotateToken(
+            UUID userId, UUID webhookId, String newTokenHash, String newTokenPrefix) {
+        DomainPreconditions.requireNonNull(userId, "userId");
+        DomainPreconditions.requireNonNull(webhookId, "webhookId");
+        DomainPreconditions.requireNonBlank(newTokenHash, "newTokenHash");
+        DomainPreconditions.requireNonBlank(newTokenPrefix, "newTokenPrefix");
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        return dsl.update(ASSISTANT_WEBHOOKS)
+                .set(ASSISTANT_WEBHOOKS.TOKEN_HASH, newTokenHash)
+                .set(ASSISTANT_WEBHOOKS.TOKEN_PREFIX, newTokenPrefix)
+                .set(ASSISTANT_WEBHOOKS.UPDATED_AT, now)
+                .where(ASSISTANT_WEBHOOKS.USER_ID.eq(userId)
+                        .and(ASSISTANT_WEBHOOKS.ID.eq(webhookId))
+                        .and(ASSISTANT_WEBHOOKS.DELETED_AT.isNull()))
+                .returning()
+                .fetchOptional(JooqAssistantWebhookRepository::map);
+    }
+
+    @Override
+    public void recordTrigger(UUID webhookId, Instant triggeredAt, String status, String error) {
+        DomainPreconditions.requireNonNull(webhookId, "webhookId");
+        OffsetDateTime ts = JooqSupport.toOffsetDateTime(triggeredAt == null ? Instant.now() : triggeredAt);
+        dsl.update(ASSISTANT_WEBHOOKS)
+                .set(ASSISTANT_WEBHOOKS.TRIGGER_COUNT, ASSISTANT_WEBHOOKS.TRIGGER_COUNT.plus(1L))
+                .set(ASSISTANT_WEBHOOKS.LAST_TRIGGERED_AT, ts)
+                .set(ASSISTANT_WEBHOOKS.LAST_STATUS, status == null ? "ok" : status)
+                .set(ASSISTANT_WEBHOOKS.LAST_ERROR, error == null ? "" : error)
+                .set(ASSISTANT_WEBHOOKS.UPDATED_AT, ts)
+                .where(ASSISTANT_WEBHOOKS.ID.eq(webhookId))
+                .execute();
     }
 
     @Override

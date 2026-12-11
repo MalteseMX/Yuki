@@ -15,4 +15,8 @@ public interface ContextRepository {
     List<ContextItem> listEpochItems(UUID assistantId, int epoch);
 
     int sumEpochTokens(UUID assistantId, int epoch);
+
+    default List<ContextItem> searchByText(UUID userId, UUID assistantId, String query, int limit) {
+        return List.of();
+    }
 }

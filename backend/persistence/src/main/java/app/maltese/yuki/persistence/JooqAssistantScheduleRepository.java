@@ -2,12 +2,14 @@ package app.maltese.yuki.persistence;
 
 import app.maltese.yuki.domain.assistant.AssistantSchedule;
 import app.maltese.yuki.domain.assistant.AssistantScheduleRepository;
+import app.maltese.yuki.domain.assistant.AssistantScheduleUpdate;
 import app.maltese.yuki.domain.assistant.NewAssistantSchedule;
 import app.maltese.yuki.domain.assistant.ScheduleType;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 import app.maltese.yuki.persistence.jooq.tables.records.AssistantSchedulesRecord;
 import org.jooq.DSLContext;
 
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -74,6 +76,77 @@ public final class JooqAssistantScheduleRepository implements AssistantScheduleR
                         .and(ASSISTANT_SCHEDULES.DELETED_AT.isNull()))
                 .orderBy(ASSISTANT_SCHEDULES.CREATED_AT.desc())
                 .fetch(JooqAssistantScheduleRepository::map);
+    }
+
+    @Override
+    public Optional<AssistantSchedule> update(UUID userId, UUID scheduleId, AssistantScheduleUpdate patch) {
+        DomainPreconditions.requireNonNull(userId, "userId");
+        DomainPreconditions.requireNonNull(scheduleId, "scheduleId");
+        DomainPreconditions.requireNonNull(patch, "patch");
+        return dsl.transactionResult(cfg -> {
+            DSLContext tx = cfg.dsl();
+            AssistantSchedulesRecord existing = tx.selectFrom(ASSISTANT_SCHEDULES)
+                    .where(ASSISTANT_SCHEDULES.USER_ID.eq(userId)
+                            .and(ASSISTANT_SCHEDULES.ID.eq(scheduleId))
+                            .and(ASSISTANT_SCHEDULES.DELETED_AT.isNull()))
+                    .fetchOne();
+            if (existing == null) {
+                return Optional.empty();
+            }
+            OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+            AssistantSchedulesRecord updated = tx.update(ASSISTANT_SCHEDULES)
+                    .set(ASSISTANT_SCHEDULES.NAME,
+                            patch.name() == null || patch.name().isBlank() ? existing.getName() : patch.name().trim())
+                    .set(ASSISTANT_SCHEDULES.CRON_EXPR,
+                            patch.cronExpr() == null ? existing.getCronExpr() : patch.cronExpr().trim())
+                    .set(ASSISTANT_SCHEDULES.INTERVAL_MINUTES,
+                            patch.intervalMinutes() == null ? existing.getIntervalMinutes() : patch.intervalMinutes())
+                    .set(ASSISTANT_SCHEDULES.RUN_AT,
+                            patch.runAt() == null ? existing.getRunAt() : JooqSupport.toOffsetDateTime(patch.runAt()))
+                    .set(ASSISTANT_SCHEDULES.TIMEZONE,
+                            patch.timezone() == null || patch.timezone().isBlank()
+                                    ? existing.getTimezone()
+                                    : patch.timezone().trim())
+                    .set(ASSISTANT_SCHEDULES.PROMPT_PAYLOAD,
+                            patch.promptPayload() == null ? existing.getPromptPayload() : patch.promptPayload())
+                    .set(ASSISTANT_SCHEDULES.ENABLED,
+                            patch.enabled() == null ? existing.getEnabled() : patch.enabled())
+                    .set(ASSISTANT_SCHEDULES.UPDATED_AT, now)
+                    .where(ASSISTANT_SCHEDULES.ID.eq(scheduleId))
+                    .returning()
+                    .fetchSingle();
+            return Optional.of(map(updated));
+        });
+    }
+
+    @Override
+    public boolean updateTemporalScheduleId(UUID userId, UUID scheduleId, String temporalScheduleId) {
+        DomainPreconditions.requireNonNull(userId, "userId");
+        DomainPreconditions.requireNonNull(scheduleId, "scheduleId");
+        return dsl.update(ASSISTANT_SCHEDULES)
+                .set(ASSISTANT_SCHEDULES.TEMPORAL_SCHEDULE_ID, temporalScheduleId == null ? "" : temporalScheduleId)
+                .set(ASSISTANT_SCHEDULES.UPDATED_AT, OffsetDateTime.now(ZoneOffset.UTC))
+                .where(ASSISTANT_SCHEDULES.USER_ID.eq(userId)
+                        .and(ASSISTANT_SCHEDULES.ID.eq(scheduleId))
+                        .and(ASSISTANT_SCHEDULES.DELETED_AT.isNull()))
+                .execute() > 0;
+    }
+
+    @Override
+    public boolean markTriggered(UUID userId, UUID scheduleId, Instant triggeredAt, boolean disableAfter) {
+        DomainPreconditions.requireNonNull(userId, "userId");
+        DomainPreconditions.requireNonNull(scheduleId, "scheduleId");
+        OffsetDateTime ts = JooqSupport.toOffsetDateTime(triggeredAt == null ? Instant.now() : triggeredAt);
+        var stmt = dsl.update(ASSISTANT_SCHEDULES)
+                .set(ASSISTANT_SCHEDULES.LAST_TRIGGERED_AT, ts)
+                .set(ASSISTANT_SCHEDULES.UPDATED_AT, ts);
+        if (disableAfter) {
+            stmt = stmt.set(ASSISTANT_SCHEDULES.ENABLED, false);
+        }
+        return stmt.where(ASSISTANT_SCHEDULES.USER_ID.eq(userId)
+                        .and(ASSISTANT_SCHEDULES.ID.eq(scheduleId))
+                        .and(ASSISTANT_SCHEDULES.DELETED_AT.isNull()))
+                .execute() > 0;
     }
 
     @Override
