@@ -192,6 +192,11 @@ public final class AgentLoopEngine {
         inputItems.add(reminder.inputItem());
 
         List<ToolSpec> tools = toolDispatcher.listAvailableTools(req.userId(), req.agentRole());
+        if (!req.allowedTools().isEmpty()) {
+            tools = tools.stream()
+                    .filter(t -> req.allowedTools().contains(t.name()))
+                    .toList();
+        }
         String instructions = resolveInstructions(req, assistant);
         ReasoningEffort reasoningEffort = extractReasoningEffort(assistant.modelConfig());
 
@@ -344,7 +349,20 @@ public final class AgentLoopEngine {
                     TokenEstimator.estimateText(payload)));
         }
 
+        List<AgentStepResult.PendingToolCallApproval> pendingApprovals = new ArrayList<>();
+        AgentStepResult.PendingSubAgentSpawn pendingSubAgentSpawn = null;
+
         for (ExecutedToolCall etc : executedTools) {
+            if (etc.result().isAwaitingApproval()) {
+                pendingApprovals.add(new AgentStepResult.PendingToolCallApproval(
+                        etc.call().callId(), etc.result().pendingApproval()));
+                continue;
+            }
+            if (etc.result().isSpawningSubAgents() && pendingSubAgentSpawn == null) {
+                pendingSubAgentSpawn = new AgentStepResult.PendingSubAgentSpawn(
+                        etc.call().callId(), etc.toolCallId(), etc.result().subAgentPlan());
+                continue;
+            }
             LlmInputItem outputItem = LlmInputItem.functionCallOutput(etc.call().callId(), etc.result().output());
             String payload = codec.encode(outputItem);
             toPersist.add(new NewContextItem(
@@ -364,9 +382,16 @@ public final class AgentLoopEngine {
         contextRepository.appendItems(toPersist);
         agentRunRepository.recordStepProgress(req.runId(), req.stepNo(), response.usage());
 
-        AgentStepOutcome outcome = functionCalls.isEmpty()
-                ? AgentStepOutcome.COMPLETED
-                : AgentStepOutcome.CONTINUE_TOOL_LOOP;
+        AgentStepOutcome outcome;
+        if (!pendingApprovals.isEmpty()) {
+            outcome = AgentStepOutcome.AWAITING_APPROVAL;
+        } else if (pendingSubAgentSpawn != null) {
+            outcome = AgentStepOutcome.SPAWN_SUBAGENTS;
+        } else if (functionCalls.isEmpty()) {
+            outcome = AgentStepOutcome.COMPLETED;
+        } else {
+            outcome = AgentStepOutcome.CONTINUE_TOOL_LOOP;
+        }
         return new AgentStepResult(
                 outcome,
                 req.stepNo(),
@@ -377,7 +402,214 @@ public final class AgentLoopEngine {
                 response.usage(),
                 assistantText.toString(),
                 null,
+                null,
+                pendingApprovals,
+                pendingSubAgentSpawn);
+    }
+
+    /**
+     * Executes a previously user-approved tool call (skipping re-escalation after SHA-256 verification
+     * inside {@code execution}) and persists its {@code FUNCTION_CALL_OUTPUT} into active L0 context.
+     */
+    public ToolResult executeApprovedTool(
+            UUID userId,
+            UUID assistantId,
+            UUID rootRunId,
+            UUID runId,
+            int epoch,
+            int stepNo,
+            UUID approvalId,
+            UUID toolCallId,
+            String providerCallId,
+            String toolName,
+            String argumentsJson,
+            String recentGoal,
+            int callIndex) {
+        ToolExecContext execCtx = new ToolExecContext(
+                userId, assistantId, rootRunId, runId, 0, epoch, stepNo,
+                toolCallId == null ? UUID.randomUUID() : toolCallId,
+                "main", recentGoal, java.util.Set.of(), approvalId);
+        ToolResult result;
+        try {
+            result = toolDispatcher.execute(execCtx, toolName, argumentsJson, callIndex);
+        } catch (RuntimeException ex) {
+            result = ToolResult.failed("Approved tool execution failed: " + ex.getMessage());
+        }
+        appendToolCallOutput(userId, assistantId, runId, epoch, stepNo, providerCallId, result.output());
+        return result;
+    }
+
+    /**
+     * Persists a deferred {@code FUNCTION_CALL_OUTPUT} (e.g., rejected/expired approval or aggregated
+     * sub-agent fan-in summary) into the parent assistant's active L0 context window.
+     */
+    public void appendToolCallOutput(
+            UUID userId,
+            UUID assistantId,
+            UUID runId,
+            int epoch,
+            int stepNo,
+            String providerCallId,
+            String output) {
+        LlmInputItem outputItem = LlmInputItem.functionCallOutput(providerCallId, output == null ? "" : output);
+        String payload = codec.encode(outputItem);
+        contextRepository.appendItems(List.of(new NewContextItem(
+                userId,
+                assistantId,
+                runId,
+                epoch,
+                stepNo,
+                ContextItemType.FUNCTION_CALL_OUTPUT,
+                null,
+                null,
+                payload,
+                output == null ? "" : output,
+                TokenEstimator.estimateText(payload))));
+    }
+
+    public record SubAgentExecutionOutcome(
+            boolean completed,
+            String summary,
+            String error,
+            int stepsExecuted,
+            String requestedPermissionTool,
+            String requestedPermissionReason
+    ) {
+    }
+
+    /**
+     * Runs an isolated depth=1 sub-agent loop in ephemeral memory so scratchpad turns never pollute
+     * the parent assistant's L0 context window or chat timeline, while billing/runs attribute to
+     * {@code rootRunId}.
+     */
+    public SubAgentExecutionOutcome executeIsolatedSubAgent(
+            UUID userId,
+            UUID assistantId,
+            UUID rootRunId,
+            UUID subRunId,
+            int parentEpoch,
+            String goal,
+            String subSystemPrompt,
+            java.util.Set<String> allowedTools,
+            int maxSteps,
+            Runnable heartbeat) {
+        Runnable safeHeartbeat = heartbeat == null ? () -> {
+        } : heartbeat;
+        Assistant assistant = assistantRepository.findById(userId, assistantId)
+                .orElseThrow(() -> new IllegalStateException("assistant not found: " + assistantId));
+        int boundedSteps = Math.max(1, Math.min(15, maxSteps <= 0 ? 6 : maxSteps));
+
+        List<ToolSpec> availableTools = toolDispatcher.listAvailableTools(userId, "subagent").stream()
+                .filter(t -> !isForbiddenForSubAgent(t.name()))
+                .filter(t -> allowedTools == null || allowedTools.isEmpty() || allowedTools.contains(t.name()))
+                .toList();
+        java.util.Set<String> effectiveAllowlist = availableTools.stream()
+                .map(ToolSpec::name)
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+
+        String instructions = (subSystemPrompt == null || subSystemPrompt.isBlank())
+                ? "You are a focused temporary sub-agent working for the main assistant. "
+                  + "Complete the assigned subtask using only your allowed tools and return a concise factual summary. "
+                  + "Never attempt to message the user directly or modify core memory."
+                : subSystemPrompt;
+
+        List<LlmInputItem> history = new ArrayList<>();
+        history.add(LlmInputItem.userText("Sub-agent task goal:\n" + goal));
+
+        int totalToolCalls = 0;
+        String lastText = "";
+        for (int step = 1; step <= boundedSteps; step++) {
+            safeHeartbeat.run();
+            if (cancellationPort.isCancelled(subRunId) || cancellationPort.isCancelled(rootRunId)) {
+                return new SubAgentExecutionOutcome(false, "", "Cancelled by parent run", step - 1, null, null);
+            }
+
+            LlmRequest llmReq = new LlmRequest(
+                    assistant.modelName(),
+                    instructions,
+                    List.copyOf(history),
+                    availableTools,
+                    4096,
+                    extractReasoningEffort(assistant.modelConfig()),
+                    "yuki:sub:" + subRunId,
+                    false,
+                    userId,
+                    assistantId,
+                    subRunId,
+                    step,
+                    "subagent",
+                    true,
+                    subRunId + ":step:" + step);
+            LlmResponse resp = llmClient.streamResponse(llmReq, LlmStreamListener.NOOP);
+            agentRunRepository.recordStepProgress(subRunId, step, resp.usage());
+
+            List<LlmInputItem> calls = new ArrayList<>();
+            StringBuilder stepText = new StringBuilder();
+            for (LlmInputItem out : resp.outputItems()) {
+                history.add(out);
+                if ("message".equals(out.type())) {
+                    for (LlmContentPart cp : out.content()) {
+                        if (cp.text() != null && !cp.text().isEmpty()) {
+                            if (!stepText.isEmpty()) {
+                                stepText.append('\n');
+                            }
+                            stepText.append(cp.text());
+                        }
+                    }
+                } else if ("function_call".equals(out.type())) {
+                    calls.add(out);
+                }
+            }
+            if (!stepText.isEmpty()) {
+                lastText = stepText.toString().trim();
+            }
+            if (calls.isEmpty()) {
+                return new SubAgentExecutionOutcome(true, lastText, "", step, null, null);
+            }
+
+            for (LlmInputItem call : calls) {
+                safeHeartbeat.run();
+                if (cancellationPort.isCancelled(subRunId) || cancellationPort.isCancelled(rootRunId)) {
+                    return new SubAgentExecutionOutcome(false, "", "Cancelled by parent run", step, null, null);
+                }
+                if (isForbiddenForSubAgent(call.name())
+                        || (!effectiveAllowlist.isEmpty() && !effectiveAllowlist.contains(call.name()))) {
+                    String reason = "Sub-agent attempted tool outside granted scope: " + call.name();
+                    publishSubAgentPermissionRequested(userId, assistantId, rootRunId, subRunId, call.name(), reason);
+                    return new SubAgentExecutionOutcome(false, lastText, reason, step, call.name(), reason);
+                }
+                ToolExecContext ctx = new ToolExecContext(
+                        userId, assistantId, rootRunId, subRunId, 1, parentEpoch, step,
+                        UUID.randomUUID(), "subagent", goal, effectiveAllowlist, null);
+                ToolResult tr = toolDispatcher.execute(ctx, call.name(), call.arguments(), totalToolCalls++);
+                history.add(LlmInputItem.functionCallOutput(call.callId(), tr.output()));
+            }
+        }
+        return new SubAgentExecutionOutcome(
+                true,
+                lastText.isBlank() ? "Sub-agent reached step budget (" + boundedSteps + ") without final text." : lastText,
+                "",
+                boundedSteps,
+                null,
                 null);
+    }
+
+    private static boolean isForbiddenForSubAgent(String toolName) {
+        return "send_message".equals(toolName)
+                || "core_memory_upsert".equals(toolName)
+                || "core_memory_delete".equals(toolName)
+                || "spawn_subagent".equals(toolName);
+    }
+
+    private void publishSubAgentPermissionRequested(
+            UUID userId, UUID assistantId, UUID rootRunId, UUID subRunId, String toolName, String reason) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("rootRunId", rootRunId.toString());
+        data.put("runId", subRunId.toString());
+        data.put("toolName", toolName);
+        data.put("reason", reason);
+        wsPublisher.publishToUser(userId, assistantId, WsEventType.SUBAGENT_PERMISSION_REQUESTED,
+                mapper.writeValueAsString(data));
     }
 
     private List<ExecutedToolCall> executeToolsConcurrently(
@@ -409,7 +641,9 @@ public final class AgentLoopEngine {
                             req.stepNo(),
                             toolCallId,
                             req.agentRole(),
-                            req.recentGoal());
+                            req.recentGoal(),
+                            req.allowedTools(),
+                            null);
                     ToolResult result;
                     try {
                         result = toolDispatcher.execute(execCtx, call.name(), call.arguments(), callIndex);

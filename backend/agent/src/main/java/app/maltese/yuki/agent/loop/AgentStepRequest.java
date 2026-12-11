@@ -4,6 +4,7 @@ import app.maltese.yuki.domain.shared.DomainPreconditions;
 import app.maltese.yuki.domain.shared.PlatformLimits;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -26,7 +27,8 @@ public record AgentStepRequest(
         List<String> steeringMessages,
         String scheduleNotice,
         String recentGoal,
-        int startingToolCallIndex
+        int startingToolCallIndex,
+        Set<String> allowedTools
 ) {
 
     public AgentStepRequest {
@@ -51,5 +53,29 @@ public record AgentStepRequest(
         scheduleNotice = scheduleNotice == null ? "" : scheduleNotice;
         recentGoal = recentGoal == null ? "" : recentGoal;
         DomainPreconditions.requireNonNegative(startingToolCallIndex, "startingToolCallIndex");
+        allowedTools = allowedTools == null ? Set.of() : Set.copyOf(allowedTools);
+    }
+
+    public AgentStepRequest(
+            UUID userId,
+            UUID assistantId,
+            UUID rootRunId,
+            UUID runId,
+            UUID parentRunId,
+            int depth,
+            String agentRole,
+            String instructions,
+            int stepNo,
+            int softWarnStep,
+            int maxInputTokens,
+            double compactRatio,
+            int maxOutputTokens,
+            List<String> steeringMessages,
+            String scheduleNotice,
+            String recentGoal,
+            int startingToolCallIndex) {
+        this(userId, assistantId, rootRunId, runId, parentRunId, depth, agentRole, instructions,
+                stepNo, softWarnStep, maxInputTokens, compactRatio, maxOutputTokens,
+                steeringMessages, scheduleNotice, recentGoal, startingToolCallIndex, Set.of());
     }
 }

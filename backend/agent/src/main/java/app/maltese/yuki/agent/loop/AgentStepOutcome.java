@@ -4,6 +4,8 @@ import app.maltese.yuki.domain.agent.AgentRunStatus;
 
 public enum AgentStepOutcome {
     CONTINUE_TOOL_LOOP,
+    AWAITING_APPROVAL,
+    SPAWN_SUBAGENTS,
     COMPLETED,
     CANCELLED,
     FORCE_STOPPED,
@@ -17,7 +19,8 @@ public enum AgentStepOutcome {
             case FORCE_STOPPED -> AgentRunStatus.FORCE_STOPPED;
             case INSUFFICIENT_CREDITS -> AgentRunStatus.INSUFFICIENT_CREDITS;
             case FAILED -> AgentRunStatus.FAILED;
-            case CONTINUE_TOOL_LOOP -> throw new IllegalStateException("CONTINUE_TOOL_LOOP is not terminal");
+            case CONTINUE_TOOL_LOOP, AWAITING_APPROVAL, SPAWN_SUBAGENTS ->
+                    throw new IllegalStateException(this + " is not terminal");
         };
     }
 }
