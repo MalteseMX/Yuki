@@ -7,13 +7,16 @@ import app.maltese.yuki.api.auth.AuthService;
 import app.maltese.yuki.api.auth.JwtService;
 import app.maltese.yuki.api.auth.PasswordHasher;
 import app.maltese.yuki.api.conversation.ApiRunCancellationPort;
+import app.maltese.yuki.api.mcp.McpServerService;
 import app.maltese.yuki.api.media.MediaService;
 import app.maltese.yuki.api.ratelimit.RedisRpmTpmRateLimiter;
+import app.maltese.yuki.api.risk.RiskPolicyService;
 import app.maltese.yuki.api.schedule.ScheduleService;
 import app.maltese.yuki.api.webhook.WebhookService;
 import app.maltese.yuki.api.ws.ApiWsEventPublisher;
 import app.maltese.yuki.api.ws.UserWsHub;
 import app.maltese.yuki.api.ws.YukiWebSocketHandler;
+import app.maltese.yuki.audit.PolicyCache;
 import app.maltese.yuki.common.crypto.CredentialCipher;
 import app.maltese.yuki.common.redis.RedisKeys;
 import app.maltese.yuki.domain.account.AdminAccountRepository;
@@ -28,10 +31,13 @@ import app.maltese.yuki.domain.assistant.AssistantRepository;
 import app.maltese.yuki.domain.assistant.AssistantScheduleRepository;
 import app.maltese.yuki.domain.assistant.AssistantTemplateRepository;
 import app.maltese.yuki.domain.assistant.AssistantWebhookRepository;
+import app.maltese.yuki.domain.audit.AuditEventRepository;
+import app.maltese.yuki.domain.audit.RiskPolicyRepository;
 import app.maltese.yuki.domain.billing.CreditRepository;
 import app.maltese.yuki.domain.catalog.ModelCatalogRepository;
 import app.maltese.yuki.domain.desktop.DesktopProvider;
 import app.maltese.yuki.domain.llm.RateLimitPort;
+import app.maltese.yuki.domain.mcp.McpServerRepository;
 import app.maltese.yuki.domain.media.MediaAssetRepository;
 import app.maltese.yuki.domain.media.MediaStoragePort;
 import app.maltese.yuki.domain.memory.CoreMemoryRepository;
@@ -45,9 +51,12 @@ import app.maltese.yuki.domain.workspace.ObjectStoragePort;
 import app.maltese.yuki.domain.workspace.WorkspaceFileSystem;
 import app.maltese.yuki.domain.workspace.WorkspaceNodeRepository;
 import app.maltese.yuki.execution.desktop.DisabledDesktopProvider;
+import app.maltese.yuki.execution.mcp.HttpMcpClient;
 import app.maltese.yuki.execution.media.InMemoryMediaStorage;
 import app.maltese.yuki.execution.media.S3MediaStorage;
 import app.maltese.yuki.execution.memory.MemoryTools;
+import app.maltese.yuki.execution.search.TavilySearchTool;
+import app.maltese.yuki.execution.subagent.SpawnSubagentTool;
 import app.maltese.yuki.execution.tool.DefaultToolRegistry;
 import app.maltese.yuki.execution.tool.SendMessageTool;
 import app.maltese.yuki.execution.workspace.InMemoryObjectStorage;
@@ -60,14 +69,17 @@ import app.maltese.yuki.persistence.JooqAssistantRepository;
 import app.maltese.yuki.persistence.JooqAssistantScheduleRepository;
 import app.maltese.yuki.persistence.JooqAssistantTemplateRepository;
 import app.maltese.yuki.persistence.JooqAssistantWebhookRepository;
+import app.maltese.yuki.persistence.JooqAuditEventRepository;
 import app.maltese.yuki.persistence.JooqContextRepository;
 import app.maltese.yuki.persistence.JooqCoreMemoryRepository;
 import app.maltese.yuki.persistence.JooqCreditRepository;
 import app.maltese.yuki.persistence.JooqEpisodicMemoryRepository;
 import app.maltese.yuki.persistence.JooqEpochSummaryRepository;
+import app.maltese.yuki.persistence.JooqMcpServerRepository;
 import app.maltese.yuki.persistence.JooqMediaAssetRepository;
 import app.maltese.yuki.persistence.JooqModelCatalogRepository;
 import app.maltese.yuki.persistence.JooqOutboxRepository;
+import app.maltese.yuki.persistence.JooqRiskPolicyRepository;
 import app.maltese.yuki.persistence.JooqToolApprovalRepository;
 import app.maltese.yuki.persistence.JooqUserAccountRepository;
 import app.maltese.yuki.persistence.JooqUserDeviceRepository;
@@ -241,6 +253,62 @@ public class ApiCoreConfig {
     }
 
     @Bean
+    public RiskPolicyRepository riskPolicyRepository(DSLContext dsl) {
+        return new JooqRiskPolicyRepository(dsl);
+    }
+
+    @Bean
+    public AuditEventRepository auditEventRepository(DSLContext dsl) {
+        return new JooqAuditEventRepository(dsl);
+    }
+
+    @Bean
+    public McpServerRepository mcpServerRepository(DSLContext dsl) {
+        return new JooqMcpServerRepository(dsl);
+    }
+
+    @Bean
+    public PolicyCache apiPolicyCache(
+            RiskPolicyRepository riskPolicyRepository,
+            ObjectMapper mapper,
+            RedisKeys keys,
+            RedisMessageListenerContainer listenerContainer) {
+        PolicyCache cache = new PolicyCache(riskPolicyRepository, mapper);
+        listenerContainer.addMessageListener(
+                (msg, pattern) -> cache.reloadFromRepository(),
+                new org.springframework.data.redis.listener.ChannelTopic(keys.riskPolicyChannel()));
+        return cache;
+    }
+
+    @Bean
+    public RiskPolicyService riskPolicyService(
+            RiskPolicyRepository policyRepository,
+            AuditEventRepository auditRepository,
+            PolicyCache policyCache,
+            StringRedisTemplate redis,
+            RedisKeys keys,
+            ObjectMapper mapper) {
+        return new RiskPolicyService(policyRepository, auditRepository, policyCache, redis, keys, mapper);
+    }
+
+    @Bean
+    public HttpMcpClient apiHttpMcpClient(
+            McpServerRepository mcpServerRepository,
+            CredentialCipher cipher,
+            ObjectMapper mapper) {
+        return new HttpMcpClient(mcpServerRepository, cipher, mapper);
+    }
+
+    @Bean
+    public McpServerService mcpServerService(
+            McpServerRepository mcpServerRepository,
+            HttpMcpClient mcpClient,
+            CredentialCipher cipher,
+            ObjectMapper mapper) {
+        return new McpServerService(mcpServerRepository, mcpClient, cipher, mapper);
+    }
+
+    @Bean
     public WorkspaceNodeRepository workspaceNodeRepository(DSLContext dsl) {
         return new JooqWorkspaceNodeRepository(dsl);
     }
@@ -319,11 +387,15 @@ public class ApiCoreConfig {
             WsEventPublisher wsPublisher,
             OutboxRepository outboxRepository,
             WorkspaceFileSystem workspaceFileSystem,
+            @Value("${yuki.tavily.api-key:}") String tavilyApiKey,
+            @Value("${yuki.tavily.endpoint:https://api.tavily.com/search}") String tavilyEndpoint,
             ObjectMapper mapper) {
         DefaultToolRegistry registry = new DefaultToolRegistry();
         registry.register(new SendMessageTool(assistantRepository, wsPublisher, outboxRepository, mapper));
         WorkspaceTools.registerAll(registry, workspaceFileSystem, mapper);
         MemoryTools.registerAll(registry, coreMemoryRepository, MemorySearchPort.empty(), mapper);
+        registry.register(new SpawnSubagentTool(mapper));
+        registry.register(new TavilySearchTool(tavilyApiKey, tavilyEndpoint, null, mapper));
         return registry;
     }
 

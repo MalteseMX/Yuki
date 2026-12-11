@@ -3,6 +3,7 @@ package app.maltese.yuki.api.assistant;
 import app.maltese.yuki.api.auth.AuthPrincipal;
 import app.maltese.yuki.api.auth.AuthService;
 import app.maltese.yuki.domain.tool.ToolRegistry;
+import app.maltese.yuki.execution.mcp.HttpMcpClient;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -31,14 +33,17 @@ public final class AssistantController {
     private final AuthService authService;
     private final AssistantService assistantService;
     private final ToolRegistry toolRegistry;
+    private final HttpMcpClient mcpClient;
 
     public AssistantController(
             AuthService authService,
             AssistantService assistantService,
-            ToolRegistry toolRegistry) {
+            ToolRegistry toolRegistry,
+            org.springframework.beans.factory.ObjectProvider<HttpMcpClient> mcpClientProvider) {
         this.authService = authService;
         this.assistantService = assistantService;
         this.toolRegistry = toolRegistry;
+        this.mcpClient = mcpClientProvider == null ? null : mcpClientProvider.getIfAvailable();
     }
 
     public record CreateAssistantRequest(
@@ -79,8 +84,12 @@ public final class AssistantController {
 
     public record DecideApprovalRequest(
             @NotBlank String decision,
-            String comment
+            String comment,
+            String note
     ) {
+        String effectiveNote() {
+            return (note != null && !note.isBlank()) ? note : comment;
+        }
     }
 
     public record ToolSpecView(String name, String description, String risk, String source) {
@@ -233,18 +242,24 @@ public final class AssistantController {
             @Valid @RequestBody DecideApprovalRequest body) {
         AuthPrincipal principal = authService.authenticateBearer(authHeader);
         return assistantService.decideApproval(
-                principal.subjectId(), approvalId, body.decision(), body.comment());
+                principal.subjectId(), approvalId, body.decision(), body.effectiveNote());
     }
 
     @GetMapping("/tools")
     public Map<String, List<ToolSpecView>> listTools(
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
-        authService.authenticateBearer(authHeader);
-        List<ToolSpecView> items = toolRegistry == null
-                ? List.of()
-                : toolRegistry.listSpecs().stream()
-                        .map(s -> new ToolSpecView(s.name(), s.description(), s.risk().wireValue(), "builtin"))
-                        .toList();
+        AuthPrincipal principal = authService.authenticateBearer(authHeader);
+        List<ToolSpecView> items = new ArrayList<>();
+        if (toolRegistry != null) {
+            toolRegistry.listSpecs().stream()
+                    .map(s -> new ToolSpecView(s.name(), s.description(), s.risk().wireValue(), "builtin"))
+                    .forEach(items::add);
+        }
+        if (mcpClient != null) {
+            mcpClient.listUserToolSpecs(principal.subjectId()).stream()
+                    .map(s -> new ToolSpecView(s.name(), s.description(), s.risk().wireValue(), "mcp"))
+                    .forEach(items::add);
+        }
         return Map.of("items", items);
     }
 }
