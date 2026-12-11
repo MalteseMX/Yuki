@@ -1,0 +1,64 @@
+syntax = "proto3";
+
+package yuki.ptc.v1;
+
+option java_multiple_files = true;
+option java_package = "app.maltese.yuki.execution.ptc.proto";
+option java_outer_classname = "JsRuntimeProto";
+
+service JsRuntimeService {
+  rpc ExecuteProgram(stream HostMessage) returns (stream RuntimeMessage);
+}
+
+message HostMessage {
+  oneof payload {
+    StartProgram start = 1;
+    ToolCallResponse tool_response = 2;
+    CancelProgram cancel = 3;
+  }
+}
+
+message StartProgram {
+  string run_id = 1;
+  string parent_tool_call_id = 2;
+  string code = 3;
+  repeated string available_tools = 4;
+  int64 timeout_ms = 5;
+  int32 max_tool_calls = 6;
+}
+
+message ToolCallResponse {
+  int32 call_index = 1;
+  string output = 2;
+  bool is_error = 3;
+}
+
+message CancelProgram {
+  string reason = 1;
+}
+
+message RuntimeMessage {
+  oneof payload {
+    ToolCallRequest tool_request = 1;
+    LogLine log_line = 2;
+    ProgramFinished finished = 3;
+  }
+}
+
+message ToolCallRequest {
+  int32 call_index = 1;
+  string tool_name = 2;
+  string arguments_json = 3;
+}
+
+message LogLine {
+  string level = 1;
+  string message = 2;
+}
+
+message ProgramFinished {
+  bool success = 1;
+  string output = 2;
+  string error = 3;
+  int32 tool_calls_executed = 4;
+}
