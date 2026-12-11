@@ -3,6 +3,7 @@ package app.maltese.yuki.domain.tool;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 import app.maltese.yuki.domain.shared.PlatformLimits;
 
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -18,7 +19,9 @@ public record ToolExecContext(
         int stepNo,
         UUID toolCallId,
         String agentRole,
-        String recentGoal
+        String recentGoal,
+        Set<String> allowedTools,
+        UUID approvedApprovalId
 ) {
 
     public ToolExecContext {
@@ -35,9 +38,35 @@ public record ToolExecContext(
         DomainPreconditions.requireNonNull(toolCallId, "toolCallId");
         agentRole = (agentRole == null || agentRole.isBlank()) ? "main" : agentRole;
         recentGoal = recentGoal == null ? "" : recentGoal;
+        allowedTools = allowedTools == null ? Set.of() : Set.copyOf(allowedTools);
+    }
+
+    public ToolExecContext(
+            UUID userId,
+            UUID assistantId,
+            UUID rootRunId,
+            UUID runId,
+            int depth,
+            int epoch,
+            int stepNo,
+            UUID toolCallId,
+            String agentRole,
+            String recentGoal) {
+        this(userId, assistantId, rootRunId, runId, depth, epoch, stepNo, toolCallId,
+                agentRole, recentGoal, Set.of(), null);
     }
 
     public boolean isSubAgent() {
         return depth > 0;
+    }
+
+    public boolean hasToolAllowlist() {
+        return !allowedTools.isEmpty();
+    }
+
+    public ToolExecContext withApprovedApprovalId(UUID approvalId) {
+        return new ToolExecContext(
+                userId, assistantId, rootRunId, runId, depth, epoch, stepNo, toolCallId,
+                agentRole, recentGoal, allowedTools, approvalId);
     }
 }

@@ -8,6 +8,7 @@ public interface ToolAvcEvaluator {
     enum Action {
         ALLOW,
         REQUIRE_REVIEW,
+        REQUIRE_USER_APPROVAL,
         DENY
     }
 
