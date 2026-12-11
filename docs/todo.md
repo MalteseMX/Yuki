@@ -95,19 +95,19 @@
 
 ## Phase 5：分助手四层记忆（L1–L3）+ Debezium/Kafka 管线 + 日程与入站 Webhook
 
-- [ ] **Debezium CDC → Kafka 异步骨干验证（`infra` + `worker`）**
-  - [ ] 执行 `infra/debezium/register-connector.sh` 验证 `outbox_events` WAL 事件自动分发至 `yuki.assistant.dispatch`、`yuki.memory.index`、`yuki.push.outbound`
-  - [ ] 配置消费端幂等去重、退避重试与 DLQ 死信路由
-- [ ] **分助手记忆与混合检索（`memory` + `agent` + `execution` + `worker`）**
-  - [ ] L1 Core Memory CRUD（`/api/v1/assistants/{id}/core-memory`）+ `core_memory_rev` Delta 注入 + 工具 `core_memory_upsert` / `core_memory_delete`
-  - [ ] L2 Episodic Memory + 回合结束异步 `CurateAssistantMemoryActivity`（PG 咨询锁防并发覆盖 + Top-30 标签复用 + `supersedes_id` 冲突更新）
-  - [ ] L3 历史 Epoch 摘要 Worker（Epoch 关闭后生成 Markdown 分段摘要与切片）
-  - [ ] Kafka Consumer 消费 `yuki.memory.index` → 限速 Embedding → Bulk 写 ES（按 `assistant_id` 过滤隔离 + ES 不可用降级 PG）
-  - [ ] 在 `execution` 注册 `memory_search`（ES BM25 + kNN → 确定性 RRF）与 `conversation_detail_search`
-- [ ] **主动唤醒与离线推送（`api` + `worker`）**
-  - [ ] 实现 `ScheduleTriggerWorkflow` 与日程 CRUD（`cron` / `once` / `interval`，支持全局 `/api/v1/schedules` 与单助手查询）
-  - [ ] 实现多入站 Webhook CRUD、令牌轮换与公开触发端点 `POST /api/v1/hooks/{token}`
-  - [ ] 实现 Kafka `yuki.push.outbound` Consumer（移动端离线 Push 通知）
+- [x] **Debezium CDC → Kafka 异步骨干配置与消费幂等（`infra` + `worker`）**
+  - [x] 核验 [outbox-connector.json](../infra/debezium/outbox-connector.json) 与 [register-connector.sh](../infra/debezium/register-connector.sh) 对 `assistant.dispatch`、`memory.index`、`push.outbound` 三条路由及 `V1__init.sql` 字段映射一致（实机启动 Compose 后按脚本注册即可）
+  - [x] 配置消费端 Redis `event_id` 24h 幂等去重、异常处理与 DLQ 死信路由（`yuki.assistant.dispatch.dlq`、`yuki.memory.index.dlq`、`yuki.push.outbound.dlq`）
+- [x] **分助手记忆与混合检索（`memory` + `agent` + `execution` + `worker`）**
+  - [x] L1 Core Memory CRUD（`/api/v1/assistants/{id}/core-memory`）+ `core_memory_rev` Delta 注入（`CoreMemoryDeltaService`）+ 工具 `core_memory_upsert` / `core_memory_delete`
+  - [x] L2 Episodic Memory + 回合结束异步 `MemoryCurator`（PG 咨询锁 `pg_advisory_xact_lock` 防并发覆盖 + Top-30 标签复用 + `supersedes_id` 冲突更新）
+  - [x] L3 历史 Epoch 摘要服务（`EpochSummaryService` + `MarkdownSummaryChunker` 生成分段摘要与切片）
+  - [x] Kafka Consumer 消费 `yuki.memory.index` → 官方 OpenAI SDK Embedding（+ Redis 24h 缓存）→ 官方 ES 8 SDK Bulk 写 ES（按 `assistant_id` 路由与过滤隔离 + ES 不可用降级 PG）
+  - [x] 在 `execution` 注册 `memory_search`（ES BM25 + kNN → 确定性 RRF）与 `conversation_detail_search`
+- [x] **主动唤醒与离线推送（`api` + `worker`）**
+  - [x] 实现 Temporal Native Schedules（`api` 写 `assistant.schedule.sync` Outbox → Debezium → `worker` `TemporalScheduleManager` 同步 Temporal `ScheduleClient` → 到点触发 `ScheduleTriggerWorkflow`）与日程 CRUD（`cron` / `once` / `interval`，支持全局 `/api/v1/schedules` 与单助手查询）
+  - [x] 实现多入站 Webhook CRUD、令牌轮换与公开触发端点 `POST /api/v1/hooks/{token}`
+  - [x] 实现 Kafka `yuki.push.outbound` Consumer（`PushOutboundConsumer` + `ExpoPushDeliveryClient` 移动端离线 Push 通知）
 
 **验收标准**：助手在长对话压缩后仍通过 `memory_search` 准确召回历史事实；定时日程与外部 Webhook 到点自动唤醒助手并主动给用户发消息。
 

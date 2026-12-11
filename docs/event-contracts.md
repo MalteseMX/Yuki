@@ -32,7 +32,7 @@
 
 | Topic 名称 | Partition Key | 生产者 | 消费者组 | 用途与重试/死信策略 |
 | :--- | :--- | :--- | :--- | :--- |
-| `yuki.assistant.dispatch` | `assistant_id` | Debezium CDC（`aggregate_type = assistant.dispatch`） | `yuki-assistant-dispatcher` | 用户消息、入站 Webhook、定时触发、运行取消可靠路由至 Temporal `AssistantLoopWorkflow`（`SignalWithStart`）；同助手分区严格有序，失败进 `yuki.assistant.dispatch.dlq` |
+| `yuki.assistant.dispatch` | `assistant_id` | Debezium CDC（`aggregate_type = assistant.dispatch`） | `yuki-assistant-dispatcher` | 用户消息、入站 Webhook、定时日程同步（`assistant.schedule.sync` → Temporal Native Schedules）、定时触发、审批决议、运行取消可靠路由至 Temporal（`SignalWithStart`）；同助手分区严格有序，失败进 `yuki.assistant.dispatch.dlq` |
 | `yuki.memory.index` | `assistant_id` | Debezium CDC（`aggregate_type = memory.index`） | `yuki-memory-indexer` | 分助手 L2 Episodic 与 L3 Summary/Context 增删事件；消费端限速调 Embedding API 后 Bulk 写 ES；失败退避重试后入 `yuki.memory.index.dlq` |
 | `yuki.push.outbound` | `user_id` | Debezium CDC（`aggregate_type = push.outbound`） | `yuki-push-sender` | 离线移动端 Push Notification（Expo Push / APNs / FCM）；消费端限速与频控，失败入 `yuki.push.outbound.dlq` |
 | `yuki.telemetry.raw` | `user_id` | `agent` / `execution` / `audit`（直发） | `yuki-clickhouse-sink` | LLM Span、Tool Call、安全审计高频流；消费端微批攒批（200 条或 1s）写 ClickHouse；失败重试后入 `yuki.telemetry.raw.dlq` |
