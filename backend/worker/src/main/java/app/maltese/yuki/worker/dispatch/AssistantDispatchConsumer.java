@@ -7,6 +7,7 @@ import app.maltese.yuki.common.logging.LogContext;
 import app.maltese.yuki.common.logging.LogFields;
 import app.maltese.yuki.common.redis.RedisKeys;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
+import app.maltese.yuki.worker.schedule.ScheduleSyncPort;
 import app.maltese.yuki.worker.temporal.ApprovalDecisionSignal;
 import app.maltese.yuki.worker.temporal.AssistantMessageSignal;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -14,6 +15,8 @@ import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.header.Header;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -39,18 +42,32 @@ public class AssistantDispatchConsumer {
     private static final Duration DEDUP_TTL = Duration.ofHours(24);
 
     private final AssistantWorkflowDispatcher dispatcher;
+    private final ScheduleSyncPort scheduleSyncPort;
     private final StringRedisTemplate redis;
     private final RedisKeys redisKeys;
     private final KafkaTemplate<String, String> kafkaTemplate;
     private final ObjectMapper mapper;
 
+    @Autowired
     public AssistantDispatchConsumer(
             AssistantWorkflowDispatcher dispatcher,
+            ObjectProvider<ScheduleSyncPort> scheduleSyncPortProvider,
+            StringRedisTemplate redis,
+            RedisKeys redisKeys,
+            KafkaTemplate<String, String> kafkaTemplate,
+            ObjectMapper mapper) {
+        this(dispatcher, scheduleSyncPortProvider.getIfAvailable(), redis, redisKeys, kafkaTemplate, mapper);
+    }
+
+    public AssistantDispatchConsumer(
+            AssistantWorkflowDispatcher dispatcher,
+            ScheduleSyncPort scheduleSyncPort,
             StringRedisTemplate redis,
             RedisKeys redisKeys,
             KafkaTemplate<String, String> kafkaTemplate,
             ObjectMapper mapper) {
         this.dispatcher = DomainPreconditions.requireNonNull(dispatcher, "dispatcher");
+        this.scheduleSyncPort = scheduleSyncPort == null ? ScheduleSyncPort.noop() : scheduleSyncPort;
         this.redis = DomainPreconditions.requireNonNull(redis, "redis");
         this.redisKeys = DomainPreconditions.requireNonNull(redisKeys, "redisKeys");
         this.kafkaTemplate = kafkaTemplate;
@@ -122,6 +139,12 @@ public class AssistantDispatchConsumer {
             UUID assistantId,
             JsonNode payload) {
         switch (eventType) {
+            case ASSISTANT_SCHEDULE_SYNC -> {
+                UUID scheduleId = UUID.fromString(DomainPreconditions.requireNonBlank(
+                        textAny(payload, "scheduleId", "schedule_id"), "scheduleId"));
+                String action = defaultIfBlank(textAny(payload, "action"), "upsert");
+                scheduleSyncPort.syncSchedule(userId, assistantId, scheduleId, action);
+            }
             case ASSISTANT_MESSAGE_CREATED, ASSISTANT_SCHEDULE_TRIGGERED, ASSISTANT_WEBHOOK_TRIGGERED -> {
                 String defaultTrigger = switch (eventType) {
                     case ASSISTANT_SCHEDULE_TRIGGERED -> "schedule";

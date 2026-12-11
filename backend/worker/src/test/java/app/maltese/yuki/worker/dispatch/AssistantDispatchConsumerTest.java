@@ -2,6 +2,7 @@ package app.maltese.yuki.worker.dispatch;
 
 import app.maltese.yuki.common.kafka.KafkaTopics;
 import app.maltese.yuki.common.redis.RedisKeys;
+import app.maltese.yuki.worker.schedule.ScheduleSyncPort;
 import app.maltese.yuki.worker.temporal.ApprovalDecisionSignal;
 import app.maltese.yuki.worker.temporal.AssistantMessageSignal;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -37,8 +38,9 @@ class AssistantDispatchConsumerTest {
         KafkaTemplate<String, String> kafkaTemplate = mock(KafkaTemplate.class);
 
         RedisKeys keys = RedisKeys.of("test");
+        ScheduleSyncPort scheduleSync = mock(ScheduleSyncPort.class);
         AssistantDispatchConsumer consumer = new AssistantDispatchConsumer(
-                dispatcher, redis, keys, kafkaTemplate, new ObjectMapper());
+                dispatcher, scheduleSync, redis, keys, kafkaTemplate, new ObjectMapper());
 
         UUID eventId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
@@ -112,9 +114,23 @@ class AssistantDispatchConsumerTest {
         consumer.onRecord(compactRec);
         verify(dispatcher, times(1)).signalCompact(userId, assistantId);
 
+        // Schedule sync event -> delegated to Temporal ScheduleSyncPort
+        UUID scheduleSyncEventId = UUID.randomUUID();
+        UUID scheduleId = UUID.randomUUID();
+        when(valueOps.setIfAbsent(eq(keys.dispatchDedup(scheduleSyncEventId)), eq("1"), any(Duration.class)))
+                .thenReturn(true);
+        ConsumerRecord<String, String> scheduleSyncRec = new ConsumerRecord<>(
+                KafkaTopics.ASSISTANT_DISPATCH, 0, 5L, assistantId.toString(),
+                "{\"assistantId\":\"" + assistantId + "\",\"scheduleId\":\"" + scheduleId + "\",\"action\":\"upsert\"}");
+        scheduleSyncRec.headers().add("id", scheduleSyncEventId.toString().getBytes(StandardCharsets.UTF_8));
+        scheduleSyncRec.headers().add("eventType", "assistant.schedule.sync".getBytes(StandardCharsets.UTF_8));
+        scheduleSyncRec.headers().add("x-yuki-user-id", userId.toString().getBytes(StandardCharsets.UTF_8));
+        consumer.onRecord(scheduleSyncRec);
+        verify(scheduleSync, times(1)).syncSchedule(userId, assistantId, scheduleId, "upsert");
+
         // Malformed payload -> routed to DLQ
         ConsumerRecord<String, String> badRec = new ConsumerRecord<>(
-                KafkaTopics.ASSISTANT_DISPATCH, 0, 5L, assistantId.toString(), "{not-json");
+                KafkaTopics.ASSISTANT_DISPATCH, 0, 6L, assistantId.toString(), "{not-json");
         consumer.onRecord(badRec);
         ArgumentCaptor<ProducerRecord<String, String>> dlqCap = ArgumentCaptor.forClass(ProducerRecord.class);
         verify(kafkaTemplate, times(1)).send(dlqCap.capture());

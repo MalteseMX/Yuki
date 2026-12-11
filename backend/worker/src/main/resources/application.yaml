@@ -47,6 +47,24 @@ yuki:
   kafka:
     dispatch:
       enabled: ${YUKI_KAFKA_DISPATCH_ENABLED:true}
+    memory:
+      enabled: ${YUKI_KAFKA_MEMORY_ENABLED:true}
+    push:
+      enabled: ${YUKI_KAFKA_PUSH_ENABLED:true}
+  elasticsearch:
+    enabled: ${YUKI_ELASTICSEARCH_ENABLED:false}
+    url: ${ELASTICSEARCH_URL:http://localhost:9200}
+    username: ${ELASTICSEARCH_USERNAME:}
+    password: ${ELASTICSEARCH_PASSWORD:}
+  embedding:
+    base-url: ${YUKI_EMBEDDING_BASE_URL:}
+    api-key: ${YUKI_EMBEDDING_API_KEY:}
+    model: ${YUKI_EMBEDDING_MODEL:text-embedding-3-small}
+    dims: ${YUKI_EMBEDDING_DIMS:1536}
+  push:
+    enabled: ${YUKI_PUSH_ENABLED:false}
+    expo-url: ${YUKI_PUSH_EXPO_URL:https://exp.host/--/api/v2/push/send}
+    expo-access-token: ${YUKI_PUSH_EXPO_ACCESS_TOKEN:}
   billing:
     reconcile-interval-ms: 60000
     reconcile-batch-size: 100

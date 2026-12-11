@@ -1,12 +1,24 @@
 package app.maltese.yuki.worker.config;
 
+import app.maltese.yuki.agent.context.ContextItemCodec;
+import app.maltese.yuki.domain.agent.AgentRunRepository;
+import app.maltese.yuki.domain.agent.ContextRepository;
+import app.maltese.yuki.domain.assistant.AssistantRepository;
+import app.maltese.yuki.domain.assistant.AssistantScheduleRepository;
 import app.maltese.yuki.worker.dispatch.AssistantWorkflowDispatcher;
 import app.maltese.yuki.worker.dispatch.TemporalAssistantDispatcher;
+import app.maltese.yuki.worker.schedule.ScheduleSyncPort;
+import app.maltese.yuki.worker.schedule.TemporalScheduleManager;
 import app.maltese.yuki.worker.temporal.AssistantLoopActivities;
 import app.maltese.yuki.worker.temporal.AssistantLoopWorkflowImpl;
 import app.maltese.yuki.worker.temporal.AssistantWorkflowIds;
+import app.maltese.yuki.worker.temporal.ScheduleTriggerActivities;
+import app.maltese.yuki.worker.temporal.ScheduleTriggerActivitiesImpl;
+import app.maltese.yuki.worker.temporal.ScheduleTriggerWorkflowImpl;
 import io.temporal.client.WorkflowClient;
 import io.temporal.client.WorkflowClientOptions;
+import io.temporal.client.schedules.ScheduleClient;
+import io.temporal.client.schedules.ScheduleClientOptions;
 import io.temporal.serviceclient.WorkflowServiceStubs;
 import io.temporal.serviceclient.WorkflowServiceStubsOptions;
 import io.temporal.worker.Worker;
@@ -18,6 +30,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+
+import java.time.Clock;
 
 @Configuration
 @ConditionalOnProperty(name = "yuki.temporal.enabled", havingValue = "true", matchIfMissing = true)
@@ -46,24 +60,55 @@ public class TemporalWorkerConfig {
     }
 
     @Bean
-    public WorkerFactory temporalWorkerFactory(
-            WorkflowClient client,
-            AssistantLoopActivities activities,
-            @Value("${yuki.temporal.auto-start:true}") boolean autoStart) {
-        this.workerFactory = WorkerFactory.newInstance(client);
-        Worker worker = workerFactory.newWorker(AssistantWorkflowIds.TASK_QUEUE);
-        worker.registerWorkflowImplementationTypes(AssistantLoopWorkflowImpl.class);
-        worker.registerActivitiesImplementations(activities);
-        if (autoStart) {
-            workerFactory.start();
-            log.info("Temporal Worker started on task queue {}", AssistantWorkflowIds.TASK_QUEUE);
-        }
-        return this.workerFactory;
+    public ScheduleClient scheduleClient(
+            WorkflowServiceStubs stubs,
+            @Value("${yuki.temporal.namespace:default}") String namespace) {
+        return ScheduleClient.newInstance(
+                stubs,
+                ScheduleClientOptions.newBuilder().setNamespace(namespace).build());
     }
 
     @Bean
     public AssistantWorkflowDispatcher assistantWorkflowDispatcher(WorkflowClient client) {
         return new TemporalAssistantDispatcher(client);
+    }
+
+    @Bean
+    public ScheduleSyncPort scheduleSyncPort(
+            ScheduleClient scheduleClient,
+            AssistantScheduleRepository scheduleRepository) {
+        return new TemporalScheduleManager(scheduleClient, scheduleRepository);
+    }
+
+    @Bean
+    public ScheduleTriggerActivities scheduleTriggerActivities(
+            AssistantScheduleRepository schedules,
+            AssistantRepository assistants,
+            AgentRunRepository runs,
+            ContextRepository contexts,
+            AssistantWorkflowDispatcher dispatcher,
+            ContextItemCodec codec,
+            Clock clock) {
+        return new ScheduleTriggerActivitiesImpl(schedules, assistants, runs, contexts, dispatcher, codec, clock);
+    }
+
+    @Bean
+    public WorkerFactory temporalWorkerFactory(
+            WorkflowClient client,
+            AssistantLoopActivities assistantLoopActivities,
+            ScheduleTriggerActivities scheduleTriggerActivities,
+            @Value("${yuki.temporal.auto-start:true}") boolean autoStart) {
+        this.workerFactory = WorkerFactory.newInstance(client);
+        Worker worker = workerFactory.newWorker(AssistantWorkflowIds.TASK_QUEUE);
+        worker.registerWorkflowImplementationTypes(
+                AssistantLoopWorkflowImpl.class,
+                ScheduleTriggerWorkflowImpl.class);
+        worker.registerActivitiesImplementations(assistantLoopActivities, scheduleTriggerActivities);
+        if (autoStart) {
+            workerFactory.start();
+            log.info("Temporal Worker started on task queue {}", AssistantWorkflowIds.TASK_QUEUE);
+        }
+        return this.workerFactory;
     }
 
     @PreDestroy
