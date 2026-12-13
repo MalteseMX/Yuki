@@ -57,15 +57,13 @@ const RANGE_HOURS: Record<TimeRangeKey, number> = {
 export function OverviewPage() {
   const [range, setRange] = useState<TimeRangeKey>('24h')
 
-  const windowParams = useMemo(() => {
-    const now = new Date()
-    const from = new Date(now.getTime() - RANGE_HOURS[range] * 3600 * 1000)
-    return { from: from.toISOString(), to: now.toISOString() }
-  }, [range])
-
   const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
     queryKey: ['admin', 'overview', range],
-    queryFn: () => adminApi.getOverview(windowParams),
+    queryFn: () => {
+      const now = new Date()
+      const from = new Date(now.getTime() - RANGE_HOURS[range] * 3600 * 1000)
+      return adminApi.getOverview({ from: from.toISOString(), to: now.toISOString() })
+    },
     staleTime: 30_000,
   })
 

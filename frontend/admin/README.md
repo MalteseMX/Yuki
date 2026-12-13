@@ -1,32 +1,19 @@
-# React + TypeScript + Vite
+# Yuki 管理后台（`frontend/admin`）
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+基于 Vite 8 + React 19 + TypeScript 7 + Tailwind CSS v4 + shadcn/ui（`base-rhea` / `@base-ui/react`）构建的运营管理控制台。
 
-Currently, two official plugins are available:
+## 本地开发
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+pnpm install
+pnpm dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+开发服务器默认监听 `http://localhost:5174`，通过 Vite 代理将 `/api` 与 `/healthz` 转发至 `VITE_API_PROXY_TARGET`（默认 `http://localhost:8080`）。
+
+## 校验与构建
+
+```bash
+pnpm lint
+pnpm build
+```
