@@ -25,8 +25,32 @@ public record LlmRequest(
         int stepNo,
         String billingSource,
         boolean billable,
-        String idempotencyKey
+        String idempotencyKey,
+        UUID rootRunId,
+        UUID parentRunId,
+        String agentRole
 ) {
+
+    public LlmRequest(
+            String model,
+            String instructions,
+            List<LlmInputItem> input,
+            List<ToolSpec> tools,
+            int maxOutputTokens,
+            ReasoningEffort reasoningEffort,
+            String promptCacheKey,
+            boolean parallelToolCalls,
+            UUID userId,
+            UUID assistantId,
+            UUID runId,
+            int stepNo,
+            String billingSource,
+            boolean billable,
+            String idempotencyKey) {
+        this(model, instructions, input, tools, maxOutputTokens, reasoningEffort, promptCacheKey,
+                parallelToolCalls, userId, assistantId, runId, stepNo, billingSource, billable,
+                idempotencyKey, runId, null, "main");
+    }
 
     public LlmRequest {
         DomainPreconditions.requireNonBlank(model, "model");
@@ -40,5 +64,7 @@ public record LlmRequest(
         idempotencyKey = (idempotencyKey == null || idempotencyKey.isBlank())
                 ? UUID.randomUUID().toString()
                 : idempotencyKey;
+        rootRunId = rootRunId != null ? rootRunId : runId;
+        agentRole = (agentRole == null || agentRole.isBlank()) ? "main" : agentRole;
     }
 }
