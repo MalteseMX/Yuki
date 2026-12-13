@@ -12,6 +12,8 @@ import app.maltese.yuki.execution.ptc.proto.ToolCallRequest;
 import app.maltese.yuki.execution.ptc.proto.ToolCallResponse;
 import io.grpc.ManagedChannel;
 import io.grpc.ManagedChannelBuilder;
+import io.grpc.Metadata;
+import io.grpc.stub.MetadataUtils;
 import io.grpc.stub.StreamObserver;
 
 import java.util.ArrayList;
@@ -20,6 +22,7 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 
 /**
  * {@code grpc-java} bidirectional streaming client targeting the Rust {@code sandbox/js_runtime}
@@ -27,20 +30,34 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public final class GrpcJsRuntimeClient implements ProgramRuntimeClient, AutoCloseable {
 
+    static final Metadata.Key<String> TRACEPARENT_KEY =
+            Metadata.Key.of("traceparent", Metadata.ASCII_STRING_MARSHALLER);
+
     private final ManagedChannel channel;
     private final boolean ownsChannel;
+    private final Supplier<String> traceparentSupplier;
 
     public GrpcJsRuntimeClient(String target) {
+        this(target, null);
+    }
+
+    public GrpcJsRuntimeClient(String target, Supplier<String> traceparentSupplier) {
         DomainPreconditions.requireNonBlank(target, "target");
         this.channel = ManagedChannelBuilder.forTarget(target.trim())
                 .usePlaintext()
                 .build();
         this.ownsChannel = true;
+        this.traceparentSupplier = traceparentSupplier;
     }
 
     public GrpcJsRuntimeClient(ManagedChannel channel) {
+        this(channel, null);
+    }
+
+    public GrpcJsRuntimeClient(ManagedChannel channel, Supplier<String> traceparentSupplier) {
         this.channel = DomainPreconditions.requireNonNull(channel, "channel");
         this.ownsChannel = false;
+        this.traceparentSupplier = traceparentSupplier;
     }
 
     @Override
@@ -50,6 +67,12 @@ public final class GrpcJsRuntimeClient implements ProgramRuntimeClient, AutoClos
 
         JsRuntimeServiceGrpc.JsRuntimeServiceStub stub = JsRuntimeServiceGrpc.newStub(channel)
                 .withDeadlineAfter(request.timeoutMs() + 5_000L, TimeUnit.MILLISECONDS);
+        String traceparent = traceparentSupplier == null ? null : traceparentSupplier.get();
+        if (traceparent != null && !traceparent.isBlank()) {
+            Metadata headers = new Metadata();
+            headers.put(TRACEPARENT_KEY, traceparent.trim());
+            stub = stub.withInterceptors(MetadataUtils.newAttachHeadersInterceptor(headers));
+        }
 
         List<String> logs = Collections.synchronizedList(new ArrayList<>());
         CompletableFuture<ProgramExecutionResult> done = new CompletableFuture<>();

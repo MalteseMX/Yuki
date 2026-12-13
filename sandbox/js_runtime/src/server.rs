@@ -23,6 +23,11 @@ impl JsRuntimeService for JsRuntimeServer {
         &self,
         request: Request<Streaming<HostMessage>>,
     ) -> Result<Response<Self::ExecuteProgramStream>, Status> {
+        let traceparent = request
+            .metadata()
+            .get("traceparent")
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned);
         let mut inbound = request.into_inner();
         let (out_tx, out_rx) = tokio_mpsc::channel::<Result<RuntimeMessage, Status>>(64);
 
@@ -60,6 +65,15 @@ impl JsRuntimeService for JsRuntimeServer {
                     return;
                 }
             };
+
+            if let Some(ref tp) = traceparent {
+                tracing::info!(
+                    traceparent = %tp,
+                    run_id = %start.run_id,
+                    parent_tool_call_id = %start.parent_tool_call_id,
+                    "executing PTC program with propagated trace context"
+                );
+            }
 
             let timeout_ms = if start.timeout_ms <= 0 {
                 15_000u64

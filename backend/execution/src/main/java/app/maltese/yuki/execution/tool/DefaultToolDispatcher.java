@@ -11,6 +11,9 @@ import app.maltese.yuki.domain.audit.AuditEventRepository;
 import app.maltese.yuki.domain.audit.NewAuditEvent;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.telemetry.AuditLogRecord;
+import app.maltese.yuki.domain.telemetry.TelemetryPublisher;
+import app.maltese.yuki.domain.telemetry.ToolCallLogRecord;
 import app.maltese.yuki.domain.tool.NewToolApproval;
 import app.maltese.yuki.domain.tool.NewToolCall;
 import app.maltese.yuki.domain.tool.PendingApprovalInfo;
@@ -45,6 +48,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 /**
  * Central tool execution pipeline inside {@code execution}:
@@ -72,6 +76,8 @@ public final class DefaultToolDispatcher implements ToolDispatcher {
     private final HttpMcpClient mcpClient;
     private final ObjectMapper mapper;
     private final JsonSchemaValidator schemaValidator;
+    private final TelemetryPublisher telemetryPublisher;
+    private final Consumer<ToolCallLogRecord> toolObserver;
 
     public DefaultToolDispatcher(
             ToolRegistry registry,
@@ -80,7 +86,7 @@ public final class DefaultToolDispatcher implements ToolDispatcher {
             ToolReviewer reviewer,
             ObjectMapper mapper) {
         this(registry, toolCallRepository, avcEvaluator, reviewer,
-                null, null, null, null, null, mapper);
+                null, null, null, null, null, mapper, null, null);
     }
 
     public DefaultToolDispatcher(
@@ -94,6 +100,24 @@ public final class DefaultToolDispatcher implements ToolDispatcher {
             AuditEventRepository auditRepository,
             HttpMcpClient mcpClient,
             ObjectMapper mapper) {
+        this(registry, toolCallRepository, avcEvaluator, reviewer,
+                approvalRepository, assistantRepository, wsPublisher,
+                auditRepository, mcpClient, mapper, null, null);
+    }
+
+    public DefaultToolDispatcher(
+            ToolRegistry registry,
+            ToolCallRepository toolCallRepository,
+            ToolAvcEvaluator avcEvaluator,
+            ToolReviewer reviewer,
+            ToolApprovalRepository approvalRepository,
+            AssistantRepository assistantRepository,
+            WsEventPublisher wsPublisher,
+            AuditEventRepository auditRepository,
+            HttpMcpClient mcpClient,
+            ObjectMapper mapper,
+            TelemetryPublisher telemetryPublisher,
+            Consumer<ToolCallLogRecord> toolObserver) {
         this.registry = DomainPreconditions.requireNonNull(registry, "registry");
         this.toolCallRepository = toolCallRepository;
         this.avcEvaluator = avcEvaluator;
@@ -105,6 +129,8 @@ public final class DefaultToolDispatcher implements ToolDispatcher {
         this.mcpClient = mcpClient;
         this.mapper = mapper == null ? new ObjectMapper() : mapper;
         this.schemaValidator = new JsonSchemaValidator(this.mapper);
+        this.telemetryPublisher = telemetryPublisher == null ? TelemetryPublisher.noop() : telemetryPublisher;
+        this.toolObserver = toolObserver;
     }
 
     @Override
@@ -167,7 +193,8 @@ public final class DefaultToolDispatcher implements ToolDispatcher {
         List<String> schemaErrors = schemaValidator.validate(spec.parametersSchema().raw(), safeArgs);
         if (!schemaErrors.isEmpty()) {
             String msg = "Invalid tool arguments: " + String.join("; ", schemaErrors);
-            completeRecord(context.toolCallId(), ToolCallStatus.FAILED, ReviewDecisionType.SKIPPED, "", msg, startMs);
+            completeRecord(context, spec.name(), ToolCallStatus.FAILED, ReviewDecisionType.SKIPPED,
+                    null, "", msg, msg, startMs);
             return ToolResult.failed(msg);
         }
 
@@ -192,8 +219,8 @@ public final class DefaultToolDispatcher implements ToolDispatcher {
                     || !approval.argumentsSha256().equalsIgnoreCase(expectedSha)) {
                 String msg = "Approval verification failed (status/tool/arguments_sha256 mismatch)";
                 recordAudit(context, "tool_approval", "verify_mismatch", "critical", "denied", spec.name(), msg);
-                completeRecord(context.toolCallId(), ToolCallStatus.BLOCKED_BY_REVIEWER,
-                        ReviewDecisionType.DENY, msg, msg, startMs);
+                completeRecord(context, spec.name(), ToolCallStatus.BLOCKED_BY_REVIEWER,
+                        ReviewDecisionType.DENY, "approval_sha_mismatch", msg, msg, msg, startMs);
                 return ToolResult.failed(msg);
             }
             preApprovedByUser = true;
@@ -212,8 +239,8 @@ public final class DefaultToolDispatcher implements ToolDispatcher {
                             ? "Blocked by risk policy rule: " + avc.rule()
                             : avc.reason();
                     recordAudit(context, "risk_avc", "deny", "high", "denied", spec.name(), reason);
-                    completeRecord(context.toolCallId(), ToolCallStatus.BLOCKED_BY_REVIEWER,
-                            ReviewDecisionType.DENY, reason, reason, startMs);
+                    completeRecord(context, spec.name(), ToolCallStatus.BLOCKED_BY_REVIEWER,
+                            ReviewDecisionType.DENY, avc.rule(), reason, reason, reason, startMs);
                     return ToolResult.failed("Blocked by policy: " + reason);
                 }
                 if (avc.action() == ToolAvcEvaluator.Action.REQUIRE_USER_APPROVAL) {
@@ -222,7 +249,7 @@ public final class DefaultToolDispatcher implements ToolDispatcher {
                             : avc.reason();
                     return escalateToUserApproval(
                             context, spec.name(), safeArgs, RiskLevel.HIGH,
-                            "Confirm sensitive action '" + spec.name() + "'", reason, startMs);
+                            "Confirm sensitive action '" + spec.name() + "'", reason, avc.rule(), startMs);
                 }
                 if (avc.action() == ToolAvcEvaluator.Action.REQUIRE_REVIEW) {
                     requireReview = true;
@@ -233,8 +260,8 @@ public final class DefaultToolDispatcher implements ToolDispatcher {
             if (requireReview) {
                 if (reviewer == null) {
                     String reason = "Tool requires safety review but no reviewer is configured";
-                    completeRecord(context.toolCallId(), ToolCallStatus.BLOCKED_BY_REVIEWER,
-                            ReviewDecisionType.DENY, reason, reason, startMs);
+                    completeRecord(context, spec.name(), ToolCallStatus.BLOCKED_BY_REVIEWER,
+                            ReviewDecisionType.DENY, null, reason, reason, reason, startMs);
                     return ToolResult.failed("Blocked by reviewer: " + reason);
                 }
                 ToolReviewer.ReviewDecision decision;
@@ -243,14 +270,14 @@ public final class DefaultToolDispatcher implements ToolDispatcher {
                 } catch (RuntimeException ex) {
                     String reason = "Reviewer unavailable (fail-closed): " + ex.getMessage();
                     recordAudit(context, "tool_reviewer", "fail_closed", "high", "denied", spec.name(), reason);
-                    completeRecord(context.toolCallId(), ToolCallStatus.BLOCKED_BY_REVIEWER,
-                            ReviewDecisionType.DENY, reason, reason, startMs);
+                    completeRecord(context, spec.name(), ToolCallStatus.BLOCKED_BY_REVIEWER,
+                            ReviewDecisionType.DENY, null, reason, reason, reason, startMs);
                     return ToolResult.failed("Blocked by reviewer: " + reason);
                 }
                 if (decision == null) {
                     String reason = "Empty safety reviewer decision (fail-closed)";
-                    completeRecord(context.toolCallId(), ToolCallStatus.BLOCKED_BY_REVIEWER,
-                            ReviewDecisionType.DENY, reason, reason, startMs);
+                    completeRecord(context, spec.name(), ToolCallStatus.BLOCKED_BY_REVIEWER,
+                            ReviewDecisionType.DENY, null, reason, reason, reason, startMs);
                     return ToolResult.failed("Blocked by reviewer: " + reason);
                 }
                 if (decision.escalateToUser()) {
@@ -259,7 +286,7 @@ public final class DefaultToolDispatcher implements ToolDispatcher {
                             : decision.userSummary();
                     return escalateToUserApproval(
                             context, spec.name(), safeArgs, decision.riskLevel(),
-                            summary, decision.reason(), startMs);
+                            summary, decision.reason(), null, startMs);
                 }
                 if (!decision.allow()) {
                     String reason = decision.reason().isBlank()
@@ -267,8 +294,8 @@ public final class DefaultToolDispatcher implements ToolDispatcher {
                             : decision.reason();
                     recordAudit(context, "tool_reviewer", "deny", decision.riskLevel().wireValue(),
                             "denied", spec.name(), reason);
-                    completeRecord(context.toolCallId(), ToolCallStatus.BLOCKED_BY_REVIEWER,
-                            ReviewDecisionType.DENY, reason, reason, startMs);
+                    completeRecord(context, spec.name(), ToolCallStatus.BLOCKED_BY_REVIEWER,
+                            ReviewDecisionType.DENY, null, reason, reason, reason, startMs);
                     return ToolResult.failed("Blocked by reviewer: " + reason);
                 }
                 reviewDecision = ReviewDecisionType.ALLOW;
@@ -286,7 +313,8 @@ public final class DefaultToolDispatcher implements ToolDispatcher {
             result = ToolResult.failed("Tool execution failed: " + ex.getMessage());
         }
         ToolCallStatus finalStatus = result.error() ? ToolCallStatus.FAILED : ToolCallStatus.SUCCEEDED;
-        completeRecord(context.toolCallId(), finalStatus, reviewDecision, reviewReason, result.output(), startMs);
+        completeRecord(context, spec.name(), finalStatus, reviewDecision, null, reviewReason,
+                result.output(), result.error() ? result.output() : null, startMs);
         return result;
     }
 
@@ -297,17 +325,18 @@ public final class DefaultToolDispatcher implements ToolDispatcher {
             RiskLevel riskLevel,
             String userSummary,
             String reason,
+            String avcRule,
             long startMs) {
         if (context.isSubAgent()) {
             String msg = "Sub-agent cannot escalate directly to user approval; report back to main assistant.";
-            completeRecord(context.toolCallId(), ToolCallStatus.BLOCKED_BY_REVIEWER,
-                    ReviewDecisionType.DENY, msg, msg, startMs);
+            completeRecord(context, toolName, ToolCallStatus.BLOCKED_BY_REVIEWER,
+                    ReviewDecisionType.DENY, avcRule, msg, msg, msg, startMs);
             return ToolResult.failed(msg);
         }
         if (approvalRepository == null) {
             String msg = "Tool requires user approval (" + userSummary + ") but approval workflow is unavailable.";
-            completeRecord(context.toolCallId(), ToolCallStatus.BLOCKED_BY_REVIEWER,
-                    ReviewDecisionType.DENY, msg, msg, startMs);
+            completeRecord(context, toolName, ToolCallStatus.BLOCKED_BY_REVIEWER,
+                    ReviewDecisionType.DENY, avcRule, msg, msg, msg, startMs);
             return ToolResult.failed(msg);
         }
 
@@ -380,8 +409,8 @@ public final class DefaultToolDispatcher implements ToolDispatcher {
         wsPublisher.publishToUser(context.userId(), context.assistantId(),
                 WsEventType.APPROVAL_REQUESTED, mapper.writeValueAsString(wsApproval));
 
-        completeRecord(context.toolCallId(), ToolCallStatus.RUNNING,
-                ReviewDecisionType.ESCALATE_TO_USER, reason, userSummary, startMs);
+        completeRecord(context, toolName, ToolCallStatus.RUNNING,
+                ReviewDecisionType.ESCALATE_TO_USER, avcRule, reason, userSummary, null, startMs);
 
         return ToolResult.awaitingApproval(new PendingApprovalInfo(
                 created.id(),
@@ -403,43 +432,94 @@ public final class DefaultToolDispatcher implements ToolDispatcher {
             String outcome,
             String resourceId,
             String reason) {
-        if (auditRepository == null) {
-            return;
-        }
+        UUID eventId = UUID.randomUUID();
+        String actorType = context.isSubAgent() ? "subagent" : "assistant";
+        String actorId = context.assistantId().toString();
+        String metaJson;
         try {
             Map<String, Object> meta = Map.of(
                     "assistantId", context.assistantId().toString(),
                     "runId", context.runId().toString(),
                     "toolCallId", context.toolCallId().toString(),
                     "reason", reason == null ? "" : reason);
-            auditRepository.record(new NewAuditEvent(
-                    UUID.randomUUID(),
+            metaJson = mapper.writeValueAsString(meta);
+        } catch (RuntimeException ex) {
+            metaJson = "{}";
+        }
+        if (auditRepository != null) {
+            try {
+                auditRepository.record(new NewAuditEvent(
+                        eventId,
+                        context.userId(),
+                        actorType,
+                        actorId,
+                        category,
+                        action,
+                        severity,
+                        outcome,
+                        "tool",
+                        resourceId,
+                        metaJson));
+            } catch (RuntimeException ignored) {
+            }
+        }
+        try {
+            telemetryPublisher.publishAudit(new AuditLogRecord(
+                    eventId,
+                    Instant.now(),
                     context.userId(),
-                    context.isSubAgent() ? "subagent" : "assistant",
-                    context.assistantId().toString(),
+                    actorType,
+                    actorId,
                     category,
                     action,
                     severity,
                     outcome,
                     "tool",
                     resourceId,
-                    mapper.writeValueAsString(meta)));
+                    metaJson));
         } catch (RuntimeException ignored) {
         }
     }
 
     private void completeRecord(
-            UUID toolCallId,
+            ToolExecContext context,
+            String toolName,
             ToolCallStatus status,
             ReviewDecisionType reviewDecision,
+            String avcRule,
             String reviewReason,
             String outputContent,
+            String errorMessage,
             long startMs) {
-        if (toolCallRepository == null) {
-            return;
-        }
         int durationMs = (int) Math.max(0L, System.currentTimeMillis() - startMs);
-        toolCallRepository.complete(toolCallId, status, reviewDecision, reviewReason, outputContent, durationMs);
+        if (toolCallRepository != null) {
+            toolCallRepository.complete(context.toolCallId(), status, reviewDecision, reviewReason, outputContent, durationMs);
+        }
+        ToolCallLogRecord telemetry = new ToolCallLogRecord(
+                context.toolCallId(),
+                Instant.now(),
+                context.userId(),
+                context.assistantId(),
+                context.rootRunId(),
+                context.runId(),
+                context.isSubAgent() ? "subagent" : "main",
+                toolName,
+                false,
+                status.wireValue(),
+                reviewDecision.wireValue(),
+                avcRule,
+                durationMs,
+                errorMessage);
+        try {
+            telemetryPublisher.publishToolCall(telemetry);
+        } catch (RuntimeException ignored) {
+        }
+        if (toolObserver != null) {
+            try {
+                toolObserver.accept(telemetry);
+            } catch (RuntimeException ignored) {
+            }
+        }
     }
 
     public static String sha256Hex(String input) {
