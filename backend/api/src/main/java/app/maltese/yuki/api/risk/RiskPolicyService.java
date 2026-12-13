@@ -10,6 +10,11 @@ import app.maltese.yuki.domain.audit.NewAuditEvent;
 import app.maltese.yuki.domain.audit.RiskPolicy;
 import app.maltese.yuki.domain.audit.RiskPolicyRepository;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
+import app.maltese.yuki.domain.telemetry.AnalyticsQueryRepository;
+import app.maltese.yuki.domain.telemetry.AuditLogQuery;
+import app.maltese.yuki.domain.telemetry.AuditLogRecord;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -51,8 +56,11 @@ public final class RiskPolicyService {
     ) {
     }
 
+    private static final Logger log = LoggerFactory.getLogger(RiskPolicyService.class);
+
     private final RiskPolicyRepository policyRepository;
     private final AuditEventRepository auditRepository;
+    private final AnalyticsQueryRepository analyticsRepository;
     private final PolicyCache policyCache;
     private final StringRedisTemplate redis;
     private final RedisKeys redisKeys;
@@ -65,8 +73,20 @@ public final class RiskPolicyService {
             StringRedisTemplate redis,
             RedisKeys redisKeys,
             ObjectMapper mapper) {
+        this(policyRepository, auditRepository, null, policyCache, redis, redisKeys, mapper);
+    }
+
+    public RiskPolicyService(
+            RiskPolicyRepository policyRepository,
+            AuditEventRepository auditRepository,
+            AnalyticsQueryRepository analyticsRepository,
+            PolicyCache policyCache,
+            StringRedisTemplate redis,
+            RedisKeys redisKeys,
+            ObjectMapper mapper) {
         this.policyRepository = DomainPreconditions.requireNonNull(policyRepository, "policyRepository");
         this.auditRepository = auditRepository;
+        this.analyticsRepository = analyticsRepository;
         this.policyCache = DomainPreconditions.requireNonNull(policyCache, "policyCache");
         this.redis = redis;
         this.redisKeys = DomainPreconditions.requireNonNull(redisKeys, "redisKeys");
@@ -125,10 +145,26 @@ public final class RiskPolicyService {
     }
 
     public List<AuditEventView> listAuditEvents(UUID userId, String category, int limit) {
+        return searchAuditLogs(new AuditLogQuery(userId, category, null, null, null, null, null, null, limit, 0));
+    }
+
+    public List<AuditEventView> searchAuditLogs(AuditLogQuery query) {
+        AuditLogQuery q = query == null
+                ? new AuditLogQuery(null, null, null, null, null, null, null, null, 50, 0)
+                : query;
+        if (analyticsRepository != null) {
+            try {
+                return analyticsRepository.searchAuditLogs(q).stream()
+                        .map(this::toAuditView)
+                        .toList();
+            } catch (RuntimeException ex) {
+                log.warn("ClickHouse audit log search failed, falling back to PostgreSQL: {}", ex.getMessage());
+            }
+        }
         if (auditRepository == null) {
             return List.of();
         }
-        return auditRepository.listRecent(userId, category, limit).stream()
+        return auditRepository.listRecent(q.userId(), q.category(), q.limit()).stream()
                 .map(this::toAuditView)
                 .toList();
     }
@@ -143,6 +179,13 @@ public final class RiskPolicyService {
                 e.id(), e.userId(), e.actorType(), e.actorId(), e.category(), e.action(),
                 e.severity(), e.outcome(), e.resourceType(), e.resourceId(),
                 parseJson(e.metadataJson()), e.occurredAt());
+    }
+
+    private AuditEventView toAuditView(AuditLogRecord r) {
+        return new AuditEventView(
+                r.eventId(), r.userId(), r.actorType(), r.actorId(), r.category(), r.action(),
+                r.severity(), r.outcome(), r.resourceType(), r.resourceId(),
+                parseJson(r.metadataJson()), r.occurredAt());
     }
 
     private JsonNode parseJson(String raw) {

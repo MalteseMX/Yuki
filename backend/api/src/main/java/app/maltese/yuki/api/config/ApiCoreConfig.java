@@ -2,10 +2,14 @@ package app.maltese.yuki.api.config;
 
 import app.maltese.yuki.agent.billing.CreditService;
 import app.maltese.yuki.agent.context.ContextItemCodec;
+import app.maltese.yuki.api.analytics.AdminOverviewService;
 import app.maltese.yuki.api.assistant.AssistantService;
 import app.maltese.yuki.api.auth.AuthService;
 import app.maltese.yuki.api.auth.JwtService;
 import app.maltese.yuki.api.auth.PasswordHasher;
+import app.maltese.yuki.api.cache.CacheInvalidationPublisher;
+import app.maltese.yuki.api.cache.CachedAssistantTemplateRepository;
+import app.maltese.yuki.api.cache.CachedModelCatalogRepository;
 import app.maltese.yuki.api.conversation.ApiRunCancellationPort;
 import app.maltese.yuki.api.mcp.McpServerService;
 import app.maltese.yuki.api.media.MediaService;
@@ -17,6 +21,8 @@ import app.maltese.yuki.api.ws.ApiWsEventPublisher;
 import app.maltese.yuki.api.ws.UserWsHub;
 import app.maltese.yuki.api.ws.YukiWebSocketHandler;
 import app.maltese.yuki.audit.PolicyCache;
+import app.maltese.yuki.audit.clickhouse.ClickHouseAnalyticsRepository;
+import app.maltese.yuki.audit.clickhouse.ClickHouseConfig;
 import app.maltese.yuki.common.crypto.CredentialCipher;
 import app.maltese.yuki.common.redis.RedisKeys;
 import app.maltese.yuki.domain.account.AdminAccountRepository;
@@ -45,6 +51,7 @@ import app.maltese.yuki.domain.memory.EpisodicMemoryRepository;
 import app.maltese.yuki.domain.memory.EpochSummaryRepository;
 import app.maltese.yuki.domain.memory.MemorySearchPort;
 import app.maltese.yuki.domain.outbox.OutboxRepository;
+import app.maltese.yuki.domain.telemetry.AnalyticsQueryRepository;
 import app.maltese.yuki.domain.tool.ToolApprovalRepository;
 import app.maltese.yuki.domain.tool.ToolRegistry;
 import app.maltese.yuki.domain.workspace.ObjectStoragePort;
@@ -85,16 +92,22 @@ import app.maltese.yuki.persistence.JooqUserAccountRepository;
 import app.maltese.yuki.persistence.JooqUserDeviceRepository;
 import app.maltese.yuki.persistence.JooqUserSessionRepository;
 import app.maltese.yuki.persistence.JooqWorkspaceNodeRepository;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.jooq.DSLContext;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.listener.ChannelTopic;
 import org.springframework.data.redis.listener.RedisMessageListenerContainer;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 
@@ -159,8 +172,25 @@ public class ApiCoreConfig {
     }
 
     @Bean
-    public ModelCatalogRepository modelCatalogRepository(DSLContext dsl) {
-        return new JooqModelCatalogRepository(dsl);
+    public CacheInvalidationPublisher cacheInvalidationPublisher(
+            StringRedisTemplate redis,
+            RedisKeys keys,
+            ObjectMapper mapper) {
+        return new CacheInvalidationPublisher(redis, keys, mapper);
+    }
+
+    @Bean
+    public CachedModelCatalogRepository modelCatalogRepository(
+            DSLContext dsl,
+            CacheInvalidationPublisher invalidationPublisher,
+            ObjectProvider<MeterRegistry> meterRegistryProvider) {
+        CachedModelCatalogRepository cached = new CachedModelCatalogRepository(
+                new JooqModelCatalogRepository(dsl),
+                invalidationPublisher,
+                Duration.ofSeconds(60),
+                Duration.ofMinutes(5));
+        cached.bindMetrics(meterRegistryProvider.getIfAvailable());
+        return cached;
     }
 
     @Bean
@@ -174,8 +204,43 @@ public class ApiCoreConfig {
     }
 
     @Bean
-    public AssistantTemplateRepository assistantTemplateRepository(DSLContext dsl) {
-        return new JooqAssistantTemplateRepository(dsl);
+    public CachedAssistantTemplateRepository assistantTemplateRepository(
+            DSLContext dsl,
+            ObjectProvider<MeterRegistry> meterRegistryProvider) {
+        CachedAssistantTemplateRepository cached = new CachedAssistantTemplateRepository(
+                new JooqAssistantTemplateRepository(dsl),
+                Duration.ofMinutes(5));
+        cached.bindMetrics(meterRegistryProvider.getIfAvailable());
+        return cached;
+    }
+
+    @Bean
+    public ApplicationRunner apiCacheInvalidationSubscriber(
+            RedisMessageListenerContainer listenerContainer,
+            RedisKeys keys,
+            CachedModelCatalogRepository cachedCatalog,
+            CachedAssistantTemplateRepository cachedTemplates,
+            ObjectMapper mapper) {
+        return args -> listenerContainer.addMessageListener(
+                (msg, pattern) -> {
+                    String scope = CacheInvalidationPublisher.SCOPE_ALL;
+                    try {
+                        JsonNode node = mapper.readTree(new String(msg.getBody(), StandardCharsets.UTF_8));
+                        if (node.has("scope")) {
+                            scope = node.get("scope").asString();
+                        }
+                    } catch (RuntimeException ignored) {
+                    }
+                    if (CacheInvalidationPublisher.SCOPE_ALL.equals(scope)
+                            || CacheInvalidationPublisher.SCOPE_MODEL_CATALOG.equals(scope)) {
+                        cachedCatalog.invalidateLocal();
+                    }
+                    if (CacheInvalidationPublisher.SCOPE_ALL.equals(scope)
+                            || CacheInvalidationPublisher.SCOPE_ASSISTANT_TEMPLATES.equals(scope)) {
+                        cachedTemplates.invalidateLocal();
+                    }
+                },
+                new ChannelTopic(keys.cacheInvalidateChannel()));
     }
 
     @Bean
@@ -281,14 +346,38 @@ public class ApiCoreConfig {
     }
 
     @Bean
+    @ConditionalOnProperty(name = "yuki.clickhouse.enabled", havingValue = "true")
+    public ClickHouseAnalyticsRepository clickHouseAnalyticsRepository(
+            @Value("${yuki.clickhouse.endpoint:http://localhost:8123}") String endpoint,
+            @Value("${yuki.clickhouse.database:yuki}") String database,
+            @Value("${yuki.clickhouse.username:yuki}") String username,
+            @Value("${yuki.clickhouse.password:yukipassword}") String password,
+            ObjectMapper mapper) {
+        return new ClickHouseAnalyticsRepository(
+                new ClickHouseConfig(endpoint, database, username, password,
+                        Duration.ofSeconds(5), Duration.ofSeconds(15)),
+                mapper);
+    }
+
+    @Bean
+    public AdminOverviewService adminOverviewService(
+            ObjectProvider<AnalyticsQueryRepository> analyticsProvider,
+            Clock clock) {
+        return new AdminOverviewService(analyticsProvider.getIfAvailable(), clock);
+    }
+
+    @Bean
     public RiskPolicyService riskPolicyService(
             RiskPolicyRepository policyRepository,
             AuditEventRepository auditRepository,
+            ObjectProvider<AnalyticsQueryRepository> analyticsProvider,
             PolicyCache policyCache,
             StringRedisTemplate redis,
             RedisKeys keys,
             ObjectMapper mapper) {
-        return new RiskPolicyService(policyRepository, auditRepository, policyCache, redis, keys, mapper);
+        return new RiskPolicyService(
+                policyRepository, auditRepository, analyticsProvider.getIfAvailable(),
+                policyCache, redis, keys, mapper);
     }
 
     @Bean
