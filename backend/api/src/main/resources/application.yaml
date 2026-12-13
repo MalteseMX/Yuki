@@ -29,6 +29,12 @@ management:
     sampling:
       probability: ${OTEL_TRACING_SAMPLE_PROBABILITY:1.0}
   otlp:
+    metrics:
+      export:
+        enabled: ${OTEL_EXPORTER_ENABLED:false}
+    logging:
+      export:
+        enabled: ${OTEL_EXPORTER_ENABLED:false}
     tracing:
       export:
         enabled: ${OTEL_EXPORTER_ENABLED:false}

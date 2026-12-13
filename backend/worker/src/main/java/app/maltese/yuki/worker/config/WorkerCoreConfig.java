@@ -123,6 +123,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
 import tools.jackson.databind.JsonNode;
@@ -516,6 +517,7 @@ public class WorkerCoreConfig {
     }
 
     @Bean
+    @Primary
     public org.springframework.data.redis.listener.RedisMessageListenerContainer workerRedisListenerContainer(
             org.springframework.data.redis.connection.RedisConnectionFactory connectionFactory) {
         org.springframework.data.redis.listener.RedisMessageListenerContainer container =

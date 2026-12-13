@@ -13,7 +13,6 @@ import app.maltese.yuki.api.cache.CachedModelCatalogRepository;
 import app.maltese.yuki.api.conversation.ApiRunCancellationPort;
 import app.maltese.yuki.api.mcp.McpServerService;
 import app.maltese.yuki.api.media.MediaService;
-import app.maltese.yuki.api.ratelimit.RedisRpmTpmRateLimiter;
 import app.maltese.yuki.api.risk.RiskPolicyService;
 import app.maltese.yuki.api.schedule.ScheduleService;
 import app.maltese.yuki.api.webhook.WebhookService;
@@ -100,6 +99,7 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.listener.ChannelTopic;
@@ -266,11 +266,6 @@ public class ApiCoreConfig {
     @Bean
     public EpochSummaryRepository epochSummaryRepository(DSLContext dsl) {
         return new JooqEpochSummaryRepository(dsl);
-    }
-
-    @Bean
-    public RateLimitPort apiRateLimitPort(StringRedisTemplate redis, RedisKeys keys) {
-        return new RedisRpmTpmRateLimiter(redis, keys);
     }
 
     @Bean
@@ -546,6 +541,7 @@ public class ApiCoreConfig {
     }
 
     @Bean
+    @Primary
     public RedisMessageListenerContainer wsRedisListenerContainer(RedisConnectionFactory connectionFactory) {
         RedisMessageListenerContainer container = new RedisMessageListenerContainer();
         container.setConnectionFactory(connectionFactory);
