@@ -133,14 +133,14 @@
 
 ## Phase 7：ClickHouse 分析看板、全链路追踪与性能优化
 
-- [ ] **ClickHouse 分析与冷热分层（`audit` + `worker` + `api`）**
-  - [ ] Kafka Consumer 消费 `yuki.telemetry.raw` 攒批写入 ClickHouse（`llm_span_log`、`tool_call_log`、`audit_log`）
-  - [ ] 脱敏后的原始 LLM 请求/响应压缩归档至 RustFS，并将 `archive_bucket/key/offset/length` 回写 ClickHouse
-  - [ ] 提供管理后台分析与审计检索接口（TTFT P50/P95/P99、Prompt Cache 命中率、按助手与模型成本归因）
-- [ ] **全链路可观测与多级缓存**
-  - [ ] 接入 OpenTelemetry（`TraceId` 贯通 WebSocket/REST → `api` → Debezium/Kafka → Temporal Parent/Child → LLM SSE → Rust gRPC）
-  - [ ] 接入 Micrometer + Prometheus，沉淀 Grafana Dashboard JSON 至 `infra/grafana/`
-  - [ ] 为模型路由、定价、助手模板补齐 Caffeine + Redis Pub/Sub 多级缓存
+- [x] **ClickHouse 分析与冷热分层（`audit` + `worker` + `api`）**
+  - [x] Kafka Consumer 消费 `yuki.telemetry.raw` 攒批写入 ClickHouse（`llm_span_log`、`tool_call_log`、`audit_log`）
+  - [x] 脱敏后的原始 LLM 请求/响应压缩归档至 RustFS，并将 `archive_bucket/key/offset/length` 回写 ClickHouse
+  - [x] 提供管理后台分析与审计检索接口（TTFT P50/P95/P99、Prompt Cache 命中率、按助手与模型成本归因）
+- [x] **全链路可观测与多级缓存**
+  - [x] 接入 OpenTelemetry（`TraceId` 贯通 WebSocket/REST → `api` → Debezium/Kafka → Temporal Parent/Child → LLM SSE → Rust gRPC）
+  - [x] 接入 Micrometer + Prometheus，沉淀 Grafana Dashboard JSON 至 `infra/grafana/`
+  - [x] 为模型路由、定价、助手模板补齐 Caffeine + Redis Pub/Sub 多级缓存
 
 **验收标准**：Tracing 完整呈现主助手与 Sub-Agent 火焰图；ClickHouse 聚合查询与审计检索 < 200ms。
 

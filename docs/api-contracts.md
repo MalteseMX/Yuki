@@ -100,10 +100,10 @@
 
 ## 8. 管理后台、风控与 ClickHouse 分析（`/api/v1/admin/*`）
 - `POST /api/v1/admin/auth/login` — 独立管理员登录
-- `GET /api/v1/admin/overview` — 平台总览（基于 ClickHouse：请求量、TTFT P50/P95/P99、Prompt Cache 命中率、成本归因）
-- `GET|POST|PATCH /api/v1/admin/providers` / `POST /api/v1/admin/prices` — 模型服务商与价格表管理
+- `GET /api/v1/admin/overview?from=&to=&userId=` — 平台总览（基于 ClickHouse：请求量、失败数、Token 汇总、Prompt Cache 命中率、TTFT & 总耗时 P50/P95/P99、工具调用与拦截统计、按模型与按助手微美元成本归因；ClickHouse 关闭或暂不可用时平滑返回 `analyticsSource: "disabled" | "degraded"`）
+- `GET|POST /api/v1/admin/providers` / `PATCH /api/v1/admin/providers/{providerId}/enabled` / `POST /api/v1/admin/prices` — 模型服务商与价格表管理（变更自动广播 Redis Pub/Sub 失效各节点 Caffeine 缓存）
 - `GET|PUT /api/v1/admin/risk/policy` — 读取/发布新版本风控 AVC 策略（写 PG + Redis Pub/Sub 全集群热生效）
-- `GET /api/v1/admin/audit/logs` — 多维审计与工具拦截检索（ClickHouse）
+- `GET /api/v1/admin/audit/logs?userId=&category=&action=&severity=&outcome=&q=&from=&to=&limit=50&offset=0` — 多维审计与工具拦截检索（ClickHouse 优先，不可用自动降级 PostgreSQL）
 - `POST /api/v1/admin/credits/{userId}/adjust` — 管理员手工调账（写入不可变账本）
 
 ---
