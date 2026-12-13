@@ -49,6 +49,7 @@
         <elasticsearch-java.version>8.19.1</elasticsearch-java.version>
         <grpc.version>1.83.1</grpc.version>
         <protobuf.version>4.35.1</protobuf.version>
+        <clickhouse-client.version>0.9.9</clickhouse-client.version>
     </properties>
 
     <dependencyManagement>
@@ -139,6 +140,11 @@
                 <groupId>com.google.protobuf</groupId>
                 <artifactId>protobuf-java</artifactId>
                 <version>${protobuf.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.clickhouse</groupId>
+                <artifactId>client-v2</artifactId>
+                <version>${clickhouse-client.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>
