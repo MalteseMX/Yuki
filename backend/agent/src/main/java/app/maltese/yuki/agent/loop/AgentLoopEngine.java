@@ -215,7 +215,10 @@ public final class AgentLoopEngine {
                 req.stepNo(),
                 "chat",
                 true,
-                req.runId() + ":step:" + req.stepNo());
+                req.runId() + ":step:" + req.stepNo(),
+                req.rootRunId(),
+                req.parentRunId(),
+                req.agentRole());
 
         LlmResponse response;
         try {
@@ -539,7 +542,10 @@ public final class AgentLoopEngine {
                     step,
                     "subagent",
                     true,
-                    subRunId + ":step:" + step);
+                    subRunId + ":step:" + step,
+                    rootRunId,
+                    rootRunId,
+                    "subagent");
             LlmResponse resp = llmClient.streamResponse(llmReq, LlmStreamListener.NOOP);
             agentRunRepository.recordStepProgress(subRunId, step, resp.usage());
 
