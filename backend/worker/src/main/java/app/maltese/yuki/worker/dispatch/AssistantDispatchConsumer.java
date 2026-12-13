@@ -7,6 +7,7 @@ import app.maltese.yuki.common.logging.LogContext;
 import app.maltese.yuki.common.logging.LogFields;
 import app.maltese.yuki.common.redis.RedisKeys;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
+import app.maltese.yuki.worker.observability.OtelTemporalContextPropagator;
 import app.maltese.yuki.worker.schedule.ScheduleSyncPort;
 import app.maltese.yuki.worker.temporal.ApprovalDecisionSignal;
 import app.maltese.yuki.worker.temporal.AssistantMessageSignal;
@@ -121,9 +122,14 @@ public class AssistantDispatchConsumer {
             mdc.put(LogFields.ASSISTANT_ID, assistantId.toString());
             if (traceId != null && !traceId.isBlank()) {
                 mdc.put(LogFields.TRACE_ID, traceId);
+                String tp = traceId.contains("-") ? traceId : null;
+                String normalizedId = (tp != null && tp.split("-").length >= 2) ? tp.split("-")[1] : traceId;
+                OtelTemporalContextPropagator.setThreadTrace(normalizedId, tp);
             }
             try (LogContext ignored = LogContext.open(mdc)) {
                 dispatch(eventId, eventType, userId, assistantId, payload);
+            } finally {
+                OtelTemporalContextPropagator.clearThreadTrace();
             }
         } catch (Exception ex) {
             log.error("Failed to process assistant dispatch record key={} offset={}",

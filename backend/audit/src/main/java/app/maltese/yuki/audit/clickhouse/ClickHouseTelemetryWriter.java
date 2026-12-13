@@ -23,7 +23,7 @@ import java.util.concurrent.TimeUnit;
  * Official ClickHouse Java Client v2 batch writer targeting {@code llm_span_log},
  * {@code tool_call_log}, and {@code audit_log} via {@code JSONEachRow} streaming inserts.
  */
-public final class ClickHouseTelemetryWriter implements AutoCloseable {
+public final class ClickHouseTelemetryWriter implements TelemetryBatchSink, AutoCloseable {
 
     static final DateTimeFormatter CH_DATETIME64_UTC = DateTimeFormatter
             .ofPattern("yyyy-MM-dd HH:mm:ss.SSS")

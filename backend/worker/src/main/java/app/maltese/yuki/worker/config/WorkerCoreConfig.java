@@ -12,7 +12,12 @@ import app.maltese.yuki.agent.loop.AgentLoopEngine;
 import app.maltese.yuki.agent.memory.EpochSummaryService;
 import app.maltese.yuki.agent.memory.MemoryCurator;
 import app.maltese.yuki.agent.safety.LlmToolReviewer;
+import app.maltese.yuki.agent.telemetry.TelemetryLlmClient;
 import app.maltese.yuki.audit.PolicyCache;
+import app.maltese.yuki.audit.archive.PayloadSanitizer;
+import app.maltese.yuki.audit.archive.RustFsArchiveWriter;
+import app.maltese.yuki.audit.clickhouse.ClickHouseConfig;
+import app.maltese.yuki.audit.clickhouse.ClickHouseTelemetryWriter;
 import app.maltese.yuki.common.crypto.CredentialCipher;
 import app.maltese.yuki.common.redis.RedisKeys;
 import app.maltese.yuki.domain.account.UserAccountRepository;
@@ -41,6 +46,7 @@ import app.maltese.yuki.domain.memory.EpochSummaryRepository;
 import app.maltese.yuki.domain.memory.MemorySearchPort;
 import app.maltese.yuki.domain.memory.SummaryChunker;
 import app.maltese.yuki.domain.outbox.OutboxRepository;
+import app.maltese.yuki.domain.telemetry.TelemetryPublisher;
 import app.maltese.yuki.domain.tool.ProgramRuntimeClient;
 import app.maltese.yuki.domain.tool.ProgramStepRepository;
 import app.maltese.yuki.domain.tool.ToolApprovalRepository;
@@ -95,23 +101,35 @@ import app.maltese.yuki.persistence.JooqToolCallRepository;
 import app.maltese.yuki.persistence.JooqUserAccountRepository;
 import app.maltese.yuki.persistence.JooqUserDeviceRepository;
 import app.maltese.yuki.persistence.JooqWorkspaceNodeRepository;
+import app.maltese.yuki.worker.cache.WorkerCachedModelCatalogRepository;
 import app.maltese.yuki.worker.memory.RedisEmbeddingCache;
+import app.maltese.yuki.worker.observability.OtelTemporalContextPropagator;
+import app.maltese.yuki.worker.observability.YukiMetrics;
 import app.maltese.yuki.worker.push.ExpoPushDeliveryClient;
 import app.maltese.yuki.worker.push.PushDeliveryClient;
 import app.maltese.yuki.worker.stream.RedisRunCancellationPort;
 import app.maltese.yuki.worker.stream.RedisWsEventPublisher;
+import app.maltese.yuki.worker.telemetry.ClickHouseTelemetrySinkConsumer;
+import app.maltese.yuki.worker.telemetry.KafkaTelemetryPublisher;
 import app.maltese.yuki.worker.temporal.AssistantLoopActivities;
 import app.maltese.yuki.worker.temporal.AssistantLoopActivitiesImpl;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.tracing.Tracer;
 import org.jooq.DSLContext;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.kafka.core.KafkaTemplate;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.net.http.HttpClient;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 
@@ -191,8 +209,102 @@ public class WorkerCoreConfig {
     }
 
     @Bean
-    public ModelCatalogRepository modelCatalogRepository(DSLContext dsl) {
-        return new JooqModelCatalogRepository(dsl);
+    public YukiMetrics yukiMetrics(ObjectProvider<MeterRegistry> meterRegistryProvider) {
+        return new YukiMetrics(meterRegistryProvider.getIfAvailable());
+    }
+
+    @Bean
+    public WorkerCachedModelCatalogRepository modelCatalogRepository(
+            DSLContext dsl,
+            ObjectProvider<MeterRegistry> meterRegistryProvider) {
+        WorkerCachedModelCatalogRepository cached = new WorkerCachedModelCatalogRepository(
+                new JooqModelCatalogRepository(dsl),
+                Duration.ofSeconds(60),
+                Duration.ofMinutes(5));
+        cached.bindMetrics(meterRegistryProvider.getIfAvailable());
+        return cached;
+    }
+
+    @Bean
+    public ApplicationRunner workerCacheInvalidationSubscriber(
+            org.springframework.data.redis.listener.RedisMessageListenerContainer listenerContainer,
+            RedisKeys keys,
+            WorkerCachedModelCatalogRepository cachedCatalog,
+            ObjectMapper mapper) {
+        return args -> listenerContainer.addMessageListener(
+                (msg, pattern) -> {
+                    String scope = "all";
+                    try {
+                        JsonNode node = mapper.readTree(new String(msg.getBody(), StandardCharsets.UTF_8));
+                        if (node.has("scope")) {
+                            scope = node.get("scope").asString();
+                        }
+                    } catch (RuntimeException ignored) {
+                    }
+                    if ("all".equals(scope) || "model_catalog".equals(scope)) {
+                        cachedCatalog.invalidateLocal();
+                    }
+                },
+                new org.springframework.data.redis.listener.ChannelTopic(keys.cacheInvalidateChannel()));
+    }
+
+    @Bean
+    public TelemetryPublisher workerTelemetryPublisher(
+            @Value("${yuki.kafka.telemetry.enabled:false}") boolean enabled,
+            ObjectProvider<KafkaTemplate<String, String>> kafkaProvider,
+            ObjectProvider<Tracer> tracerProvider,
+            ObjectMapper mapper) {
+        if (!enabled) {
+            return TelemetryPublisher.noop();
+        }
+        KafkaTemplate<String, String> kafka = kafkaProvider.getIfAvailable();
+        if (kafka == null) {
+            return TelemetryPublisher.noop();
+        }
+        return new KafkaTelemetryPublisher(kafka, mapper, tracerProvider.getIfAvailable());
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "yuki.clickhouse.enabled", havingValue = "true")
+    public ClickHouseTelemetryWriter clickHouseTelemetryWriter(
+            @Value("${yuki.clickhouse.endpoint:http://localhost:8123}") String endpoint,
+            @Value("${yuki.clickhouse.database:yuki}") String database,
+            @Value("${yuki.clickhouse.username:yuki}") String username,
+            @Value("${yuki.clickhouse.password:yukipassword}") String password,
+            ObjectMapper mapper) {
+        return new ClickHouseTelemetryWriter(
+                new ClickHouseConfig(endpoint, database, username, password,
+                        Duration.ofSeconds(5), Duration.ofSeconds(15)),
+                mapper);
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "yuki.clickhouse.enabled", havingValue = "true")
+    public RustFsArchiveWriter rustFsArchiveWriter(
+            ObjectStoragePort storage,
+            @Value("${yuki.s3.bucket:yuki-data}") String bucket,
+            ObjectMapper mapper) {
+        return new RustFsArchiveWriter(storage, bucket, new PayloadSanitizer(mapper));
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "yuki.clickhouse.enabled", havingValue = "true")
+    public ClickHouseTelemetrySinkConsumer clickHouseTelemetrySinkConsumer(
+            ClickHouseTelemetryWriter writer,
+            ObjectProvider<RustFsArchiveWriter> archiveWriterProvider,
+            ObjectProvider<KafkaTemplate<String, String>> kafkaProvider,
+            YukiMetrics metrics,
+            ObjectMapper mapper,
+            Clock clock,
+            @Value("${yuki.telemetry.sink.batch-size:200}") int batchSize) {
+        return new ClickHouseTelemetrySinkConsumer(
+                writer,
+                archiveWriterProvider.getIfAvailable(),
+                kafkaProvider.getIfAvailable(),
+                metrics,
+                mapper,
+                clock,
+                batchSize);
     }
 
     @Bean
@@ -227,8 +339,12 @@ public class WorkerCoreConfig {
             CredentialCipher cipher,
             RateLimitPort rateLimitPort,
             CreditService creditService,
+            TelemetryPublisher telemetryPublisher,
+            YukiMetrics metrics,
             ObjectMapper mapper,
-            @Value("${yuki.llm.request-timeout-seconds:600}") long timeoutSeconds) {
+            Clock clock,
+            @Value("${yuki.llm.request-timeout-seconds:600}") long timeoutSeconds,
+            @Value("${yuki.telemetry.archive-raw-payloads:true}") boolean archiveRawPayloads) {
         HttpClient httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(15))
                 .build();
@@ -236,7 +352,10 @@ public class WorkerCoreConfig {
         ResilientLlmGateway.ProviderClientFactory factory = (provider, apiKey) ->
                 new OpenAiResponsesClient(provider.baseUrl(), apiKey, httpClient, mapper, timeout);
         ResilientLlmGateway gateway = new ResilientLlmGateway(catalog, cipher, factory, rateLimitPort, null);
-        return new BillingLlmClient(gateway, creditService, mapper);
+        BillingLlmClient billed = new BillingLlmClient(gateway, creditService, mapper);
+        return new TelemetryLlmClient(
+                billed, telemetryPublisher, creditService, mapper, archiveRawPayloads,
+                metrics::recordLlmSpan, clock);
     }
 
     @Bean
@@ -444,11 +563,14 @@ public class WorkerCoreConfig {
     @Bean
     public ProgramRuntimeClient programRuntimeClient(
             @Value("${yuki.ptc.enabled:false}") boolean enabled,
-            @Value("${yuki.ptc.js-runtime-address:localhost:50055}") String target) {
+            @Value("${yuki.ptc.js-runtime-address:localhost:50055}") String target,
+            ObjectProvider<Tracer> tracerProvider) {
         if (!enabled) {
             return null;
         }
-        return new GrpcJsRuntimeClient(target);
+        return new GrpcJsRuntimeClient(
+                target,
+                () -> OtelTemporalContextPropagator.currentTraceparent(tracerProvider.getIfAvailable()));
     }
 
     @Bean
@@ -505,6 +627,8 @@ public class WorkerCoreConfig {
             HttpMcpClient mcpClient,
             ObjectProvider<ProgramRuntimeClient> programRuntimeClientProvider,
             ProgramJournal programJournal,
+            TelemetryPublisher telemetryPublisher,
+            YukiMetrics metrics,
             ObjectMapper mapper) {
         DefaultToolDispatcher dispatcher = new DefaultToolDispatcher(
                 registry,
@@ -516,7 +640,9 @@ public class WorkerCoreConfig {
                 wsPublisher,
                 auditRepository,
                 mcpClient,
-                mapper);
+                mapper,
+                telemetryPublisher,
+                metrics::recordToolCall);
         ProgramRuntimeClient ptcClient = programRuntimeClientProvider.getIfAvailable();
         if (ptcClient != null && registry instanceof DefaultToolRegistry mutableRegistry) {
             mutableRegistry.register(new RunCodeTool(ptcClient, programJournal, registry, () -> dispatcher, mapper));

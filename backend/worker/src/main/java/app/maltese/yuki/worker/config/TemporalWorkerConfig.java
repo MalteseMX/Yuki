@@ -7,6 +7,7 @@ import app.maltese.yuki.domain.assistant.AssistantRepository;
 import app.maltese.yuki.domain.assistant.AssistantScheduleRepository;
 import app.maltese.yuki.worker.dispatch.AssistantWorkflowDispatcher;
 import app.maltese.yuki.worker.dispatch.TemporalAssistantDispatcher;
+import app.maltese.yuki.worker.observability.OtelTemporalContextPropagator;
 import app.maltese.yuki.worker.schedule.ScheduleSyncPort;
 import app.maltese.yuki.worker.schedule.TemporalScheduleManager;
 import app.maltese.yuki.worker.temporal.AssistantLoopActivities;
@@ -16,6 +17,7 @@ import app.maltese.yuki.worker.temporal.ScheduleTriggerActivities;
 import app.maltese.yuki.worker.temporal.ScheduleTriggerActivitiesImpl;
 import app.maltese.yuki.worker.temporal.ScheduleTriggerWorkflowImpl;
 import app.maltese.yuki.worker.temporal.SubAgentWorkflowImpl;
+import io.micrometer.tracing.Tracer;
 import io.temporal.client.WorkflowClient;
 import io.temporal.client.WorkflowClientOptions;
 import io.temporal.client.schedules.ScheduleClient;
@@ -27,12 +29,14 @@ import io.temporal.worker.WorkerFactory;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import java.time.Clock;
+import java.util.List;
 
 @Configuration
 @ConditionalOnProperty(name = "yuki.temporal.enabled", havingValue = "true", matchIfMissing = true)
@@ -54,10 +58,15 @@ public class TemporalWorkerConfig {
     @Bean
     public WorkflowClient workflowClient(
             WorkflowServiceStubs stubs,
+            ObjectProvider<Tracer> tracerProvider,
             @Value("${yuki.temporal.namespace:default}") String namespace) {
         return WorkflowClient.newInstance(
                 stubs,
-                WorkflowClientOptions.newBuilder().setNamespace(namespace).build());
+                WorkflowClientOptions.newBuilder()
+                        .setNamespace(namespace)
+                        .setContextPropagators(List.of(
+                                new OtelTemporalContextPropagator(tracerProvider.getIfAvailable())))
+                        .build());
     }
 
     @Bean
