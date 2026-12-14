@@ -23,6 +23,11 @@ public interface AssistantRepository {
      */
     AssistantMessage appendMessage(NewAssistantMessage message);
 
+    /**
+     * Associates an existing message with an {@code agent_runs} record after the run has been created.
+     */
+    Optional<AssistantMessage> attachMessageRunId(UUID messageId, UUID runId);
+
     List<AssistantMessage> listMessagesAfterSeq(UUID userId, UUID assistantId, long afterSeq, int limit);
 
     List<AssistantMessage> listMessagesBeforeSeq(UUID userId, UUID assistantId, long beforeSeq, int limit);

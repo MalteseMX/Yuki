@@ -416,26 +416,27 @@ public class AssistantService {
             throw new ApiException(ErrorCode.VALIDATION_ERROR, "message contentText or parts is required");
         }
 
-        UUID runId = UUID.randomUUID();
+        String normalizedClientMsgId = (clientMsgId == null || clientMsgId.isBlank()) ? null : clientMsgId.trim();
         AssistantMessage saved = assistants.appendMessage(new NewAssistantMessage(
                 userId,
                 assistantId,
-                (clientMsgId == null || clientMsgId.isBlank()) ? null : clientMsgId.trim(),
+                normalizedClientMsgId,
                 MessageRole.USER,
                 MessageSenderType.USER,
-                runId,
+                null,
                 null,
                 text,
                 partsJson,
                 replyToSeq));
 
-        // If clientMsgId was a retry, saved.runId() may belong to the original request; avoid duplicate dispatch.
-        boolean isDuplicate = clientMsgId != null && !clientMsgId.isBlank()
-                && saved.runId() != null && !saved.runId().equals(runId);
+        // If clientMsgId was a retry, the previously committed message already has its runId; avoid duplicate dispatch.
+        boolean isDuplicate = normalizedClientMsgId != null && saved.runId() != null;
         if (!isDuplicate) {
+            UUID runId = UUID.randomUUID();
             String workflowId = "assistant-loop:" + userId + ":" + assistantId;
             runs.create(new NewAgentRun(
                     runId, userId, assistantId, runId, null, 0, "main", workflowId, TriggerType.USER_MESSAGE));
+            saved = assistants.attachMessageRunId(saved.id(), runId).orElse(saved);
 
             LlmInputItem userItem = LlmInputItem.userText(text);
             String ctxPayload = codec.encode(userItem);

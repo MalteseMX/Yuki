@@ -6,6 +6,8 @@ import app.maltese.yuki.common.kafka.KafkaPartitionKeys;
 import app.maltese.yuki.common.kafka.KafkaTopics;
 import app.maltese.yuki.domain.account.NewUserAccount;
 import app.maltese.yuki.domain.account.UserAccount;
+import app.maltese.yuki.domain.agent.NewAgentRun;
+import app.maltese.yuki.domain.agent.TriggerType;
 import app.maltese.yuki.domain.assistant.Assistant;
 import app.maltese.yuki.domain.assistant.AssistantMessage;
 import app.maltese.yuki.domain.assistant.MessageRole;
@@ -93,6 +95,7 @@ class PersistenceRepositoriesIntegrationTest {
     void assistantMessagesIdempotencyUnreadAndDebeziumZeroBloatOutboxWorkEndToEnd() {
         JooqUserAccountRepository users = new JooqUserAccountRepository(dsl);
         JooqAssistantRepository assistants = new JooqAssistantRepository(dsl);
+        JooqAgentRunRepository runs = new JooqAgentRunRepository(dsl);
         JooqOutboxRepository outbox = new JooqOutboxRepository(dsl);
 
         UserAccount user = users.create(new NewUserAccount(
@@ -107,11 +110,19 @@ class PersistenceRepositoriesIntegrationTest {
         AssistantMessage m1 = assistants.appendMessage(new NewAssistantMessage(
                 user.id(), yuki.id(), "client-msg-1", MessageRole.USER, MessageSenderType.USER,
                 null, null, "Help me plan this week.", JsonObject.EMPTY_ARRAY, null));
+        UUID runId = UUID.randomUUID();
+        runs.create(new NewAgentRun(
+                runId, user.id(), yuki.id(), runId, null, 0, "main",
+                "assistant-loop:" + user.id() + ":" + yuki.id(), TriggerType.USER_MESSAGE));
+        AssistantMessage m1Attached = assistants.attachMessageRunId(m1.id(), runId).orElseThrow();
+        assertThat(m1Attached.runId()).isEqualTo(runId);
+
         AssistantMessage m1Retry = assistants.appendMessage(new NewAssistantMessage(
                 user.id(), yuki.id(), "client-msg-1", MessageRole.USER, MessageSenderType.USER,
                 null, null, "Help me plan this week.", JsonObject.EMPTY_ARRAY, null));
         assertThat(m1Retry.id()).isEqualTo(m1.id());
         assertThat(m1Retry.seq()).isEqualTo(1L);
+        assertThat(m1Retry.runId()).isEqualTo(runId);
 
         AssistantMessage m2 = assistants.appendMessage(new NewAssistantMessage(
                 user.id(), yuki.id(), null, MessageRole.ASSISTANT, MessageSenderType.SEND_MESSAGE_TOOL,

@@ -188,6 +188,11 @@ class ContextCompactorTest {
         }
 
         @Override
+        public Optional<AssistantMessage> attachMessageRunId(UUID messageId, UUID runId) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public List<AssistantMessage> listMessagesAfterSeq(UUID userId, UUID assistantId, long afterSeq, int limit) {
             return List.of();
         }

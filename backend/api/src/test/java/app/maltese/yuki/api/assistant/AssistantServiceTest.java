@@ -28,6 +28,7 @@ import app.maltese.yuki.domain.tool.ToolApprovalRepository;
 import app.maltese.yuki.domain.tool.ToolApprovalStatus;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Clock;
@@ -40,7 +41,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -68,26 +71,44 @@ class AssistantServiceTest {
                 "gpt-5.2", new JsonObject("{\"coalesceMs\":1200}"), JsonObject.EMPTY_OBJECT,
                 5L, 3L, 2, 1, 0L, false, false, now, now, now);
         when(assistants.findById(userId, assistantId)).thenReturn(Optional.of(assistant));
+        UUID messageId = UUID.randomUUID();
         when(assistants.appendMessage(any(NewAssistantMessage.class))).thenAnswer(inv -> {
             NewAssistantMessage req = inv.getArgument(0);
+            assertThat(req.runId()).isNull();
             return new AssistantMessage(
-                    UUID.randomUUID(), req.userId(), req.assistantId(), 6L, req.clientMsgId(),
+                    messageId, req.userId(), req.assistantId(), 6L, req.clientMsgId(),
                     req.role(), req.senderType(), req.runId(), req.toolCallId(),
                     req.contentText(), req.partsJson(), req.replyToSeq(), now, now);
+        });
+        when(assistants.attachMessageRunId(eq(messageId), any(UUID.class))).thenAnswer(inv -> {
+            UUID attachedRunId = inv.getArgument(1);
+            return Optional.of(new AssistantMessage(
+                    messageId, userId, assistantId, 6L, "cli-msg-1",
+                    app.maltese.yuki.domain.assistant.MessageRole.USER,
+                    app.maltese.yuki.domain.assistant.MessageSenderType.USER,
+                    attachedRunId, null, "Check my schedule",
+                    new JsonObject("[{\"type\":\"text\",\"text\":\"Check my schedule\"}]"), null, now, now));
         });
 
         AssistantService service = new AssistantService(
                 assistants, templates, runs, contexts, outbox, approvals,
                 cancelPort, ws, new ContextItemCodec(mapper), mapper, clock);
 
-        // 1. Send message -> persists message, agent_run, context_item, outbox dispatch, and WS event
+        // 1. Send message -> appends message with null runId, creates agent_run, then attaches runId
         AssistantService.MessageView msg = service.sendMessage(
                 userId, assistantId, "cli-msg-1", "Check my schedule", null, null);
         assertThat(msg.seq()).isEqualTo(6L);
         assertThat(msg.clientMsgId()).isEqualTo("cli-msg-1");
         assertThat(msg.role()).isEqualTo("user");
+        assertThat(msg.runId()).isNotNull();
 
-        verify(runs).create(any(NewAgentRun.class));
+        ArgumentCaptor<NewAgentRun> runCap = ArgumentCaptor.forClass(NewAgentRun.class);
+        InOrder order = inOrder(assistants, runs);
+        order.verify(assistants).appendMessage(any(NewAssistantMessage.class));
+        order.verify(runs).create(runCap.capture());
+        order.verify(assistants).attachMessageRunId(messageId, runCap.getValue().id());
+        assertThat(msg.runId()).isEqualTo(runCap.getValue().id());
+
         verify(contexts).appendItems(any());
         ArgumentCaptor<OutboxEvent> outboxCap = ArgumentCaptor.forClass(OutboxEvent.class);
         verify(outbox).publish(outboxCap.capture());
@@ -95,6 +116,20 @@ class AssistantServiceTest {
         assertThat(outboxCap.getValue().eventType()).isEqualTo(EventType.ASSISTANT_MESSAGE_CREATED);
         assertThat(outboxCap.getValue().payload()).contains("\"coalesceMs\":1200");
         verify(ws).publishToUser(eq(userId), eq(assistantId), eq(WsEventType.MESSAGE_CREATED), anyString());
+
+        // 1b. Duplicate retry with same clientMsgId -> returns original message without creating a second run
+        AssistantMessage existing = new AssistantMessage(
+                messageId, userId, assistantId, 6L, "cli-msg-1",
+                app.maltese.yuki.domain.assistant.MessageRole.USER,
+                app.maltese.yuki.domain.assistant.MessageSenderType.USER,
+                msg.runId(), null, "Check my schedule",
+                new JsonObject("[{\"type\":\"text\",\"text\":\"Check my schedule\"}]"), null, now, now);
+        when(assistants.appendMessage(any(NewAssistantMessage.class))).thenReturn(existing);
+        AssistantService.MessageView retryMsg = service.sendMessage(
+                userId, assistantId, "cli-msg-1", "Check my schedule", null, null);
+        assertThat(retryMsg.runId()).isEqualTo(msg.runId());
+        verify(runs, times(1)).create(any(NewAgentRun.class));
+        verify(outbox, times(1)).publish(any(OutboxEvent.class));
 
         // 2. Mark read -> broadcasts assistant.unread_updated
         Assistant readAssistant = new Assistant(

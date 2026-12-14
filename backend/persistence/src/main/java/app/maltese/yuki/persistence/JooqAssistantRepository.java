@@ -205,6 +205,18 @@ public final class JooqAssistantRepository implements AssistantRepository {
     }
 
     @Override
+    public Optional<AssistantMessage> attachMessageRunId(UUID messageId, UUID runId) {
+        DomainPreconditions.requireNonNull(messageId, "messageId");
+        DomainPreconditions.requireNonNull(runId, "runId");
+        return dsl.update(MESSAGES)
+                .set(MESSAGES.RUN_ID, runId)
+                .set(MESSAGES.UPDATED_AT, OffsetDateTime.now(ZoneOffset.UTC))
+                .where(MESSAGES.ID.eq(messageId))
+                .returning()
+                .fetchOptional(JooqAssistantRepository::mapMessage);
+    }
+
+    @Override
     public List<AssistantMessage> listMessagesAfterSeq(UUID userId, UUID assistantId, long afterSeq, int limit) {
         DomainPreconditions.requireNonNull(userId, "userId");
         DomainPreconditions.requireNonNull(assistantId, "assistantId");

@@ -233,6 +233,11 @@ class AgentLoopEngineTest {
                 }
 
                 @Override
+                public Optional<AssistantMessage> attachMessageRunId(UUID messageId, UUID runId) {
+                    return Optional.empty();
+                }
+
+                @Override
                 public List<AssistantMessage> listMessagesAfterSeq(UUID uid, UUID aid, long afterSeq, int limit) {
                     return messages;
                 }
