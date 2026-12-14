@@ -25,12 +25,16 @@ import app.maltese.yuki.domain.assistant.AssistantStatus;
 import app.maltese.yuki.domain.assistant.MessageRole;
 import app.maltese.yuki.domain.assistant.MessageSenderType;
 import app.maltese.yuki.domain.assistant.NewAssistantMessage;
+import app.maltese.yuki.domain.catalog.ModelCatalogRepository;
+import app.maltese.yuki.domain.catalog.ProviderModel;
 import app.maltese.yuki.domain.llm.LlmClient;
 import app.maltese.yuki.domain.llm.LlmContentPart;
 import app.maltese.yuki.domain.llm.LlmInputItem;
 import app.maltese.yuki.domain.llm.LlmRequest;
 import app.maltese.yuki.domain.llm.LlmResponse;
 import app.maltese.yuki.domain.llm.LlmStreamListener;
+import app.maltese.yuki.domain.settings.SystemSettings;
+import app.maltese.yuki.domain.settings.SystemSettingsRepository;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 import app.maltese.yuki.domain.shared.JsonObject;
 import app.maltese.yuki.domain.shared.PlatformLimits;
@@ -89,6 +93,8 @@ public final class AgentLoopEngine {
     private final ContextItemCodec codec;
     private final ObjectMapper mapper;
     private final Clock clock;
+    private final SystemSettingsRepository systemSettingsRepository;
+    private final ModelCatalogRepository modelCatalogRepository;
 
     public AgentLoopEngine(
             AssistantRepository assistantRepository,
@@ -105,6 +111,28 @@ public final class AgentLoopEngine {
             ContextItemCodec codec,
             ObjectMapper mapper,
             Clock clock) {
+        this(assistantRepository, userAccountRepository, agentRunRepository, contextRepository,
+                contextAssembler, reminderBuilder, contextCompactor, llmClient, toolDispatcher,
+                wsPublisher, cancellationPort, codec, mapper, clock, null, null);
+    }
+
+    public AgentLoopEngine(
+            AssistantRepository assistantRepository,
+            UserAccountRepository userAccountRepository,
+            AgentRunRepository agentRunRepository,
+            ContextRepository contextRepository,
+            ContextAssembler contextAssembler,
+            ReminderBuilder reminderBuilder,
+            ContextCompactor contextCompactor,
+            LlmClient llmClient,
+            ToolDispatcher toolDispatcher,
+            WsEventPublisher wsPublisher,
+            RunCancellationPort cancellationPort,
+            ContextItemCodec codec,
+            ObjectMapper mapper,
+            Clock clock,
+            SystemSettingsRepository systemSettingsRepository,
+            ModelCatalogRepository modelCatalogRepository) {
         this.assistantRepository = DomainPreconditions.requireNonNull(assistantRepository, "assistantRepository");
         this.userAccountRepository = DomainPreconditions.requireNonNull(userAccountRepository, "userAccountRepository");
         this.agentRunRepository = DomainPreconditions.requireNonNull(agentRunRepository, "agentRunRepository");
@@ -119,6 +147,8 @@ public final class AgentLoopEngine {
         this.codec = codec == null ? new ContextItemCodec(mapper) : codec;
         this.mapper = mapper == null ? new ObjectMapper() : mapper;
         this.clock = clock == null ? Clock.systemUTC() : clock;
+        this.systemSettingsRepository = systemSettingsRepository;
+        this.modelCatalogRepository = modelCatalogRepository;
     }
 
     public AgentStepResult executeStep(AgentStepRequest req, Runnable heartbeat) {
@@ -198,10 +228,12 @@ public final class AgentLoopEngine {
                     .toList();
         }
         String instructions = resolveInstructions(req, assistant);
-        ReasoningEffort reasoningEffort = extractReasoningEffort(assistant.modelConfig());
+        SystemSettings settings = systemSettingsRepository == null ? null : systemSettingsRepository.load();
+        String resolvedModel = resolveChatModel(assistant, settings);
+        ReasoningEffort reasoningEffort = resolveReasoningEffort(assistant.modelConfig(), settings);
 
         LlmRequest llmRequest = new LlmRequest(
-                assistant.modelName(),
+                resolvedModel,
                 instructions,
                 inputItems,
                 tools,
@@ -527,13 +559,14 @@ public final class AgentLoopEngine {
                 return new SubAgentExecutionOutcome(false, "", "Cancelled by parent run", step - 1, null, null);
             }
 
+            SystemSettings settings = systemSettingsRepository == null ? null : systemSettingsRepository.load();
             LlmRequest llmReq = new LlmRequest(
-                    assistant.modelName(),
+                    resolveChatModel(assistant, settings),
                     instructions,
                     List.copyOf(history),
                     availableTools,
                     4096,
-                    extractReasoningEffort(assistant.modelConfig()),
+                    resolveReasoningEffort(assistant.modelConfig(), settings),
                     "yuki:sub:" + subRunId,
                     false,
                     userId,
@@ -710,22 +743,80 @@ public final class AgentLoopEngine {
         return "Asia/Shanghai";
     }
 
-    private ReasoningEffort extractReasoningEffort(JsonObject modelConfig) {
-        if (modelConfig == null) {
-            return ReasoningEffort.MEDIUM;
+    private String resolveChatModel(Assistant assistant, SystemSettings settings) {
+        List<ProviderModel> enabledChats = modelCatalogRepository == null
+                ? List.of()
+                : modelCatalogRepository.listModels(null, "chat", true);
+
+        String assistantModel = assistant.modelName() == null ? "" : assistant.modelName().trim();
+        if (!assistantModel.isEmpty()) {
+            if (enabledChats.isEmpty() || containsModel(enabledChats, assistantModel)) {
+                return assistantModel;
+            }
         }
-        try {
-            JsonNode node = mapper.readTree(modelConfig.raw());
-            JsonNode eff = node.get("reasoningEffort");
-            if (eff == null || eff.isNull()) {
-                eff = node.get("reasoning_effort");
+
+        String globalDefault = (settings == null || settings.defaultModel() == null)
+                ? ""
+                : settings.defaultModel().trim();
+        if (!globalDefault.isEmpty()) {
+            if (enabledChats.isEmpty() || containsModel(enabledChats, globalDefault)) {
+                return globalDefault;
             }
-            if (eff != null && !eff.isNull() && !eff.asString().isBlank()) {
-                return ReasoningEffort.fromWire(eff.asString());
+        }
+
+        for (ProviderModel pm : enabledChats) {
+            if (pm.isDefault()) {
+                return pm.modelId();
             }
-        } catch (RuntimeException ignored) {
+        }
+        if (!enabledChats.isEmpty()) {
+            return enabledChats.getFirst().modelId();
+        }
+        return !globalDefault.isEmpty() ? globalDefault : assistantModel;
+    }
+
+    private static boolean containsModel(List<ProviderModel> models, String modelId) {
+        for (ProviderModel pm : models) {
+            if (pm.enabled() && modelId.equals(pm.modelId())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private ReasoningEffort resolveReasoningEffort(JsonObject modelConfig, SystemSettings settings) {
+        if (modelConfig != null) {
+            try {
+                JsonNode node = mapper.readTree(modelConfig.raw());
+                JsonNode eff = node.get("reasoningEffort");
+                if (eff == null || eff.isNull()) {
+                    eff = node.get("reasoning_effort");
+                }
+                if (eff != null && !eff.isNull() && !eff.asString().isBlank()) {
+                    return parseEffort(eff.asString(), ReasoningEffort.MEDIUM);
+                }
+            } catch (RuntimeException ignored) {
+            }
+        }
+        if (settings != null && settings.defaultReasoningEffort() != null && !settings.defaultReasoningEffort().isBlank()) {
+            return parseEffort(settings.defaultReasoningEffort(), ReasoningEffort.MEDIUM);
         }
         return ReasoningEffort.MEDIUM;
+    }
+
+    private static ReasoningEffort parseEffort(String raw, ReasoningEffort fallback) {
+        if (raw == null || raw.isBlank()) {
+            return fallback;
+        }
+        String normalized = raw.trim().toLowerCase(Locale.ROOT);
+        if ("off".equals(normalized) || "none".equals(normalized)) {
+            return ReasoningEffort.NONE;
+        }
+        try {
+            return ReasoningEffort.fromWire(normalized);
+        } catch (IllegalArgumentException ex) {
+            return fallback;
+        }
     }
 
     private static long findLatestInjectedCoreRev(AssembledContext assembled) {

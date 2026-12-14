@@ -594,10 +594,11 @@ public class ApiCoreConfig {
             WsEventPublisher wsPublisher,
             ContextItemCodec codec,
             ObjectMapper mapper,
-            Clock clock) {
+            Clock clock,
+            SystemSettingsRepository systemSettings) {
         return new AssistantService(
                 assistants, templates, runs, contexts, outbox, approvals,
-                cancellationPort, wsPublisher, codec, mapper, clock);
+                cancellationPort, wsPublisher, codec, mapper, clock, systemSettings);
     }
 
     @Bean

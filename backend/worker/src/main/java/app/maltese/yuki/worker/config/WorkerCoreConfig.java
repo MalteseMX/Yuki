@@ -770,8 +770,11 @@ public class WorkerCoreConfig {
             ContextRepository contextRepository,
             AssistantRepository assistantRepository,
             CoreMemoryDeltaProvider coreMemoryDeltaProvider,
-            ContextItemCodec codec) {
-        return new ContextCompactor(llmClient, contextRepository, assistantRepository, coreMemoryDeltaProvider, codec);
+            ContextItemCodec codec,
+            SystemSettingsRepository systemSettingsRepository) {
+        return new ContextCompactor(
+                llmClient, contextRepository, assistantRepository, coreMemoryDeltaProvider, codec,
+                systemSettingsRepository);
     }
 
     @Bean
@@ -789,7 +792,9 @@ public class WorkerCoreConfig {
             RunCancellationPort cancellationPort,
             ContextItemCodec codec,
             ObjectMapper mapper,
-            Clock clock) {
+            Clock clock,
+            SystemSettingsRepository systemSettingsRepository,
+            ModelCatalogRepository modelCatalogRepository) {
         return new AgentLoopEngine(
                 assistantRepository,
                 userAccountRepository,
@@ -804,7 +809,9 @@ public class WorkerCoreConfig {
                 cancellationPort,
                 codec,
                 mapper,
-                clock);
+                clock,
+                systemSettingsRepository,
+                modelCatalogRepository);
     }
 
     @Bean
@@ -816,7 +823,8 @@ public class WorkerCoreConfig {
             ContextCompactor contextCompactor,
             WsEventPublisher wsPublisher,
             RunCancellationPort cancellationPort,
-            ObjectMapper mapper) {
+            ObjectMapper mapper,
+            SystemSettingsRepository systemSettingsRepository) {
         return new AssistantLoopActivitiesImpl(
                 engine,
                 agentRunRepository,
@@ -825,6 +833,7 @@ public class WorkerCoreConfig {
                 contextCompactor,
                 wsPublisher,
                 cancellationPort,
-                mapper);
+                mapper,
+                systemSettingsRepository);
     }
 }

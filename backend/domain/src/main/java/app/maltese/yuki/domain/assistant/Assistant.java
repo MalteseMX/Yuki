@@ -34,7 +34,7 @@ public record Assistant(
         DomainPreconditions.requireNonBlank(name, "name");
         bio = bio == null ? "" : bio;
         systemPrompt = systemPrompt == null ? "" : systemPrompt;
-        DomainPreconditions.requireNonBlank(modelName, "modelName");
+        modelName = modelName == null ? "" : modelName.trim();
         modelConfig = modelConfig == null ? JsonObject.EMPTY_OBJECT : modelConfig;
         toolConfig = toolConfig == null ? JsonObject.EMPTY_OBJECT : toolConfig;
         DomainPreconditions.requireNonNegative(lastSeq, "lastSeq");

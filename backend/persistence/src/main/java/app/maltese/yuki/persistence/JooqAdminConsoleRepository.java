@@ -271,7 +271,7 @@ public final class JooqAdminConsoleRepository implements AdminConsoleRepository 
                 .set(ASSISTANT_TEMPLATES.BIO, bio == null ? "" : bio.trim())
                 .set(ASSISTANT_TEMPLATES.SYSTEM_PROMPT, systemPrompt == null ? "" : systemPrompt)
                 .set(ASSISTANT_TEMPLATES.DEFAULT_MODEL_NAME,
-                        notBlank(defaultModelName) ? defaultModelName.trim() : "gpt-5.2")
+                        defaultModelName == null ? "" : defaultModelName.trim())
                 .set(ASSISTANT_TEMPLATES.DEFAULT_MODEL_CONFIG, JooqSupport.toJsonb(defaultModelConfig))
                 .set(ASSISTANT_TEMPLATES.DEFAULT_TOOL_CONFIG, JooqSupport.toJsonb(defaultToolConfig))
                 .set(ASSISTANT_TEMPLATES.SORT_ORDER, sortOrder)
@@ -310,7 +310,7 @@ public final class JooqAdminConsoleRepository implements AdminConsoleRepository 
         if (systemPrompt != null) {
             step = step.set(ASSISTANT_TEMPLATES.SYSTEM_PROMPT, systemPrompt);
         }
-        if (defaultModelName != null && !defaultModelName.isBlank()) {
+        if (defaultModelName != null) {
             step = step.set(ASSISTANT_TEMPLATES.DEFAULT_MODEL_NAME, defaultModelName.trim());
         }
         if (defaultModelConfig != null) {

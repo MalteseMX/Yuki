@@ -17,6 +17,8 @@ import app.maltese.yuki.domain.agent.WsEventPublisher;
 import app.maltese.yuki.domain.agent.WsEventType;
 import app.maltese.yuki.domain.assistant.Assistant;
 import app.maltese.yuki.domain.assistant.AssistantRepository;
+import app.maltese.yuki.domain.settings.SystemSettings;
+import app.maltese.yuki.domain.settings.SystemSettingsRepository;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 import app.maltese.yuki.domain.shared.PlatformLimits;
 import app.maltese.yuki.domain.shared.TokenUsage;
@@ -45,6 +47,7 @@ public final class AssistantLoopActivitiesImpl implements AssistantLoopActivitie
     private final WsEventPublisher wsPublisher;
     private final RunCancellationPort cancellationPort;
     private final ObjectMapper mapper;
+    private final SystemSettingsRepository systemSettingsRepository;
 
     public AssistantLoopActivitiesImpl(
             AgentLoopEngine engine,
@@ -55,6 +58,20 @@ public final class AssistantLoopActivitiesImpl implements AssistantLoopActivitie
             WsEventPublisher wsPublisher,
             RunCancellationPort cancellationPort,
             ObjectMapper mapper) {
+        this(engine, agentRunRepository, assistantRepository, contextAssembler,
+                contextCompactor, wsPublisher, cancellationPort, mapper, null);
+    }
+
+    public AssistantLoopActivitiesImpl(
+            AgentLoopEngine engine,
+            AgentRunRepository agentRunRepository,
+            AssistantRepository assistantRepository,
+            ContextAssembler contextAssembler,
+            ContextCompactor contextCompactor,
+            WsEventPublisher wsPublisher,
+            RunCancellationPort cancellationPort,
+            ObjectMapper mapper,
+            SystemSettingsRepository systemSettingsRepository) {
         this.engine = DomainPreconditions.requireNonNull(engine, "engine");
         this.agentRunRepository = DomainPreconditions.requireNonNull(agentRunRepository, "agentRunRepository");
         this.assistantRepository = DomainPreconditions.requireNonNull(assistantRepository, "assistantRepository");
@@ -63,6 +80,7 @@ public final class AssistantLoopActivitiesImpl implements AssistantLoopActivitie
         this.wsPublisher = wsPublisher == null ? WsEventPublisher.noop() : wsPublisher;
         this.cancellationPort = cancellationPort == null ? RunCancellationPort.noop() : cancellationPort;
         this.mapper = mapper == null ? new ObjectMapper() : mapper;
+        this.systemSettingsRepository = systemSettingsRepository;
     }
 
     @Override
@@ -84,10 +102,21 @@ public final class AssistantLoopActivitiesImpl implements AssistantLoopActivitie
         UUID uid = UUID.fromString(input.userId);
         UUID aid = UUID.fromString(input.assistantId);
 
-        int maxInputTokens = PlatformLimits.DEFAULT_MAX_INPUT_TOKENS;
-        int maxOutputTokens = 8192;
-        double compactRatio = PlatformLimits.DEFAULT_COMPACT_RATIO;
-        int softStepWarn = PlatformLimits.DEFAULT_SOFT_STEP_WARN;
+        SystemSettings settings = systemSettingsRepository == null
+                ? SystemSettings.DEFAULTS
+                : systemSettingsRepository.load();
+        int maxInputTokens = settings.maxInputTokens() > 0
+                ? settings.maxInputTokens()
+                : PlatformLimits.DEFAULT_MAX_INPUT_TOKENS;
+        int maxOutputTokens = settings.maxOutputTokens() > 0
+                ? settings.maxOutputTokens()
+                : 8192;
+        double compactRatio = settings.compactRatio() > 0 && settings.compactRatio() < 1.0
+                ? settings.compactRatio()
+                : PlatformLimits.DEFAULT_COMPACT_RATIO;
+        int softStepWarn = settings.softStepWarn() > 0
+                ? settings.softStepWarn()
+                : PlatformLimits.DEFAULT_SOFT_STEP_WARN;
         Optional<Assistant> assistantOpt = assistantRepository.findById(uid, aid);
         if (assistantOpt.isPresent()) {
             JsonNode cfg = parseModelConfig(assistantOpt.get());
@@ -346,9 +375,18 @@ public final class AssistantLoopActivitiesImpl implements AssistantLoopActivitie
             return;
         }
         Assistant assistant = assistantOpt.get();
+        SystemSettings settings = systemSettingsRepository == null
+                ? SystemSettings.DEFAULTS
+                : systemSettingsRepository.load();
+        int defaultMaxInput = settings.maxInputTokens() > 0
+                ? settings.maxInputTokens()
+                : PlatformLimits.DEFAULT_MAX_INPUT_TOKENS;
+        double defaultCompactRatio = settings.compactRatio() > 0 && settings.compactRatio() < 1.0
+                ? settings.compactRatio()
+                : PlatformLimits.DEFAULT_COMPACT_RATIO;
         JsonNode cfg = parseModelConfig(assistant);
-        int maxInputTokens = intField(cfg, PlatformLimits.DEFAULT_MAX_INPUT_TOKENS, "maxInputTokens", "max_input_tokens");
-        double compactRatio = doubleField(cfg, PlatformLimits.DEFAULT_COMPACT_RATIO, "compactRatio", "compact_ratio");
+        int maxInputTokens = intField(cfg, defaultMaxInput, "maxInputTokens", "max_input_tokens");
+        double compactRatio = doubleField(cfg, defaultCompactRatio, "compactRatio", "compact_ratio");
 
         publishStatus(uid, aid, "compacting", null);
         try {

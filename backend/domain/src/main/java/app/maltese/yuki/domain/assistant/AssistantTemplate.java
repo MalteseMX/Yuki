@@ -27,7 +27,7 @@ public record AssistantTemplate(
         avatarUrl = avatarUrl == null ? "" : avatarUrl;
         bio = bio == null ? "" : bio;
         systemPrompt = systemPrompt == null ? "" : systemPrompt;
-        DomainPreconditions.requireNonBlank(defaultModelName, "defaultModelName");
+        defaultModelName = defaultModelName == null ? "" : defaultModelName.trim();
         defaultModelConfig = defaultModelConfig == null ? JsonObject.EMPTY_OBJECT : defaultModelConfig;
         defaultToolConfig = defaultToolConfig == null ? JsonObject.EMPTY_OBJECT : defaultToolConfig;
         DomainPreconditions.requireNonNull(createdAt, "createdAt");

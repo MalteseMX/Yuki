@@ -5,6 +5,7 @@ import app.maltese.yuki.common.crypto.EncryptedSecret;
 import app.maltese.yuki.common.crypto.TokenEstimator;
 import app.maltese.yuki.domain.catalog.ModelCatalogRepository;
 import app.maltese.yuki.domain.catalog.ModelProvider;
+import app.maltese.yuki.domain.catalog.ProviderModel;
 import app.maltese.yuki.domain.llm.LlmClient;
 import app.maltese.yuki.domain.llm.LlmInputItem;
 import app.maltese.yuki.domain.llm.LlmRequest;
@@ -21,6 +22,9 @@ import org.slf4j.LoggerFactory;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Multi-provider LLM routing gateway with per-provider Resilience4j circuit breaking,
@@ -71,7 +75,7 @@ public final class ResilientLlmGateway implements LlmClient {
     @Override
     public LlmResponse streamResponse(LlmRequest request, LlmStreamListener listener) {
         DomainPreconditions.requireNonNull(request, "request");
-        List<ModelProvider> providers = catalog.listEnabledProviders();
+        List<ModelProvider> providers = resolveCandidateProviders(request.model());
         if (providers.isEmpty()) {
             throw new LlmGatewayException("no enabled LLM providers configured", 503, true);
         }
@@ -128,6 +132,28 @@ public final class ResilientLlmGateway implements LlmClient {
             throw g;
         }
         throw new LlmGatewayException("all enabled LLM providers failed", 503, true, lastFailure);
+    }
+
+    private List<ModelProvider> resolveCandidateProviders(String modelId) {
+        List<ModelProvider> enabledProviders = catalog.listEnabledProviders();
+        if (enabledProviders.isEmpty() || modelId == null || modelId.isBlank()) {
+            return enabledProviders;
+        }
+        List<ProviderModel> enabledModels = catalog.listModels(null, null, true);
+        if (enabledModels == null || enabledModels.isEmpty()) {
+            return enabledProviders;
+        }
+        Set<UUID> matchedProviderIds = enabledModels.stream()
+                .filter(pm -> pm.enabled() && modelId.equals(pm.modelId()))
+                .map(ProviderModel::providerId)
+                .collect(Collectors.toSet());
+        if (matchedProviderIds.isEmpty()) {
+            return enabledProviders;
+        }
+        List<ModelProvider> matched = enabledProviders.stream()
+                .filter(p -> matchedProviderIds.contains(p.id()))
+                .toList();
+        return matched.isEmpty() ? enabledProviders : matched;
     }
 
     CircuitBreaker.State circuitState(ModelProvider provider) {

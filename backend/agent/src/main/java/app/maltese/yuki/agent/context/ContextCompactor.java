@@ -17,6 +17,8 @@ import app.maltese.yuki.domain.llm.LlmInputItem;
 import app.maltese.yuki.domain.llm.LlmRequest;
 import app.maltese.yuki.domain.llm.LlmResponse;
 import app.maltese.yuki.domain.llm.LlmStreamListener;
+import app.maltese.yuki.domain.settings.SystemSettings;
+import app.maltese.yuki.domain.settings.SystemSettingsRepository;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 import app.maltese.yuki.domain.shared.PlatformLimits;
 import app.maltese.yuki.domain.shared.ReasoningEffort;
@@ -62,6 +64,7 @@ public final class ContextCompactor {
     private final AssistantRepository assistantRepository;
     private final CoreMemoryDeltaProvider coreMemoryDeltaProvider;
     private final ContextItemCodec codec;
+    private final SystemSettingsRepository systemSettingsRepository;
 
     public ContextCompactor(
             LlmClient llmClient,
@@ -69,6 +72,16 @@ public final class ContextCompactor {
             AssistantRepository assistantRepository,
             CoreMemoryDeltaProvider coreMemoryDeltaProvider,
             ContextItemCodec codec) {
+        this(llmClient, contextRepository, assistantRepository, coreMemoryDeltaProvider, codec, null);
+    }
+
+    public ContextCompactor(
+            LlmClient llmClient,
+            ContextRepository contextRepository,
+            AssistantRepository assistantRepository,
+            CoreMemoryDeltaProvider coreMemoryDeltaProvider,
+            ContextItemCodec codec,
+            SystemSettingsRepository systemSettingsRepository) {
         this.llmClient = DomainPreconditions.requireNonNull(llmClient, "llmClient");
         this.contextRepository = DomainPreconditions.requireNonNull(contextRepository, "contextRepository");
         this.assistantRepository = DomainPreconditions.requireNonNull(assistantRepository, "assistantRepository");
@@ -76,6 +89,7 @@ public final class ContextCompactor {
                 ? CoreMemoryDeltaProvider.empty()
                 : coreMemoryDeltaProvider;
         this.codec = codec == null ? new ContextItemCodec(null) : codec;
+        this.systemSettingsRepository = systemSettingsRepository;
     }
 
     public Optional<CompactionResult> compactIfNeeded(
@@ -275,13 +289,18 @@ public final class ContextCompactor {
     }
 
     private String requestSummary(Assistant assistant, UUID runId, int stepNo, String transcript) {
+        SystemSettings settings = systemSettingsRepository == null ? null : systemSettingsRepository.load();
+        String compactModel = resolveCompactModel(assistant, settings);
+        ReasoningEffort compactEffort = parseEffort(
+                settings == null ? null : settings.compactReasoningEffort(),
+                ReasoningEffort.LOW);
         LlmRequest request = new LlmRequest(
-                assistant.modelName(),
+                compactModel,
                 COMPACT_INSTRUCTIONS,
                 List.of(LlmInputItem.userText(transcript)),
                 List.of(),
                 COMPACT_MAX_OUTPUT_TOKENS,
-                ReasoningEffort.LOW,
+                compactEffort,
                 "compact:" + assistant.id() + ":" + assistant.currentEpoch(),
                 false,
                 assistant.userId(),
@@ -310,6 +329,33 @@ public final class ContextCompactor {
             return out.toString();
         }
         return truncate(transcript, 2000);
+    }
+
+    private static String resolveCompactModel(Assistant assistant, SystemSettings settings) {
+        if (settings != null) {
+            if (settings.compactModel() != null && !settings.compactModel().isBlank()) {
+                return settings.compactModel().trim();
+            }
+            if (settings.defaultModel() != null && !settings.defaultModel().isBlank()) {
+                return settings.defaultModel().trim();
+            }
+        }
+        return assistant.modelName();
+    }
+
+    private static ReasoningEffort parseEffort(String raw, ReasoningEffort fallback) {
+        if (raw == null || raw.isBlank()) {
+            return fallback;
+        }
+        String normalized = raw.trim().toLowerCase(java.util.Locale.ROOT);
+        if ("off".equals(normalized) || "none".equals(normalized)) {
+            return ReasoningEffort.NONE;
+        }
+        try {
+            return ReasoningEffort.fromWire(normalized);
+        } catch (IllegalArgumentException ex) {
+            return fallback;
+        }
     }
 
     private static String extractPlainText(LlmInputItem item) {

@@ -137,7 +137,7 @@ class AgentDomainContractsTests {
         UUID userId = UUID.randomUUID();
         NewAssistant newAssistant = new NewAssistant(
                 userId, "Yuki", null, null, null, null, null, null);
-        assertThat(newAssistant.modelName()).isEqualTo("gpt-5.2");
+        assertThat(newAssistant.modelName()).isEmpty();
         assertThat(newAssistant.bio()).isEmpty();
 
         Instant now = Instant.now();

@@ -30,6 +30,8 @@ import app.maltese.yuki.domain.assistant.NewAssistant;
 import app.maltese.yuki.domain.assistant.NewAssistantMessage;
 import app.maltese.yuki.domain.outbox.OutboxEvent;
 import app.maltese.yuki.domain.outbox.OutboxRepository;
+import app.maltese.yuki.domain.settings.SystemSettings;
+import app.maltese.yuki.domain.settings.SystemSettingsRepository;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 import app.maltese.yuki.domain.shared.JsonObject;
 import app.maltese.yuki.domain.tool.ToolApproval;
@@ -230,6 +232,7 @@ public class AssistantService {
     private final ContextItemCodec codec;
     private final ObjectMapper mapper;
     private final Clock clock;
+    private final SystemSettingsRepository systemSettings;
 
     public AssistantService(
             AssistantRepository assistants,
@@ -243,6 +246,23 @@ public class AssistantService {
             ContextItemCodec codec,
             ObjectMapper mapper,
             Clock clock) {
+        this(assistants, templates, runs, contexts, outbox, approvals,
+                cancellationPort, wsPublisher, codec, mapper, clock, null);
+    }
+
+    public AssistantService(
+            AssistantRepository assistants,
+            AssistantTemplateRepository templates,
+            AgentRunRepository runs,
+            ContextRepository contexts,
+            OutboxRepository outbox,
+            ToolApprovalRepository approvals,
+            RunCancellationPort cancellationPort,
+            WsEventPublisher wsPublisher,
+            ContextItemCodec codec,
+            ObjectMapper mapper,
+            Clock clock,
+            SystemSettingsRepository systemSettings) {
         this.assistants = DomainPreconditions.requireNonNull(assistants, "assistants");
         this.templates = DomainPreconditions.requireNonNull(templates, "templates");
         this.runs = DomainPreconditions.requireNonNull(runs, "runs");
@@ -254,6 +274,7 @@ public class AssistantService {
         this.codec = codec == null ? new ContextItemCodec(mapper) : codec;
         this.mapper = mapper == null ? new ObjectMapper() : mapper;
         this.clock = clock == null ? Clock.systemUTC() : clock;
+        this.systemSettings = systemSettings;
     }
 
     public List<AssistantTemplateView> listTemplates() {
@@ -293,10 +314,10 @@ public class AssistantService {
         String resolvedName = firstNonBlank(name, template == null ? null : template.name(), "Yuki");
         String resolvedBio = firstNonNull(bio, template == null ? "" : template.bio());
         String resolvedPrompt = firstNonNull(systemPrompt, template == null ? "" : template.systemPrompt());
-        String resolvedModel = firstNonBlank(modelName, template == null ? null : template.defaultModelName(), "gpt-5.2");
+        String resolvedModel = firstNonBlank(modelName, template == null ? null : template.defaultModelName(), "");
         JsonObject resolvedModelCfg = modelConfig != null
                 ? new JsonObject(mapper.writeValueAsString(modelConfig))
-                : (template != null ? template.defaultModelConfig() : defaultModelConfig());
+                : (template != null ? template.defaultModelConfig() : JsonObject.EMPTY_OBJECT);
         JsonObject resolvedToolCfg = toolConfig != null
                 ? new JsonObject(mapper.writeValueAsString(toolConfig))
                 : (template != null ? template.defaultToolConfig() : defaultToolConfig());
@@ -603,7 +624,10 @@ public class AssistantService {
             }
         } catch (RuntimeException ignored) {
         }
-        return 1500;
+        if (systemSettings != null) {
+            return Math.max(0, systemSettings.load().coalesceMs());
+        }
+        return SystemSettings.DEFAULTS.coalesceMs();
     }
 
     private static Map<UUID, Long> parseCursors(String raw) {
@@ -625,12 +649,6 @@ public class AssistantService {
             }
         }
         return map;
-    }
-
-    private static JsonObject defaultModelConfig() {
-        return new JsonObject("""
-                {"maxInputTokens":128000,"maxOutputTokens":8192,"compactRatio":0.78,"reasoningEffort":"medium","softStepWarn":25,"hardStepGrace":15,"coalesceMs":1500}
-                """);
     }
 
     private static JsonObject defaultToolConfig() {

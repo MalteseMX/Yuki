@@ -21,7 +21,7 @@ public record NewAssistant(
         DomainPreconditions.requireNonBlank(name, "name");
         bio = bio == null ? "" : bio;
         systemPrompt = systemPrompt == null ? "" : systemPrompt;
-        modelName = (modelName == null || modelName.isBlank()) ? "gpt-5.2" : modelName.trim();
+        modelName = modelName == null ? "" : modelName.trim();
         modelConfig = modelConfig == null ? JsonObject.EMPTY_OBJECT : modelConfig;
         toolConfig = toolConfig == null ? JsonObject.EMPTY_OBJECT : toolConfig;
     }
