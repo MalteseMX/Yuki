@@ -471,45 +471,80 @@ public final class JooqAdminConsoleRepository implements AdminConsoleRepository 
             String name,
             String baseUrl,
             String apiKeyEnc,
+            String apiKeyHint,
             String keyVersion,
+            boolean clearApiKey,
             Integer weight,
             Integer priority,
             Boolean enabled,
             Integer rpmLimit,
-            Long tpmLimit) {
+            Long tpmLimit,
+            JsonObject extraConfig,
+            Boolean isDefault) {
         DomainPreconditions.requireNonNull(providerId, "providerId");
-        var step = dsl.update(MODEL_PROVIDERS)
-                .set(MODEL_PROVIDERS.UPDATED_AT, OffsetDateTime.now(ZoneOffset.UTC));
-        if (notBlank(name)) {
-            step = step.set(MODEL_PROVIDERS.NAME, name.trim());
-        }
-        if (notBlank(baseUrl)) {
-            step = step.set(MODEL_PROVIDERS.BASE_URL, baseUrl.trim());
-        }
-        if (notBlank(apiKeyEnc)) {
-            step = step.set(MODEL_PROVIDERS.API_KEY_ENC, apiKeyEnc);
-            if (notBlank(keyVersion)) {
-                step = step.set(MODEL_PROVIDERS.KEY_VERSION, keyVersion);
+        return dsl.transactionResult(cfg -> {
+            DSLContext tx = cfg.dsl();
+            String category = tx.select(MODEL_PROVIDERS.CATEGORY)
+                    .from(MODEL_PROVIDERS)
+                    .where(MODEL_PROVIDERS.ID.eq(providerId))
+                    .fetchOne(MODEL_PROVIDERS.CATEGORY);
+            if (category == null) {
+                return Optional.empty();
             }
-        }
-        if (weight != null && weight > 0) {
-            step = step.set(MODEL_PROVIDERS.WEIGHT, weight);
-        }
-        if (priority != null) {
-            step = step.set(MODEL_PROVIDERS.PRIORITY, priority);
-        }
-        if (enabled != null) {
-            step = step.set(MODEL_PROVIDERS.ENABLED, enabled);
-        }
-        if (rpmLimit != null && rpmLimit >= 0) {
-            step = step.set(MODEL_PROVIDERS.RPM_LIMIT, rpmLimit);
-        }
-        if (tpmLimit != null && tpmLimit >= 0) {
-            step = step.set(MODEL_PROVIDERS.TPM_LIMIT, tpmLimit);
-        }
-        return step.where(MODEL_PROVIDERS.ID.eq(providerId))
-                .returning()
-                .fetchOptional(JooqAdminConsoleRepository::mapProvider);
+            if (Boolean.TRUE.equals(isDefault)) {
+                tx.update(MODEL_PROVIDERS)
+                        .set(MODEL_PROVIDERS.IS_DEFAULT, false)
+                        .set(MODEL_PROVIDERS.UPDATED_AT, OffsetDateTime.now(ZoneOffset.UTC))
+                        .where(MODEL_PROVIDERS.CATEGORY.eq(category)
+                                .and(MODEL_PROVIDERS.IS_DEFAULT.isTrue())
+                                .and(MODEL_PROVIDERS.ID.ne(providerId)))
+                        .execute();
+            }
+            var step = tx.update(MODEL_PROVIDERS)
+                    .set(MODEL_PROVIDERS.UPDATED_AT, OffsetDateTime.now(ZoneOffset.UTC));
+            if (notBlank(name)) {
+                step = step.set(MODEL_PROVIDERS.NAME, name.trim());
+            }
+            if (notBlank(baseUrl)) {
+                step = step.set(MODEL_PROVIDERS.BASE_URL, baseUrl.trim());
+            }
+            if (clearApiKey) {
+                step = step.set(MODEL_PROVIDERS.API_KEY_ENC, "")
+                        .set(MODEL_PROVIDERS.API_KEY_HINT, "");
+            } else if (notBlank(apiKeyEnc)) {
+                step = step.set(MODEL_PROVIDERS.API_KEY_ENC, apiKeyEnc);
+                if (apiKeyHint != null) {
+                    step = step.set(MODEL_PROVIDERS.API_KEY_HINT, apiKeyHint);
+                }
+                if (notBlank(keyVersion)) {
+                    step = step.set(MODEL_PROVIDERS.KEY_VERSION, keyVersion);
+                }
+            }
+            if (weight != null && weight > 0) {
+                step = step.set(MODEL_PROVIDERS.WEIGHT, weight);
+            }
+            if (priority != null) {
+                step = step.set(MODEL_PROVIDERS.PRIORITY, priority);
+            }
+            if (enabled != null) {
+                step = step.set(MODEL_PROVIDERS.ENABLED, enabled);
+            }
+            if (rpmLimit != null && rpmLimit >= 0) {
+                step = step.set(MODEL_PROVIDERS.RPM_LIMIT, rpmLimit);
+            }
+            if (tpmLimit != null && tpmLimit >= 0) {
+                step = step.set(MODEL_PROVIDERS.TPM_LIMIT, tpmLimit);
+            }
+            if (extraConfig != null) {
+                step = step.set(MODEL_PROVIDERS.EXTRA_CONFIG, org.jooq.JSONB.jsonb(extraConfig.raw()));
+            }
+            if (isDefault != null) {
+                step = step.set(MODEL_PROVIDERS.IS_DEFAULT, isDefault);
+            }
+            return step.where(MODEL_PROVIDERS.ID.eq(providerId))
+                    .returning()
+                    .fetchOptional(JooqModelCatalogRepository::mapProvider);
+        });
     }
 
     @Override
@@ -788,20 +823,7 @@ public final class JooqAdminConsoleRepository implements AdminConsoleRepository 
     }
 
     private static ModelProvider mapProvider(ModelProvidersRecord r) {
-        return new ModelProvider(
-                r.getId(),
-                r.getName(),
-                r.getProtocol(),
-                r.getBaseUrl(),
-                r.getApiKeyEnc(),
-                r.getKeyVersion(),
-                r.getWeight(),
-                r.getPriority(),
-                Boolean.TRUE.equals(r.getEnabled()),
-                r.getRpmLimit(),
-                r.getTpmLimit(),
-                JooqSupport.toInstant(r.getCreatedAt()),
-                JooqSupport.toInstant(r.getUpdatedAt()));
+        return JooqModelCatalogRepository.mapProvider(r);
     }
 
     private static RiskPolicy mapRiskPolicy(RiskPoliciesRecord r) {
