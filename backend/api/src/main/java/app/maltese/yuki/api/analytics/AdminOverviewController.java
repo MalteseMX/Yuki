@@ -1,7 +1,6 @@
 package app.maltese.yuki.api.analytics;
 
 import app.maltese.yuki.api.auth.AuthService;
-import app.maltese.yuki.domain.telemetry.PlatformOverviewMetrics;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -24,12 +23,12 @@ public final class AdminOverviewController {
     }
 
     @GetMapping("/overview")
-    public PlatformOverviewMetrics getOverview(
+    public AdminOverviewService.AdminOverviewView getOverview(
             @RequestHeader(value = "Authorization", required = false) String authHeader,
             @RequestParam(value = "from", required = false) Instant from,
             @RequestParam(value = "to", required = false) Instant to,
             @RequestParam(value = "userId", required = false) UUID userId) {
         authService.requireAdmin(authHeader);
-        return overviewService.getOverview(from, to, userId);
+        return overviewService.getFullOverview(from, to, userId);
     }
 }

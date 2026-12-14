@@ -1,5 +1,7 @@
 package app.maltese.yuki.api.catalog;
 
+import app.maltese.yuki.api.admin.AdminConsoleService;
+import app.maltese.yuki.api.auth.AuthPrincipal;
 import app.maltese.yuki.api.auth.AuthService;
 import app.maltese.yuki.common.crypto.CredentialCipher;
 import app.maltese.yuki.common.crypto.EncryptedSecret;
@@ -11,6 +13,9 @@ import app.maltese.yuki.domain.catalog.NewModelProvider;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -18,6 +23,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Instant;
@@ -32,14 +39,29 @@ public final class ProviderAdminController {
     private final AuthService authService;
     private final ModelCatalogRepository catalog;
     private final CredentialCipher cipher;
+    private final AdminConsoleService adminConsoleService;
 
     public ProviderAdminController(
             AuthService authService,
             ModelCatalogRepository catalog,
-            CredentialCipher cipher) {
+            CredentialCipher cipher,
+            ObjectProvider<AdminConsoleService> adminConsoleServiceProvider) {
         this.authService = authService;
         this.catalog = catalog;
         this.cipher = cipher;
+        this.adminConsoleService = adminConsoleServiceProvider == null ? null : adminConsoleServiceProvider.getIfAvailable();
+    }
+
+    public record UpdateProviderRequest(
+            String name,
+            String baseUrl,
+            String apiKey,
+            Integer weight,
+            Integer priority,
+            Boolean enabled,
+            Integer rpmLimit,
+            Long tpmLimit
+    ) {
     }
 
     public record CreateProviderRequest(
@@ -121,6 +143,46 @@ public final class ProviderAdminController {
         authService.requireAdmin(authHeader);
         ModelProvider updated = catalog.updateProviderEnabled(providerId, body.enabled());
         return ProviderView.from(updated);
+    }
+
+    @PatchMapping("/providers/{providerId}")
+    public ProviderView updateProvider(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @PathVariable UUID providerId,
+            @RequestBody UpdateProviderRequest body) {
+        AuthPrincipal admin = authService.requireAdmin(authHeader);
+        ModelProvider updated = adminConsoleService.updateProvider(
+                admin.subjectId(), providerId,
+                body == null ? null : body.name(),
+                body == null ? null : body.baseUrl(),
+                body == null ? null : body.apiKey(),
+                body == null ? null : body.weight(),
+                body == null ? null : body.priority(),
+                body == null ? null : body.enabled(),
+                body == null ? null : body.rpmLimit(),
+                body == null ? null : body.tpmLimit());
+        return ProviderView.from(updated);
+    }
+
+    @DeleteMapping("/providers/{providerId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteProvider(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @PathVariable UUID providerId) {
+        AuthPrincipal admin = authService.requireAdmin(authHeader);
+        adminConsoleService.deleteProvider(admin.subjectId(), providerId);
+    }
+
+    @GetMapping("/prices")
+    public Map<String, List<ModelPrice>> listPrices(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestParam(value = "modelName", required = false) String modelName,
+            @RequestParam(value = "limit", defaultValue = "100") int limit) {
+        authService.requireAdmin(authHeader);
+        List<ModelPrice> items = adminConsoleService == null
+                ? List.of()
+                : adminConsoleService.listModelPrices(modelName, limit);
+        return Map.of("items", items);
     }
 
     @PostMapping("/prices")

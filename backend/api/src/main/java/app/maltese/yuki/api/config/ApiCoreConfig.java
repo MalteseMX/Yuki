@@ -2,6 +2,7 @@ package app.maltese.yuki.api.config;
 
 import app.maltese.yuki.agent.billing.CreditService;
 import app.maltese.yuki.agent.context.ContextItemCodec;
+import app.maltese.yuki.api.admin.AdminConsoleService;
 import app.maltese.yuki.api.analytics.AdminOverviewService;
 import app.maltese.yuki.api.assistant.AssistantService;
 import app.maltese.yuki.api.auth.AuthService;
@@ -28,6 +29,7 @@ import app.maltese.yuki.domain.account.AdminAccountRepository;
 import app.maltese.yuki.domain.account.UserAccountRepository;
 import app.maltese.yuki.domain.account.UserDeviceRepository;
 import app.maltese.yuki.domain.account.UserSessionRepository;
+import app.maltese.yuki.domain.admin.AdminConsoleRepository;
 import app.maltese.yuki.domain.agent.AgentRunRepository;
 import app.maltese.yuki.domain.agent.ContextRepository;
 import app.maltese.yuki.domain.agent.RunCancellationPort;
@@ -70,6 +72,7 @@ import app.maltese.yuki.execution.workspace.ManagedWorkspaceFileSystem;
 import app.maltese.yuki.execution.workspace.S3ObjectStorage;
 import app.maltese.yuki.execution.workspace.WorkspaceTools;
 import app.maltese.yuki.persistence.JooqAdminAccountRepository;
+import app.maltese.yuki.persistence.JooqAdminConsoleRepository;
 import app.maltese.yuki.persistence.JooqAgentRunRepository;
 import app.maltese.yuki.persistence.JooqAssistantRepository;
 import app.maltese.yuki.persistence.JooqAssistantScheduleRepository;
@@ -355,10 +358,37 @@ public class ApiCoreConfig {
     }
 
     @Bean
+    public AdminConsoleRepository adminConsoleRepository(DSLContext dsl) {
+        return new JooqAdminConsoleRepository(dsl);
+    }
+
+    @Bean
+    public AdminConsoleService adminConsoleService(
+            AdminConsoleRepository adminConsoleRepository,
+            CreditRepository creditRepository,
+            AuditEventRepository auditEventRepository,
+            CachedAssistantTemplateRepository cachedTemplates,
+            CachedModelCatalogRepository cachedCatalog,
+            CacheInvalidationPublisher invalidationPublisher,
+            CredentialCipher cipher,
+            ObjectMapper mapper) {
+        return new AdminConsoleService(
+                adminConsoleRepository,
+                creditRepository,
+                auditEventRepository,
+                cachedTemplates,
+                cachedCatalog,
+                invalidationPublisher,
+                cipher,
+                mapper);
+    }
+
+    @Bean
     public AdminOverviewService adminOverviewService(
             ObjectProvider<AnalyticsQueryRepository> analyticsProvider,
+            AdminConsoleRepository adminConsoleRepository,
             Clock clock) {
-        return new AdminOverviewService(analyticsProvider.getIfAvailable(), clock);
+        return new AdminOverviewService(analyticsProvider.getIfAvailable(), adminConsoleRepository, clock);
     }
 
     @Bean

@@ -169,7 +169,7 @@ public final class RiskPolicyService {
                 .toList();
     }
 
-    private RiskPolicyView toView(RiskPolicy p) {
+    public RiskPolicyView toView(RiskPolicy p) {
         return new RiskPolicyView(
                 p.version(), p.active(), parseJson(p.specJson()), p.note(), p.createdBy(), p.createdAt());
     }

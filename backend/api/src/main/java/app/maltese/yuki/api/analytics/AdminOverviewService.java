@@ -2,7 +2,12 @@ package app.maltese.yuki.api.analytics;
 
 import app.maltese.yuki.api.error.ApiException;
 import app.maltese.yuki.api.error.ErrorCode;
+import app.maltese.yuki.domain.admin.AdminConsoleRepository;
+import app.maltese.yuki.domain.admin.AdminOperationalStats;
 import app.maltese.yuki.domain.telemetry.AnalyticsQueryRepository;
+import app.maltese.yuki.domain.telemetry.AssistantCostBreakdown;
+import app.maltese.yuki.domain.telemetry.LatencyPercentiles;
+import app.maltese.yuki.domain.telemetry.ModelCostBreakdown;
 import app.maltese.yuki.domain.telemetry.PlatformOverviewMetrics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -10,23 +15,64 @@ import org.slf4j.LoggerFactory;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /**
- * Admin platform overview service backed by ClickHouse with graceful fallback when analytics
- * storage is disabled or temporarily unreachable.
+ * Admin platform overview service combining ClickHouse OLAP analytics with real-time
+ * PostgreSQL operational counters.
  */
 public final class AdminOverviewService {
+
+    public record AdminOverviewView(
+            Instant from,
+            Instant to,
+            long totalRequests,
+            long failedRequests,
+            long totalInputTokens,
+            long totalCachedTokens,
+            long totalOutputTokens,
+            long totalReasoningTokens,
+            double promptCacheHitRate,
+            long totalCostMicros,
+            LatencyPercentiles ttft,
+            LatencyPercentiles duration,
+            long totalToolCalls,
+            long blockedToolCalls,
+            List<ModelCostBreakdown> modelBreakdowns,
+            List<AssistantCostBreakdown> assistantBreakdowns,
+            String analyticsSource,
+            AdminOperationalStats operational
+    ) {
+        static AdminOverviewView from(PlatformOverviewMetrics m, AdminOperationalStats op) {
+            return new AdminOverviewView(
+                    m.from(), m.to(), m.totalRequests(), m.failedRequests(),
+                    m.totalInputTokens(), m.totalCachedTokens(), m.totalOutputTokens(),
+                    m.totalReasoningTokens(), m.promptCacheHitRate(), m.totalCostMicros(),
+                    m.ttft(), m.duration(), m.totalToolCalls(), m.blockedToolCalls(),
+                    m.modelBreakdowns(), m.assistantBreakdowns(), m.analyticsSource(),
+                    op == null ? AdminOperationalStats.ZERO : op);
+        }
+    }
 
     private static final Logger log = LoggerFactory.getLogger(AdminOverviewService.class);
     private static final Duration DEFAULT_WINDOW = Duration.ofHours(24);
     private static final Duration MAX_WINDOW = Duration.ofDays(90);
 
     private final AnalyticsQueryRepository analyticsRepository;
+    private final AdminConsoleRepository adminConsoleRepository;
     private final Clock clock;
 
     public AdminOverviewService(AnalyticsQueryRepository analyticsRepository, Clock clock) {
+        this(analyticsRepository, null, clock);
+    }
+
+    public AdminOverviewService(
+            AnalyticsQueryRepository analyticsRepository,
+            AdminConsoleRepository adminConsoleRepository,
+            Clock clock) {
         this.analyticsRepository = analyticsRepository;
+        this.adminConsoleRepository = adminConsoleRepository;
         this.clock = clock == null ? Clock.systemUTC() : clock;
     }
 
@@ -50,5 +96,18 @@ public final class AdminOverviewService {
             log.warn("ClickHouse overview query failed; returning degraded empty metrics: {}", ex.getMessage());
             return PlatformOverviewMetrics.empty(effectiveFrom, effectiveTo, "degraded");
         }
+    }
+
+    public AdminOverviewView getFullOverview(Instant from, Instant to, UUID userId) {
+        PlatformOverviewMetrics metrics = getOverview(from, to, userId);
+        AdminOperationalStats operational = AdminOperationalStats.ZERO;
+        if (adminConsoleRepository != null) {
+            try {
+                operational = adminConsoleRepository.loadOperationalStats();
+            } catch (RuntimeException ex) {
+                log.warn("Failed to load PostgreSQL operational stats: {}", ex.getMessage());
+            }
+        }
+        return AdminOverviewView.from(metrics, operational);
     }
 }
