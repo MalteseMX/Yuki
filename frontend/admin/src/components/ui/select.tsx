@@ -5,6 +5,34 @@ import { Select as SelectPrimitive } from "@base-ui/react/select"
 import { cn } from "cn"
 import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from "lucide-react"
 
+const SELECT_ITEM_MARKER = Symbol.for("yuki.admin.select-item")
+
+type SelectItemComponent = typeof SelectItem & {
+  [SELECT_ITEM_MARKER]?: boolean
+  displayName?: string
+}
+
+function isSelectItemElement(
+  element: React.ReactElement
+): element is React.ReactElement<{
+  value?: unknown
+  label?: React.ReactNode
+  children?: React.ReactNode
+}> {
+  const type = element.type as {
+    displayName?: string
+    name?: string
+    [SELECT_ITEM_MARKER]?: boolean
+  }
+  return (
+    type === SelectItem ||
+    type === SelectPrimitive.Item ||
+    type?.[SELECT_ITEM_MARKER] === true ||
+    type?.displayName === "SelectItem" ||
+    type?.name === "SelectItem"
+  )
+}
+
 function collectSelectItems(
   nodes: React.ReactNode,
   acc: Array<{ value: unknown; label: React.ReactNode }>
@@ -13,21 +41,18 @@ function collectSelectItems(
     if (!React.isValidElement(child)) {
       return
     }
-    const element = child as React.ReactElement<{
-      value?: unknown
-      children?: React.ReactNode
-    }>
-    if (element.type === SelectItem || element.type === SelectPrimitive.Item) {
-      if (element.props.value !== undefined) {
+    if (isSelectItemElement(child)) {
+      if (child.props.value !== undefined) {
         acc.push({
-          value: element.props.value,
-          label: element.props.children,
+          value: child.props.value,
+          label: child.props.label ?? child.props.children,
         })
       }
       return
     }
-    if (element.props.children !== undefined) {
-      collectSelectItems(element.props.children, acc)
+    const props = child.props as { children?: React.ReactNode }
+    if (props.children !== undefined) {
+      collectSelectItems(props.children, acc)
     }
   })
 }
@@ -180,6 +205,8 @@ function SelectItem({
     </SelectPrimitive.Item>
   )
 }
+SelectItem.displayName = "SelectItem"
+;(SelectItem as SelectItemComponent)[SELECT_ITEM_MARKER] = true
 
 function SelectSeparator({
   className,
