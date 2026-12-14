@@ -70,12 +70,14 @@ interface TemplateFormState {
   enabled: boolean
 }
 
+const SYSTEM_DEFAULT_MODEL = '__system_default__'
+
 const EMPTY_FORM: TemplateFormState = {
   name: '',
   avatarUrl: '',
   bio: '',
   systemPrompt: '',
-  defaultModelName: 'gpt-5.4',
+  defaultModelName: SYSTEM_DEFAULT_MODEL,
   reasoningEffort: 'medium',
   webSearchEnabled: true,
   reviewPolicy: 'auto',
@@ -91,7 +93,7 @@ function formFromTemplate(t: AssistantTemplateView): TemplateFormState {
     avatarUrl: t.avatarUrl ?? '',
     bio: t.bio ?? '',
     systemPrompt: t.systemPrompt ?? '',
-    defaultModelName: t.defaultModelName ?? '',
+    defaultModelName: t.defaultModelName?.trim() ? t.defaultModelName.trim() : SYSTEM_DEFAULT_MODEL,
     reasoningEffort:
       typeof modelCfg.reasoningEffort === 'string' && modelCfg.reasoningEffort
         ? modelCfg.reasoningEffort
@@ -120,7 +122,7 @@ export function TemplatesPage() {
   })
 
   const modelsQuery = useQuery({
-    queryKey: ['admin', 'models'],
+    queryKey: ['admin', 'models', 'chat'],
     queryFn: () => adminApi.listModels({ modelType: 'chat' }),
     staleTime: 60_000,
   })
@@ -129,7 +131,9 @@ export function TemplatesPage() {
   const chatModelOptions = (() => {
     const enabled = (modelsQuery.data?.items ?? []).filter((m) => m.enabled)
     const seen = new Set<string>()
-    const list: Array<{ value: string; label: string }> = []
+    const list: Array<{ value: string; label: string }> = [
+      { value: SYSTEM_DEFAULT_MODEL, label: '跟随系统默认模型' },
+    ]
     for (const m of enabled) {
       if (seen.has(m.modelId)) continue
       seen.add(m.modelId)
@@ -138,11 +142,15 @@ export function TemplatesPage() {
         label: m.providerName ? `${m.displayName}（${m.providerName}）` : m.displayName,
       })
     }
-    if (form.defaultModelName && !seen.has(form.defaultModelName)) {
-      list.push({ value: form.defaultModelName, label: form.defaultModelName })
-    }
-    if (list.length === 0) {
-      list.push({ value: 'gpt-5.4', label: 'GPT-5.4' })
+    if (
+      form.defaultModelName &&
+      form.defaultModelName !== SYSTEM_DEFAULT_MODEL &&
+      !seen.has(form.defaultModelName)
+    ) {
+      list.push({
+        value: form.defaultModelName,
+        label: `${form.defaultModelName}（未启用）`,
+      })
     }
     return list
   })()
@@ -212,7 +220,8 @@ export function TemplatesPage() {
       avatarUrl: form.avatarUrl.trim(),
       bio: form.bio.trim(),
       systemPrompt: form.systemPrompt.trim(),
-      defaultModelName: form.defaultModelName.trim(),
+      defaultModelName:
+        form.defaultModelName === SYSTEM_DEFAULT_MODEL ? '' : form.defaultModelName.trim(),
       defaultModelConfig: {
         ...(editing?.defaultModelConfig ?? {}),
         reasoningEffort: form.reasoningEffort,

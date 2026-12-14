@@ -86,13 +86,20 @@ export function SettingsPage() {
   const form = draft ?? serverDraft
   const isDirty = Boolean(draft && serverDraft && JSON.stringify(draft) !== JSON.stringify(serverDraft))
 
+  const enabledChatModels = useMemo(
+    () => (modelsQuery.data?.items ?? []).filter((m) => m.modelType === 'chat' && m.enabled),
+    [modelsQuery.data],
+  )
+
+  const enabledEmbeddingModels = useMemo(
+    () => (modelsQuery.data?.items ?? []).filter((m) => m.modelType === 'embedding' && m.enabled),
+    [modelsQuery.data],
+  )
+
   const chatModelOptions = useMemo(() => {
-    const enabled = (modelsQuery.data?.items ?? []).filter(
-      (m) => m.modelType === 'chat' && m.enabled,
-    )
     const seen = new Set<string>()
     const list: Array<{ value: string; label: string }> = []
-    for (const m of enabled) {
+    for (const m of enabledChatModels) {
       if (seen.has(m.modelId)) continue
       seen.add(m.modelId)
       list.push({
@@ -106,19 +113,16 @@ export function SettingsPage() {
     for (const v of ensureValues) {
       if (v && !seen.has(v)) {
         seen.add(v)
-        list.push({ value: v, label: v })
+        list.push({ value: v, label: `${v}（未在模型目录启用）` })
       }
     }
     return list
-  }, [modelsQuery.data, form])
+  }, [enabledChatModels, form])
 
   const embeddingModelOptions = useMemo(() => {
-    const enabled = (modelsQuery.data?.items ?? []).filter(
-      (m) => m.modelType === 'embedding' && m.enabled,
-    )
     const seen = new Set<string>()
     const list: Array<{ value: string; label: string }> = []
-    for (const m of enabled) {
+    for (const m of enabledEmbeddingModels) {
       if (seen.has(m.modelId)) continue
       seen.add(m.modelId)
       list.push({
@@ -127,10 +131,45 @@ export function SettingsPage() {
       })
     }
     if (form?.embeddingModel && !seen.has(form.embeddingModel)) {
-      list.push({ value: form.embeddingModel, label: form.embeddingModel })
+      list.push({ value: form.embeddingModel, label: `${form.embeddingModel}（未在模型目录启用）` })
     }
     return list
-  }, [modelsQuery.data, form])
+  }, [enabledEmbeddingModels, form])
+
+  const hasDisabledSelectedModel = useMemo(() => {
+    if (!form || modelsQuery.isLoading) return false
+    const chatIds = new Set(enabledChatModels.map((m) => m.modelId))
+    const embIds = new Set(enabledEmbeddingModels.map((m) => m.modelId))
+    const chatValues = [
+      form.defaultModel,
+      form.reviewerModel,
+      form.curatorModel,
+      form.compactModel,
+      form.summaryModel,
+    ]
+    return (
+      chatValues.some((v) => !v || !chatIds.has(v)) ||
+      (enabledEmbeddingModels.length > 0 && (!form.embeddingModel || !embIds.has(form.embeddingModel)))
+    )
+  }, [form, modelsQuery.isLoading, enabledChatModels, enabledEmbeddingModels])
+
+  const handleApplyEnabledDefaults = () => {
+    if (!form) return
+    const defaultChat =
+      enabledChatModels.find((m) => m.isDefault)?.modelId ?? enabledChatModels[0]?.modelId ?? form.defaultModel
+    const defaultEmb =
+      enabledEmbeddingModels.find((m) => m.isDefault)?.modelId ??
+      enabledEmbeddingModels[0]?.modelId ??
+      form.embeddingModel
+    patchForm({
+      defaultModel: defaultChat,
+      reviewerModel: defaultChat,
+      curatorModel: defaultChat,
+      compactModel: defaultChat,
+      summaryModel: defaultChat,
+      embeddingModel: defaultEmb,
+    })
+  }
 
   const saveMutation = useMutation({
     mutationFn: (payload: Partial<SystemSettingsMap>) => adminApi.updateSettings(payload),
@@ -245,10 +284,30 @@ export function SettingsPage() {
       ) : (
         <div className="space-y-4">
           <Card>
-            <CardHeader className="pb-3">
+            <CardHeader className="flex flex-row items-center justify-between gap-3 pb-3">
               <CardTitle className="text-sm font-medium">角色默认模型与思考深度</CardTitle>
+              {hasDisabledSelectedModel && enabledChatModels.length > 0 ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleApplyEnabledDefaults}
+                >
+                  全部切换为当前已启用模型
+                </Button>
+              ) : null}
             </CardHeader>
             <CardContent className="space-y-4">
+              {hasDisabledSelectedModel ? (
+                <div className="flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-300">
+                  <AlertCircle className="size-4 shrink-0" />
+                  <span>
+                    {enabledChatModels.length === 0
+                      ? '当前尚未启用任何对话模型，请先在「模型与服务」添加并启用模型。'
+                      : '部分角色模型尚未在「模型与服务」中启用，请切换为已启用模型后保存生效。'}
+                  </span>
+                </div>
+              ) : null}
               <ModelRoleRow
                 modelLabel="默认对话模型"
                 effortLabel="默认思考深度"
