@@ -1,6 +1,7 @@
 package app.maltese.yuki.worker.temporal;
 
 import app.maltese.yuki.agent.loop.AgentStepOutcome;
+import io.temporal.client.BatchRequest;
 import io.temporal.client.WorkflowClient;
 import io.temporal.client.WorkflowOptions;
 import io.temporal.testing.TestWorkflowEnvironment;
@@ -184,5 +185,76 @@ class AssistantLoopWorkflowTest {
 
         testEnv.sleep(Duration.ofMinutes(2));
         assertThat(finishedStatus.get()).isEqualTo("cancelled");
+    }
+
+    @Test
+    void workflowProcessesInitialMessageDeliveredViaSignalWithStart() {
+        AtomicInteger stepCalls = new AtomicInteger();
+        AtomicReference<String> seenGoal = new AtomicReference<>();
+        AtomicReference<String> finishedStatus = new AtomicReference<>();
+
+        worker.registerActivitiesImplementations(new AssistantLoopActivities() {
+            @Override
+            public void markRunStarted(String runId, String assistantId, String userId, String triggerType) {
+            }
+
+            @Override
+            public StepActivityOutput executeAgentStep(StepActivityInput input) {
+                stepCalls.incrementAndGet();
+                seenGoal.set(input.recentGoal);
+                return new StepActivityOutput(AgentStepOutcome.COMPLETED.name(), input.stepNo, 1, 0, null, null);
+            }
+
+            @Override
+            public void finishRun(String runId, String assistantId, String userId, String status, String errorCode, String errorMessage) {
+                finishedStatus.set(status);
+            }
+
+            @Override
+            public void runManualCompact(String userId, String assistantId) {
+            }
+
+            @Override
+            public void resolveApprovalOutcome(ApprovalResolutionInput input) {
+            }
+
+            @Override
+            public SubAgentOutput executeSubAgent(SubAgentInput input) {
+                return new SubAgentOutput(input.taskId, "", true, "", "", 0, null, null);
+            }
+
+            @Override
+            public void recordSubAgentResults(String userId, String assistantId, String runId,
+                                              int epoch, int stepNo, String providerCallId, List<SubAgentOutput> outputs) {
+            }
+        });
+        testEnv.start();
+
+        UUID userId = UUID.randomUUID();
+        UUID assistantId = UUID.randomUUID();
+        UUID runId = UUID.randomUUID();
+        AssistantLoopState state = AssistantLoopState.initial(userId.toString(), assistantId.toString());
+        state.idleHibernationSeconds = 30;
+
+        AssistantLoopWorkflow stub = client.newWorkflowStub(
+                AssistantLoopWorkflow.class,
+                WorkflowOptions.newBuilder()
+                        .setWorkflowId(AssistantWorkflowIds.assistantLoop(userId, assistantId))
+                        .setTaskQueue(AssistantWorkflowIds.TASK_QUEUE)
+                        .build());
+
+        AssistantMessageSignal signal = new AssistantMessageSignal(
+                UUID.randomUUID().toString(), runId.toString(), UUID.randomUUID().toString(),
+                "Hello via signalWithStart", "user_message", "", 1500);
+
+        BatchRequest batch = client.newSignalWithStartRequest();
+        batch.add(stub::run, state);
+        batch.add(stub::onMessage, signal);
+        client.signalWithStart(batch);
+
+        testEnv.sleep(Duration.ofSeconds(10));
+        assertThat(stepCalls.get()).isEqualTo(1);
+        assertThat(seenGoal.get()).isEqualTo("Hello via signalWithStart");
+        assertThat(finishedStatus.get()).isEqualTo("completed");
     }
 }

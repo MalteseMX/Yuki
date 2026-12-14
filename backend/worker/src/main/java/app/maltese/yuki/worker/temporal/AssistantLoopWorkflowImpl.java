@@ -23,7 +23,9 @@ public final class AssistantLoopWorkflowImpl implements AssistantLoopWorkflow {
 
     private static final Logger log = Workflow.getLogger(AssistantLoopWorkflowImpl.class);
 
-    private AssistantLoopState state;
+    private AssistantLoopState state = new AssistantLoopState();
+    private boolean initialized;
+    private final List<String> preRunCancelSignals = new ArrayList<>();
     private final AssistantLoopActivities activities;
 
     public AssistantLoopWorkflowImpl() {
@@ -41,7 +43,32 @@ public final class AssistantLoopWorkflowImpl implements AssistantLoopWorkflow {
 
     @Override
     public void run(AssistantLoopState initialState) {
+        AssistantLoopState buffered = this.state;
         this.state = initialState == null ? new AssistantLoopState() : initialState;
+        this.initialized = true;
+        if (buffered != null) {
+            for (AssistantMessageSignal sig : buffered.pendingRuns) {
+                onMessage(sig);
+            }
+            for (String steer : buffered.pendingSteering) {
+                if (steer != null && !steer.isBlank()) {
+                    this.state.pendingSteering.add(steer);
+                }
+            }
+            if (buffered.compactRequested) {
+                this.state.compactRequested = true;
+            }
+            if (!buffered.pendingApprovalDecisions.isEmpty()) {
+                this.state.pendingApprovalDecisions.putAll(buffered.pendingApprovalDecisions);
+            }
+        }
+        if (!preRunCancelSignals.isEmpty()) {
+            List<String> queuedCancels = new ArrayList<>(preRunCancelSignals);
+            preRunCancelSignals.clear();
+            for (String cancelRunId : queuedCancels) {
+                onCancel(cancelRunId);
+            }
+        }
         int stepsInCurrentExecution = 0;
         int maxStepsPerExecution = state.stepsBeforeContinueAsNew > 0
                 ? state.stepsBeforeContinueAsNew
@@ -195,6 +222,10 @@ public final class AssistantLoopWorkflowImpl implements AssistantLoopWorkflow {
 
     @Override
     public void onCancel(String runId) {
+        if (!initialized) {
+            preRunCancelSignals.add(runId);
+            return;
+        }
         if (state == null) {
             return;
         }
