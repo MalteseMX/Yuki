@@ -4,6 +4,8 @@
 package app.maltese.yuki.persistence.jooq;
 
 
+import app.maltese.yuki.persistence.jooq.tables.AdminSessions;
+import app.maltese.yuki.persistence.jooq.tables.AdminTotpRecoveryCodes;
 import app.maltese.yuki.persistence.jooq.tables.AgentRuns;
 import app.maltese.yuki.persistence.jooq.tables.AssistantSchedules;
 import app.maltese.yuki.persistence.jooq.tables.AssistantTemplates;
@@ -23,7 +25,9 @@ import app.maltese.yuki.persistence.jooq.tables.McpServers;
 import app.maltese.yuki.persistence.jooq.tables.MediaAssets;
 import app.maltese.yuki.persistence.jooq.tables.Messages;
 import app.maltese.yuki.persistence.jooq.tables.ModelPrices;
+import app.maltese.yuki.persistence.jooq.tables.ModelProviders;
 import app.maltese.yuki.persistence.jooq.tables.OauthIdentities;
+import app.maltese.yuki.persistence.jooq.tables.ProviderModels;
 import app.maltese.yuki.persistence.jooq.tables.RiskPolicies;
 import app.maltese.yuki.persistence.jooq.tables.ToolApprovals;
 import app.maltese.yuki.persistence.jooq.tables.ToolCalls;
@@ -49,6 +53,8 @@ public class Indexes {
     // INDEX definitions
     // -------------------------------------------------------------------------
 
+    public static final Index IDX_ADMIN_RECOVERY_CODES_ADMIN = Internal.createIndex(DSL.name("idx_admin_recovery_codes_admin"), AdminTotpRecoveryCodes.ADMIN_TOTP_RECOVERY_CODES, new OrderField[] { AdminTotpRecoveryCodes.ADMIN_TOTP_RECOVERY_CODES.ADMIN_ID }, false);
+    public static final Index IDX_ADMIN_SESSIONS_ADMIN = Internal.createIndex(DSL.name("idx_admin_sessions_admin"), AdminSessions.ADMIN_SESSIONS, new OrderField[] { AdminSessions.ADMIN_SESSIONS.ADMIN_ID, AdminSessions.ADMIN_SESSIONS.CREATED_AT.desc() }, false);
     public static final Index IDX_AGENT_RUNS_ASSISTANT = Internal.createIndex(DSL.name("idx_agent_runs_assistant"), AgentRuns.AGENT_RUNS, new OrderField[] { AgentRuns.AGENT_RUNS.ASSISTANT_ID, AgentRuns.AGENT_RUNS.STARTED_AT.desc() }, false);
     public static final Index IDX_AGENT_RUNS_ROOT = Internal.createIndex(DSL.name("idx_agent_runs_root"), AgentRuns.AGENT_RUNS, new OrderField[] { AgentRuns.AGENT_RUNS.ROOT_RUN_ID, AgentRuns.AGENT_RUNS.DEPTH, AgentRuns.AGENT_RUNS.STARTED_AT }, false);
     public static final Index IDX_AGENT_RUNS_STATUS = Internal.createIndex(DSL.name("idx_agent_runs_status"), AgentRuns.AGENT_RUNS, new OrderField[] { AgentRuns.AGENT_RUNS.STATUS, AgentRuns.AGENT_RUNS.STARTED_AT.desc() }, false);
@@ -75,7 +81,12 @@ public class Indexes {
     public static final Index IDX_MESSAGES_ASSISTANT_CLIENT_MSG = Internal.createIndex(DSL.name("idx_messages_assistant_client_msg"), Messages.MESSAGES, new OrderField[] { Messages.MESSAGES.ASSISTANT_ID, Messages.MESSAGES.CLIENT_MSG_ID }, true);
     public static final Index IDX_MESSAGES_ASSISTANT_SEQ = Internal.createIndex(DSL.name("idx_messages_assistant_seq"), Messages.MESSAGES, new OrderField[] { Messages.MESSAGES.ASSISTANT_ID, Messages.MESSAGES.SEQ }, false);
     public static final Index IDX_MODEL_PRICES_MODEL_EFFECTIVE = Internal.createIndex(DSL.name("idx_model_prices_model_effective"), ModelPrices.MODEL_PRICES, new OrderField[] { ModelPrices.MODEL_PRICES.MODEL_NAME, ModelPrices.MODEL_PRICES.EFFECTIVE_FROM.desc() }, false);
+    public static final Index IDX_MODEL_PROVIDERS_CATEGORY_ENABLED = Internal.createIndex(DSL.name("idx_model_providers_category_enabled"), ModelProviders.MODEL_PROVIDERS, new OrderField[] { ModelProviders.MODEL_PROVIDERS.CATEGORY, ModelProviders.MODEL_PROVIDERS.ENABLED, ModelProviders.MODEL_PROVIDERS.PRIORITY, ModelProviders.MODEL_PROVIDERS.WEIGHT.desc() }, false);
+    public static final Index IDX_MODEL_PROVIDERS_SINGLE_DEFAULT_PER_CATEGORY = Internal.createIndex(DSL.name("idx_model_providers_single_default_per_category"), ModelProviders.MODEL_PROVIDERS, new OrderField[] { ModelProviders.MODEL_PROVIDERS.CATEGORY }, true);
     public static final Index IDX_OAUTH_IDENTITIES_USER = Internal.createIndex(DSL.name("idx_oauth_identities_user"), OauthIdentities.OAUTH_IDENTITIES, new OrderField[] { OauthIdentities.OAUTH_IDENTITIES.USER_ID }, false);
+    public static final Index IDX_PROVIDER_MODELS_PROVIDER = Internal.createIndex(DSL.name("idx_provider_models_provider"), ProviderModels.PROVIDER_MODELS, new OrderField[] { ProviderModels.PROVIDER_MODELS.PROVIDER_ID, ProviderModels.PROVIDER_MODELS.SORT_ORDER, ProviderModels.PROVIDER_MODELS.MODEL_ID }, false);
+    public static final Index IDX_PROVIDER_MODELS_SINGLE_DEFAULT_PER_TYPE = Internal.createIndex(DSL.name("idx_provider_models_single_default_per_type"), ProviderModels.PROVIDER_MODELS, new OrderField[] { ProviderModels.PROVIDER_MODELS.MODEL_TYPE }, true);
+    public static final Index IDX_PROVIDER_MODELS_TYPE_ENABLED = Internal.createIndex(DSL.name("idx_provider_models_type_enabled"), ProviderModels.PROVIDER_MODELS, new OrderField[] { ProviderModels.PROVIDER_MODELS.MODEL_TYPE, ProviderModels.PROVIDER_MODELS.ENABLED, ProviderModels.PROVIDER_MODELS.SORT_ORDER }, false);
     public static final Index IDX_RISK_POLICIES_SINGLE_ACTIVE = Internal.createIndex(DSL.name("idx_risk_policies_single_active"), RiskPolicies.RISK_POLICIES, new OrderField[] { RiskPolicies.RISK_POLICIES.ACTIVE }, true);
     public static final Index IDX_TOOL_APPROVALS_ASSISTANT_STATUS = Internal.createIndex(DSL.name("idx_tool_approvals_assistant_status"), ToolApprovals.TOOL_APPROVALS, new OrderField[] { ToolApprovals.TOOL_APPROVALS.USER_ID, ToolApprovals.TOOL_APPROVALS.ASSISTANT_ID, ToolApprovals.TOOL_APPROVALS.STATUS, ToolApprovals.TOOL_APPROVALS.CREATED_AT.desc() }, false);
     public static final Index IDX_TOOL_APPROVALS_PENDING_EXPIRY = Internal.createIndex(DSL.name("idx_tool_approvals_pending_expiry"), ToolApprovals.TOOL_APPROVALS, new OrderField[] { ToolApprovals.TOOL_APPROVALS.EXPIRES_AT }, false);

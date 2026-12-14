@@ -5,6 +5,8 @@ package app.maltese.yuki.persistence.jooq;
 
 
 import app.maltese.yuki.persistence.jooq.tables.AdminAccounts;
+import app.maltese.yuki.persistence.jooq.tables.AdminSessions;
+import app.maltese.yuki.persistence.jooq.tables.AdminTotpRecoveryCodes;
 import app.maltese.yuki.persistence.jooq.tables.AgentProgramSteps;
 import app.maltese.yuki.persistence.jooq.tables.AgentRuns;
 import app.maltese.yuki.persistence.jooq.tables.AssistantSchedules;
@@ -33,7 +35,9 @@ import app.maltese.yuki.persistence.jooq.tables.ModelPrices;
 import app.maltese.yuki.persistence.jooq.tables.ModelProviders;
 import app.maltese.yuki.persistence.jooq.tables.OauthIdentities;
 import app.maltese.yuki.persistence.jooq.tables.OutboxEvents;
+import app.maltese.yuki.persistence.jooq.tables.ProviderModels;
 import app.maltese.yuki.persistence.jooq.tables.RiskPolicies;
+import app.maltese.yuki.persistence.jooq.tables.SystemSettings;
 import app.maltese.yuki.persistence.jooq.tables.ToolApprovals;
 import app.maltese.yuki.persistence.jooq.tables.ToolCalls;
 import app.maltese.yuki.persistence.jooq.tables.TotpRecoveryCodes;
@@ -53,6 +57,16 @@ public class Tables {
      * The table <code>public.admin_accounts</code>.
      */
     public static final AdminAccounts ADMIN_ACCOUNTS = AdminAccounts.ADMIN_ACCOUNTS;
+
+    /**
+     * The table <code>public.admin_sessions</code>.
+     */
+    public static final AdminSessions ADMIN_SESSIONS = AdminSessions.ADMIN_SESSIONS;
+
+    /**
+     * The table <code>public.admin_totp_recovery_codes</code>.
+     */
+    public static final AdminTotpRecoveryCodes ADMIN_TOTP_RECOVERY_CODES = AdminTotpRecoveryCodes.ADMIN_TOTP_RECOVERY_CODES;
 
     /**
      * The table <code>public.agent_program_steps</code>.
@@ -195,9 +209,19 @@ public class Tables {
     public static final OutboxEvents OUTBOX_EVENTS = OutboxEvents.OUTBOX_EVENTS;
 
     /**
+     * The table <code>public.provider_models</code>.
+     */
+    public static final ProviderModels PROVIDER_MODELS = ProviderModels.PROVIDER_MODELS;
+
+    /**
      * The table <code>public.risk_policies</code>.
      */
     public static final RiskPolicies RISK_POLICIES = RiskPolicies.RISK_POLICIES;
+
+    /**
+     * The table <code>public.system_settings</code>.
+     */
+    public static final SystemSettings SYSTEM_SETTINGS = SystemSettings.SYSTEM_SETTINGS;
 
     /**
      * The table <code>public.tool_approvals</code>.

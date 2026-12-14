@@ -6,7 +6,10 @@ package app.maltese.yuki.persistence.jooq.tables;
 
 import app.maltese.yuki.persistence.jooq.Keys;
 import app.maltese.yuki.persistence.jooq.Public;
+import app.maltese.yuki.persistence.jooq.tables.AdminSessions.AdminSessionsPath;
+import app.maltese.yuki.persistence.jooq.tables.AdminTotpRecoveryCodes.AdminTotpRecoveryCodesPath;
 import app.maltese.yuki.persistence.jooq.tables.RiskPolicies.RiskPoliciesPath;
+import app.maltese.yuki.persistence.jooq.tables.SystemSettings.SystemSettingsPath;
 import app.maltese.yuki.persistence.jooq.tables.records.AdminAccountsRecord;
 
 import java.time.OffsetDateTime;
@@ -105,6 +108,16 @@ public class AdminAccounts extends TableImpl<AdminAccountsRecord> {
      */
     public final TableField<AdminAccountsRecord, OffsetDateTime> UPDATED_AT = createField(DSL.name("updated_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6).nullable(false).defaultValue(DSL.field(DSL.raw("now()"), SQLDataType.TIMESTAMPWITHTIMEZONE)), this, "");
 
+    /**
+     * The column <code>public.admin_accounts.totp_enabled</code>.
+     */
+    public final TableField<AdminAccountsRecord, Boolean> TOTP_ENABLED = createField(DSL.name("totp_enabled"), SQLDataType.BOOLEAN.nullable(false).defaultValue(DSL.field(DSL.raw("false"), SQLDataType.BOOLEAN)), this, "");
+
+    /**
+     * The column <code>public.admin_accounts.totp_pending_secret_enc</code>.
+     */
+    public final TableField<AdminAccountsRecord, String> TOTP_PENDING_SECRET_ENC = createField(DSL.name("totp_pending_secret_enc"), SQLDataType.CLOB, this, "");
+
     private AdminAccounts(Name alias, Table<AdminAccountsRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }
@@ -182,6 +195,32 @@ public class AdminAccounts extends TableImpl<AdminAccountsRecord> {
         return Arrays.asList(Keys.ADMIN_ACCOUNTS_EMAIL_KEY);
     }
 
+    private transient AdminSessionsPath _adminSessions;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.admin_sessions</code> table
+     */
+    public AdminSessionsPath adminSessions() {
+        if (_adminSessions == null)
+            _adminSessions = new AdminSessionsPath(this, null, Keys.ADMIN_SESSIONS__ADMIN_SESSIONS_ADMIN_ID_FKEY.getInverseKey());
+
+        return _adminSessions;
+    }
+
+    private transient AdminTotpRecoveryCodesPath _adminTotpRecoveryCodes;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.admin_totp_recovery_codes</code> table
+     */
+    public AdminTotpRecoveryCodesPath adminTotpRecoveryCodes() {
+        if (_adminTotpRecoveryCodes == null)
+            _adminTotpRecoveryCodes = new AdminTotpRecoveryCodesPath(this, null, Keys.ADMIN_TOTP_RECOVERY_CODES__ADMIN_TOTP_RECOVERY_CODES_ADMIN_ID_FKEY.getInverseKey());
+
+        return _adminTotpRecoveryCodes;
+    }
+
     private transient RiskPoliciesPath _riskPolicies;
 
     /**
@@ -193,6 +232,19 @@ public class AdminAccounts extends TableImpl<AdminAccountsRecord> {
             _riskPolicies = new RiskPoliciesPath(this, null, Keys.RISK_POLICIES__RISK_POLICIES_CREATED_BY_FKEY.getInverseKey());
 
         return _riskPolicies;
+    }
+
+    private transient SystemSettingsPath _systemSettings;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.system_settings</code> table
+     */
+    public SystemSettingsPath systemSettings() {
+        if (_systemSettings == null)
+            _systemSettings = new SystemSettingsPath(this, null, Keys.SYSTEM_SETTINGS__SYSTEM_SETTINGS_UPDATED_BY_FKEY.getInverseKey());
+
+        return _systemSettings;
     }
 
     @Override

@@ -5,6 +5,8 @@ package app.maltese.yuki.persistence.jooq;
 
 
 import app.maltese.yuki.persistence.jooq.tables.AdminAccounts;
+import app.maltese.yuki.persistence.jooq.tables.AdminSessions;
+import app.maltese.yuki.persistence.jooq.tables.AdminTotpRecoveryCodes;
 import app.maltese.yuki.persistence.jooq.tables.AgentProgramSteps;
 import app.maltese.yuki.persistence.jooq.tables.AgentRuns;
 import app.maltese.yuki.persistence.jooq.tables.AssistantSchedules;
@@ -33,7 +35,9 @@ import app.maltese.yuki.persistence.jooq.tables.ModelPrices;
 import app.maltese.yuki.persistence.jooq.tables.ModelProviders;
 import app.maltese.yuki.persistence.jooq.tables.OauthIdentities;
 import app.maltese.yuki.persistence.jooq.tables.OutboxEvents;
+import app.maltese.yuki.persistence.jooq.tables.ProviderModels;
 import app.maltese.yuki.persistence.jooq.tables.RiskPolicies;
+import app.maltese.yuki.persistence.jooq.tables.SystemSettings;
 import app.maltese.yuki.persistence.jooq.tables.ToolApprovals;
 import app.maltese.yuki.persistence.jooq.tables.ToolCalls;
 import app.maltese.yuki.persistence.jooq.tables.TotpRecoveryCodes;
@@ -42,6 +46,8 @@ import app.maltese.yuki.persistence.jooq.tables.UserDevices;
 import app.maltese.yuki.persistence.jooq.tables.UserSessions;
 import app.maltese.yuki.persistence.jooq.tables.WorkspaceNodes;
 import app.maltese.yuki.persistence.jooq.tables.records.AdminAccountsRecord;
+import app.maltese.yuki.persistence.jooq.tables.records.AdminSessionsRecord;
+import app.maltese.yuki.persistence.jooq.tables.records.AdminTotpRecoveryCodesRecord;
 import app.maltese.yuki.persistence.jooq.tables.records.AgentProgramStepsRecord;
 import app.maltese.yuki.persistence.jooq.tables.records.AgentRunsRecord;
 import app.maltese.yuki.persistence.jooq.tables.records.AssistantSchedulesRecord;
@@ -70,7 +76,9 @@ import app.maltese.yuki.persistence.jooq.tables.records.ModelPricesRecord;
 import app.maltese.yuki.persistence.jooq.tables.records.ModelProvidersRecord;
 import app.maltese.yuki.persistence.jooq.tables.records.OauthIdentitiesRecord;
 import app.maltese.yuki.persistence.jooq.tables.records.OutboxEventsRecord;
+import app.maltese.yuki.persistence.jooq.tables.records.ProviderModelsRecord;
 import app.maltese.yuki.persistence.jooq.tables.records.RiskPoliciesRecord;
+import app.maltese.yuki.persistence.jooq.tables.records.SystemSettingsRecord;
 import app.maltese.yuki.persistence.jooq.tables.records.ToolApprovalsRecord;
 import app.maltese.yuki.persistence.jooq.tables.records.ToolCallsRecord;
 import app.maltese.yuki.persistence.jooq.tables.records.TotpRecoveryCodesRecord;
@@ -100,6 +108,8 @@ public class Keys {
 
     public static final UniqueKey<AdminAccountsRecord> ADMIN_ACCOUNTS_EMAIL_KEY = Internal.createUniqueKey(AdminAccounts.ADMIN_ACCOUNTS, DSL.name("admin_accounts_email_key"), new TableField[] { AdminAccounts.ADMIN_ACCOUNTS.EMAIL }, true);
     public static final UniqueKey<AdminAccountsRecord> ADMIN_ACCOUNTS_PKEY = Internal.createUniqueKey(AdminAccounts.ADMIN_ACCOUNTS, DSL.name("admin_accounts_pkey"), new TableField[] { AdminAccounts.ADMIN_ACCOUNTS.ID }, true);
+    public static final UniqueKey<AdminSessionsRecord> ADMIN_SESSIONS_PKEY = Internal.createUniqueKey(AdminSessions.ADMIN_SESSIONS, DSL.name("admin_sessions_pkey"), new TableField[] { AdminSessions.ADMIN_SESSIONS.ID }, true);
+    public static final UniqueKey<AdminTotpRecoveryCodesRecord> ADMIN_TOTP_RECOVERY_CODES_PKEY = Internal.createUniqueKey(AdminTotpRecoveryCodes.ADMIN_TOTP_RECOVERY_CODES, DSL.name("admin_totp_recovery_codes_pkey"), new TableField[] { AdminTotpRecoveryCodes.ADMIN_TOTP_RECOVERY_CODES.ID }, true);
     public static final UniqueKey<AgentProgramStepsRecord> AGENT_PROGRAM_STEPS_PKEY = Internal.createUniqueKey(AgentProgramSteps.AGENT_PROGRAM_STEPS, DSL.name("agent_program_steps_pkey"), new TableField[] { AgentProgramSteps.AGENT_PROGRAM_STEPS.RUN_ID, AgentProgramSteps.AGENT_PROGRAM_STEPS.STEP_NO }, true);
     public static final UniqueKey<AgentRunsRecord> AGENT_RUNS_PKEY = Internal.createUniqueKey(AgentRuns.AGENT_RUNS, DSL.name("agent_runs_pkey"), new TableField[] { AgentRuns.AGENT_RUNS.ID }, true);
     public static final UniqueKey<AssistantSchedulesRecord> ASSISTANT_SCHEDULES_PKEY = Internal.createUniqueKey(AssistantSchedules.ASSISTANT_SCHEDULES, DSL.name("assistant_schedules_pkey"), new TableField[] { AssistantSchedules.ASSISTANT_SCHEDULES.ID }, true);
@@ -140,7 +150,10 @@ public class Keys {
     public static final UniqueKey<OauthIdentitiesRecord> OAUTH_IDENTITIES_PKEY = Internal.createUniqueKey(OauthIdentities.OAUTH_IDENTITIES, DSL.name("oauth_identities_pkey"), new TableField[] { OauthIdentities.OAUTH_IDENTITIES.ID }, true);
     public static final UniqueKey<OauthIdentitiesRecord> OAUTH_IDENTITIES_PROVIDER_PROVIDER_USER_ID_KEY = Internal.createUniqueKey(OauthIdentities.OAUTH_IDENTITIES, DSL.name("oauth_identities_provider_provider_user_id_key"), new TableField[] { OauthIdentities.OAUTH_IDENTITIES.PROVIDER, OauthIdentities.OAUTH_IDENTITIES.PROVIDER_USER_ID }, true);
     public static final UniqueKey<OutboxEventsRecord> OUTBOX_EVENTS_PKEY = Internal.createUniqueKey(OutboxEvents.OUTBOX_EVENTS, DSL.name("outbox_events_pkey"), new TableField[] { OutboxEvents.OUTBOX_EVENTS.ID }, true);
+    public static final UniqueKey<ProviderModelsRecord> PROVIDER_MODELS_PKEY = Internal.createUniqueKey(ProviderModels.PROVIDER_MODELS, DSL.name("provider_models_pkey"), new TableField[] { ProviderModels.PROVIDER_MODELS.ID }, true);
+    public static final UniqueKey<ProviderModelsRecord> PROVIDER_MODELS_PROVIDER_ID_MODEL_ID_KEY = Internal.createUniqueKey(ProviderModels.PROVIDER_MODELS, DSL.name("provider_models_provider_id_model_id_key"), new TableField[] { ProviderModels.PROVIDER_MODELS.PROVIDER_ID, ProviderModels.PROVIDER_MODELS.MODEL_ID }, true);
     public static final UniqueKey<RiskPoliciesRecord> RISK_POLICIES_PKEY = Internal.createUniqueKey(RiskPolicies.RISK_POLICIES, DSL.name("risk_policies_pkey"), new TableField[] { RiskPolicies.RISK_POLICIES.VERSION }, true);
+    public static final UniqueKey<SystemSettingsRecord> SYSTEM_SETTINGS_PKEY = Internal.createUniqueKey(SystemSettings.SYSTEM_SETTINGS, DSL.name("system_settings_pkey"), new TableField[] { SystemSettings.SYSTEM_SETTINGS.KEY }, true);
     public static final UniqueKey<ToolApprovalsRecord> TOOL_APPROVALS_PKEY = Internal.createUniqueKey(ToolApprovals.TOOL_APPROVALS, DSL.name("tool_approvals_pkey"), new TableField[] { ToolApprovals.TOOL_APPROVALS.ID }, true);
     public static final UniqueKey<ToolCallsRecord> TOOL_CALLS_PKEY = Internal.createUniqueKey(ToolCalls.TOOL_CALLS, DSL.name("tool_calls_pkey"), new TableField[] { ToolCalls.TOOL_CALLS.ID }, true);
     public static final UniqueKey<TotpRecoveryCodesRecord> TOTP_RECOVERY_CODES_PKEY = Internal.createUniqueKey(TotpRecoveryCodes.TOTP_RECOVERY_CODES, DSL.name("totp_recovery_codes_pkey"), new TableField[] { TotpRecoveryCodes.TOTP_RECOVERY_CODES.ID }, true);
@@ -157,6 +170,8 @@ public class Keys {
     // FOREIGN KEY definitions
     // -------------------------------------------------------------------------
 
+    public static final ForeignKey<AdminSessionsRecord, AdminAccountsRecord> ADMIN_SESSIONS__ADMIN_SESSIONS_ADMIN_ID_FKEY = Internal.createForeignKey(AdminSessions.ADMIN_SESSIONS, DSL.name("admin_sessions_admin_id_fkey"), new TableField[] { AdminSessions.ADMIN_SESSIONS.ADMIN_ID }, Keys.ADMIN_ACCOUNTS_PKEY, new TableField[] { AdminAccounts.ADMIN_ACCOUNTS.ID }, true, ForeignKeyRule.CASCADE, ForeignKeyRule.NO_ACTION);
+    public static final ForeignKey<AdminTotpRecoveryCodesRecord, AdminAccountsRecord> ADMIN_TOTP_RECOVERY_CODES__ADMIN_TOTP_RECOVERY_CODES_ADMIN_ID_FKEY = Internal.createForeignKey(AdminTotpRecoveryCodes.ADMIN_TOTP_RECOVERY_CODES, DSL.name("admin_totp_recovery_codes_admin_id_fkey"), new TableField[] { AdminTotpRecoveryCodes.ADMIN_TOTP_RECOVERY_CODES.ADMIN_ID }, Keys.ADMIN_ACCOUNTS_PKEY, new TableField[] { AdminAccounts.ADMIN_ACCOUNTS.ID }, true, ForeignKeyRule.CASCADE, ForeignKeyRule.NO_ACTION);
     public static final ForeignKey<AgentProgramStepsRecord, AgentRunsRecord> AGENT_PROGRAM_STEPS__AGENT_PROGRAM_STEPS_RUN_ID_FKEY = Internal.createForeignKey(AgentProgramSteps.AGENT_PROGRAM_STEPS, DSL.name("agent_program_steps_run_id_fkey"), new TableField[] { AgentProgramSteps.AGENT_PROGRAM_STEPS.RUN_ID }, Keys.AGENT_RUNS_PKEY, new TableField[] { AgentRuns.AGENT_RUNS.ID }, true, ForeignKeyRule.CASCADE, ForeignKeyRule.NO_ACTION);
     public static final ForeignKey<AgentRunsRecord, AssistantsRecord> AGENT_RUNS__AGENT_RUNS_ASSISTANT_ID_FKEY = Internal.createForeignKey(AgentRuns.AGENT_RUNS, DSL.name("agent_runs_assistant_id_fkey"), new TableField[] { AgentRuns.AGENT_RUNS.ASSISTANT_ID }, Keys.ASSISTANTS_PKEY, new TableField[] { Assistants.ASSISTANTS.ID }, true, ForeignKeyRule.CASCADE, ForeignKeyRule.NO_ACTION);
     public static final ForeignKey<AgentRunsRecord, AgentRunsRecord> AGENT_RUNS__AGENT_RUNS_PARENT_RUN_ID_FKEY = Internal.createForeignKey(AgentRuns.AGENT_RUNS, DSL.name("agent_runs_parent_run_id_fkey"), new TableField[] { AgentRuns.AGENT_RUNS.PARENT_RUN_ID }, Keys.AGENT_RUNS_PKEY, new TableField[] { AgentRuns.AGENT_RUNS.ID }, true, ForeignKeyRule.SET_NULL, ForeignKeyRule.NO_ACTION);
@@ -207,7 +222,9 @@ public class Keys {
     public static final ForeignKey<MessagesRecord, AgentRunsRecord> MESSAGES__MESSAGES_RUN_ID_FKEY = Internal.createForeignKey(Messages.MESSAGES, DSL.name("messages_run_id_fkey"), new TableField[] { Messages.MESSAGES.RUN_ID }, Keys.AGENT_RUNS_PKEY, new TableField[] { AgentRuns.AGENT_RUNS.ID }, true, ForeignKeyRule.SET_NULL, ForeignKeyRule.NO_ACTION);
     public static final ForeignKey<MessagesRecord, UserAccountsRecord> MESSAGES__MESSAGES_USER_ID_FKEY = Internal.createForeignKey(Messages.MESSAGES, DSL.name("messages_user_id_fkey"), new TableField[] { Messages.MESSAGES.USER_ID }, Keys.USER_ACCOUNTS_PKEY, new TableField[] { UserAccounts.USER_ACCOUNTS.ID }, true, ForeignKeyRule.CASCADE, ForeignKeyRule.NO_ACTION);
     public static final ForeignKey<OauthIdentitiesRecord, UserAccountsRecord> OAUTH_IDENTITIES__OAUTH_IDENTITIES_USER_ID_FKEY = Internal.createForeignKey(OauthIdentities.OAUTH_IDENTITIES, DSL.name("oauth_identities_user_id_fkey"), new TableField[] { OauthIdentities.OAUTH_IDENTITIES.USER_ID }, Keys.USER_ACCOUNTS_PKEY, new TableField[] { UserAccounts.USER_ACCOUNTS.ID }, true, ForeignKeyRule.CASCADE, ForeignKeyRule.NO_ACTION);
+    public static final ForeignKey<ProviderModelsRecord, ModelProvidersRecord> PROVIDER_MODELS__PROVIDER_MODELS_PROVIDER_ID_FKEY = Internal.createForeignKey(ProviderModels.PROVIDER_MODELS, DSL.name("provider_models_provider_id_fkey"), new TableField[] { ProviderModels.PROVIDER_MODELS.PROVIDER_ID }, Keys.MODEL_PROVIDERS_PKEY, new TableField[] { ModelProviders.MODEL_PROVIDERS.ID }, true, ForeignKeyRule.CASCADE, ForeignKeyRule.NO_ACTION);
     public static final ForeignKey<RiskPoliciesRecord, AdminAccountsRecord> RISK_POLICIES__RISK_POLICIES_CREATED_BY_FKEY = Internal.createForeignKey(RiskPolicies.RISK_POLICIES, DSL.name("risk_policies_created_by_fkey"), new TableField[] { RiskPolicies.RISK_POLICIES.CREATED_BY }, Keys.ADMIN_ACCOUNTS_PKEY, new TableField[] { AdminAccounts.ADMIN_ACCOUNTS.ID }, true, ForeignKeyRule.SET_NULL, ForeignKeyRule.NO_ACTION);
+    public static final ForeignKey<SystemSettingsRecord, AdminAccountsRecord> SYSTEM_SETTINGS__SYSTEM_SETTINGS_UPDATED_BY_FKEY = Internal.createForeignKey(SystemSettings.SYSTEM_SETTINGS, DSL.name("system_settings_updated_by_fkey"), new TableField[] { SystemSettings.SYSTEM_SETTINGS.UPDATED_BY }, Keys.ADMIN_ACCOUNTS_PKEY, new TableField[] { AdminAccounts.ADMIN_ACCOUNTS.ID }, true, ForeignKeyRule.SET_NULL, ForeignKeyRule.NO_ACTION);
     public static final ForeignKey<ToolApprovalsRecord, AssistantsRecord> TOOL_APPROVALS__TOOL_APPROVALS_ASSISTANT_ID_FKEY = Internal.createForeignKey(ToolApprovals.TOOL_APPROVALS, DSL.name("tool_approvals_assistant_id_fkey"), new TableField[] { ToolApprovals.TOOL_APPROVALS.ASSISTANT_ID }, Keys.ASSISTANTS_PKEY, new TableField[] { Assistants.ASSISTANTS.ID }, true, ForeignKeyRule.CASCADE, ForeignKeyRule.NO_ACTION);
     public static final ForeignKey<ToolApprovalsRecord, AgentRunsRecord> TOOL_APPROVALS__TOOL_APPROVALS_RUN_ID_FKEY = Internal.createForeignKey(ToolApprovals.TOOL_APPROVALS, DSL.name("tool_approvals_run_id_fkey"), new TableField[] { ToolApprovals.TOOL_APPROVALS.RUN_ID }, Keys.AGENT_RUNS_PKEY, new TableField[] { AgentRuns.AGENT_RUNS.ID }, true, ForeignKeyRule.CASCADE, ForeignKeyRule.NO_ACTION);
     public static final ForeignKey<ToolApprovalsRecord, ToolCallsRecord> TOOL_APPROVALS__TOOL_APPROVALS_TOOL_CALL_ID_FKEY = Internal.createForeignKey(ToolApprovals.TOOL_APPROVALS, DSL.name("tool_approvals_tool_call_id_fkey"), new TableField[] { ToolApprovals.TOOL_APPROVALS.TOOL_CALL_ID }, Keys.TOOL_CALLS_PKEY, new TableField[] { ToolCalls.TOOL_CALLS.ID }, true, ForeignKeyRule.CASCADE, ForeignKeyRule.NO_ACTION);

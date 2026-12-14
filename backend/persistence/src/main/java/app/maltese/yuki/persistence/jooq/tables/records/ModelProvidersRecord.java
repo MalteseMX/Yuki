@@ -9,6 +9,7 @@ import app.maltese.yuki.persistence.jooq.tables.ModelProviders;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
+import org.jooq.JSONB;
 import org.jooq.Record1;
 import org.jooq.impl.UpdatableRecordImpl;
 
@@ -203,6 +204,62 @@ public class ModelProvidersRecord extends UpdatableRecordImpl<ModelProvidersReco
         return (OffsetDateTime) get(12);
     }
 
+    /**
+     * Setter for <code>public.model_providers.category</code>.
+     */
+    public void setCategory(String value) {
+        set(13, value);
+    }
+
+    /**
+     * Getter for <code>public.model_providers.category</code>.
+     */
+    public String getCategory() {
+        return (String) get(13);
+    }
+
+    /**
+     * Setter for <code>public.model_providers.api_key_hint</code>.
+     */
+    public void setApiKeyHint(String value) {
+        set(14, value);
+    }
+
+    /**
+     * Getter for <code>public.model_providers.api_key_hint</code>.
+     */
+    public String getApiKeyHint() {
+        return (String) get(14);
+    }
+
+    /**
+     * Setter for <code>public.model_providers.extra_config</code>.
+     */
+    public void setExtraConfig(JSONB value) {
+        set(15, value);
+    }
+
+    /**
+     * Getter for <code>public.model_providers.extra_config</code>.
+     */
+    public JSONB getExtraConfig() {
+        return (JSONB) get(15);
+    }
+
+    /**
+     * Setter for <code>public.model_providers.is_default</code>.
+     */
+    public void setIsDefault(Boolean value) {
+        set(16, value);
+    }
+
+    /**
+     * Getter for <code>public.model_providers.is_default</code>.
+     */
+    public Boolean getIsDefault() {
+        return (Boolean) get(16);
+    }
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------
@@ -226,7 +283,7 @@ public class ModelProvidersRecord extends UpdatableRecordImpl<ModelProvidersReco
     /**
      * Create a detached, initialised ModelProvidersRecord
      */
-    public ModelProvidersRecord(UUID id, String name, String protocol, String baseUrl, String apiKeyEnc, String keyVersion, Integer weight, Integer priority, Boolean enabled, Integer rpmLimit, Long tpmLimit, OffsetDateTime createdAt, OffsetDateTime updatedAt) {
+    public ModelProvidersRecord(UUID id, String name, String protocol, String baseUrl, String apiKeyEnc, String keyVersion, Integer weight, Integer priority, Boolean enabled, Integer rpmLimit, Long tpmLimit, OffsetDateTime createdAt, OffsetDateTime updatedAt, String category, String apiKeyHint, JSONB extraConfig, Boolean isDefault) {
         super(ModelProviders.MODEL_PROVIDERS);
 
         setId(id);
@@ -242,6 +299,10 @@ public class ModelProvidersRecord extends UpdatableRecordImpl<ModelProvidersReco
         setTpmLimit(tpmLimit);
         setCreatedAt(createdAt);
         setUpdatedAt(updatedAt);
+        setCategory(category);
+        setApiKeyHint(apiKeyHint);
+        setExtraConfig(extraConfig);
+        setIsDefault(isDefault);
         resetTouchedOnNotNull();
     }
 }

@@ -147,6 +147,34 @@ public class AdminAccountsRecord extends UpdatableRecordImpl<AdminAccountsRecord
         return (OffsetDateTime) get(8);
     }
 
+    /**
+     * Setter for <code>public.admin_accounts.totp_enabled</code>.
+     */
+    public void setTotpEnabled(Boolean value) {
+        set(9, value);
+    }
+
+    /**
+     * Getter for <code>public.admin_accounts.totp_enabled</code>.
+     */
+    public Boolean getTotpEnabled() {
+        return (Boolean) get(9);
+    }
+
+    /**
+     * Setter for <code>public.admin_accounts.totp_pending_secret_enc</code>.
+     */
+    public void setTotpPendingSecretEnc(String value) {
+        set(10, value);
+    }
+
+    /**
+     * Getter for <code>public.admin_accounts.totp_pending_secret_enc</code>.
+     */
+    public String getTotpPendingSecretEnc() {
+        return (String) get(10);
+    }
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------
@@ -170,7 +198,7 @@ public class AdminAccountsRecord extends UpdatableRecordImpl<AdminAccountsRecord
     /**
      * Create a detached, initialised AdminAccountsRecord
      */
-    public AdminAccountsRecord(UUID id, String email, String passwordHash, String displayName, String role, String status, String totpSecretEnc, OffsetDateTime createdAt, OffsetDateTime updatedAt) {
+    public AdminAccountsRecord(UUID id, String email, String passwordHash, String displayName, String role, String status, String totpSecretEnc, OffsetDateTime createdAt, OffsetDateTime updatedAt, Boolean totpEnabled, String totpPendingSecretEnc) {
         super(AdminAccounts.ADMIN_ACCOUNTS);
 
         setId(id);
@@ -182,6 +210,8 @@ public class AdminAccountsRecord extends UpdatableRecordImpl<AdminAccountsRecord
         setTotpSecretEnc(totpSecretEnc);
         setCreatedAt(createdAt);
         setUpdatedAt(updatedAt);
+        setTotpEnabled(totpEnabled);
+        setTotpPendingSecretEnc(totpPendingSecretEnc);
         resetTouchedOnNotNull();
     }
 }

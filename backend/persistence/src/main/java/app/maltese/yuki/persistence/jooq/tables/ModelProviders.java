@@ -4,8 +4,10 @@
 package app.maltese.yuki.persistence.jooq.tables;
 
 
+import app.maltese.yuki.persistence.jooq.Indexes;
 import app.maltese.yuki.persistence.jooq.Keys;
 import app.maltese.yuki.persistence.jooq.Public;
+import app.maltese.yuki.persistence.jooq.tables.ProviderModels.ProviderModelsPath;
 import app.maltese.yuki.persistence.jooq.tables.records.ModelProvidersRecord;
 
 import java.time.OffsetDateTime;
@@ -17,9 +19,15 @@ import java.util.UUID;
 import org.jooq.Check;
 import org.jooq.Condition;
 import org.jooq.Field;
+import org.jooq.ForeignKey;
+import org.jooq.Index;
+import org.jooq.InverseForeignKey;
+import org.jooq.JSONB;
 import org.jooq.Name;
+import org.jooq.Path;
 import org.jooq.PlainSQL;
 import org.jooq.QueryPart;
+import org.jooq.Record;
 import org.jooq.SQL;
 import org.jooq.Schema;
 import org.jooq.Stringly;
@@ -78,7 +86,7 @@ public class ModelProviders extends TableImpl<ModelProvidersRecord> {
     /**
      * The column <code>public.model_providers.api_key_enc</code>.
      */
-    public final TableField<ModelProvidersRecord, String> API_KEY_ENC = createField(DSL.name("api_key_enc"), SQLDataType.CLOB.nullable(false), this, "");
+    public final TableField<ModelProvidersRecord, String> API_KEY_ENC = createField(DSL.name("api_key_enc"), SQLDataType.CLOB.nullable(false).defaultValue(DSL.field(DSL.raw("''::text"), SQLDataType.CLOB)), this, "");
 
     /**
      * The column <code>public.model_providers.key_version</code>.
@@ -120,6 +128,26 @@ public class ModelProviders extends TableImpl<ModelProvidersRecord> {
      */
     public final TableField<ModelProvidersRecord, OffsetDateTime> UPDATED_AT = createField(DSL.name("updated_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6).nullable(false).defaultValue(DSL.field(DSL.raw("now()"), SQLDataType.TIMESTAMPWITHTIMEZONE)), this, "");
 
+    /**
+     * The column <code>public.model_providers.category</code>.
+     */
+    public final TableField<ModelProvidersRecord, String> CATEGORY = createField(DSL.name("category"), SQLDataType.CLOB.nullable(false).defaultValue(DSL.field(DSL.raw("'llm'::text"), SQLDataType.CLOB)), this, "");
+
+    /**
+     * The column <code>public.model_providers.api_key_hint</code>.
+     */
+    public final TableField<ModelProvidersRecord, String> API_KEY_HINT = createField(DSL.name("api_key_hint"), SQLDataType.CLOB.nullable(false).defaultValue(DSL.field(DSL.raw("''::text"), SQLDataType.CLOB)), this, "");
+
+    /**
+     * The column <code>public.model_providers.extra_config</code>.
+     */
+    public final TableField<ModelProvidersRecord, JSONB> EXTRA_CONFIG = createField(DSL.name("extra_config"), SQLDataType.JSONB.nullable(false).defaultValue(DSL.field(DSL.raw("'{}'::jsonb"), SQLDataType.JSONB)), this, "");
+
+    /**
+     * The column <code>public.model_providers.is_default</code>.
+     */
+    public final TableField<ModelProvidersRecord, Boolean> IS_DEFAULT = createField(DSL.name("is_default"), SQLDataType.BOOLEAN.nullable(false).defaultValue(DSL.field(DSL.raw("false"), SQLDataType.BOOLEAN)), this, "");
+
     private ModelProviders(Name alias, Table<ModelProvidersRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }
@@ -149,9 +177,47 @@ public class ModelProviders extends TableImpl<ModelProvidersRecord> {
         this(DSL.name("model_providers"), null);
     }
 
+    public <O extends Record> ModelProviders(Table<O> path, ForeignKey<O, ModelProvidersRecord> childPath, InverseForeignKey<O, ModelProvidersRecord> parentPath) {
+        super(path, childPath, parentPath, MODEL_PROVIDERS);
+    }
+
+    /**
+     * A subtype implementing {@link Path} for simplified path-based joins.
+     */
+    public static class ModelProvidersPath extends ModelProviders implements Path<ModelProvidersRecord> {
+
+        private static final long serialVersionUID = 1L;
+        public <O extends Record> ModelProvidersPath(Table<O> path, ForeignKey<O, ModelProvidersRecord> childPath, InverseForeignKey<O, ModelProvidersRecord> parentPath) {
+            super(path, childPath, parentPath);
+        }
+        private ModelProvidersPath(Name alias, Table<ModelProvidersRecord> aliased) {
+            super(alias, aliased);
+        }
+
+        @Override
+        public ModelProvidersPath as(String alias) {
+            return new ModelProvidersPath(DSL.name(alias), this);
+        }
+
+        @Override
+        public ModelProvidersPath as(Name alias) {
+            return new ModelProvidersPath(alias, this);
+        }
+
+        @Override
+        public ModelProvidersPath as(Table<?> alias) {
+            return new ModelProvidersPath(alias.getQualifiedName(), this);
+        }
+    }
+
     @Override
     public Schema getSchema() {
         return aliased() ? null : Public.PUBLIC;
+    }
+
+    @Override
+    public List<Index> getIndexes() {
+        return Arrays.asList(Indexes.IDX_MODEL_PROVIDERS_CATEGORY_ENABLED, Indexes.IDX_MODEL_PROVIDERS_SINGLE_DEFAULT_PER_CATEGORY);
     }
 
     @Override
@@ -164,10 +230,24 @@ public class ModelProviders extends TableImpl<ModelProvidersRecord> {
         return Arrays.asList(Keys.MODEL_PROVIDERS_NAME_KEY);
     }
 
+    private transient ProviderModelsPath _providerModels;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.provider_models</code> table
+     */
+    public ProviderModelsPath providerModels() {
+        if (_providerModels == null)
+            _providerModels = new ProviderModelsPath(this, null, Keys.PROVIDER_MODELS__PROVIDER_MODELS_PROVIDER_ID_FKEY.getInverseKey());
+
+        return _providerModels;
+    }
+
     @Override
     public List<Check<ModelProvidersRecord>> getChecks() {
         return Arrays.asList(
-            Internal.createCheck(this, DSL.name("model_providers_protocol_check"), "((protocol = 'openai_responses'::text))", true),
+            Internal.createCheck(this, DSL.name("model_providers_category_check"), "((category = ANY (ARRAY['llm'::text, 'search'::text])))", true),
+            Internal.createCheck(this, DSL.name("model_providers_protocol_check"), "((protocol = ANY (ARRAY['openai_responses'::text, 'tavily'::text])))", true),
             Internal.createCheck(this, DSL.name("model_providers_rpm_limit_check"), "((rpm_limit >= 0))", true),
             Internal.createCheck(this, DSL.name("model_providers_tpm_limit_check"), "((tpm_limit >= 0))", true),
             Internal.createCheck(this, DSL.name("model_providers_weight_check"), "((weight > 0))", true)

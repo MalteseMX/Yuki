@@ -5,6 +5,8 @@ package app.maltese.yuki.persistence.jooq;
 
 
 import app.maltese.yuki.persistence.jooq.tables.AdminAccounts;
+import app.maltese.yuki.persistence.jooq.tables.AdminSessions;
+import app.maltese.yuki.persistence.jooq.tables.AdminTotpRecoveryCodes;
 import app.maltese.yuki.persistence.jooq.tables.AgentProgramSteps;
 import app.maltese.yuki.persistence.jooq.tables.AgentRuns;
 import app.maltese.yuki.persistence.jooq.tables.AssistantSchedules;
@@ -33,7 +35,9 @@ import app.maltese.yuki.persistence.jooq.tables.ModelPrices;
 import app.maltese.yuki.persistence.jooq.tables.ModelProviders;
 import app.maltese.yuki.persistence.jooq.tables.OauthIdentities;
 import app.maltese.yuki.persistence.jooq.tables.OutboxEvents;
+import app.maltese.yuki.persistence.jooq.tables.ProviderModels;
 import app.maltese.yuki.persistence.jooq.tables.RiskPolicies;
+import app.maltese.yuki.persistence.jooq.tables.SystemSettings;
 import app.maltese.yuki.persistence.jooq.tables.ToolApprovals;
 import app.maltese.yuki.persistence.jooq.tables.ToolCalls;
 import app.maltese.yuki.persistence.jooq.tables.TotpRecoveryCodes;
@@ -68,6 +72,16 @@ public class Public extends SchemaImpl {
      * The table <code>public.admin_accounts</code>.
      */
     public final AdminAccounts ADMIN_ACCOUNTS = AdminAccounts.ADMIN_ACCOUNTS;
+
+    /**
+     * The table <code>public.admin_sessions</code>.
+     */
+    public final AdminSessions ADMIN_SESSIONS = AdminSessions.ADMIN_SESSIONS;
+
+    /**
+     * The table <code>public.admin_totp_recovery_codes</code>.
+     */
+    public final AdminTotpRecoveryCodes ADMIN_TOTP_RECOVERY_CODES = AdminTotpRecoveryCodes.ADMIN_TOTP_RECOVERY_CODES;
 
     /**
      * The table <code>public.agent_program_steps</code>.
@@ -210,9 +224,19 @@ public class Public extends SchemaImpl {
     public final OutboxEvents OUTBOX_EVENTS = OutboxEvents.OUTBOX_EVENTS;
 
     /**
+     * The table <code>public.provider_models</code>.
+     */
+    public final ProviderModels PROVIDER_MODELS = ProviderModels.PROVIDER_MODELS;
+
+    /**
      * The table <code>public.risk_policies</code>.
      */
     public final RiskPolicies RISK_POLICIES = RiskPolicies.RISK_POLICIES;
+
+    /**
+     * The table <code>public.system_settings</code>.
+     */
+    public final SystemSettings SYSTEM_SETTINGS = SystemSettings.SYSTEM_SETTINGS;
 
     /**
      * The table <code>public.tool_approvals</code>.
@@ -266,6 +290,8 @@ public class Public extends SchemaImpl {
     public final List<Table<?>> getTables() {
         return Arrays.asList(
             AdminAccounts.ADMIN_ACCOUNTS,
+            AdminSessions.ADMIN_SESSIONS,
+            AdminTotpRecoveryCodes.ADMIN_TOTP_RECOVERY_CODES,
             AgentProgramSteps.AGENT_PROGRAM_STEPS,
             AgentRuns.AGENT_RUNS,
             AssistantSchedules.ASSISTANT_SCHEDULES,
@@ -294,7 +320,9 @@ public class Public extends SchemaImpl {
             ModelProviders.MODEL_PROVIDERS,
             OauthIdentities.OAUTH_IDENTITIES,
             OutboxEvents.OUTBOX_EVENTS,
+            ProviderModels.PROVIDER_MODELS,
             RiskPolicies.RISK_POLICIES,
+            SystemSettings.SYSTEM_SETTINGS,
             ToolApprovals.TOOL_APPROVALS,
             ToolCalls.TOOL_CALLS,
             TotpRecoveryCodes.TOTP_RECOVERY_CODES,
