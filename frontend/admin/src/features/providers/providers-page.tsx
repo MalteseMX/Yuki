@@ -68,6 +68,7 @@ import type {
 
 interface ProviderFormState {
   category: ProviderCategory
+  protocol: string
   name: string
   baseUrl: string
   apiKey: string
@@ -85,6 +86,7 @@ interface ProviderFormState {
 function emptyProviderForm(category: ProviderCategory, isFirst: boolean): ProviderFormState {
   return {
     category,
+    protocol: category === 'search' ? 'tavily' : 'openai_responses',
     name: '',
     baseUrl: category === 'llm' ? 'https://api.openai.com/v1' : 'https://api.tavily.com',
     apiKey: '',
@@ -202,10 +204,11 @@ export function ProvidersPage() {
 
   const createProviderMutation = useMutation({
     mutationFn: adminApi.createProvider,
-    onSuccess: () => {
+    onSuccess: (created) => {
       toast.success('服务商已添加并实时生效')
       setProviderDialogOpen(false)
       setEditingProvider(null)
+      setTab(created.category === 'search' ? 'search' : 'llm')
       invalidateCatalog()
     },
     onError: (err) => toast.error(getErrorMessage(err)),
@@ -304,6 +307,7 @@ export function ProvidersPage() {
     const extra = provider.extraConfig ?? {}
     setProviderForm({
       category: provider.category === 'search' ? 'search' : 'llm',
+      protocol: provider.protocol || (provider.category === 'search' ? 'tavily' : 'openai_responses'),
       name: provider.name,
       baseUrl: provider.baseUrl,
       apiKey: '',
@@ -320,6 +324,36 @@ export function ProvidersPage() {
       enabled: provider.enabled,
     })
     setProviderDialogOpen(true)
+  }
+
+  const handleCategoryChange = (nextCategory: ProviderCategory) => {
+    setProviderForm((s) => {
+      const nextProtocol = nextCategory === 'search' ? 'tavily' : 'openai_responses'
+      const isDefaultUrl =
+        !s.baseUrl.trim() ||
+        s.baseUrl.trim() === 'https://api.openai.com/v1' ||
+        s.baseUrl.trim() === 'https://api.tavily.com'
+      const nextBaseUrl = isDefaultUrl
+        ? nextCategory === 'search'
+          ? 'https://api.tavily.com'
+          : 'https://api.openai.com/v1'
+        : s.baseUrl
+      const nextTimeout =
+        s.timeoutSeconds === '600' || s.timeoutSeconds === '30' || !s.timeoutSeconds
+          ? nextCategory === 'search'
+            ? '30'
+            : '600'
+          : s.timeoutSeconds
+      const count = nextCategory === 'llm' ? llmProviders.length : searchProviders.length
+      return {
+        ...s,
+        category: nextCategory,
+        protocol: nextProtocol,
+        baseUrl: nextBaseUrl,
+        timeoutSeconds: nextTimeout,
+        isDefault: count === 0,
+      }
+    })
   }
 
   const handleSaveProvider = (e: FormEvent<HTMLFormElement>) => {
@@ -366,7 +400,7 @@ export function ProvidersPage() {
     createProviderMutation.mutate({
       name: providerForm.name.trim(),
       category: providerForm.category,
-      protocol: providerForm.category === 'search' ? 'tavily' : 'openai_responses',
+      protocol: providerForm.protocol || (providerForm.category === 'search' ? 'tavily' : 'openai_responses'),
       baseUrl: providerForm.baseUrl.trim(),
       ...(providerForm.apiKey.trim() ? { apiKey: providerForm.apiKey.trim() } : {}),
       weight,
@@ -1059,14 +1093,52 @@ export function ProvidersPage() {
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>
-              {editingProvider
-                ? `编辑${providerForm.category === 'search' ? '搜索服务' : '大模型服务商'} · ${editingProvider.name}`
-                : providerForm.category === 'search'
-                  ? '新增联网搜索服务（Tavily）'
-                  : '新增大模型服务商'}
+              {editingProvider ? `编辑服务商 · ${editingProvider.name}` : '新增服务商'}
             </DialogTitle>
           </DialogHeader>
           <form onSubmit={handleSaveProvider} className="space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label>服务商类型</Label>
+                <Select
+                  value={providerForm.category}
+                  disabled={Boolean(editingProvider)}
+                  onValueChange={(v) => {
+                    if (v) handleCategoryChange(v as ProviderCategory)
+                  }}
+                >
+                  <SelectTrigger className="cursor-pointer">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="llm">大模型服务商</SelectItem>
+                    <SelectItem value="search">联网搜索服务</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>接入协议</Label>
+                <Select
+                  value={providerForm.protocol}
+                  disabled={Boolean(editingProvider)}
+                  onValueChange={(v) => {
+                    if (v) setProviderForm((s) => ({ ...s, protocol: v }))
+                  }}
+                >
+                  <SelectTrigger className="cursor-pointer">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {providerForm.category === 'search' ? (
+                      <SelectItem value="tavily">Tavily 联网搜索</SelectItem>
+                    ) : (
+                      <SelectItem value="openai_responses">OpenAI 兼容接口</SelectItem>
+                    )}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
             <div className="space-y-1.5">
               <Label htmlFor="provider-name">服务名称</Label>
               <Input
