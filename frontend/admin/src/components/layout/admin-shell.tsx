@@ -3,14 +3,20 @@ import type { ReactNode } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import {
   Activity,
+  Bot,
   ChevronUp,
   Cpu,
   FileSearch,
   LogOut,
   Monitor,
   Moon,
+  PlayCircle,
   ShieldAlert,
   Sun,
+  Users,
+  Wallet,
+  Webhook,
+  Wrench,
 } from 'lucide-react'
 import { ConfirmDialog } from '@/components/common/confirm-dialog'
 import { Button } from '@/components/ui/button'
@@ -42,12 +48,16 @@ import { useAuth } from '@/stores/auth-context'
 import { useTheme } from '@/stores/theme-context'
 import type { ThemeMode } from '@/stores/theme-context'
 
+type NavGroup = '概览' | '账号与资产' | '助手与运行' | '安全与配置'
+
 interface NavItem {
   path: string
   label: string
-  group: '概览' | '安全与配置'
+  group: NavGroup
   icon: ReactNode
 }
+
+const NAV_GROUPS: NavGroup[] = ['概览', '账号与资产', '助手与运行', '安全与配置']
 
 const NAV_ITEMS: NavItem[] = [
   {
@@ -55,6 +65,42 @@ const NAV_ITEMS: NavItem[] = [
     label: '运营总览',
     group: '概览',
     icon: <Activity />,
+  },
+  {
+    path: '/users',
+    label: '用户管理',
+    group: '账号与资产',
+    icon: <Users />,
+  },
+  {
+    path: '/credits',
+    label: '额度管理',
+    group: '账号与资产',
+    icon: <Wallet />,
+  },
+  {
+    path: '/templates',
+    label: '助手模板',
+    group: '助手与运行',
+    icon: <Bot />,
+  },
+  {
+    path: '/runs',
+    label: '运行记录',
+    group: '助手与运行',
+    icon: <PlayCircle />,
+  },
+  {
+    path: '/tool-calls',
+    label: '工具审核',
+    group: '助手与运行',
+    icon: <Wrench />,
+  },
+  {
+    path: '/webhooks',
+    label: '入站触发器',
+    group: '助手与运行',
+    icon: <Webhook />,
   },
   {
     path: '/providers',
@@ -96,9 +142,6 @@ export function AdminShell() {
         : location.pathname.startsWith(item.path),
     ) ?? NAV_ITEMS[0]
 
-  const overviewItems = NAV_ITEMS.filter((i) => i.group === '概览')
-  const configItems = NAV_ITEMS.filter((i) => i.group === '安全与配置')
-
   const handleLogout = () => {
     setLogoutOpen(false)
     logout()
@@ -131,45 +174,36 @@ export function AdminShell() {
         </SidebarHeader>
 
         <SidebarContent>
-          <SidebarGroup>
-            <SidebarGroupLabel>概览</SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                {overviewItems.map((item) => (
-                  <SidebarMenuItem key={item.path}>
-                    <SidebarMenuButton
-                      isActive={location.pathname === item.path}
-                      tooltip={item.label}
-                      render={<Link to={item.path} />}
-                    >
-                      {item.icon}
-                      <span>{item.label}</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                ))}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-
-          <SidebarGroup>
-            <SidebarGroupLabel>安全与配置</SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                {configItems.map((item) => (
-                  <SidebarMenuItem key={item.path}>
-                    <SidebarMenuButton
-                      isActive={location.pathname.startsWith(item.path)}
-                      tooltip={item.label}
-                      render={<Link to={item.path} />}
-                    >
-                      {item.icon}
-                      <span>{item.label}</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                ))}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
+          {NAV_GROUPS.map((group) => {
+            const items = NAV_ITEMS.filter((i) => i.group === group)
+            return (
+              <SidebarGroup key={group}>
+                <SidebarGroupLabel>{group}</SidebarGroupLabel>
+                <SidebarGroupContent>
+                  <SidebarMenu>
+                    {items.map((item) => {
+                      const active =
+                        item.path === '/'
+                          ? location.pathname === '/'
+                          : location.pathname.startsWith(item.path)
+                      return (
+                        <SidebarMenuItem key={item.path}>
+                          <SidebarMenuButton
+                            isActive={active}
+                            tooltip={item.label}
+                            render={<Link to={item.path} />}
+                          >
+                            {item.icon}
+                            <span>{item.label}</span>
+                          </SidebarMenuButton>
+                        </SidebarMenuItem>
+                      )
+                    })}
+                  </SidebarMenu>
+                </SidebarGroupContent>
+              </SidebarGroup>
+            )
+          })}
         </SidebarContent>
 
         <SidebarFooter>
@@ -245,7 +279,13 @@ export function AdminShell() {
                 setTheme(theme === 'light' ? 'dark' : theme === 'dark' ? 'system' : 'light')
               }
             >
-              {theme === 'dark' ? <Moon className="size-3.5" /> : theme === 'light' ? <Sun className="size-3.5" /> : <Monitor className="size-3.5" />}
+              {theme === 'dark' ? (
+                <Moon className="size-3.5" />
+              ) : theme === 'light' ? (
+                <Sun className="size-3.5" />
+              ) : (
+                <Monitor className="size-3.5" />
+              )}
               <span className="hidden sm:inline">{THEME_LABELS[theme]}</span>
             </Button>
           </div>

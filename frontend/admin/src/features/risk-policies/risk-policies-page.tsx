@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ArrowDown,
   ArrowUp,
+  History,
   Loader2,
   Pencil,
   Plus,
@@ -34,6 +35,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   Table,
@@ -53,7 +61,7 @@ import {
   formatToolPattern,
   toneBadgeClass,
 } from '@/lib/formatters/labels'
-import type { RiskRule, RiskRuleAction } from '@/lib/types/admin'
+import type { RiskPolicyView, RiskRule, RiskRuleAction } from '@/lib/types/admin'
 
 interface RuleDraft {
   id: string
@@ -120,10 +128,17 @@ export function RiskPoliciesPage() {
   const [ruleDraft, setRuleDraft] = useState<RuleDraft>(createEmptyDraft)
   const [publishDialogOpen, setPublishDialogOpen] = useState(false)
   const [publishNote, setPublishNote] = useState('')
+  const [historyOpen, setHistoryOpen] = useState(false)
 
   const { data, isLoading } = useQuery({
     queryKey: ['admin', 'risk-policy'],
     queryFn: () => adminApi.getActiveRiskPolicy(),
+  })
+
+  const historyQuery = useQuery({
+    queryKey: ['admin', 'risk-policy', 'history'],
+    queryFn: () => adminApi.listRiskPolicyHistory(20),
+    enabled: historyOpen,
   })
 
   const serverRules = data?.spec?.rules ?? []
@@ -169,6 +184,13 @@ export function RiskPoliciesPage() {
   const handleDeleteRule = (index: number) => {
     const next = rules.filter((_, idx) => idx !== index)
     setDraftRules(next)
+  }
+
+  const handleLoadVersion = (version: RiskPolicyView) => {
+    setDraftRules(version.spec?.rules ?? [])
+    setPublishNote(`基于 v${version.version} 回滚调整`)
+    setHistoryOpen(false)
+    toast.success(`已将 v${version.version} 规则载入草稿，确认后点击「发布策略」生效`)
   }
 
   const effectiveToolPattern =
@@ -223,13 +245,15 @@ export function RiskPoliciesPage() {
     publishMutation.mutate({ nextRules: rules, note: publishNote.trim() })
   }
 
+  const historyItems = historyQuery.data?.items ?? []
+
   return (
     <div className="mx-auto max-w-7xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
           <h2 className="text-lg font-semibold tracking-tight">风控策略</h2>
           <Badge variant="outline" className={toneBadgeClass(isDirty ? 'warning' : 'success')}>
-            {isDirty ? '有未发布修改' : '当前生效'}
+            {isDirty ? '有未发布修改' : data?.version ? `v${data.version} 生效中` : '当前生效'}
           </Badge>
           {data?.createdAt ? (
             <span className="text-xs tabular-nums text-muted-foreground">
@@ -239,6 +263,10 @@ export function RiskPoliciesPage() {
         </div>
 
         <div className="flex items-center gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={() => setHistoryOpen(true)}>
+            <History className="size-3.5" />
+            历史版本
+          </Button>
           {isDirty ? (
             <Button
               type="button"
@@ -383,6 +411,71 @@ export function RiskPoliciesPage() {
         </CardContent>
       </Card>
 
+      <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
+        <SheetContent className="flex flex-col sm:max-w-lg">
+          <SheetHeader>
+            <SheetTitle>策略历史版本</SheetTitle>
+            <SheetDescription>
+              查看历史发布记录，可将任意版本载入当前草稿进行对比或回滚发布。
+            </SheetDescription>
+          </SheetHeader>
+
+          <div className="flex-1 space-y-3 overflow-y-auto px-4 py-2">
+            {historyQuery.isLoading ? (
+              <div className="space-y-3">
+                <Skeleton className="h-20 w-full rounded-xl" />
+                <Skeleton className="h-20 w-full rounded-xl" />
+              </div>
+            ) : historyItems.length === 0 ? (
+              <EmptyState icon={<History className="size-5" />} title="暂无历史策略版本" />
+            ) : (
+              historyItems.map((item) => {
+                const count = item.spec?.rules?.length ?? 0
+                return (
+                  <div
+                    key={item.version}
+                    className="space-y-2 rounded-xl border border-border/70 p-3.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold tabular-nums">v{item.version}</span>
+                        {item.active ? (
+                          <Badge variant="outline" className={toneBadgeClass('success')}>
+                            当前生效
+                          </Badge>
+                        ) : null}
+                        <Badge variant="secondary" className="tabular-nums">
+                          {count} 条规则
+                        </Badge>
+                      </div>
+                      <span className="text-xs text-muted-foreground tabular-nums">
+                        {formatDateTime(item.createdAt)}
+                      </span>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {item.note || '未填写变更备注'}
+                    </p>
+                    {!item.active ? (
+                      <div className="pt-1">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          onClick={() => handleLoadVersion(item)}
+                        >
+                          <RotateCcw className="size-3" />
+                          以此版本为基础编辑
+                        </Button>
+                      </div>
+                    ) : null}
+                  </div>
+                )
+              })
+            )}
+          </div>
+        </SheetContent>
+      </Sheet>
+
       <Dialog open={ruleDialogOpen} onOpenChange={setRuleDialogOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
@@ -399,7 +492,7 @@ export function RiskPoliciesPage() {
                   }
                 }}
               >
-                <SelectTrigger className="w-full">
+                <SelectTrigger className="w-full cursor-pointer">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -422,7 +515,7 @@ export function RiskPoliciesPage() {
                   }
                 }}
               >
-                <SelectTrigger className="w-full">
+                <SelectTrigger className="w-full cursor-pointer">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

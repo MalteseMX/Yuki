@@ -13,6 +13,24 @@ import { ThemeProvider, useTheme } from '@/stores/theme-context'
 const OverviewPage = lazy(() =>
   import('@/features/overview/overview-page').then((m) => ({ default: m.OverviewPage })),
 )
+const UsersPage = lazy(() =>
+  import('@/features/users/users-page').then((m) => ({ default: m.UsersPage })),
+)
+const CreditsPage = lazy(() =>
+  import('@/features/credits/credits-page').then((m) => ({ default: m.CreditsPage })),
+)
+const TemplatesPage = lazy(() =>
+  import('@/features/templates/templates-page').then((m) => ({ default: m.TemplatesPage })),
+)
+const RunsPage = lazy(() =>
+  import('@/features/runs/runs-page').then((m) => ({ default: m.RunsPage })),
+)
+const ToolCallsPage = lazy(() =>
+  import('@/features/tool-calls/tool-calls-page').then((m) => ({ default: m.ToolCallsPage })),
+)
+const WebhooksPage = lazy(() =>
+  import('@/features/webhooks/webhooks-page').then((m) => ({ default: m.WebhooksPage })),
+)
 const ProvidersPage = lazy(() =>
   import('@/features/providers/providers-page').then((m) => ({ default: m.ProvidersPage })),
 )
@@ -85,6 +103,54 @@ function AdminAppContent() {
               element={
                 <Suspense fallback={<PageFallback />}>
                   <OverviewPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/users"
+              element={
+                <Suspense fallback={<PageFallback />}>
+                  <UsersPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/credits"
+              element={
+                <Suspense fallback={<PageFallback />}>
+                  <CreditsPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/templates"
+              element={
+                <Suspense fallback={<PageFallback />}>
+                  <TemplatesPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/runs"
+              element={
+                <Suspense fallback={<PageFallback />}>
+                  <RunsPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/tool-calls"
+              element={
+                <Suspense fallback={<PageFallback />}>
+                  <ToolCallsPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/webhooks"
+              element={
+                <Suspense fallback={<PageFallback />}>
+                  <WebhooksPage />
                 </Suspense>
               }
             />
