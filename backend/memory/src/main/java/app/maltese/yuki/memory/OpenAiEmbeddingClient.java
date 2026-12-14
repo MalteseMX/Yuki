@@ -14,19 +14,31 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 /**
  * Embedding client backed by the official OpenAI Java SDK ({@code com.openai:openai-java})
- * with SHA-256 vector caching.
+ * with SHA-256 vector caching and optional dynamic provider/model hot-reloading.
  */
 public final class OpenAiEmbeddingClient implements EmbeddingPort, AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(OpenAiEmbeddingClient.class);
 
-    private final OpenAIClient client;
-    private final String model;
-    private final int dimensions;
+    public record EmbeddingConfig(String baseUrl, String apiKey, String model, int dimensions) {
+        public EmbeddingConfig {
+            baseUrl = baseUrl == null ? "" : baseUrl.trim();
+            apiKey = apiKey == null ? "" : apiKey.trim();
+            model = (model == null || model.isBlank()) ? "text-embedding-3-small" : model.trim();
+            dimensions = dimensions > 0 ? dimensions : 1536;
+        }
+    }
+
+    private final OpenAIClient fixedClient;
+    private final Supplier<EmbeddingConfig> configSupplier;
     private final EmbeddingCachePort cache;
+
+    private volatile String cachedClientKey;
+    private volatile OpenAIClient dynamicClient;
 
     public OpenAiEmbeddingClient(
             String baseUrl,
@@ -34,40 +46,45 @@ public final class OpenAiEmbeddingClient implements EmbeddingPort, AutoCloseable
             String model,
             int dimensions,
             EmbeddingCachePort cache) {
-        OpenAIOkHttpClient.Builder builder = OpenAIOkHttpClient.builder()
-                .apiKey(apiKey);
-        if (baseUrl != null && !baseUrl.isBlank()) {
-            builder.baseUrl(baseUrl.trim());
-        }
-        this.client = builder.build();
-        this.model = (model == null || model.isBlank()) ? "text-embedding-3-small" : model.trim();
-        this.dimensions = dimensions > 0 ? dimensions : 1536;
+        this(() -> new EmbeddingConfig(baseUrl, apiKey, model, dimensions), cache);
+    }
+
+    public OpenAiEmbeddingClient(Supplier<EmbeddingConfig> configSupplier, EmbeddingCachePort cache) {
+        this.fixedClient = null;
+        this.configSupplier = configSupplier;
         this.cache = cache == null ? EmbeddingCachePort.noop() : cache;
     }
 
     public OpenAiEmbeddingClient(OpenAIClient client, String model, int dimensions, EmbeddingCachePort cache) {
-        this.client = client;
-        this.model = (model == null || model.isBlank()) ? "text-embedding-3-small" : model.trim();
-        this.dimensions = dimensions > 0 ? dimensions : 1536;
+        this.fixedClient = client;
+        this.configSupplier = () -> new EmbeddingConfig("", "fixed", model, dimensions);
         this.cache = cache == null ? EmbeddingCachePort.noop() : cache;
     }
 
     @Override
     public Optional<float[]> embed(String text) {
-        if (text == null || text.isBlank() || client == null) {
+        if (text == null || text.isBlank()) {
+            return Optional.empty();
+        }
+        EmbeddingConfig cfg = configSupplier == null ? null : configSupplier.get();
+        if (cfg == null) {
+            return Optional.empty();
+        }
+        OpenAIClient client = resolveClient(cfg);
+        if (client == null) {
             return Optional.empty();
         }
         String normalized = text.trim();
-        String cacheKey = sha256Hex(model + ":" + dimensions + ":" + normalized);
+        String cacheKey = sha256Hex(cfg.model() + ":" + cfg.dimensions() + ":" + normalized);
         Optional<float[]> cached = cache.get(cacheKey);
         if (cached.isPresent()) {
             return cached;
         }
         try {
             EmbeddingCreateParams params = EmbeddingCreateParams.builder()
-                    .model(model)
+                    .model(cfg.model())
                     .input(normalized)
-                    .dimensions(dimensions)
+                    .dimensions(cfg.dimensions())
                     .build();
             CreateEmbeddingResponse response = client.embeddings().create(params);
             if (response.data().isEmpty()) {
@@ -86,10 +103,46 @@ public final class OpenAiEmbeddingClient implements EmbeddingPort, AutoCloseable
         }
     }
 
+    private OpenAIClient resolveClient(EmbeddingConfig cfg) {
+        if (fixedClient != null) {
+            return fixedClient;
+        }
+        if (cfg.apiKey().isBlank()) {
+            return null;
+        }
+        String key = cfg.baseUrl() + "|" + cfg.apiKey();
+        if (key.equals(cachedClientKey) && dynamicClient != null) {
+            return dynamicClient;
+        }
+        synchronized (this) {
+            if (key.equals(cachedClientKey) && dynamicClient != null) {
+                return dynamicClient;
+            }
+            OpenAIClient old = dynamicClient;
+            OpenAIOkHttpClient.Builder builder = OpenAIOkHttpClient.builder().apiKey(cfg.apiKey());
+            if (!cfg.baseUrl().isBlank()) {
+                builder.baseUrl(cfg.baseUrl());
+            }
+            dynamicClient = builder.build();
+            cachedClientKey = key;
+            if (old != null) {
+                try {
+                    old.close();
+                } catch (RuntimeException ignored) {
+                }
+            }
+            return dynamicClient;
+        }
+    }
+
     @Override
     public void close() {
-        if (client != null) {
-            client.close();
+        if (fixedClient != null) {
+            fixedClient.close();
+        }
+        OpenAIClient dyn = dynamicClient;
+        if (dyn != null) {
+            dyn.close();
         }
     }
 

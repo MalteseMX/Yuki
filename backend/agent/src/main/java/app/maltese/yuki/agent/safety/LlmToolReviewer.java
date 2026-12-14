@@ -17,6 +17,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;
+import java.util.function.Supplier;
 
 /**
  * Context-isolated, fail-closed dynamic LLM safety reviewer.
@@ -49,12 +50,26 @@ public final class LlmToolReviewer implements ToolReviewer {
             """;
 
     private final LlmClient llmClient;
-    private final String reviewerModel;
+    private final Supplier<String> reviewerModelSupplier;
+    private final Supplier<ReasoningEffort> effortSupplier;
     private final ObjectMapper mapper;
 
     public LlmToolReviewer(LlmClient llmClient, String reviewerModel, ObjectMapper mapper) {
+        this(
+                llmClient,
+                () -> (reviewerModel == null || reviewerModel.isBlank()) ? "gpt-4.1-mini" : reviewerModel.trim(),
+                () -> ReasoningEffort.NONE,
+                mapper);
+    }
+
+    public LlmToolReviewer(
+            LlmClient llmClient,
+            Supplier<String> reviewerModelSupplier,
+            Supplier<ReasoningEffort> effortSupplier,
+            ObjectMapper mapper) {
         this.llmClient = DomainPreconditions.requireNonNull(llmClient, "llmClient");
-        this.reviewerModel = (reviewerModel == null || reviewerModel.isBlank()) ? "gpt-4.1-mini" : reviewerModel.trim();
+        this.reviewerModelSupplier = reviewerModelSupplier == null ? () -> "gpt-4.1-mini" : reviewerModelSupplier;
+        this.effortSupplier = effortSupplier == null ? () -> ReasoningEffort.NONE : effortSupplier;
         this.mapper = mapper == null ? new ObjectMapper() : mapper;
     }
 
@@ -77,13 +92,21 @@ public final class LlmToolReviewer implements ToolReviewer {
                 """.formatted(context.agentRole(), context.depth(), goal, safeTool, truncatedArgs);
 
         try {
+            String model = reviewerModelSupplier.get();
+            if (model == null || model.isBlank()) {
+                model = "gpt-4.1-mini";
+            }
+            ReasoningEffort effort = effortSupplier.get();
+            if (effort == null) {
+                effort = ReasoningEffort.NONE;
+            }
             LlmResponse response = llmClient.streamResponse(new LlmRequest(
-                    reviewerModel,
+                    model.trim(),
                     SYSTEM_PROMPT,
                     List.of(LlmInputItem.userText(reviewInput)),
                     List.of(),
                     512,
-                    ReasoningEffort.NONE,
+                    effort,
                     "reviewer:" + context.assistantId(),
                     false,
                     context.userId(),

@@ -16,18 +16,45 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 
 /**
- * Live web search tool powered by Tavily Search API ({@code POST /search}).
+ * Live web search tool powered by Tavily Search API ({@code POST /search}) with
+ * support for hot-reloaded provider credentials and result caching.
  */
 public final class TavilySearchTool implements ToolHandler {
 
     public static final String TOOL_NAME = "web_search";
-    private static final String DEFAULT_ENDPOINT = "https://api.tavily.com/search";
+    public static final String DEFAULT_ENDPOINT = "https://api.tavily.com/search";
+
+    public record TavilyConfig(String apiKey, String endpoint, int timeoutSeconds, int cacheTtlSeconds) {
+        public TavilyConfig {
+            apiKey = apiKey == null ? "" : apiKey.trim();
+            endpoint = normalizeEndpoint(endpoint);
+            timeoutSeconds = timeoutSeconds <= 0 ? 20 : Math.min(timeoutSeconds, 120);
+            cacheTtlSeconds = Math.max(0, cacheTtlSeconds);
+        }
+
+        private static String normalizeEndpoint(String raw) {
+            if (raw == null || raw.isBlank()) {
+                return DEFAULT_ENDPOINT;
+            }
+            String trimmed = raw.trim();
+            while (trimmed.endsWith("/")) {
+                trimmed = trimmed.substring(0, trimmed.length() - 1);
+            }
+            return trimmed.endsWith("/search") ? trimmed : trimmed + "/search";
+        }
+    }
+
+    private record CachedSearch(String payloadJson, Instant expiresAt) {
+    }
 
     private static final ToolSpec SPEC = new ToolSpec(
             TOOL_NAME,
@@ -46,14 +73,21 @@ public final class TavilySearchTool implements ToolHandler {
             ToolRisk.SAFE,
             ProgramAccess.READ);
 
-    private final String apiKey;
-    private final String endpoint;
+    private static final int MAX_CACHE_ENTRIES = 256;
+
+    private final Supplier<TavilyConfig> configSupplier;
     private final HttpClient httpClient;
     private final ObjectMapper mapper;
+    private final ConcurrentHashMap<String, CachedSearch> cache = new ConcurrentHashMap<>();
 
     public TavilySearchTool(String apiKey, String endpoint, HttpClient httpClient, ObjectMapper mapper) {
-        this.apiKey = apiKey == null ? "" : apiKey.trim();
-        this.endpoint = (endpoint == null || endpoint.isBlank()) ? DEFAULT_ENDPOINT : endpoint.trim();
+        this(() -> new TavilyConfig(apiKey, endpoint, 20, 0), httpClient, mapper);
+    }
+
+    public TavilySearchTool(Supplier<TavilyConfig> configSupplier, HttpClient httpClient, ObjectMapper mapper) {
+        this.configSupplier = configSupplier == null
+                ? () -> new TavilyConfig("", DEFAULT_ENDPOINT, 20, 0)
+                : configSupplier;
         this.httpClient = httpClient == null
                 ? HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build()
                 : httpClient;
@@ -67,8 +101,9 @@ public final class TavilySearchTool implements ToolHandler {
 
     @Override
     public ToolResult execute(ToolExecContext context, String argumentsJson) {
-        if (apiKey.isBlank()) {
-            return ToolResult.failed("Tavily web_search is not configured (missing yuki.tavily.api-key)");
+        TavilyConfig config = configSupplier.get();
+        if (config == null || config.apiKey().isBlank()) {
+            return ToolResult.failed("Tavily web_search is not configured (configure Tavily provider in Admin Console)");
         }
         JsonNode root = mapper.readTree(argumentsJson);
         String query = root.has("query") && !root.get("query").isNull() ? root.get("query").asString().trim() : "";
@@ -82,15 +117,24 @@ public final class TavilySearchTool implements ToolHandler {
                 ? root.get("searchDepth").asString().trim()
                 : "basic";
 
+        String cacheKey = depth + ":" + maxResults + ":" + query.toLowerCase();
+        Instant now = Instant.now();
+        if (config.cacheTtlSeconds() > 0) {
+            CachedSearch hit = cache.get(cacheKey);
+            if (hit != null && hit.expiresAt().isAfter(now)) {
+                return ToolResult.ok(hit.payloadJson());
+            }
+        }
+
         Map<String, Object> reqBody = new LinkedHashMap<>();
-        reqBody.put("api_key", apiKey);
+        reqBody.put("api_key", config.apiKey());
         reqBody.put("query", query);
         reqBody.put("max_results", maxResults);
         reqBody.put("search_depth", depth);
         reqBody.put("include_answer", true);
 
-        HttpRequest request = HttpRequest.newBuilder(URI.create(endpoint))
-                .timeout(Duration.ofSeconds(20))
+        HttpRequest request = HttpRequest.newBuilder(URI.create(config.endpoint()))
+                .timeout(Duration.ofSeconds(config.timeoutSeconds()))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(reqBody)))
                 .build();
@@ -118,7 +162,14 @@ public final class TavilySearchTool implements ToolHandler {
                 }
             }
             out.put("results", results);
-            return ToolResult.ok(mapper.writeValueAsString(out));
+            String payload = mapper.writeValueAsString(out);
+            if (config.cacheTtlSeconds() > 0) {
+                if (cache.size() >= MAX_CACHE_ENTRIES) {
+                    cache.clear();
+                }
+                cache.put(cacheKey, new CachedSearch(payload, now.plusSeconds(config.cacheTtlSeconds())));
+            }
+            return ToolResult.ok(payload);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             return ToolResult.failed("Tavily search interrupted");

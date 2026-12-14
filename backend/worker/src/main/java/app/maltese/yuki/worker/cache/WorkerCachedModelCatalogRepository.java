@@ -5,6 +5,7 @@ import app.maltese.yuki.domain.catalog.ModelPrice;
 import app.maltese.yuki.domain.catalog.ModelProvider;
 import app.maltese.yuki.domain.catalog.NewModelPrice;
 import app.maltese.yuki.domain.catalog.NewModelProvider;
+import app.maltese.yuki.domain.catalog.ProviderModel;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
@@ -23,7 +24,7 @@ import java.util.UUID;
  */
 public final class WorkerCachedModelCatalogRepository implements ModelCatalogRepository {
 
-    private static final String ENABLED_KEY = "enabled";
+    private static final String ENABLED_KEY = "enabled:llm";
 
     private final ModelCatalogRepository delegate;
     private final Cache<String, List<ModelProvider>> providersCache;
@@ -35,7 +36,7 @@ public final class WorkerCachedModelCatalogRepository implements ModelCatalogRep
             Duration priceTtl) {
         this.delegate = DomainPreconditions.requireNonNull(delegate, "delegate");
         this.providersCache = Caffeine.newBuilder()
-                .maximumSize(4)
+                .maximumSize(16)
                 .expireAfterWrite(providerTtl == null ? Duration.ofSeconds(60) : providerTtl)
                 .recordStats()
                 .build();
@@ -80,6 +81,29 @@ public final class WorkerCachedModelCatalogRepository implements ModelCatalogRep
     @Override
     public List<ModelProvider> listAllProviders() {
         return delegate.listAllProviders();
+    }
+
+    @Override
+    public List<ModelProvider> listAllProvidersByCategory(String category) {
+        return delegate.listAllProvidersByCategory(category);
+    }
+
+    @Override
+    public List<ModelProvider> listEnabledProvidersByCategory(String category) {
+        String cat = (category == null || category.isBlank()) ? "llm" : category.trim();
+        List<ModelProvider> cached = providersCache.get(
+                "enabled:" + cat, k -> List.copyOf(delegate.listEnabledProvidersByCategory(cat)));
+        return cached == null ? List.of() : cached;
+    }
+
+    @Override
+    public List<ProviderModel> listModels(UUID providerId, String modelType, Boolean enabledOnly) {
+        return delegate.listModels(providerId, modelType, enabledOnly);
+    }
+
+    @Override
+    public Optional<ProviderModel> findModelById(UUID id) {
+        return delegate.findModelById(id);
     }
 
     @Override
