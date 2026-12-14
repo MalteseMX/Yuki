@@ -12,6 +12,8 @@ import {
   Moon,
   PlayCircle,
   ShieldAlert,
+  ShieldCheck,
+  SlidersHorizontal,
   Sun,
   Users,
   Wallet,
@@ -19,6 +21,7 @@ import {
   Wrench,
 } from 'lucide-react'
 import { ConfirmDialog } from '@/components/common/confirm-dialog'
+import { AdminSecurityDrawer } from '@/components/layout/admin-security-drawer'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -44,6 +47,7 @@ import {
   SidebarRail,
   SidebarTrigger,
 } from '@/components/ui/sidebar'
+import { formatAdminRole } from '@/lib/formatters/labels'
 import { useAuth } from '@/stores/auth-context'
 import { useTheme } from '@/stores/theme-context'
 import type { ThemeMode } from '@/stores/theme-context'
@@ -104,9 +108,15 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     path: '/providers',
-    label: '模型与定价',
+    label: '模型与服务商',
     group: '安全与配置',
     icon: <Cpu />,
+  },
+  {
+    path: '/settings',
+    label: '系统参数',
+    group: '安全与配置',
+    icon: <SlidersHorizontal />,
   },
   {
     path: '/risk-policies',
@@ -131,9 +141,10 @@ const THEME_LABELS: Record<ThemeMode, string> = {
 export function AdminShell() {
   const location = useLocation()
   const navigate = useNavigate()
-  const { identifier, logout } = useAuth()
+  const { identifier, admin, updateAdminLocal, logout } = useAuth()
   const { theme, setTheme } = useTheme()
   const [logoutOpen, setLogoutOpen] = useState(false)
+  const [securityOpen, setSecurityOpen] = useState(false)
 
   const currentNav =
     NAV_ITEMS.find((item) =>
@@ -217,7 +228,9 @@ export function AdminShell() {
                         {(identifier || 'A').slice(0, 1).toUpperCase()}
                       </div>
                       <div className="grid flex-1 text-left text-sm leading-tight">
-                        <span className="truncate font-medium">管理员</span>
+                        <span className="truncate font-medium">
+                          {admin?.displayName || (admin ? formatAdminRole(admin.role).label : '管理员')}
+                        </span>
                         <span className="truncate text-xs text-muted-foreground">
                           {identifier || '已登录会话'}
                         </span>
@@ -227,6 +240,11 @@ export function AdminShell() {
                   }
                 />
                 <DropdownMenuContent side="top" align="start" className="w-52">
+                  <DropdownMenuItem className="cursor-pointer" onClick={() => setSecurityOpen(true)}>
+                    <ShieldCheck />
+                    <span>账号安全</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
                   <DropdownMenuItem className="cursor-pointer" onClick={() => setTheme('light')}>
                     <Sun />
                     <span>浅色外观</span>
@@ -295,6 +313,13 @@ export function AdminShell() {
           <Outlet />
         </main>
       </SidebarInset>
+
+      <AdminSecurityDrawer
+        open={securityOpen}
+        onOpenChange={setSecurityOpen}
+        admin={admin}
+        onAdminUpdated={updateAdminLocal}
+      />
 
       <ConfirmDialog
         open={logoutOpen}

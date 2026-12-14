@@ -1,5 +1,41 @@
 export type AnalyticsSource = 'clickhouse' | 'disabled' | 'degraded' | string
 
+export type AdminRole = 'super_admin' | 'admin' | 'auditor'
+
+export interface AdminAccountView {
+  id: string
+  email: string
+  displayName: string
+  role: AdminRole
+  status: 'active' | 'suspended' | string
+  totpEnabled: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export interface AdminLoginResult {
+  accessToken: string | null
+  mfaRequired: boolean
+  mfaToken: string | null
+  admin: AdminAccountView | null
+}
+
+export interface AdminSessionView {
+  id: string
+  deviceName: string
+  ipAddress: string
+  userAgent: string
+  expiresAt: string
+  lastSeenAt: string
+  createdAt: string
+  isCurrent: boolean
+}
+
+export interface TotpSetupView {
+  secret: string
+  otpAuthUri: string
+}
+
 export interface LatencyPercentiles {
   p50Ms: number
   p95Ms: number
@@ -247,39 +283,125 @@ export interface AdminWebhookSummary {
   updatedAt: string
 }
 
+export type ProviderCategory = 'llm' | 'search'
+
+export interface ProviderExtraConfig {
+  timeoutSeconds?: number
+  cacheTtlSeconds?: number
+  [key: string]: unknown
+}
+
 export interface ProviderView {
   id: string
   name: string
+  category: ProviderCategory
   protocol: string
   baseUrl: string
+  hasApiKey: boolean
+  apiKeyHint: string
   weight: number
   priority: number
   enabled: boolean
   rpmLimit: number
   tpmLimit: number
+  extraConfig: ProviderExtraConfig
+  isDefault: boolean
+  modelCount: number
   updatedAt: string
 }
 
 export interface CreateProviderPayload {
   name: string
+  category?: ProviderCategory
+  protocol?: string
   baseUrl: string
-  apiKey: string
+  apiKey?: string
   weight: number
   priority: number
   enabled: boolean
   rpmLimit: number
   tpmLimit: number
+  extraConfig?: ProviderExtraConfig
+  isDefault?: boolean
 }
 
 export interface UpdateProviderPayload {
   name?: string
   baseUrl?: string
   apiKey?: string
+  clearApiKey?: boolean
   weight?: number
   priority?: number
   enabled?: boolean
   rpmLimit?: number
   tpmLimit?: number
+  extraConfig?: ProviderExtraConfig
+  isDefault?: boolean
+}
+
+export interface ProviderTestResult {
+  ok: boolean
+  latencyMs: number
+  message: string
+  modelsFound: number
+}
+
+export type ProviderModelType = 'chat' | 'embedding'
+
+export interface ProviderModelView {
+  id: string
+  providerId: string
+  providerName: string
+  modelId: string
+  displayName: string
+  modelType: ProviderModelType
+  maxInputTokens: number
+  maxOutputTokens: number
+  embeddingDimensions: number
+  supportsReasoning: boolean
+  supportsVision: boolean
+  defaultReasoningEffort: string
+  isDefault: boolean
+  enabled: boolean
+  sortOrder: number
+  createdAt: string
+  updatedAt: string
+}
+
+export interface UpsertModelPayload {
+  providerId?: string
+  modelId?: string
+  displayName?: string
+  modelType?: ProviderModelType
+  maxInputTokens?: number
+  maxOutputTokens?: number
+  embeddingDimensions?: number
+  supportsReasoning?: boolean
+  supportsVision?: boolean
+  defaultReasoningEffort?: string
+  isDefault?: boolean
+  enabled?: boolean
+  sortOrder?: number
+}
+
+export interface SystemSettingsMap {
+  defaultModel: string
+  defaultReasoningEffort: string
+  reviewerModel: string
+  reviewerReasoningEffort: string
+  curatorModel: string
+  curatorReasoningEffort: string
+  compactModel: string
+  compactReasoningEffort: string
+  summaryModel: string
+  summaryReasoningEffort: string
+  embeddingModel: string
+  maxInputTokens: number
+  maxOutputTokens: number
+  compactRatio: number
+  softStepWarn: number
+  hardStepGrace: number
+  coalesceMs: number
 }
 
 export interface CreatePricePayload {

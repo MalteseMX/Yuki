@@ -119,7 +119,33 @@ export function TemplatesPage() {
     staleTime: 30_000,
   })
 
+  const modelsQuery = useQuery({
+    queryKey: ['admin', 'models'],
+    queryFn: () => adminApi.listModels({ modelType: 'chat' }),
+    staleTime: 60_000,
+  })
+
   const templates = data?.items ?? []
+  const chatModelOptions = (() => {
+    const enabled = (modelsQuery.data?.items ?? []).filter((m) => m.enabled)
+    const seen = new Set<string>()
+    const list: Array<{ value: string; label: string }> = []
+    for (const m of enabled) {
+      if (seen.has(m.modelId)) continue
+      seen.add(m.modelId)
+      list.push({
+        value: m.modelId,
+        label: m.providerName ? `${m.displayName}（${m.providerName}）` : m.displayName,
+      })
+    }
+    if (form.defaultModelName && !seen.has(form.defaultModelName)) {
+      list.push({ value: form.defaultModelName, label: form.defaultModelName })
+    }
+    if (list.length === 0) {
+      list.push({ value: 'gpt-5.4', label: 'GPT-5.4' })
+    }
+    return list
+  })()
 
   const saveMutation = useMutation({
     mutationFn: (vars: { id?: string; payload: UpsertTemplatePayload }) =>
@@ -405,13 +431,24 @@ export function TemplatesPage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="tpl-model">默认模型</Label>
-                <Input
-                  id="tpl-model"
+                <Label>默认模型</Label>
+                <Select
                   value={form.defaultModelName}
-                  onChange={(e) => setForm((f) => ({ ...f, defaultModelName: e.target.value }))}
-                  placeholder="例如：gpt-5.4"
-                />
+                  onValueChange={(v) => {
+                    if (v) setForm((f) => ({ ...f, defaultModelName: v }))
+                  }}
+                >
+                  <SelectTrigger className="cursor-pointer">
+                    <SelectValue placeholder="选择默认对话模型" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {chatModelOptions.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
             </div>
 

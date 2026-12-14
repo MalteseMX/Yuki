@@ -1,10 +1,14 @@
 import { apiRequest } from '@/lib/api/client'
 import type {
   AdjustCreditPayload,
+  AdminAccountView,
   AdminApprovalSummary,
   AdminCreditAccountSummary,
+  AdminLoginResult,
+  AdminRole,
   AdminRunSummary,
   AdminRunTrace,
+  AdminSessionView,
   AdminToolCallSummary,
   AdminUserSummary,
   AdminWebhookSummary,
@@ -16,21 +20,113 @@ import type {
   CreditLedgerView,
   ModelPriceView,
   PlatformOverviewMetrics,
+  ProviderCategory,
+  ProviderModelType,
+  ProviderModelView,
+  ProviderTestResult,
   ProviderView,
   RiskPolicySpec,
   RiskPolicyView,
+  SystemSettingsMap,
+  TotpSetupView,
   UpdateCreditStatusPayload,
   UpdateProviderPayload,
   UpdateUserPayload,
+  UpsertModelPayload,
   UpsertTemplatePayload,
 } from '@/lib/types/admin'
 
 export const adminApi = {
-  login(identifier: string, password: string): Promise<{ accessToken: string }> {
-    return apiRequest<{ accessToken: string }>('/admin/auth/login', {
+  login(identifier: string, password: string): Promise<AdminLoginResult> {
+    return apiRequest<AdminLoginResult>('/admin/auth/login', {
       method: 'POST',
       auth: false,
       body: { identifier, password },
+    })
+  },
+
+  verifyMfa(mfaToken: string, code: string): Promise<AdminLoginResult> {
+    return apiRequest<AdminLoginResult>('/admin/auth/mfa', {
+      method: 'POST',
+      auth: false,
+      body: { mfaToken, code },
+    })
+  },
+
+  getMyProfile(): Promise<{ admin: AdminAccountView }> {
+    return apiRequest<{ admin: AdminAccountView }>('/admin/me')
+  },
+
+  changeMyPassword(currentPassword: string, newPassword: string): Promise<void> {
+    return apiRequest<void>('/admin/me/password', {
+      method: 'POST',
+      body: { currentPassword, newPassword },
+    })
+  },
+
+  setupMyTotp(): Promise<TotpSetupView> {
+    return apiRequest<TotpSetupView>('/admin/me/totp/setup', {
+      method: 'POST',
+    })
+  },
+
+  enableMyTotp(code: string): Promise<{ recoveryCodes: string[] }> {
+    return apiRequest<{ recoveryCodes: string[] }>('/admin/me/totp/enable', {
+      method: 'POST',
+      body: { code },
+    })
+  },
+
+  disableMyTotp(password: string, code: string): Promise<void> {
+    return apiRequest<void>('/admin/me/totp/disable', {
+      method: 'POST',
+      body: { password, code },
+    })
+  },
+
+  listMySessions(): Promise<{ items: AdminSessionView[] }> {
+    return apiRequest<{ items: AdminSessionView[] }>('/admin/me/sessions')
+  },
+
+  revokeMySession(sessionId: string): Promise<void> {
+    return apiRequest<void>(`/admin/me/sessions/${encodeURIComponent(sessionId)}`, {
+      method: 'DELETE',
+    })
+  },
+
+  listAdmins(params?: {
+    q?: string
+    limit?: number
+    offset?: number
+  }): Promise<{ items: AdminAccountView[] }> {
+    return apiRequest<{ items: AdminAccountView[] }>('/admin/admins', {
+      query: {
+        q: params?.q,
+        limit: params?.limit ?? 50,
+        offset: params?.offset ?? 0,
+      },
+    })
+  },
+
+  createAdmin(payload: {
+    email: string
+    password: string
+    displayName?: string
+    role: AdminRole
+  }): Promise<AdminAccountView> {
+    return apiRequest<AdminAccountView>('/admin/admins', {
+      method: 'POST',
+      body: payload,
+    })
+  },
+
+  updateAdmin(
+    adminId: string,
+    payload: { displayName?: string; role?: AdminRole; status?: 'active' | 'suspended' },
+  ): Promise<AdminAccountView> {
+    return apiRequest<AdminAccountView>(`/admin/admins/${encodeURIComponent(adminId)}`, {
+      method: 'PATCH',
+      body: payload,
     })
   },
 
@@ -223,8 +319,10 @@ export const adminApi = {
     })
   },
 
-  listProviders(): Promise<{ items: ProviderView[] }> {
-    return apiRequest<{ items: ProviderView[] }>('/admin/providers')
+  listProviders(category?: ProviderCategory): Promise<{ items: ProviderView[] }> {
+    return apiRequest<{ items: ProviderView[] }>('/admin/providers', {
+      query: { category },
+    })
   },
 
   createProvider(payload: CreateProviderPayload): Promise<ProviderView> {
@@ -248,8 +346,46 @@ export const adminApi = {
     })
   },
 
+  testProvider(providerId: string): Promise<ProviderTestResult> {
+    return apiRequest<ProviderTestResult>(`/admin/providers/${encodeURIComponent(providerId)}/test`, {
+      method: 'POST',
+    })
+  },
+
   deleteProvider(providerId: string): Promise<void> {
     return apiRequest<void>(`/admin/providers/${encodeURIComponent(providerId)}`, {
+      method: 'DELETE',
+    })
+  },
+
+  listModels(params?: {
+    providerId?: string
+    modelType?: ProviderModelType
+  }): Promise<{ items: ProviderModelView[] }> {
+    return apiRequest<{ items: ProviderModelView[] }>('/admin/models', {
+      query: {
+        providerId: params?.providerId,
+        modelType: params?.modelType,
+      },
+    })
+  },
+
+  createModel(payload: UpsertModelPayload): Promise<ProviderModelView> {
+    return apiRequest<ProviderModelView>('/admin/models', {
+      method: 'POST',
+      body: payload,
+    })
+  },
+
+  updateModel(id: string, payload: UpsertModelPayload): Promise<ProviderModelView> {
+    return apiRequest<ProviderModelView>(`/admin/models/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: payload,
+    })
+  },
+
+  deleteModel(id: string): Promise<void> {
+    return apiRequest<void>(`/admin/models/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     })
   },
@@ -266,6 +402,17 @@ export const adminApi = {
   createPrice(payload: CreatePricePayload): Promise<ModelPriceView> {
     return apiRequest<ModelPriceView>('/admin/prices', {
       method: 'POST',
+      body: payload,
+    })
+  },
+
+  getSettings(): Promise<{ settings: SystemSettingsMap }> {
+    return apiRequest<{ settings: SystemSettingsMap }>('/admin/settings')
+  },
+
+  updateSettings(payload: Partial<SystemSettingsMap>): Promise<{ settings: SystemSettingsMap }> {
+    return apiRequest<{ settings: SystemSettingsMap }>('/admin/settings', {
+      method: 'PATCH',
       body: payload,
     })
   },

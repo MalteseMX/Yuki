@@ -34,6 +34,9 @@ const WebhooksPage = lazy(() =>
 const ProvidersPage = lazy(() =>
   import('@/features/providers/providers-page').then((m) => ({ default: m.ProvidersPage })),
 )
+const SettingsPage = lazy(() =>
+  import('@/features/settings/settings-page').then((m) => ({ default: m.SettingsPage })),
+)
 const RiskPoliciesPage = lazy(() =>
   import('@/features/risk-policies/risk-policies-page').then((m) => ({
     default: m.RiskPoliciesPage,
@@ -159,6 +162,14 @@ function AdminAppContent() {
               element={
                 <Suspense fallback={<PageFallback />}>
                   <ProvidersPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/settings"
+              element={
+                <Suspense fallback={<PageFallback />}>
+                  <SettingsPage />
                 </Suspense>
               }
             />

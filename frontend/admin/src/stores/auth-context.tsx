@@ -8,11 +8,20 @@ import {
   setUnauthorizedHandler,
   storeAdminSession,
 } from '@/lib/api/client'
+import type { AdminAccountView } from '@/lib/types/admin'
+
+export interface LoginOutcome {
+  mfaRequired: boolean
+  mfaToken?: string
+}
 
 interface AuthContextValue {
   isAuthenticated: boolean
   identifier: string
-  login: (identifier: string, password: string) => Promise<void>
+  admin: AdminAccountView | null
+  login: (identifier: string, password: string) => Promise<LoginOutcome>
+  verifyMfa: (mfaToken: string, code: string, identifier: string) => Promise<void>
+  updateAdminLocal: (patch: Partial<AdminAccountView>) => void
   logout: () => void
 }
 
@@ -21,11 +30,13 @@ const AuthContext = createContext<AuthContextValue | null>(null)
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(() => getStoredAdminToken())
   const [identifier, setIdentifier] = useState<string>(() => getStoredAdminIdentifier())
+  const [admin, setAdmin] = useState<AdminAccountView | null>(null)
 
   const logout = useCallback(() => {
     clearAdminSession()
     setToken(null)
     setIdentifier('')
+    setAdmin(null)
   }, [])
 
   useEffect(() => {
@@ -33,22 +44,74 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => setUnauthorizedHandler(null)
   }, [logout])
 
-  const login = useCallback(async (id: string, password: string) => {
+  useEffect(() => {
+    if (!token) {
+      return
+    }
+    let active = true
+    adminApi
+      .getMyProfile()
+      .then((res) => {
+        if (active && res.admin) {
+          setAdmin(res.admin)
+          if (res.admin.email) {
+            setIdentifier(res.admin.email)
+          }
+        }
+      })
+      .catch(() => undefined)
+    return () => {
+      active = false
+    }
+  }, [token])
+
+  const login = useCallback(async (id: string, password: string): Promise<LoginOutcome> => {
     const trimmed = id.trim()
     const res = await adminApi.login(trimmed, password)
-    storeAdminSession(res.accessToken, trimmed)
+    if (res.mfaRequired && res.mfaToken) {
+      return { mfaRequired: true, mfaToken: res.mfaToken }
+    }
+    if (!res.accessToken) {
+      throw new Error('登录响应缺少访问令牌')
+    }
+    storeAdminSession(res.accessToken, res.admin?.email || trimmed)
     setToken(res.accessToken)
-    setIdentifier(trimmed)
+    setIdentifier(res.admin?.email || trimmed)
+    if (res.admin) {
+      setAdmin(res.admin)
+    }
+    return { mfaRequired: false }
+  }, [])
+
+  const verifyMfa = useCallback(async (mfaToken: string, code: string, id: string) => {
+    const trimmed = id.trim()
+    const res = await adminApi.verifyMfa(mfaToken, code.trim())
+    if (!res.accessToken) {
+      throw new Error('两步验证未返回访问令牌')
+    }
+    storeAdminSession(res.accessToken, res.admin?.email || trimmed)
+    setToken(res.accessToken)
+    setIdentifier(res.admin?.email || trimmed)
+    if (res.admin) {
+      setAdmin(res.admin)
+    }
+  }, [])
+
+  const updateAdminLocal = useCallback((patch: Partial<AdminAccountView>) => {
+    setAdmin((prev) => (prev ? { ...prev, ...patch } : prev))
   }, [])
 
   const value = useMemo<AuthContextValue>(
     () => ({
       isAuthenticated: Boolean(token),
       identifier,
+      admin,
       login,
+      verifyMfa,
+      updateAdminLocal,
       logout,
     }),
-    [token, identifier, login, logout],
+    [token, identifier, admin, login, verifyMfa, updateAdminLocal, logout],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

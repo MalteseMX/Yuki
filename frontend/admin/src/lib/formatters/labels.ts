@@ -172,19 +172,35 @@ const ACTION_MAP: Record<string, string> = {
   'admin.template.updated': '修改助手模板',
   'admin.template.deleted': '删除助手模板',
   'admin.webhook.updated': '调整触发器禁用状态',
-  'admin.provider.updated': '更新模型服务商配置',
-  'admin.provider.deleted': '删除模型服务商',
-  'admin.settings.updated': '修改系统配置',
+  'admin.provider.updated': '更新模型或搜索服务商配置',
+  'admin.provider.deleted': '删除服务商',
+  'admin.model.created': '新增可用模型',
+  'admin.model.updated': '更新可用模型配置',
+  'admin.model.deleted': '删除可用模型',
+  'admin.settings.updated': '修改系统运行参数',
 }
 
 const RESOURCE_TYPE_MAP: Record<string, string> = {
   risk_policy: '风控策略',
   tool: '助手工具',
   tool_call: '工具调用',
-  provider: '模型服务商',
+  provider: '模型/搜索服务商',
+  provider_model: '可用模型',
+  system_settings: '系统参数',
   assistant_template: '助手模板',
   webhook: '入站触发器',
   user: '用户账号',
+}
+
+const ADMIN_ROLE_MAP: Record<string, LabelMeta> = {
+  super_admin: { label: '超级管理员', tone: 'default' },
+  admin: { label: '管理员', tone: 'secondary' },
+  auditor: { label: '审计员', tone: 'outline' },
+}
+
+const MODEL_TYPE_MAP: Record<string, LabelMeta> = {
+  chat: { label: '对话模型', tone: 'default' },
+  embedding: { label: '向量模型', tone: 'secondary' },
 }
 
 export const BUILTIN_TOOL_LABELS: Record<string, string> = {
@@ -387,11 +403,36 @@ export function formatToolPattern(pattern: string): string {
   return `自定义匹配（${pattern}）`
 }
 
+export function formatAdminRole(role: string): LabelMeta {
+  return ADMIN_ROLE_MAP[role.toLowerCase()] ?? { label: '管理员', tone: 'secondary' }
+}
+
+export function formatModelType(modelType: string): LabelMeta {
+  return MODEL_TYPE_MAP[modelType.toLowerCase()] ?? { label: '对话模型', tone: 'secondary' }
+}
+
 export function formatProtocol(protocol: string): string {
   if (protocol === 'openai_responses') {
     return 'OpenAI 兼容接口'
   }
-  return '标准模型接口'
+  if (protocol === 'tavily') {
+    return 'Tavily 联网搜索'
+  }
+  return '标准服务接口'
+}
+
+export function translateProbeError(message: string): string {
+  const lower = (message || '').toLowerCase()
+  if (lower.includes('not configured')) {
+    return '请先配置 API 密钥后再测试连接'
+  }
+  if (lower.includes('401') || lower.includes('403') || lower.includes('unauthorized')) {
+    return 'API 密钥鉴权失败，请检查密钥是否有效'
+  }
+  if (lower.includes('timeout')) {
+    return '连接上游服务超时，请检查接口地址与网络连通性'
+  }
+  return '连接测试未通过，请检查接口地址与密钥是否正确'
 }
 
 export function formatUsdMicros(micros: number): string {
