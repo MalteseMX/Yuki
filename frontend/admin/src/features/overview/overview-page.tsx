@@ -1,14 +1,21 @@
 import { useMemo, useState } from 'react'
+import type { ReactNode } from 'react'
+import { useNavigate } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import {
   Activity,
   AlertCircle,
+  ArrowUpRight,
   BarChart3,
+  Bot,
   Clock,
   Copy,
   DollarSign,
+  PlayCircle,
   RefreshCw,
   ShieldCheck,
+  Users,
+  Wallet,
   Zap,
 } from 'lucide-react'
 import {
@@ -55,6 +62,7 @@ const RANGE_HOURS: Record<TimeRangeKey, number> = {
 }
 
 export function OverviewPage() {
+  const navigate = useNavigate()
   const [range, setRange] = useState<TimeRangeKey>('24h')
 
   const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
@@ -66,6 +74,8 @@ export function OverviewPage() {
     },
     staleTime: 30_000,
   })
+
+  const op = data?.operational
 
   const successRate =
     data && data.totalRequests > 0
@@ -99,18 +109,23 @@ export function OverviewPage() {
           <h2 className="text-lg font-semibold tracking-tight">运营总览</h2>
           {data && data.analyticsSource === 'disabled' ? (
             <Badge variant="outline" className={toneBadgeClass('warning')}>
-              统计分析未启用
+              用量统计未开启
             </Badge>
           ) : null}
           {data && data.analyticsSource === 'degraded' ? (
             <Badge variant="outline" className={toneBadgeClass('destructive')}>
-              统计服务暂不可用
+              用量统计暂不可用
             </Badge>
           ) : null}
         </div>
 
         <div className="flex items-center gap-2">
-          <Tabs value={range} onValueChange={(v) => setRange(v as TimeRangeKey)}>
+          <Tabs
+            value={range}
+            onValueChange={(v) => {
+              if (v) setRange(v as TimeRangeKey)
+            }}
+          >
             <TabsList>
               <TabsTrigger value="24h">近 24 小时</TabsTrigger>
               <TabsTrigger value="7d">近 7 天</TabsTrigger>
@@ -148,8 +163,59 @@ export function OverviewPage() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
           loading={isLoading}
+          title="注册用户"
+          icon={<Users className="size-4 text-primary" />}
+          value={op ? `${formatCompactNumber(op.totalUsers)} 人` : '0 人'}
+          meta={
+            op
+              ? `正常 ${formatCompactNumber(op.activeUsers)} · 已停用 ${formatCompactNumber(op.suspendedUsers)}`
+              : '—'
+          }
+          onClick={() => navigate('/users')}
+        />
+        <StatCard
+          loading={isLoading}
+          title="已创建助手"
+          icon={<Bot className="size-4 text-primary" />}
+          value={op ? `${formatCompactNumber(op.totalAssistants)} 个` : '0 个'}
+          meta="前往助手模板管理默认配置"
+          onClick={() => navigate('/templates')}
+        />
+        <StatCard
+          loading={isLoading}
+          title="平台额度池余额"
+          icon={<Wallet className="size-4 text-primary" />}
+          value={op ? formatUsdMicros(op.totalCreditBalanceMicros) : '$0.00'}
+          meta={
+            op
+              ? op.frozenCreditAccounts > 0
+                ? `冻结账户 ${op.frozenCreditAccounts} 个`
+                : '全部额度账户状态正常'
+              : '—'
+          }
+          highlight={Boolean(op && op.frozenCreditAccounts > 0)}
+          onClick={() => navigate('/credits')}
+        />
+        <StatCard
+          loading={isLoading}
+          title="实时任务与待审批"
+          icon={<PlayCircle className="size-4 text-primary" />}
+          value={op ? `${formatCompactNumber(op.runningRuns)} 运行中` : '0 运行中'}
+          meta={
+            op
+              ? `待用户审批 ${op.pendingApprovals} · 超步强停 ${op.forceStoppedRuns}`
+              : '—'
+          }
+          highlight={Boolean(op && (op.pendingApprovals > 0 || op.forceStoppedRuns > 0))}
+          onClick={() => navigate(op && op.pendingApprovals > 0 ? '/tool-calls' : '/runs')}
+        />
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard
+          loading={isLoading}
           title="模型调用总量"
-          icon={<Activity className="size-4 text-primary" />}
+          icon={<Activity className="size-4 text-muted-foreground" />}
           value={data ? `${formatCompactNumber(data.totalRequests)} 次` : '0 次'}
           meta={
             data
@@ -160,7 +226,7 @@ export function OverviewPage() {
         <StatCard
           loading={isLoading}
           title="缓存命中率"
-          icon={<Zap className="size-4 text-primary" />}
+          icon={<Zap className="size-4 text-muted-foreground" />}
           value={data ? formatPercent(data.promptCacheHitRate) : '0.0%'}
           meta={
             data
@@ -171,7 +237,7 @@ export function OverviewPage() {
         <StatCard
           loading={isLoading}
           title="周期累计成本"
-          icon={<DollarSign className="size-4 text-primary" />}
+          icon={<DollarSign className="size-4 text-muted-foreground" />}
           value={data ? formatUsdMicros(data.totalCostMicros) : '$0.00'}
           meta={
             data
@@ -182,13 +248,14 @@ export function OverviewPage() {
         <StatCard
           loading={isLoading}
           title="工具调用与拦截"
-          icon={<ShieldCheck className="size-4 text-primary" />}
+          icon={<ShieldCheck className="size-4 text-muted-foreground" />}
           value={data ? `${formatCompactNumber(data.totalToolCalls)} 次` : '0 次'}
           meta={
             data
               ? `安全拦截 ${formatCompactNumber(data.blockedToolCalls)} 次`
               : '—'
           }
+          onClick={() => navigate('/tool-calls')}
         />
       </div>
 
@@ -385,18 +452,34 @@ function StatCard({
   icon,
   value,
   meta,
+  highlight = false,
+  onClick,
 }: {
   loading: boolean
   title: string
-  icon: React.ReactNode
+  icon: ReactNode
   value: string
   meta: string
+  highlight?: boolean
+  onClick?: () => void
 }) {
   return (
-    <Card>
+    <Card
+      onClick={onClick}
+      className={
+        onClick
+          ? 'group cursor-pointer transition-colors hover:border-primary/40 hover:bg-muted/20'
+          : undefined
+      }
+    >
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
         <CardTitle className="text-xs font-medium text-muted-foreground">{title}</CardTitle>
-        {icon}
+        <div className="flex items-center gap-1">
+          {icon}
+          {onClick ? (
+            <ArrowUpRight className="size-3.5 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-primary" />
+          ) : null}
+        </div>
       </CardHeader>
       <CardContent>
         {loading ? (
@@ -407,7 +490,13 @@ function StatCard({
         ) : (
           <>
             <div className="text-2xl font-semibold tracking-tight tabular-nums">{value}</div>
-            <p className="mt-1 truncate text-xs text-muted-foreground tabular-nums">{meta}</p>
+            <p
+              className={`mt-1 truncate text-xs tabular-nums ${
+                highlight ? 'font-medium text-amber-600 dark:text-amber-400' : 'text-muted-foreground'
+              }`}
+            >
+              {meta}
+            </p>
           </>
         )}
       </CardContent>

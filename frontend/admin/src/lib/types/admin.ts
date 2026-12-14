@@ -25,6 +25,18 @@ export interface AssistantCostBreakdown {
   costMicros: number
 }
 
+export interface AdminOperationalStats {
+  totalUsers: number
+  activeUsers: number
+  suspendedUsers: number
+  totalAssistants: number
+  totalCreditBalanceMicros: number
+  frozenCreditAccounts: number
+  runningRuns: number
+  forceStoppedRuns: number
+  pendingApprovals: number
+}
+
 export interface PlatformOverviewMetrics {
   from: string
   to: string
@@ -43,6 +55,196 @@ export interface PlatformOverviewMetrics {
   modelBreakdowns: ModelCostBreakdown[]
   assistantBreakdowns: AssistantCostBreakdown[]
   analyticsSource: AnalyticsSource
+  operational?: AdminOperationalStats
+}
+
+export interface AdminUserSummary {
+  id: string
+  email: string
+  username: string
+  displayName: string
+  status: string
+  totpEnabled: boolean
+  assistantCount: number
+  balanceUsdMicros: number
+  reservedUsdMicros: number
+  availableUsdMicros: number
+  creditStatus: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface UpdateUserPayload {
+  status?: 'active' | 'suspended'
+  displayName?: string
+}
+
+export interface AdminCreditAccountSummary {
+  userId: string
+  email: string
+  username: string
+  displayName: string
+  balanceUsdMicros: number
+  reservedUsdMicros: number
+  availableUsdMicros: number
+  status: string
+  frozenReason: string
+  frozenAt: string | null
+  updatedAt: string
+}
+
+export interface CreditLedgerView {
+  id: number
+  userId: string
+  deltaUsdMicros: number
+  balanceAfterUsdMicros: number
+  kind: string
+  sourceType: string
+  reason: string
+  productKey: string
+  createdAt: string
+}
+
+export interface AdjustCreditPayload {
+  idempotencyKey: string
+  deltaUsdMicros: number
+  reason: string
+}
+
+export interface UpdateCreditStatusPayload {
+  status: 'active' | 'frozen'
+  frozenReason?: string
+}
+
+export interface TemplateModelConfig {
+  reasoningEffort?: string
+  webSearchEnabled?: boolean
+  [key: string]: unknown
+}
+
+export interface TemplateToolConfig {
+  reviewPolicy?: string
+  [key: string]: unknown
+}
+
+export interface AssistantTemplateView {
+  id: string
+  name: string
+  avatarUrl: string
+  bio: string
+  systemPrompt: string
+  defaultModelName: string
+  defaultModelConfig: TemplateModelConfig
+  defaultToolConfig: TemplateToolConfig
+  sortOrder: number
+  enabled: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export interface UpsertTemplatePayload {
+  name?: string
+  avatarUrl?: string
+  bio?: string
+  systemPrompt?: string
+  defaultModelName?: string
+  defaultModelConfig?: TemplateModelConfig
+  defaultToolConfig?: TemplateToolConfig
+  sortOrder?: number
+  enabled?: boolean
+}
+
+export interface AdminRunSummary {
+  id: string
+  userId: string
+  userDisplayName: string
+  userEmail: string
+  assistantId: string
+  assistantName: string
+  rootRunId: string | null
+  parentRunId: string | null
+  depth: number
+  agentRole: string
+  workflowId: string
+  triggerType: string
+  status: string
+  stepCount: number
+  inputTokens: number
+  cachedTokens: number
+  outputTokens: number
+  reasoningTokens: number
+  errorJson: string
+  startedAt: string
+  finishedAt: string | null
+}
+
+export interface AdminToolCallSummary {
+  id: string
+  userId: string
+  userDisplayName: string
+  assistantId: string
+  assistantName: string
+  runId: string
+  epoch: number
+  stepNo: number
+  parentToolCallId: string | null
+  programCallIndex: number | null
+  toolName: string
+  argumentsJson: string
+  status: string
+  reviewDecision: string
+  reviewReason: string
+  outputContent: string
+  durationMs: number
+  startedAt: string
+  finishedAt: string | null
+}
+
+export interface AdminApprovalSummary {
+  id: string
+  userId: string
+  userDisplayName: string
+  assistantId: string
+  assistantName: string
+  runId: string
+  toolCallId: string
+  toolName: string
+  argumentsJson: string
+  riskLevel: string
+  userSummary: string
+  reason: string
+  status: string
+  decidedNote: string
+  decidedAt: string | null
+  expiresAt: string | null
+  createdAt: string
+}
+
+export interface AdminRunTrace {
+  run: AdminRunSummary
+  toolCalls: AdminToolCallSummary[]
+  childRuns: AdminRunSummary[]
+  approvals: AdminApprovalSummary[]
+}
+
+export interface AdminWebhookSummary {
+  id: string
+  userId: string
+  userDisplayName: string
+  userEmail: string
+  assistantId: string
+  assistantName: string
+  name: string
+  description: string
+  tokenPrefix: string
+  enabled: boolean
+  disabledByAdmin: boolean
+  triggerCount: number
+  lastTriggeredAt: string | null
+  lastStatus: string
+  lastError: string
+  createdAt: string
+  updatedAt: string
 }
 
 export interface ProviderView {
@@ -67,6 +269,17 @@ export interface CreateProviderPayload {
   enabled: boolean
   rpmLimit: number
   tpmLimit: number
+}
+
+export interface UpdateProviderPayload {
+  name?: string
+  baseUrl?: string
+  apiKey?: string
+  weight?: number
+  priority?: number
+  enabled?: boolean
+  rpmLimit?: number
+  tpmLimit?: number
 }
 
 export interface CreatePricePayload {

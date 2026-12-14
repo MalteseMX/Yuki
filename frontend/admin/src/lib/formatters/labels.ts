@@ -16,9 +16,9 @@ const RISK_ACTION_MAP: Record<RiskRuleAction, LabelMeta> = {
 
 const SEVERITY_MAP: Record<string, LabelMeta> = {
   info: { label: '常规', tone: 'secondary' },
-  low: { label: '常规', tone: 'secondary' },
+  low: { label: '低风险', tone: 'secondary' },
   warn: { label: '提醒', tone: 'warning' },
-  medium: { label: '提醒', tone: 'warning' },
+  medium: { label: '中风险', tone: 'warning' },
   high: { label: '高危', tone: 'warning' },
   critical: { label: '严重', tone: 'destructive' },
 }
@@ -30,6 +30,110 @@ const OUTCOME_MAP: Record<string, LabelMeta> = {
   blocked: { label: '已拦截', tone: 'warning' },
   failure: { label: '失败', tone: 'destructive' },
   error: { label: '失败', tone: 'destructive' },
+}
+
+const USER_STATUS_MAP: Record<string, LabelMeta> = {
+  active: { label: '正常', tone: 'success' },
+  suspended: { label: '已停用', tone: 'destructive' },
+}
+
+const CREDIT_STATUS_MAP: Record<string, LabelMeta> = {
+  active: { label: '正常', tone: 'success' },
+  frozen: { label: '已冻结', tone: 'destructive' },
+}
+
+const CREDIT_LEDGER_KIND_MAP: Record<string, LabelMeta> = {
+  grant: { label: '发放额度', tone: 'success' },
+  purchase: { label: '充值购入', tone: 'success' },
+  refund: { label: '消费退回', tone: 'success' },
+  usage: { label: '模型消耗', tone: 'secondary' },
+  deduct: { label: '扣减消耗', tone: 'secondary' },
+  adjustment: { label: '人工调账', tone: 'warning' },
+  expire: { label: '到期清零', tone: 'outline' },
+}
+
+const CREDIT_SOURCE_MAP: Record<string, string> = {
+  admin: '管理员操作',
+  llm: '模型调用',
+  chat: '助手对话',
+  purchase: '在线充值',
+  promo: '活动赠送',
+  system: '系统结算',
+  refund: '失败退回',
+}
+
+const RUN_STATUS_MAP: Record<string, LabelMeta> = {
+  queued: { label: '排队中', tone: 'secondary' },
+  running: { label: '执行中', tone: 'default' },
+  waiting_approval: { label: '待用户审批', tone: 'warning' },
+  completed: { label: '已完成', tone: 'success' },
+  failed: { label: '执行失败', tone: 'destructive' },
+  cancelled: { label: '已取消', tone: 'outline' },
+  force_stopped: { label: '超步强停', tone: 'destructive' },
+}
+
+const RUN_TRIGGER_MAP: Record<string, string> = {
+  chat: '用户对话',
+  message: '用户消息',
+  webhook: '外部触发器',
+  cron: '定时计划',
+  schedule: '定时计划',
+  subagent: '协作派生',
+  api: '接口调用',
+}
+
+const AGENT_ROLE_MAP: Record<string, string> = {
+  assistant: '主助手',
+  main: '主助手',
+  subagent: '协作子任务',
+  worker: '协作子任务',
+  reviewer: '安全审核员',
+}
+
+const TOOL_CALL_STATUS_MAP: Record<string, LabelMeta> = {
+  pending: { label: '待执行', tone: 'secondary' },
+  running: { label: '执行中', tone: 'default' },
+  awaiting_approval: { label: '待用户审批', tone: 'warning' },
+  waiting_approval: { label: '待用户审批', tone: 'warning' },
+  succeeded: { label: '已成功', tone: 'success' },
+  completed: { label: '已成功', tone: 'success' },
+  failed: { label: '执行失败', tone: 'destructive' },
+  denied: { label: '已拒绝', tone: 'warning' },
+  blocked: { label: '已拦截', tone: 'destructive' },
+  cancelled: { label: '已取消', tone: 'outline' },
+}
+
+const REVIEW_DECISION_MAP: Record<string, LabelMeta> = {
+  allow: { label: '审核放行', tone: 'success' },
+  allowed: { label: '审核放行', tone: 'success' },
+  approved: { label: '审核放行', tone: 'success' },
+  auto_approved: { label: '自动放行', tone: 'success' },
+  deny: { label: '审核拒绝', tone: 'destructive' },
+  denied: { label: '审核拒绝', tone: 'destructive' },
+  blocked: { label: '规则拦截', tone: 'destructive' },
+  fail_closed: { label: '异常拦截', tone: 'destructive' },
+  escalate_to_user: { label: '升级用户确认', tone: 'warning' },
+  require_user_approval: { label: '升级用户确认', tone: 'warning' },
+  not_required: { label: '免审直通', tone: 'outline' },
+}
+
+const APPROVAL_STATUS_MAP: Record<string, LabelMeta> = {
+  pending: { label: '待审批', tone: 'warning' },
+  approved: { label: '已同意', tone: 'success' },
+  rejected: { label: '已拒绝', tone: 'destructive' },
+  denied: { label: '已拒绝', tone: 'destructive' },
+  expired: { label: '已过期', tone: 'outline' },
+  cancelled: { label: '已取消', tone: 'outline' },
+}
+
+const WEBHOOK_STATUS_MAP: Record<string, LabelMeta> = {
+  ok: { label: '成功', tone: 'success' },
+  success: { label: '成功', tone: 'success' },
+  accepted: { label: '已受理', tone: 'success' },
+  failed: { label: '失败', tone: 'destructive' },
+  error: { label: '异常', tone: 'destructive' },
+  rate_limited: { label: '触发限流', tone: 'warning' },
+  disabled: { label: '已禁用', tone: 'outline' },
 }
 
 const ACTOR_TYPE_MAP: Record<string, string> = {
@@ -48,6 +152,7 @@ const CATEGORY_MAP: Record<string, string> = {
   tool_reviewer: '自动审核',
   tool_approval: '用户审批',
   tool_security: '工具安全',
+  user: '用户管理',
   auth: '账号安全',
   billing: '额度账务',
   general: '常规操作',
@@ -61,7 +166,14 @@ const ACTION_MAP: Record<string, string> = {
   verify_mismatch: '审批参数校验不一致',
   'tool.blocked': '拦截高危工具调用',
   'admin.risk_policy.dispatched': '发布新风控策略',
-  'admin.user.updated': '变更用户状态或权限',
+  'admin.user.updated': '变更用户状态或昵称',
+  'admin.credits.status_updated': '冻结或解冻额度账户',
+  'admin.template.created': '新建助手模板',
+  'admin.template.updated': '修改助手模板',
+  'admin.template.deleted': '删除助手模板',
+  'admin.webhook.updated': '调整触发器禁用状态',
+  'admin.provider.updated': '更新模型服务商配置',
+  'admin.provider.deleted': '删除模型服务商',
   'admin.settings.updated': '修改系统配置',
 }
 
@@ -70,6 +182,8 @@ const RESOURCE_TYPE_MAP: Record<string, string> = {
   tool: '助手工具',
   tool_call: '工具调用',
   provider: '模型服务商',
+  assistant_template: '助手模板',
+  webhook: '入站触发器',
   user: '用户账号',
 }
 
@@ -91,6 +205,22 @@ export const BUILTIN_TOOL_LABELS: Record<string, string> = {
   workspace_search: '搜索工作文件',
 }
 
+export const REASONING_EFFORT_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: 'off', label: '关闭深度思考' },
+  { value: 'minimal', label: '极简思考' },
+  { value: 'low', label: '轻度思考' },
+  { value: 'medium', label: '标准思考' },
+  { value: 'high', label: '深度思考' },
+  { value: 'xhigh', label: '极致深度思考' },
+]
+
+export const REVIEW_POLICY_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: 'auto', label: '标准自动审核（推荐）' },
+  { value: 'strict', label: '严格审核（高危均需确认）' },
+  { value: 'always_ask', label: '高敏感操作全部询问用户' },
+  { value: 'permissive', label: '宽松模式（仅拦截禁令规则）' },
+]
+
 export const TOOL_PATTERN_PRESETS: Array<{ value: string; label: string }> = [
   { value: '.*', label: '全部工具' },
   { value: 'run_code', label: '代码编排执行' },
@@ -107,6 +237,9 @@ export const AUDIT_CATEGORY_OPTIONS: Array<{ value: string; label: string }> = [
   { value: 'tool_reviewer', label: '自动审核' },
   { value: 'tool_approval', label: '用户审批' },
   { value: 'tool_security', label: '工具安全' },
+  { value: 'user', label: '用户管理' },
+  { value: 'billing', label: '额度账务' },
+  { value: 'general', label: '常规操作' },
 ]
 
 export const AUDIT_SEVERITY_OPTIONS: Array<{ value: string; label: string }> = [
@@ -134,6 +267,66 @@ export function formatSeverity(severity: string): LabelMeta {
 
 export function formatOutcome(outcome: string): LabelMeta {
   return OUTCOME_MAP[outcome.toLowerCase()] ?? { label: '已完成', tone: 'secondary' }
+}
+
+export function formatUserStatus(status: string): LabelMeta {
+  return USER_STATUS_MAP[status.toLowerCase()] ?? { label: '正常', tone: 'secondary' }
+}
+
+export function formatCreditStatus(status: string): LabelMeta {
+  return CREDIT_STATUS_MAP[status.toLowerCase()] ?? { label: '正常', tone: 'secondary' }
+}
+
+export function formatCreditLedgerKind(kind: string): LabelMeta {
+  return CREDIT_LEDGER_KIND_MAP[kind.toLowerCase()] ?? { label: '余额变动', tone: 'secondary' }
+}
+
+export function formatCreditSource(source: string): string {
+  return CREDIT_SOURCE_MAP[source.toLowerCase()] ?? '平台账务'
+}
+
+export function formatRunStatus(status: string): LabelMeta {
+  return RUN_STATUS_MAP[status.toLowerCase()] ?? { label: '运行记录', tone: 'secondary' }
+}
+
+export function formatRunTrigger(trigger: string): string {
+  return RUN_TRIGGER_MAP[trigger.toLowerCase()] ?? '会话触发'
+}
+
+export function formatAgentRole(role: string): string {
+  return AGENT_ROLE_MAP[role.toLowerCase()] ?? '主助手'
+}
+
+export function formatToolCallStatus(status: string): LabelMeta {
+  return TOOL_CALL_STATUS_MAP[status.toLowerCase()] ?? { label: '已记录', tone: 'secondary' }
+}
+
+export function formatReviewDecision(decision: string | null | undefined): LabelMeta {
+  if (!decision) {
+    return { label: '免审直通', tone: 'outline' }
+  }
+  return REVIEW_DECISION_MAP[decision.toLowerCase()] ?? { label: '已审核', tone: 'secondary' }
+}
+
+export function formatApprovalStatus(status: string): LabelMeta {
+  return APPROVAL_STATUS_MAP[status.toLowerCase()] ?? { label: '已记录', tone: 'secondary' }
+}
+
+export function formatWebhookLastStatus(status: string | null | undefined): LabelMeta {
+  if (!status) {
+    return { label: '未触发', tone: 'outline' }
+  }
+  return WEBHOOK_STATUS_MAP[status.toLowerCase()] ?? { label: '已执行', tone: 'secondary' }
+}
+
+export function formatReasoningEffort(effort: string | null | undefined): string {
+  const found = REASONING_EFFORT_OPTIONS.find((o) => o.value === effort)
+  return found ? found.label : '标准思考'
+}
+
+export function formatReviewPolicy(policy: string | null | undefined): string {
+  const found = REVIEW_POLICY_OPTIONS.find((o) => o.value === policy)
+  return found ? found.label : '标准自动审核'
 }
 
 export function formatActorType(actorType: string): string {
@@ -207,9 +400,38 @@ export function formatUsdMicros(micros: number): string {
     return '$0.00'
   }
   if (Math.abs(usd) < 0.01) {
+    return `${usd < 0 ? '-' : ''}$${Math.abs(usd).toFixed(4)}`
+  }
+  return `${usd < 0 ? '-' : ''}$${Math.abs(usd).toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`
+}
+
+export function formatSignedUsdMicros(micros: number): string {
+  if (micros === 0) {
+    return '$0.00'
+  }
+  const prefix = micros > 0 ? '+' : '-'
+  const abs = Math.abs(micros) / 1_000_000
+  if (abs < 0.01) {
+    return `${prefix}$${abs.toFixed(4)}`
+  }
+  return `${prefix}$${abs.toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`
+}
+
+export function formatUsdPer1M(microsPer1M: number): string {
+  const usd = microsPer1M / 1_000_000
+  if (usd === 0) {
+    return '$0.00'
+  }
+  if (usd < 0.01) {
     return `$${usd.toFixed(4)}`
   }
-  return `$${usd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+  return `$${usd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`
 }
 
 export function formatCompactNumber(value: number): string {
@@ -240,6 +462,30 @@ export function formatLatencyMs(ms: number): string {
     return `${(ms / 1000).toFixed(2)} s`
   }
   return `${Math.round(ms)} ms`
+}
+
+export function formatRunDuration(startedAt: string | null | undefined, finishedAt: string | null | undefined): string {
+  if (!startedAt) {
+    return '—'
+  }
+  if (!finishedAt) {
+    return '进行中'
+  }
+  const start = new Date(startedAt).getTime()
+  const end = new Date(finishedAt).getTime()
+  if (Number.isNaN(start) || Number.isNaN(end) || end < start) {
+    return '—'
+  }
+  const ms = end - start
+  if (ms < 1000) {
+    return `${ms} ms`
+  }
+  if (ms < 60_000) {
+    return `${(ms / 1000).toFixed(1)} s`
+  }
+  const mins = Math.floor(ms / 60_000)
+  const secs = Math.round((ms % 60_000) / 1000)
+  return `${mins} 分 ${secs} 秒`
 }
 
 export function formatDateTime(iso: string | null | undefined): string {
