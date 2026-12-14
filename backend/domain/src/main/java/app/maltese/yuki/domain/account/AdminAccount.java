@@ -13,6 +13,8 @@ public record AdminAccount(
         AdminRole role,
         AccountStatus status,
         String totpSecretEnc,
+        boolean totpEnabled,
+        String totpPendingSecretEnc,
         Instant createdAt,
         Instant updatedAt
 ) {
@@ -26,5 +28,21 @@ public record AdminAccount(
         DomainPreconditions.requireNonNull(status, "status");
         DomainPreconditions.requireNonNull(createdAt, "createdAt");
         DomainPreconditions.requireNonNull(updatedAt, "updatedAt");
+    }
+
+    public AdminAccount(
+            UUID id,
+            String email,
+            String passwordHash,
+            String displayName,
+            AdminRole role,
+            AccountStatus status,
+            String totpSecretEnc,
+            Instant createdAt,
+            Instant updatedAt) {
+        this(
+                id, email, passwordHash, displayName, role, status,
+                totpSecretEnc, totpSecretEnc != null && !totpSecretEnc.isBlank(), null,
+                createdAt, updatedAt);
     }
 }

@@ -76,12 +76,32 @@ public interface AdminConsoleRepository {
             String name,
             String baseUrl,
             String apiKeyEnc,
+            String apiKeyHint,
+            String keyVersion,
+            boolean clearApiKey,
+            Integer weight,
+            Integer priority,
+            Boolean enabled,
+            Integer rpmLimit,
+            Long tpmLimit,
+            JsonObject extraConfig,
+            Boolean isDefault);
+
+    default Optional<ModelProvider> updateProvider(
+            UUID providerId,
+            String name,
+            String baseUrl,
+            String apiKeyEnc,
             String keyVersion,
             Integer weight,
             Integer priority,
             Boolean enabled,
             Integer rpmLimit,
-            Long tpmLimit);
+            Long tpmLimit) {
+        return updateProvider(
+                providerId, name, baseUrl, apiKeyEnc, null, keyVersion, false,
+                weight, priority, enabled, rpmLimit, tpmLimit, null, null);
+    }
 
     boolean deleteProvider(UUID providerId);
 
