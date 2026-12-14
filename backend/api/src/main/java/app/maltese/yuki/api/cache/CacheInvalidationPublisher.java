@@ -20,6 +20,7 @@ public final class CacheInvalidationPublisher {
 
     public static final String SCOPE_MODEL_CATALOG = "model_catalog";
     public static final String SCOPE_ASSISTANT_TEMPLATES = "assistant_templates";
+    public static final String SCOPE_SYSTEM_SETTINGS = "system_settings";
     public static final String SCOPE_ALL = "all";
 
     private final StringRedisTemplate redis;

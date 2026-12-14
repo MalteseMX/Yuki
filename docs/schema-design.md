@@ -147,3 +147,12 @@
 - **`yuki_episodic`（Alias → `yuki_episodic_v1`）**：`user_id`, `assistant_id`, `memory_id`, `tags`, `content (ik)`, `embedding (dense_vector, cosine)`, `created_at`
 - **`yuki_summary`（Alias → `yuki_summary_v1`）**：`user_id`, `assistant_id`, `epoch`, `chunk_id`, `heading_path`, `content (ik)`, `embedding`, `time_from`, `time_to`
 - **`yuki_context`（Alias → `yuki_context_v1`）**：`user_id`, `assistant_id`, `epoch`, `item_id`, `item_type`, `content (ik)`, `embedding`, `created_at`
+
+---
+
+## 5. V2 增量迁移扩展（`V2__admin_providers_models_settings.sql`）
+
+- **`model_providers` 扩展**：新增 `category ('llm'|'search')`、`protocol` 支持 `tavily`、`api_key_hint`、`extra_config (jsonb)`、`is_default`（按 `category` 唯一局部索引），并初始化默认 `OpenAI` 与 `Tavily` 记录（未配置密钥前不参与线上路由）。
+- **`provider_models`**：服务商下挂载的可用模型目录（`provider_id`, `model_id`, `display_name`, `model_type ('chat'|'embedding')`, `max_input_tokens`, `max_output_tokens`, `embedding_dimensions`, `supports_reasoning`, `supports_vision`, `default_reasoning_effort`, `is_default`, `enabled`, `sort_order`）。
+- **`system_settings`**：键值化 JSONB 全局运行时参数表（默认对话/审核/记忆整理/压缩/摘要/向量模型与思考深度、上下文容量与压缩比例、长对话步数保护、连续消息合并窗口），由 Redis Pub/Sub 广播触发 `api` 与 `worker` Caffeine 缓存热失效。
+- **`admin_accounts` 扩展 + `admin_sessions` + `admin_totp_recovery_codes`**：支持管理员 TOTP 两步验证（待确认密钥 + 正式密钥 + 8 枚一次性恢复码哈希）与多端活跃会话追踪及强制下线。

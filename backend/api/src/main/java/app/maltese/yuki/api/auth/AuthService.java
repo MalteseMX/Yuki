@@ -4,11 +4,14 @@ import app.maltese.yuki.api.error.ApiException;
 import app.maltese.yuki.api.error.ErrorCode;
 import app.maltese.yuki.common.crypto.CredentialCipher;
 import app.maltese.yuki.common.crypto.EncryptedSecret;
+import app.maltese.yuki.common.crypto.TotpCodec;
 import app.maltese.yuki.common.redis.RedisKeys;
 import app.maltese.yuki.domain.account.AccountStatus;
 import app.maltese.yuki.domain.account.AdminAccount;
 import app.maltese.yuki.domain.account.AdminAccountRepository;
 import app.maltese.yuki.domain.account.AdminRole;
+import app.maltese.yuki.domain.account.AdminSession;
+import app.maltese.yuki.domain.account.AdminSessionRepository;
 import app.maltese.yuki.domain.account.DevicePlatform;
 import app.maltese.yuki.domain.account.NewAdminAccount;
 import app.maltese.yuki.domain.account.NewUserAccount;
@@ -105,10 +108,57 @@ public final class AuthService {
     ) {
     }
 
+    public record AdminAccountView(
+            UUID id,
+            String email,
+            String displayName,
+            String role,
+            String status,
+            boolean totpEnabled,
+            Instant createdAt,
+            Instant updatedAt
+    ) {
+        public static AdminAccountView from(AdminAccount a) {
+            return new AdminAccountView(
+                    a.id(),
+                    a.email(),
+                    a.displayName(),
+                    a.role().wireValue(),
+                    a.status().wireValue(),
+                    a.totpEnabled(),
+                    a.createdAt(),
+                    a.updatedAt());
+        }
+    }
+
+    public record AdminLoginResult(
+            String accessToken,
+            boolean mfaRequired,
+            String mfaToken,
+            AdminAccountView admin
+    ) {
+    }
+
+    public record AdminSessionView(
+            UUID id,
+            String deviceName,
+            String ipAddress,
+            String userAgent,
+            Instant expiresAt,
+            Instant lastSeenAt,
+            Instant createdAt,
+            boolean isCurrent
+    ) {
+    }
+
+    public record TotpSetupView(String secret, String otpAuthUri) {
+    }
+
     private final UserAccountRepository users;
     private final UserSessionRepository sessions;
     private final UserDeviceRepository devices;
     private final AdminAccountRepository admins;
+    private final AdminSessionRepository adminSessions;
     private final CreditRepository credits;
     private final PasswordHasher passwordHasher;
     private final JwtService jwtService;
@@ -131,10 +181,28 @@ public final class AuthService {
             RedisKeys redisKeys,
             ObjectMapper mapper,
             Clock clock) {
+        this(users, sessions, devices, admins, null, credits, passwordHasher, jwtService, cipher, redis, redisKeys, mapper, clock);
+    }
+
+    public AuthService(
+            UserAccountRepository users,
+            UserSessionRepository sessions,
+            UserDeviceRepository devices,
+            AdminAccountRepository admins,
+            AdminSessionRepository adminSessions,
+            CreditRepository credits,
+            PasswordHasher passwordHasher,
+            JwtService jwtService,
+            CredentialCipher cipher,
+            StringRedisTemplate redis,
+            RedisKeys redisKeys,
+            ObjectMapper mapper,
+            Clock clock) {
         this.users = users;
         this.sessions = sessions;
         this.devices = devices;
         this.admins = admins;
+        this.adminSessions = adminSessions;
         this.credits = credits;
         this.passwordHasher = passwordHasher;
         this.jwtService = jwtService;
@@ -344,14 +412,272 @@ public final class AuthService {
     }
 
     public String loginAdmin(String email, String password) {
+        AdminLoginResult result = loginAdminWithSession(email, password, "Admin Console", "", "");
+        if (result.mfaRequired()) {
+            throw new ApiException(ErrorCode.UNAUTHORIZED, "mfa verification required");
+        }
+        return result.accessToken();
+    }
+
+    public AdminLoginResult loginAdminWithSession(
+            String email,
+            String password,
+            String deviceName,
+            String ipAddress,
+            String userAgent) {
         String normalizedEmail = normalizeEmail(email);
         AdminAccount admin = admins.findByEmail(normalizedEmail)
                 .orElseThrow(() -> new ApiException(ErrorCode.UNAUTHORIZED, "invalid admin credentials"));
         if (admin.status() != AccountStatus.ACTIVE || !passwordHasher.verify(password, admin.passwordHash())) {
             throw new ApiException(ErrorCode.UNAUTHORIZED, "invalid admin credentials");
         }
-        return jwtService.issueAccessToken(
-                new AuthPrincipal(admin.id(), null, admin.email(), true, admin.role().wireValue()));
+        if (admin.totpEnabled()) {
+            String mfaToken = jwtService.issueAccessToken(
+                    new AuthPrincipal(admin.id(), null, admin.email(), false, "admin_mfa"));
+            return new AdminLoginResult(null, true, mfaToken, AdminAccountView.from(admin));
+        }
+        return issueAdminSession(admin, deviceName, ipAddress, userAgent);
+    }
+
+    public AdminLoginResult verifyAdminMfa(
+            String mfaToken,
+            String code,
+            String deviceName,
+            String ipAddress,
+            String userAgent) {
+        if (mfaToken == null || mfaToken.isBlank() || code == null || code.isBlank()) {
+            throw new ApiException(ErrorCode.UNAUTHORIZED, "mfa token and verification code are required");
+        }
+        AuthPrincipal pending = jwtService.verifyAccessToken(mfaToken.trim());
+        if (!"admin_mfa".equals(pending.role())) {
+            throw new ApiException(ErrorCode.UNAUTHORIZED, "invalid mfa challenge token");
+        }
+        AdminAccount admin = admins.findById(pending.subjectId())
+                .orElseThrow(() -> new ApiException(ErrorCode.UNAUTHORIZED, "admin account not found"));
+        if (admin.status() != AccountStatus.ACTIVE || !admin.totpEnabled()) {
+            throw new ApiException(ErrorCode.UNAUTHORIZED, "admin account is unavailable");
+        }
+        if (!verifyAdminTotpOrRecovery(admin, code)) {
+            throw new ApiException(ErrorCode.UNAUTHORIZED, "invalid verification code");
+        }
+        return issueAdminSession(admin, deviceName, ipAddress, userAgent);
+    }
+
+    private AdminLoginResult issueAdminSession(
+            AdminAccount admin,
+            String deviceName,
+            String ipAddress,
+            String userAgent) {
+        UUID sessionId = null;
+        if (adminSessions != null) {
+            Instant expiresAt = clock.instant().plus(Duration.ofHours(24));
+            AdminSession created = adminSessions.create(
+                    admin.id(),
+                    (deviceName == null || deviceName.isBlank()) ? "管理后台浏览器" : deviceName.trim(),
+                    ipAddress == null ? "" : ipAddress.trim(),
+                    userAgent == null ? "" : userAgent.trim(),
+                    expiresAt);
+            sessionId = created.id();
+        }
+        String token = jwtService.issueAccessToken(
+                new AuthPrincipal(admin.id(), sessionId, admin.email(), true, admin.role().wireValue()));
+        return new AdminLoginResult(token, false, null, AdminAccountView.from(admin));
+    }
+
+    public AdminAccountView getAdminProfile(UUID adminId) {
+        AdminAccount admin = admins.findById(adminId)
+                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "admin account not found"));
+        return AdminAccountView.from(admin);
+    }
+
+    public void changeAdminPassword(UUID adminId, UUID currentSessionId, String currentPassword, String newPassword) {
+        if (newPassword == null || newPassword.length() < 8) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "password must be at least 8 characters");
+        }
+        AdminAccount admin = admins.findById(adminId)
+                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "admin account not found"));
+        if (currentPassword == null || !passwordHasher.verify(currentPassword, admin.passwordHash())) {
+            throw new ApiException(ErrorCode.UNAUTHORIZED, "current password is incorrect");
+        }
+        admins.updatePasswordHash(adminId, passwordHasher.hash(newPassword));
+        if (adminSessions != null) {
+            adminSessions.revokeOthers(adminId, currentSessionId, clock.instant());
+        }
+    }
+
+    public TotpSetupView setupAdminTotp(UUID adminId) {
+        AdminAccount admin = admins.findById(adminId)
+                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "admin account not found"));
+        if (admin.totpEnabled()) {
+            throw new ApiException(ErrorCode.CONFLICT, "totp is already enabled");
+        }
+        String secret = TotpCodec.generateSecretBase32();
+        admins.savePendingTotpSecret(adminId, encryptSecret(secret));
+        return new TotpSetupView(secret, TotpCodec.buildOtpAuthUri("Yuki Admin", admin.email(), secret));
+    }
+
+    public List<String> enableAdminTotp(UUID adminId, String code) {
+        AdminAccount admin = admins.findById(adminId)
+                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "admin account not found"));
+        if (admin.totpPendingSecretEnc() == null || admin.totpPendingSecretEnc().isBlank()) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "totp setup has not been initiated");
+        }
+        String secret = decryptSecret(admin.totpPendingSecretEnc());
+        if (!TotpCodec.verifyCode(secret, code, clock.instant())) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "invalid 6-digit verification code");
+        }
+        List<String> recoveryCodes = TotpCodec.generateRecoveryCodes(8);
+        List<String> hashes = recoveryCodes.stream()
+                .map(c -> jwtService.sha256Hex(TotpCodec.normalizeRecoveryCode(c)))
+                .toList();
+        admins.enableTotp(adminId, encryptSecret(secret), hashes);
+        return recoveryCodes;
+    }
+
+    public void disableAdminTotp(UUID adminId, String password, String code) {
+        AdminAccount admin = admins.findById(adminId)
+                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "admin account not found"));
+        if (!admin.totpEnabled()) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "totp is not enabled");
+        }
+        if (password == null || !passwordHasher.verify(password, admin.passwordHash())) {
+            throw new ApiException(ErrorCode.UNAUTHORIZED, "invalid password");
+        }
+        if (!verifyAdminTotpOrRecovery(admin, code)) {
+            throw new ApiException(ErrorCode.UNAUTHORIZED, "invalid verification code");
+        }
+        admins.disableTotp(adminId);
+    }
+
+    public List<AdminSessionView> listAdminSessions(UUID adminId, UUID currentSessionId) {
+        if (adminSessions == null) {
+            return List.of();
+        }
+        return adminSessions.listActiveByAdmin(adminId, clock.instant()).stream()
+                .map(s -> new AdminSessionView(
+                        s.id(),
+                        s.deviceName(),
+                        s.ipAddress(),
+                        s.userAgent(),
+                        s.expiresAt(),
+                        s.lastSeenAt(),
+                        s.createdAt(),
+                        s.id().equals(currentSessionId)))
+                .toList();
+    }
+
+    public void revokeAdminSession(UUID adminId, UUID sessionId) {
+        if (adminSessions == null) {
+            return;
+        }
+        AdminSession session = adminSessions.findById(sessionId)
+                .filter(s -> s.adminId().equals(adminId))
+                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "session not found"));
+        adminSessions.revoke(session.id(), clock.instant());
+    }
+
+    public List<AdminAccountView> listAdmins(String q, int limit, int offset) {
+        return admins.listAll(q, limit, offset).stream()
+                .map(AdminAccountView::from)
+                .toList();
+    }
+
+    public AdminAccountView createAdminAccount(String email, String password, String displayName, String roleRaw) {
+        String normalizedEmail = normalizeEmail(email);
+        if (password == null || password.length() < 8) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "password must be at least 8 characters");
+        }
+        if (admins.findByEmail(normalizedEmail).isPresent()) {
+            throw new ApiException(ErrorCode.CONFLICT, "admin email already exists");
+        }
+        AdminRole role = parseAdminRole(roleRaw);
+        AdminAccount created = admins.create(new NewAdminAccount(
+                normalizedEmail,
+                passwordHasher.hash(password),
+                (displayName == null || displayName.isBlank())
+                        ? normalizedEmail.substring(0, normalizedEmail.indexOf('@'))
+                        : displayName.trim(),
+                role));
+        return AdminAccountView.from(created);
+    }
+
+    public AdminAccountView updateAdminAccount(
+            UUID actorAdminId,
+            UUID targetAdminId,
+            String displayName,
+            String roleRaw,
+            String statusRaw) {
+        AdminRole role = (roleRaw == null || roleRaw.isBlank()) ? null : parseAdminRole(roleRaw);
+        AccountStatus status = (statusRaw == null || statusRaw.isBlank()) ? null : parseAccountStatus(statusRaw);
+        if (actorAdminId.equals(targetAdminId)) {
+            if (status == AccountStatus.SUSPENDED) {
+                throw new ApiException(ErrorCode.VALIDATION_ERROR, "cannot suspend your own admin account");
+            }
+            if (role != null && role != AdminRole.SUPER_ADMIN) {
+                throw new ApiException(ErrorCode.VALIDATION_ERROR, "cannot demote your own super admin role");
+            }
+        }
+        AdminAccount updated = admins.updateAdmin(targetAdminId, displayName, role, status)
+                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "admin account not found"));
+        if (status == AccountStatus.SUSPENDED && adminSessions != null) {
+            adminSessions.revokeAllForAdmin(targetAdminId, clock.instant());
+        }
+        return AdminAccountView.from(updated);
+    }
+
+    private boolean verifyAdminTotpOrRecovery(AdminAccount admin, String rawCode) {
+        if (rawCode == null || rawCode.isBlank()) {
+            return false;
+        }
+        if (admin.totpSecretEnc() != null && !admin.totpSecretEnc().isBlank()) {
+            String secret = decryptSecret(admin.totpSecretEnc());
+            if (TotpCodec.verifyCode(secret, rawCode, clock.instant())) {
+                return true;
+            }
+        }
+        String normalizedRecovery = TotpCodec.normalizeRecoveryCode(rawCode);
+        if (normalizedRecovery.length() == 8) {
+            return admins.consumeRecoveryCode(admin.id(), jwtService.sha256Hex(normalizedRecovery));
+        }
+        return false;
+    }
+
+    private String encryptSecret(String raw) {
+        if (cipher == null) {
+            return raw;
+        }
+        EncryptedSecret enc = cipher.encrypt(raw);
+        return enc.keyVersion() + ":" + enc.ciphertext();
+    }
+
+    private String decryptSecret(String stored) {
+        if (stored == null || stored.isBlank() || cipher == null) {
+            return stored;
+        }
+        int sep = stored.indexOf(':');
+        if (sep > 0) {
+            return cipher.decrypt(new EncryptedSecret(stored.substring(sep + 1), stored.substring(0, sep)));
+        }
+        return cipher.decrypt(new EncryptedSecret(stored, "v1"));
+    }
+
+    private static AdminRole parseAdminRole(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return AdminRole.ADMIN;
+        }
+        try {
+            return AdminRole.fromWire(raw.trim().toLowerCase(Locale.ROOT));
+        } catch (IllegalArgumentException ex) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "role must be super_admin, admin, or auditor");
+        }
+    }
+
+    private static AccountStatus parseAccountStatus(String raw) {
+        try {
+            return AccountStatus.fromWire(raw.trim().toLowerCase(Locale.ROOT));
+        } catch (IllegalArgumentException ex) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "status must be active or suspended");
+        }
     }
 
     public void bootstrapAdminIfEmpty(String email, String password) {
@@ -382,7 +708,20 @@ public final class AuthService {
             throw new ApiException(ErrorCode.UNAUTHORIZED, "missing bearer authorization header");
         }
         AuthPrincipal principal = jwtService.verifyAccessToken(authorizationHeader.substring(7));
-        if (!principal.admin() && principal.sessionId() != null) {
+        if ("admin_mfa".equals(principal.role())) {
+            throw new ApiException(ErrorCode.UNAUTHORIZED, "mfa verification required");
+        }
+        if (principal.admin()) {
+            if (principal.sessionId() != null && adminSessions != null) {
+                AdminSession session = adminSessions.findById(principal.sessionId())
+                        .orElseThrow(() -> new ApiException(ErrorCode.UNAUTHORIZED, "admin session not found"));
+                if (!session.isActive(clock.instant())) {
+                    throw new ApiException(ErrorCode.UNAUTHORIZED, "admin session revoked or expired");
+                }
+            }
+            return principal;
+        }
+        if (principal.sessionId() != null) {
             UserSession session = sessions.findById(principal.sessionId())
                     .orElseThrow(() -> new ApiException(ErrorCode.UNAUTHORIZED, "session not found"));
             if (!session.isActive(clock.instant())) {
@@ -396,6 +735,14 @@ public final class AuthService {
         AuthPrincipal principal = authenticateBearer(authorizationHeader);
         if (!principal.admin()) {
             throw new ApiException(ErrorCode.FORBIDDEN, "admin privileges required");
+        }
+        return principal;
+    }
+
+    public AuthPrincipal requireSuperAdmin(String authorizationHeader) {
+        AuthPrincipal principal = requireAdmin(authorizationHeader);
+        if (!AdminRole.SUPER_ADMIN.wireValue().equals(principal.role())) {
+            throw new ApiException(ErrorCode.FORBIDDEN, "super admin privileges required");
         }
         return principal;
     }

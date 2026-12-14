@@ -5,6 +5,8 @@ import app.maltese.yuki.domain.catalog.ModelPrice;
 import app.maltese.yuki.domain.catalog.ModelProvider;
 import app.maltese.yuki.domain.catalog.NewModelPrice;
 import app.maltese.yuki.domain.catalog.NewModelProvider;
+import app.maltese.yuki.domain.catalog.NewProviderModel;
+import app.maltese.yuki.domain.catalog.ProviderModel;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
@@ -23,7 +25,7 @@ import java.util.UUID;
  */
 public final class CachedModelCatalogRepository implements ModelCatalogRepository {
 
-    private static final String ENABLED_PROVIDERS_KEY = "enabled";
+    private static final String ENABLED_PROVIDERS_KEY = "enabled:llm";
 
     private final ModelCatalogRepository delegate;
     private final CacheInvalidationPublisher invalidationPublisher;
@@ -38,7 +40,7 @@ public final class CachedModelCatalogRepository implements ModelCatalogRepositor
         this.delegate = DomainPreconditions.requireNonNull(delegate, "delegate");
         this.invalidationPublisher = invalidationPublisher;
         this.enabledProvidersCache = Caffeine.newBuilder()
-                .maximumSize(4)
+                .maximumSize(16)
                 .expireAfterWrite(providerTtl == null ? Duration.ofSeconds(60) : providerTtl)
                 .recordStats()
                 .build();
@@ -87,10 +89,76 @@ public final class CachedModelCatalogRepository implements ModelCatalogRepositor
     }
 
     @Override
+    public List<ModelProvider> listAllProvidersByCategory(String category) {
+        return delegate.listAllProvidersByCategory(category);
+    }
+
+    @Override
+    public List<ModelProvider> listEnabledProvidersByCategory(String category) {
+        String cat = (category == null || category.isBlank()) ? "llm" : category.trim();
+        List<ModelProvider> cached = enabledProvidersCache.get(
+                "enabled:" + cat, k -> List.copyOf(delegate.listEnabledProvidersByCategory(cat)));
+        return cached == null ? List.of() : cached;
+    }
+
+    @Override
     public ModelProvider updateProviderEnabled(UUID id, boolean enabled) {
         ModelProvider updated = delegate.updateProviderEnabled(id, enabled);
         invalidateAndBroadcast();
         return updated;
+    }
+
+    @Override
+    public List<ProviderModel> listModels(UUID providerId, String modelType, Boolean enabledOnly) {
+        return delegate.listModels(providerId, modelType, enabledOnly);
+    }
+
+    @Override
+    public Optional<ProviderModel> findModelById(UUID id) {
+        return delegate.findModelById(id);
+    }
+
+    @Override
+    public ProviderModel createModel(NewProviderModel model) {
+        ProviderModel created = delegate.createModel(model);
+        invalidateAndBroadcast();
+        return created;
+    }
+
+    @Override
+    public Optional<ProviderModel> updateModel(
+            UUID id,
+            UUID providerId,
+            String modelId,
+            String displayName,
+            String modelType,
+            Integer maxInputTokens,
+            Integer maxOutputTokens,
+            Integer embeddingDimensions,
+            Boolean supportsReasoning,
+            Boolean supportsVision,
+            String defaultReasoningEffort,
+            Boolean isDefault,
+            Boolean enabled,
+            Integer sortOrder) {
+        Optional<ProviderModel> updated = delegate.updateModel(
+                id, providerId, modelId, displayName, modelType,
+                maxInputTokens, maxOutputTokens, embeddingDimensions,
+                supportsReasoning, supportsVision, defaultReasoningEffort,
+                isDefault, enabled, sortOrder);
+        if (updated.isPresent()) {
+            invalidateAndBroadcast();
+        }
+        return updated;
+    }
+
+    @Override
+    public boolean deleteModel(UUID id) {
+        boolean deleted = delegate.deleteModel(id);
+        if (deleted) {
+            invalidateAndBroadcast();
+        }
+        return deleted;
     }
 
     @Override
@@ -105,7 +173,6 @@ public final class CachedModelCatalogRepository implements ModelCatalogRepositor
         if (modelName == null || modelName.isBlank()) {
             return Optional.empty();
         }
-        // Only serve from cache for current-time lookups (within 10s of now) to keep historical queries exact
         if (asOf != null && Math.abs(Duration.between(asOf, Instant.now()).toSeconds()) > 10) {
             return delegate.findActivePrice(modelName, asOf);
         }

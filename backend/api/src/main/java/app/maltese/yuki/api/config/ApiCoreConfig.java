@@ -11,6 +11,7 @@ import app.maltese.yuki.api.auth.PasswordHasher;
 import app.maltese.yuki.api.cache.CacheInvalidationPublisher;
 import app.maltese.yuki.api.cache.CachedAssistantTemplateRepository;
 import app.maltese.yuki.api.cache.CachedModelCatalogRepository;
+import app.maltese.yuki.api.cache.CachedSystemSettingsRepository;
 import app.maltese.yuki.api.conversation.ApiRunCancellationPort;
 import app.maltese.yuki.api.mcp.McpServerService;
 import app.maltese.yuki.api.media.MediaService;
@@ -24,8 +25,10 @@ import app.maltese.yuki.audit.PolicyCache;
 import app.maltese.yuki.audit.clickhouse.ClickHouseAnalyticsRepository;
 import app.maltese.yuki.audit.clickhouse.ClickHouseConfig;
 import app.maltese.yuki.common.crypto.CredentialCipher;
+import app.maltese.yuki.common.crypto.EncryptedSecret;
 import app.maltese.yuki.common.redis.RedisKeys;
 import app.maltese.yuki.domain.account.AdminAccountRepository;
+import app.maltese.yuki.domain.account.AdminSessionRepository;
 import app.maltese.yuki.domain.account.UserAccountRepository;
 import app.maltese.yuki.domain.account.UserDeviceRepository;
 import app.maltese.yuki.domain.account.UserSessionRepository;
@@ -42,6 +45,7 @@ import app.maltese.yuki.domain.audit.AuditEventRepository;
 import app.maltese.yuki.domain.audit.RiskPolicyRepository;
 import app.maltese.yuki.domain.billing.CreditRepository;
 import app.maltese.yuki.domain.catalog.ModelCatalogRepository;
+import app.maltese.yuki.domain.catalog.ModelProvider;
 import app.maltese.yuki.domain.desktop.DesktopProvider;
 import app.maltese.yuki.domain.llm.RateLimitPort;
 import app.maltese.yuki.domain.mcp.McpServerRepository;
@@ -52,6 +56,7 @@ import app.maltese.yuki.domain.memory.EpisodicMemoryRepository;
 import app.maltese.yuki.domain.memory.EpochSummaryRepository;
 import app.maltese.yuki.domain.memory.MemorySearchPort;
 import app.maltese.yuki.domain.outbox.OutboxRepository;
+import app.maltese.yuki.domain.settings.SystemSettingsRepository;
 import app.maltese.yuki.domain.telemetry.AnalyticsQueryRepository;
 import app.maltese.yuki.domain.tool.ToolApprovalRepository;
 import app.maltese.yuki.domain.tool.ToolRegistry;
@@ -73,6 +78,7 @@ import app.maltese.yuki.execution.workspace.S3ObjectStorage;
 import app.maltese.yuki.execution.workspace.WorkspaceTools;
 import app.maltese.yuki.persistence.JooqAdminAccountRepository;
 import app.maltese.yuki.persistence.JooqAdminConsoleRepository;
+import app.maltese.yuki.persistence.JooqAdminSessionRepository;
 import app.maltese.yuki.persistence.JooqAgentRunRepository;
 import app.maltese.yuki.persistence.JooqAssistantRepository;
 import app.maltese.yuki.persistence.JooqAssistantScheduleRepository;
@@ -89,6 +95,7 @@ import app.maltese.yuki.persistence.JooqMediaAssetRepository;
 import app.maltese.yuki.persistence.JooqModelCatalogRepository;
 import app.maltese.yuki.persistence.JooqOutboxRepository;
 import app.maltese.yuki.persistence.JooqRiskPolicyRepository;
+import app.maltese.yuki.persistence.JooqSystemSettingsRepository;
 import app.maltese.yuki.persistence.JooqToolApprovalRepository;
 import app.maltese.yuki.persistence.JooqUserAccountRepository;
 import app.maltese.yuki.persistence.JooqUserDeviceRepository;
@@ -218,11 +225,28 @@ public class ApiCoreConfig {
     }
 
     @Bean
+    public CachedSystemSettingsRepository systemSettingsRepository(
+            DSLContext dsl,
+            CacheInvalidationPublisher invalidationPublisher,
+            ObjectMapper mapper) {
+        return new CachedSystemSettingsRepository(
+                new JooqSystemSettingsRepository(dsl, mapper),
+                invalidationPublisher,
+                Duration.ofSeconds(60));
+    }
+
+    @Bean
+    public AdminSessionRepository adminSessionRepository(DSLContext dsl) {
+        return new JooqAdminSessionRepository(dsl);
+    }
+
+    @Bean
     public ApplicationRunner apiCacheInvalidationSubscriber(
             RedisMessageListenerContainer listenerContainer,
             RedisKeys keys,
             CachedModelCatalogRepository cachedCatalog,
             CachedAssistantTemplateRepository cachedTemplates,
+            CachedSystemSettingsRepository cachedSettings,
             ObjectMapper mapper) {
         return args -> listenerContainer.addMessageListener(
                 (msg, pattern) -> {
@@ -241,6 +265,10 @@ public class ApiCoreConfig {
                     if (CacheInvalidationPublisher.SCOPE_ALL.equals(scope)
                             || CacheInvalidationPublisher.SCOPE_ASSISTANT_TEMPLATES.equals(scope)) {
                         cachedTemplates.invalidateLocal();
+                    }
+                    if (CacheInvalidationPublisher.SCOPE_ALL.equals(scope)
+                            || CacheInvalidationPublisher.SCOPE_SYSTEM_SETTINGS.equals(scope)) {
+                        cachedSettings.invalidateLocal();
                     }
                 },
                 new ChannelTopic(keys.cacheInvalidateChannel()));
@@ -369,6 +397,7 @@ public class ApiCoreConfig {
             AuditEventRepository auditEventRepository,
             CachedAssistantTemplateRepository cachedTemplates,
             CachedModelCatalogRepository cachedCatalog,
+            SystemSettingsRepository systemSettingsRepository,
             CacheInvalidationPublisher invalidationPublisher,
             CredentialCipher cipher,
             ObjectMapper mapper) {
@@ -378,6 +407,7 @@ public class ApiCoreConfig {
                 auditEventRepository,
                 cachedTemplates,
                 cachedCatalog,
+                systemSettingsRepository,
                 invalidationPublisher,
                 cipher,
                 mapper);
@@ -501,15 +531,39 @@ public class ApiCoreConfig {
             WsEventPublisher wsPublisher,
             OutboxRepository outboxRepository,
             WorkspaceFileSystem workspaceFileSystem,
-            @Value("${yuki.tavily.api-key:}") String tavilyApiKey,
-            @Value("${yuki.tavily.endpoint:https://api.tavily.com/search}") String tavilyEndpoint,
+            ModelCatalogRepository catalog,
+            CredentialCipher cipher,
+            @Value("${yuki.tavily.api-key:}") String fallbackTavilyKey,
+            @Value("${yuki.tavily.endpoint:https://api.tavily.com/search}") String fallbackTavilyEndpoint,
             ObjectMapper mapper) {
         DefaultToolRegistry registry = new DefaultToolRegistry();
         registry.register(new SendMessageTool(assistantRepository, wsPublisher, outboxRepository, mapper));
         WorkspaceTools.registerAll(registry, workspaceFileSystem, mapper);
         MemoryTools.registerAll(registry, coreMemoryRepository, MemorySearchPort.empty(), mapper);
         registry.register(new SpawnSubagentTool(mapper));
-        registry.register(new TavilySearchTool(tavilyApiKey, tavilyEndpoint, null, mapper));
+        registry.register(new TavilySearchTool(() -> {
+            ModelProvider search = catalog.findDefaultEnabledProvider("search").orElse(null);
+            if (search != null && search.hasApiKey()) {
+                try {
+                    String key = cipher.decrypt(new EncryptedSecret(search.apiKeyEnc(), search.keyVersion()));
+                    int timeout = 30;
+                    int cacheTtl = 600;
+                    try {
+                        JsonNode extra = mapper.readTree(search.extraConfig().raw());
+                        if (extra.has("timeoutSeconds") && extra.get("timeoutSeconds").isNumber()) {
+                            timeout = extra.get("timeoutSeconds").asInt();
+                        }
+                        if (extra.has("cacheTtlSeconds") && extra.get("cacheTtlSeconds").isNumber()) {
+                            cacheTtl = extra.get("cacheTtlSeconds").asInt();
+                        }
+                    } catch (RuntimeException ignored) {
+                    }
+                    return new TavilySearchTool.TavilyConfig(key, search.baseUrl(), timeout, cacheTtl);
+                } catch (RuntimeException ignored) {
+                }
+            }
+            return new TavilySearchTool.TavilyConfig(fallbackTavilyKey, fallbackTavilyEndpoint, 20, 0);
+        }, null, mapper));
         return registry;
     }
 
@@ -557,6 +611,7 @@ public class ApiCoreConfig {
             UserSessionRepository sessions,
             UserDeviceRepository devices,
             AdminAccountRepository admins,
+            AdminSessionRepository adminSessions,
             CreditRepository credits,
             PasswordHasher passwordHasher,
             JwtService jwtService,
@@ -566,7 +621,7 @@ public class ApiCoreConfig {
             ObjectMapper mapper,
             Clock clock) {
         return new AuthService(
-                users, sessions, devices, admins, credits, passwordHasher,
+                users, sessions, devices, admins, adminSessions, credits, passwordHasher,
                 jwtService, cipher, redis, redisKeys, mapper, clock);
     }
 

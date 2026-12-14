@@ -233,4 +233,19 @@ public final class AdminConsoleController {
         return adminService.updateWebhookAdminDisabled(
                 admin.subjectId(), webhookId, body != null && body.disabledByAdmin());
     }
+
+    @GetMapping("/settings")
+    public Map<String, Object> getSystemSettings(
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        authService.requireAdmin(authHeader);
+        return Map.of("settings", adminService.getSystemSettings().toMap());
+    }
+
+    @PatchMapping("/settings")
+    public Map<String, Object> updateSystemSettings(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestBody Map<String, Object> body) {
+        AuthPrincipal admin = authService.requireAdmin(authHeader);
+        return Map.of("settings", adminService.updateSystemSettings(admin.subjectId(), body).toMap());
+    }
 }

@@ -7,6 +7,7 @@ import app.maltese.yuki.api.error.ApiException;
 import app.maltese.yuki.api.error.ErrorCode;
 import app.maltese.yuki.common.crypto.CredentialCipher;
 import app.maltese.yuki.common.crypto.EncryptedSecret;
+import app.maltese.yuki.common.crypto.TotpCodec;
 import app.maltese.yuki.domain.admin.AdminApprovalSummary;
 import app.maltese.yuki.domain.admin.AdminConsoleRepository;
 import app.maltese.yuki.domain.admin.AdminCreditAccountSummary;
@@ -22,12 +23,22 @@ import app.maltese.yuki.domain.billing.CreditLedgerEntry;
 import app.maltese.yuki.domain.billing.CreditRepository;
 import app.maltese.yuki.domain.catalog.ModelPrice;
 import app.maltese.yuki.domain.catalog.ModelProvider;
+import app.maltese.yuki.domain.catalog.NewProviderModel;
+import app.maltese.yuki.domain.catalog.ProviderModel;
+import app.maltese.yuki.domain.settings.SystemSettings;
+import app.maltese.yuki.domain.settings.SystemSettingsRepository;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 import app.maltese.yuki.domain.shared.JsonObject;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -37,6 +48,16 @@ public final class AdminConsoleService {
 
     private static final Set<String> VALID_USER_STATUSES = Set.of("active", "suspended");
     private static final Set<String> VALID_CREDIT_STATUSES = Set.of("active", "frozen");
+    private static final Set<String> VALID_MODEL_TYPES = Set.of("chat", "embedding");
+    private static final Set<String> VALID_EFFORTS = Set.of("off", "minimal", "low", "medium", "high", "xhigh");
+    private static final Set<String> STRING_SETTING_KEYS = Set.of(
+            "defaultModel", "reviewerModel", "curatorModel", "compactModel", "summaryModel", "embeddingModel");
+    private static final Set<String> EFFORT_SETTING_KEYS = Set.of(
+            "defaultReasoningEffort", "reviewerReasoningEffort", "curatorReasoningEffort",
+            "compactReasoningEffort", "summaryReasoningEffort");
+
+    public record ProviderTestResult(boolean ok, long latencyMs, String message, int modelsFound) {
+    }
 
     public record TemplateView(
             UUID id,
@@ -72,9 +93,11 @@ public final class AdminConsoleService {
     private final AuditEventRepository auditRepository;
     private final CachedAssistantTemplateRepository cachedTemplates;
     private final CachedModelCatalogRepository cachedCatalog;
+    private final SystemSettingsRepository systemSettingsRepository;
     private final CacheInvalidationPublisher invalidationPublisher;
     private final CredentialCipher cipher;
     private final ObjectMapper mapper;
+    private final HttpClient httpClient;
 
     public AdminConsoleService(
             AdminConsoleRepository adminRepository,
@@ -85,14 +108,32 @@ public final class AdminConsoleService {
             CacheInvalidationPublisher invalidationPublisher,
             CredentialCipher cipher,
             ObjectMapper mapper) {
+        this(
+                adminRepository, creditRepository, auditRepository,
+                cachedTemplates, cachedCatalog, null,
+                invalidationPublisher, cipher, mapper);
+    }
+
+    public AdminConsoleService(
+            AdminConsoleRepository adminRepository,
+            CreditRepository creditRepository,
+            AuditEventRepository auditRepository,
+            CachedAssistantTemplateRepository cachedTemplates,
+            CachedModelCatalogRepository cachedCatalog,
+            SystemSettingsRepository systemSettingsRepository,
+            CacheInvalidationPublisher invalidationPublisher,
+            CredentialCipher cipher,
+            ObjectMapper mapper) {
         this.adminRepository = DomainPreconditions.requireNonNull(adminRepository, "adminRepository");
         this.creditRepository = creditRepository;
         this.auditRepository = auditRepository;
         this.cachedTemplates = cachedTemplates;
         this.cachedCatalog = cachedCatalog;
+        this.systemSettingsRepository = systemSettingsRepository;
         this.invalidationPublisher = invalidationPublisher;
         this.cipher = cipher;
         this.mapper = mapper == null ? new ObjectMapper() : mapper;
+        this.httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
     }
 
     public List<AdminUserSummary> listUsers(String q, String status, int limit, int offset) {
@@ -259,28 +300,315 @@ public final class AdminConsoleService {
             String name,
             String baseUrl,
             String apiKey,
+            boolean clearApiKey,
             Integer weight,
             Integer priority,
             Boolean enabled,
             Integer rpmLimit,
-            Long tpmLimit) {
+            Long tpmLimit,
+            JsonNode extraConfig,
+            Boolean isDefault) {
+        if (clearApiKey && apiKey != null && !apiKey.isBlank()) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "cannot set apiKey and clearApiKey together");
+        }
         String encKey = null;
+        String keyHint = null;
         String keyVersion = null;
         if (apiKey != null && !apiKey.isBlank()) {
             if (cipher == null) {
                 throw new ApiException(ErrorCode.INTERNAL_ERROR, "credential cipher unavailable");
             }
-            EncryptedSecret secret = cipher.encrypt(apiKey.trim());
+            String trimmed = apiKey.trim();
+            EncryptedSecret secret = cipher.encrypt(trimmed);
             encKey = secret.ciphertext();
+            keyHint = TotpCodec.maskApiKey(trimmed);
             keyVersion = secret.keyVersion();
         }
         ModelProvider updated = adminRepository.updateProvider(
-                        providerId, name, baseUrl, encKey, keyVersion, weight, priority, enabled, rpmLimit, tpmLimit)
+                        providerId, name, baseUrl, encKey, keyHint, keyVersion, clearApiKey,
+                        weight, priority, enabled, rpmLimit, tpmLimit,
+                        extraConfig == null ? null : toJsonObject(extraConfig), isDefault)
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "provider not found"));
         invalidateCatalog();
         recordAdminAudit(adminId, null, "general", "admin.provider.updated", "info",
                 "provider", providerId.toString(), Map.of("name", updated.name(), "enabled", updated.enabled()));
         return updated;
+    }
+
+    public ModelProvider updateProvider(
+            UUID adminId,
+            UUID providerId,
+            String name,
+            String baseUrl,
+            String apiKey,
+            Integer weight,
+            Integer priority,
+            Boolean enabled,
+            Integer rpmLimit,
+            Long tpmLimit) {
+        return updateProvider(
+                adminId, providerId, name, baseUrl, apiKey, false,
+                weight, priority, enabled, rpmLimit, tpmLimit, null, null);
+    }
+
+    public ProviderTestResult testProvider(UUID providerId) {
+        if (cachedCatalog == null) {
+            throw new ApiException(ErrorCode.INTERNAL_ERROR, "model catalog unavailable");
+        }
+        ModelProvider provider = cachedCatalog.findProviderById(providerId)
+                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "provider not found"));
+        if (!provider.hasApiKey()) {
+            return new ProviderTestResult(false, 0, "API key is not configured", 0);
+        }
+        String rawKey;
+        try {
+            rawKey = cipher.decrypt(new EncryptedSecret(provider.apiKeyEnc(), provider.keyVersion()));
+        } catch (RuntimeException ex) {
+            return new ProviderTestResult(false, 0, "Failed to decrypt API key", 0);
+        }
+        long start = System.nanoTime();
+        try {
+            if ("search".equalsIgnoreCase(provider.category()) || "tavily".equalsIgnoreCase(provider.protocol())) {
+                String endpoint = provider.baseUrl().replaceAll("/+$", "");
+                if (!endpoint.endsWith("/search")) {
+                    endpoint = endpoint + "/search";
+                }
+                String payload = mapper.writeValueAsString(Map.of(
+                        "api_key", rawKey,
+                        "query", "ping",
+                        "max_results", 1,
+                        "search_depth", "basic"));
+                HttpRequest req = HttpRequest.newBuilder(URI.create(endpoint))
+                        .timeout(Duration.ofSeconds(12))
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(payload))
+                        .build();
+                HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+                long ms = (System.nanoTime() - start) / 1_000_000L;
+                if (resp.statusCode() >= 200 && resp.statusCode() < 300) {
+                    return new ProviderTestResult(true, ms, "OK", 0);
+                }
+                return new ProviderTestResult(false, ms, "HTTP " + resp.statusCode(), 0);
+            } else {
+                String endpoint = provider.baseUrl().replaceAll("/+$", "") + "/models";
+                HttpRequest req = HttpRequest.newBuilder(URI.create(endpoint))
+                        .timeout(Duration.ofSeconds(12))
+                        .header("Authorization", "Bearer " + rawKey)
+                        .GET()
+                        .build();
+                HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+                long ms = (System.nanoTime() - start) / 1_000_000L;
+                if (resp.statusCode() >= 200 && resp.statusCode() < 300) {
+                    int modelsFound = 0;
+                    try {
+                        JsonNode body = mapper.readTree(resp.body());
+                        if (body.has("data") && body.get("data").isArray()) {
+                            modelsFound = body.get("data").size();
+                        }
+                    } catch (RuntimeException ignored) {
+                    }
+                    return new ProviderTestResult(true, ms, "OK", modelsFound);
+                }
+                return new ProviderTestResult(false, ms, "HTTP " + resp.statusCode(), 0);
+            }
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return new ProviderTestResult(false, (System.nanoTime() - start) / 1_000_000L, "timeout", 0);
+        } catch (Exception ex) {
+            return new ProviderTestResult(false, (System.nanoTime() - start) / 1_000_000L,
+                    ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage(), 0);
+        }
+    }
+
+    public List<ProviderModel> listModels(UUID providerId, String modelType, Boolean enabledOnly) {
+        if (cachedCatalog == null) {
+            return List.of();
+        }
+        return cachedCatalog.listModels(providerId, modelType, enabledOnly);
+    }
+
+    public ProviderModel createModel(
+            UUID adminId,
+            UUID providerId,
+            String modelId,
+            String displayName,
+            String modelType,
+            int maxInputTokens,
+            int maxOutputTokens,
+            int embeddingDimensions,
+            boolean supportsReasoning,
+            boolean supportsVision,
+            String defaultReasoningEffort,
+            boolean isDefault,
+            boolean enabled,
+            int sortOrder) {
+        if (cachedCatalog == null) {
+            throw new ApiException(ErrorCode.INTERNAL_ERROR, "model catalog unavailable");
+        }
+        if (providerId == null || modelId == null || modelId.isBlank()) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "providerId and modelId are required");
+        }
+        String normType = (modelType == null || modelType.isBlank()) ? "chat" : modelType.trim().toLowerCase();
+        if (!VALID_MODEL_TYPES.contains(normType)) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "modelType must be chat or embedding");
+        }
+        String normEffort = (defaultReasoningEffort == null || defaultReasoningEffort.isBlank())
+                ? ("embedding".equals(normType) ? "off" : "medium")
+                : defaultReasoningEffort.trim().toLowerCase();
+        if (!VALID_EFFORTS.contains(normEffort)) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "invalid defaultReasoningEffort");
+        }
+        ProviderModel created = cachedCatalog.createModel(new NewProviderModel(
+                providerId, modelId.trim(), displayName, normType,
+                Math.max(0, maxInputTokens),
+                "embedding".equals(normType) ? 0 : Math.max(0, maxOutputTokens),
+                "embedding".equals(normType) ? Math.max(0, embeddingDimensions) : 0,
+                !"embedding".equals(normType) && supportsReasoning,
+                !"embedding".equals(normType) && supportsVision,
+                "embedding".equals(normType) ? "off" : normEffort,
+                isDefault, enabled, sortOrder));
+        recordAdminAudit(adminId, null, "general", "admin.model.created", "info",
+                "provider_model", created.id().toString(),
+                Map.of("modelId", created.modelId(), "modelType", created.modelType()));
+        return created;
+    }
+
+    public ProviderModel updateModel(
+            UUID adminId,
+            UUID id,
+            UUID providerId,
+            String modelId,
+            String displayName,
+            String modelType,
+            Integer maxInputTokens,
+            Integer maxOutputTokens,
+            Integer embeddingDimensions,
+            Boolean supportsReasoning,
+            Boolean supportsVision,
+            String defaultReasoningEffort,
+            Boolean isDefault,
+            Boolean enabled,
+            Integer sortOrder) {
+        if (cachedCatalog == null) {
+            throw new ApiException(ErrorCode.INTERNAL_ERROR, "model catalog unavailable");
+        }
+        if (modelType != null && !modelType.isBlank() && !VALID_MODEL_TYPES.contains(modelType.trim().toLowerCase())) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "modelType must be chat or embedding");
+        }
+        if (defaultReasoningEffort != null && !defaultReasoningEffort.isBlank()
+                && !VALID_EFFORTS.contains(defaultReasoningEffort.trim().toLowerCase())) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "invalid defaultReasoningEffort");
+        }
+        ProviderModel updated = cachedCatalog.updateModel(
+                        id, providerId, modelId, displayName,
+                        modelType == null ? null : modelType.trim().toLowerCase(),
+                        maxInputTokens, maxOutputTokens, embeddingDimensions,
+                        supportsReasoning, supportsVision,
+                        defaultReasoningEffort == null ? null : defaultReasoningEffort.trim().toLowerCase(),
+                        isDefault, enabled, sortOrder)
+                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "model not found"));
+        recordAdminAudit(adminId, null, "general", "admin.model.updated", "info",
+                "provider_model", updated.id().toString(),
+                Map.of("modelId", updated.modelId(), "enabled", updated.enabled()));
+        return updated;
+    }
+
+    public void deleteModel(UUID adminId, UUID id) {
+        if (cachedCatalog == null || !cachedCatalog.deleteModel(id)) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "model not found");
+        }
+        recordAdminAudit(adminId, null, "general", "admin.model.deleted", "warn",
+                "provider_model", id.toString(), Map.of());
+    }
+
+    public SystemSettings getSystemSettings() {
+        return systemSettingsRepository == null ? SystemSettings.DEFAULTS : systemSettingsRepository.load();
+    }
+
+    public SystemSettings updateSystemSettings(UUID adminId, Map<String, Object> updates) {
+        if (systemSettingsRepository == null) {
+            throw new ApiException(ErrorCode.INTERNAL_ERROR, "system settings store unavailable");
+        }
+        if (updates == null || updates.isEmpty()) {
+            return systemSettingsRepository.load();
+        }
+        Map<String, String> encoded = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> entry : updates.entrySet()) {
+            String key = entry.getKey();
+            Object value = entry.getValue();
+            if (value == null) {
+                continue;
+            }
+            if (STRING_SETTING_KEYS.contains(key)) {
+                String s = value.toString().trim();
+                if (s.isEmpty()) {
+                    throw new ApiException(ErrorCode.VALIDATION_ERROR, key + " must not be blank");
+                }
+                encoded.put(key, mapper.writeValueAsString(s));
+            } else if (EFFORT_SETTING_KEYS.contains(key)) {
+                String s = value.toString().trim().toLowerCase();
+                if (!VALID_EFFORTS.contains(s)) {
+                    throw new ApiException(ErrorCode.VALIDATION_ERROR, "invalid reasoning effort for " + key);
+                }
+                encoded.put(key, mapper.writeValueAsString(s));
+            } else if ("maxInputTokens".equals(key)) {
+                int v = toInt(value, key);
+                if (v < 1 || v > 2_000_000) {
+                    throw new ApiException(ErrorCode.VALIDATION_ERROR, "maxInputTokens out of range");
+                }
+                encoded.put(key, Integer.toString(v));
+            } else if ("maxOutputTokens".equals(key)) {
+                int v = toInt(value, key);
+                if (v < 1 || v > 256_000) {
+                    throw new ApiException(ErrorCode.VALIDATION_ERROR, "maxOutputTokens out of range");
+                }
+                encoded.put(key, Integer.toString(v));
+            } else if ("compactRatio".equals(key)) {
+                double v = toDouble(value, key);
+                if (v < 0.01 || v > 0.95) {
+                    throw new ApiException(ErrorCode.VALIDATION_ERROR, "compactRatio must be between 0.01 and 0.95");
+                }
+                encoded.put(key, Double.toString(v));
+            } else if ("softStepWarn".equals(key) || "hardStepGrace".equals(key)) {
+                int v = toInt(value, key);
+                if (v < 1 || v > 10_000) {
+                    throw new ApiException(ErrorCode.VALIDATION_ERROR, key + " must be >= 1");
+                }
+                encoded.put(key, Integer.toString(v));
+            } else if ("coalesceMs".equals(key)) {
+                int v = toInt(value, key);
+                if (v < 0 || v > 60_000) {
+                    throw new ApiException(ErrorCode.VALIDATION_ERROR, "coalesceMs must be between 0 and 60000");
+                }
+                encoded.put(key, Integer.toString(v));
+            }
+        }
+        SystemSettings updated = systemSettingsRepository.upsert(encoded, adminId);
+        recordAdminAudit(adminId, null, "general", "admin.settings.updated", "info",
+                "system_settings", "global", Map.of("keys", encoded.keySet()));
+        return updated;
+    }
+
+    private static int toInt(Object value, String key) {
+        if (value instanceof Number n) {
+            return n.intValue();
+        }
+        try {
+            return Integer.parseInt(value.toString().trim());
+        } catch (NumberFormatException ex) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, key + " must be an integer");
+        }
+    }
+
+    private static double toDouble(Object value, String key) {
+        if (value instanceof Number n) {
+            return n.doubleValue();
+        }
+        try {
+            return Double.parseDouble(value.toString().trim());
+        } catch (NumberFormatException ex) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, key + " must be a number");
+        }
     }
 
     public void deleteProvider(UUID adminId, UUID providerId) {

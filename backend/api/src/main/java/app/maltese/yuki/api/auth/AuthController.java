@@ -1,5 +1,6 @@
 package app.maltese.yuki.api.auth;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -154,10 +155,33 @@ public final class AuthController {
         return Map.of("providers", List.of());
     }
 
+    public record AdminMfaRequest(
+            @NotBlank String mfaToken,
+            @NotBlank String code
+    ) {
+    }
+
     @PostMapping("/admin/auth/login")
-    public Map<String, String> adminLogin(@Valid @RequestBody LoginRequest body) {
-        String token = authService.loginAdmin(body.effectiveIdentifier(), body.password());
-        return Map.of("accessToken", token);
+    public AuthService.AdminLoginResult adminLogin(
+            @Valid @RequestBody LoginRequest body,
+            HttpServletRequest request) {
+        String ua = request == null ? "" : request.getHeader("User-Agent");
+        String ip = request == null ? "" : request.getRemoteAddr();
+        return authService.loginAdminWithSession(
+                body.effectiveIdentifier(),
+                body.password(),
+                body.deviceName(),
+                ip,
+                ua);
+    }
+
+    @PostMapping("/admin/auth/mfa")
+    public AuthService.AdminLoginResult adminVerifyMfa(
+            @Valid @RequestBody AdminMfaRequest body,
+            HttpServletRequest request) {
+        String ua = request == null ? "" : request.getHeader("User-Agent");
+        String ip = request == null ? "" : request.getRemoteAddr();
+        return authService.verifyAdminMfa(body.mfaToken(), body.code(), "管理后台浏览器", ip, ua);
     }
 
     @GetMapping("/me")

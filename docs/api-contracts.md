@@ -99,7 +99,10 @@
 ---
 
 ## 8. 管理后台、风控与 ClickHouse 分析（`/api/v1/admin/*`）
-- `POST /api/v1/admin/auth/login` — 独立管理员登录
+- `POST /api/v1/admin/auth/login` / `POST /api/v1/admin/auth/mfa` — 独立管理员登录（开启 TOTP 两步验证时返回 `{ mfaRequired: true, mfaToken }`，随后提交 6 位动态码或备用恢复码完成登录并创建 `admin_sessions`）
+- `GET /api/v1/admin/me` / `POST /api/v1/admin/me/password` / `POST /api/v1/admin/me/totp/{setup,enable,disable}` / `GET /api/v1/admin/me/sessions` / `DELETE /api/v1/admin/me/sessions/{sessionId}` — 管理员自身安全设置（修改密码自动吊销其他会话、两步验证绑定/恢复码/关闭、活跃会话管理）
+- `GET /api/v1/admin/admins` / `POST /api/v1/admin/admins` / `PATCH /api/v1/admin/admins/{adminId}` — 多管理员账号与角色（`super_admin` / `admin` / `auditor`）管理（创建与变更需 `super_admin` 权限，防自我降权/自我停用，停用立即吊销全部会话）
+- `GET /api/v1/models?modelType=chat` — 已登录用户查询当前启用的可用模型目录 `{ items }`
 - `GET /api/v1/admin/overview?from=&to=&userId=` — 平台总览（ClickHouse 指标：请求量、失败数、Token、Prompt Cache 命中率、TTFT & 总耗时 P50/P95/P99、工具调用与拦截、模型/助手成本归因 + PG 实时运营计数 `operational`）
 - `GET /api/v1/admin/users?q=&status=&limit=50&offset=0` / `PATCH /api/v1/admin/users/{userId}` — 用户检索、停用/恢复（停用同步吊销全部活跃设备会话）与昵称修改
 - `GET /api/v1/admin/credits/accounts?q=&status=&limit=50&offset=0` / `GET /api/v1/admin/credits/accounts/{userId}/ledger` / `PATCH /api/v1/admin/credits/accounts/{userId}/status` / `POST /api/v1/admin/credits/{userId}/adjust` — 额度账户查询、流水查看、冻结/解冻与手工调账（写入不可变账本）
@@ -107,7 +110,9 @@
 - `GET /api/v1/admin/runs?status=&minSteps=&limit=50&offset=0` / `GET /api/v1/admin/runs/{runId}/trace` — 运行记录检索与完整时间线追踪（含工具调用、子分身与审批记录）
 - `GET /api/v1/admin/tool-calls?status=&reviewDecision=&toolName=&limit=50&offset=0` / `GET /api/v1/admin/approvals?status=&limit=50&offset=0` — 工具调用审核与用户敏感审批单追踪
 - `GET /api/v1/admin/webhooks?q=&limit=50&offset=0` / `PATCH /api/v1/admin/webhooks/{webhookId}` — 全站入站 Webhook 列表与管理员禁用管控
-- `GET|POST /api/v1/admin/providers` / `PATCH /api/v1/admin/providers/{providerId}` / `PATCH /api/v1/admin/providers/{providerId}/enabled` / `DELETE /api/v1/admin/providers/{providerId}` / `GET|POST /api/v1/admin/prices` — 模型服务商与价格表管理（变更自动广播 Redis Pub/Sub 失效各节点 Caffeine 缓存）
+- `GET|POST /api/v1/admin/providers?category=` / `PATCH /api/v1/admin/providers/{providerId}` / `PATCH /api/v1/admin/providers/{providerId}/enabled` / `POST /api/v1/admin/providers/{providerId}/test` / `DELETE /api/v1/admin/providers/{providerId}` — 大模型（`category=llm`）与联网搜索（`category=search`，Tavily）服务商动态管理、密钥脱敏/轮换/清除、超时与缓存配置及一键连通性测试
+- `GET|POST /api/v1/admin/models` / `PATCH|DELETE /api/v1/admin/models/{id}` / `GET|POST /api/v1/admin/prices` — 可用模型目录（`chat` / `embedding`、上下文窗口、向量维度、默认思考深度）与模型价格表管理（变更自动广播 Redis Pub/Sub 失效各节点 Caffeine 缓存）
+- `GET|PATCH /api/v1/admin/settings` — 全局系统运行参数配置（6 类角色默认模型与思考深度、上下文容量/压缩阈值、步数保护与消息合并窗口；写 PG + Redis Pub/Sub 全集群热生效）
 - `GET|PUT /api/v1/admin/risk/policy` / `GET /api/v1/admin/risk/policy/history` — 读取/发布新版本风控 AVC 策略与历史版本回溯（写 PG + Redis Pub/Sub 全集群热生效）
 - `GET /api/v1/admin/audit/logs?userId=&category=&action=&severity=&outcome=&q=&from=&to=&limit=50&offset=0` — 多维审计与工具拦截检索（ClickHouse 优先，不可用自动降级 PostgreSQL）
 
