@@ -1,0 +1,171 @@
+name: Backend CI/CD
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+    paths:
+      - "backend/**"
+      - "proto/**"
+      - "sandbox/daemon/**"
+      - ".github/workflows/backend.yml"
+  pull_request:
+    paths:
+      - "backend/**"
+      - "proto/**"
+      - "sandbox/daemon/**"
+      - ".github/workflows/backend.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: backend-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  java-backend:
+    name: Test, package & publish Java backend images
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+          cache: "maven"
+          cache-dependency-path: backend/**/pom.xml
+
+      - name: Run full Maven test & package (including PG17 Testcontainers)
+        working-directory: backend
+        run: ./mvnw -B install
+
+      - name: Verify desktop-gateway has zero database dependencies
+        working-directory: backend
+        run: |
+          if ./mvnw -B -pl desktop-gateway dependency:tree | grep -E 'postgresql|jooq|jdbc|flyway|yuki-domain|yuki-persistence'; then
+            echo "desktop-gateway must stay strictly database-free!" >&2
+            exit 1
+          fi
+
+      - name: Stage prebuilt executable JARs
+        run: |
+          STAGE_DIR="${GITHUB_WORKSPACE}/.backend-build"
+          mkdir -p "$STAGE_DIR"
+          cp backend/Dockerfile "${STAGE_DIR}/Dockerfile"
+          for svc in api worker desktop-gateway; do
+            JAR_FILE="$(ls backend/${svc}/target/yuki-${svc}-*.jar | grep -v '\.original$' | head -n 1)"
+            if [ -z "$JAR_FILE" ] || [ ! -f "$JAR_FILE" ]; then
+              echo "Missing packaged JAR for ${svc}" >&2
+              exit 1
+            fi
+            cp "$JAR_FILE" "${STAGE_DIR}/yuki-${svc}.jar"
+          done
+
+      - name: Resolve GHCR owner
+        run: echo "OWNER=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract image metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ env.OWNER }}/yuki-service-placeholder
+          tags: |
+            type=ref,event=branch
+            type=sha,format=short
+            type=semver,pattern={{version}}
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Generate Docker Bake definition
+        env:
+          META_JSON: ${{ steps.meta.outputs.json }}
+          PUSH_IMAGES: ${{ github.event_name != 'pull_request' }}
+        run: |
+          python3 - <<'PYTHON'
+          import json
+          import os
+
+          meta = json.loads(os.environ["META_JSON"])
+          push = os.environ["PUSH_IMAGES"].lower() == "true"
+          services = ["api", "worker", "desktop-gateway"]
+          output = ["type=registry"] if push else ["type=cacheonly"]
+
+          targets = {}
+          for svc in services:
+              targets[svc] = {
+                  "context": ".backend-build",
+                  "dockerfile": "Dockerfile",
+                  "target": "prebuilt",
+                  "args": {"SERVICE": svc},
+                  "platforms": ["linux/amd64"],
+                  "tags": [
+                      tag.replace("yuki-service-placeholder", f"yuki-{svc}")
+                      for tag in meta.get("tags", [])
+                  ],
+                  "labels": meta.get("labels", {}),
+                  "cache-from": ["type=gha,scope=backend-runtime"],
+                  "cache-to": ["type=gha,mode=max,scope=backend-runtime"] if push else [],
+                  "output": output,
+              }
+
+          bake = {
+              "group": {"default": {"targets": services}},
+              "target": targets,
+          }
+          with open(".backend-build/docker-bake.json", "w", encoding="utf-8") as fh:
+              json.dump(bake, fh, indent=2)
+          PYTHON
+
+      - name: Build and push backend images
+        uses: docker/bake-action@v6
+        with:
+          source: .
+          files: .backend-build/docker-bake.json
+
+  sandbox-daemon:
+    name: Vet, test & build Go desktop daemon
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: sandbox/daemon/go.mod
+
+      - name: go vet & test
+        working-directory: sandbox/daemon
+        run: |
+          go vet ./...
+          go test -race -count=1 ./...
+
+      - name: Build Linux binary
+        working-directory: sandbox/daemon
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: amd64
+        run: go build -trimpath -ldflags="-s -w" -o desktop-daemon .
