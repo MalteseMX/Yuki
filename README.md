@@ -9,7 +9,7 @@
   </p>
   <p>
     <a href="https://linux.do/"><img src="https://img.shields.io/badge/Linux.do-Community-1C1C1E?style=flat-square&labelColor=FFB003" alt="Linux.do" /></a>
-    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-blue.svg" alt="License: Apache 2.0" /></a>
     <img src="https://img.shields.io/badge/Java-21%20Virtual%20Threads-ED8B00?style=flat-square" alt="Java 21" />
     <img src="https://img.shields.io/badge/Spring%20Boot-4.1-6DB33F?style=flat-square" alt="Spring Boot 4.1" />
   </p>
@@ -241,4 +241,4 @@ cd backend
 
 ## License
 
-MIT License © 2026 **MalteseMX**. See [LICENSE](LICENSE) for details.
+Apache License 2.0 © 2026 **MalteseMX**. See [LICENSE](LICENSE) for details.
