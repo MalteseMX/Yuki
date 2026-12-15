@@ -46,6 +46,18 @@ jobs:
           cache: "maven"
           cache-dependency-path: backend/**/pom.xml
 
+      - name: Setup Rust toolchain (for js_runtime integration test)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: sandbox/js_runtime
+
+      - name: Build Rust js_runtime debug binary
+        working-directory: sandbox/js_runtime
+        run: cargo build --locked
+
       - name: Run full Maven test & package (including PG17 Testcontainers)
         working-directory: backend
         run: |
