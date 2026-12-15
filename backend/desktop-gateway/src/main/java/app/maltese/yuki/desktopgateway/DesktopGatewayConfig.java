@@ -30,7 +30,7 @@ public class DesktopGatewayConfig {
     }
 
     @Bean
-    public RedisKeys desktopGatewayRedisKeys(@Value("${yuki.redis.env:dev}") String env) {
+    public RedisKeys desktopGatewayRedisKeys(@Value("${yuki.env:development}") String env) {
         return RedisKeys.of(env);
     }
 

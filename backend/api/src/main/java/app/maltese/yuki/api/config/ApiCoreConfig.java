@@ -13,6 +13,8 @@ import app.maltese.yuki.api.cache.CachedAssistantTemplateRepository;
 import app.maltese.yuki.api.cache.CachedModelCatalogRepository;
 import app.maltese.yuki.api.cache.CachedSystemSettingsRepository;
 import app.maltese.yuki.api.conversation.ApiRunCancellationPort;
+import app.maltese.yuki.api.desktop.DesktopControlService;
+import app.maltese.yuki.api.desktop.RedisDesktopTicketStore;
 import app.maltese.yuki.api.mcp.McpServerService;
 import app.maltese.yuki.api.media.MediaService;
 import app.maltese.yuki.api.risk.RiskPolicyService;
@@ -47,6 +49,8 @@ import app.maltese.yuki.domain.billing.CreditRepository;
 import app.maltese.yuki.domain.catalog.ModelCatalogRepository;
 import app.maltese.yuki.domain.catalog.ModelProvider;
 import app.maltese.yuki.domain.desktop.DesktopProvider;
+import app.maltese.yuki.domain.desktop.DesktopSandboxRepository;
+import app.maltese.yuki.domain.desktop.DesktopTicketStore;
 import app.maltese.yuki.domain.llm.RateLimitPort;
 import app.maltese.yuki.domain.mcp.McpServerRepository;
 import app.maltese.yuki.domain.media.MediaAssetRepository;
@@ -63,7 +67,12 @@ import app.maltese.yuki.domain.tool.ToolRegistry;
 import app.maltese.yuki.domain.workspace.ObjectStoragePort;
 import app.maltese.yuki.domain.workspace.WorkspaceFileSystem;
 import app.maltese.yuki.domain.workspace.WorkspaceNodeRepository;
+import app.maltese.yuki.execution.desktop.DesktopConfig;
+import app.maltese.yuki.execution.desktop.DesktopTools;
+import app.maltese.yuki.execution.desktop.DesktopWorkspaceSyncService;
 import app.maltese.yuki.execution.desktop.DisabledDesktopProvider;
+import app.maltese.yuki.execution.desktop.E2bDesktopProvider;
+import app.maltese.yuki.execution.desktop.E2bHttpClient;
 import app.maltese.yuki.execution.mcp.HttpMcpClient;
 import app.maltese.yuki.execution.media.InMemoryMediaStorage;
 import app.maltese.yuki.execution.media.S3MediaStorage;
@@ -88,6 +97,7 @@ import app.maltese.yuki.persistence.JooqAuditEventRepository;
 import app.maltese.yuki.persistence.JooqContextRepository;
 import app.maltese.yuki.persistence.JooqCoreMemoryRepository;
 import app.maltese.yuki.persistence.JooqCreditRepository;
+import app.maltese.yuki.persistence.JooqDesktopSandboxRepository;
 import app.maltese.yuki.persistence.JooqEpisodicMemoryRepository;
 import app.maltese.yuki.persistence.JooqEpochSummaryRepository;
 import app.maltese.yuki.persistence.JooqMcpServerRepository;
@@ -533,6 +543,7 @@ public class ApiCoreConfig {
             WorkspaceFileSystem workspaceFileSystem,
             ModelCatalogRepository catalog,
             CredentialCipher cipher,
+            DesktopProvider desktopProvider,
             @Value("${yuki.tavily.api-key:}") String fallbackTavilyKey,
             @Value("${yuki.tavily.endpoint:https://api.tavily.com/search}") String fallbackTavilyEndpoint,
             ObjectMapper mapper) {
@@ -541,6 +552,9 @@ public class ApiCoreConfig {
         WorkspaceTools.registerAll(registry, workspaceFileSystem, mapper);
         MemoryTools.registerAll(registry, coreMemoryRepository, MemorySearchPort.empty(), mapper);
         registry.register(new SpawnSubagentTool(mapper));
+        if (desktopProvider != null && desktopProvider.isEnabled()) {
+            DesktopTools.createAll(desktopProvider, workspaceFileSystem, mapper).forEach(registry::register);
+        }
         registry.register(new TavilySearchTool(() -> {
             ModelProvider search = catalog.findDefaultEnabledProvider("search").orElse(null);
             if (search != null && search.hasApiKey()) {
@@ -568,8 +582,89 @@ public class ApiCoreConfig {
     }
 
     @Bean
-    public DesktopProvider desktopProvider() {
-        return new DisabledDesktopProvider();
+    public DesktopSandboxRepository desktopSandboxRepository(DSLContext dsl) {
+        return new JooqDesktopSandboxRepository(dsl);
+    }
+
+    @Bean
+    public DesktopTicketStore desktopTicketStore(
+            StringRedisTemplate redis,
+            RedisKeys keys,
+            ObjectMapper mapper,
+            Clock clock) {
+        return new RedisDesktopTicketStore(redis, keys, mapper, clock);
+    }
+
+    @Bean
+    public DesktopConfig apiDesktopConfig(
+            @Value("${yuki.desktop.enabled:false}") boolean enabled,
+            @Value("${yuki.desktop.mode:e2b}") String mode,
+            @Value("${yuki.desktop.gateway-base-url:ws://127.0.0.1:8085}") String gatewayBaseUrl,
+            @Value("${yuki.desktop.e2b.api-base-url:https://api.e2b.app}") String e2bApiBaseUrl,
+            @Value("${yuki.desktop.e2b.api-key:}") String e2bApiKey,
+            @Value("${yuki.desktop.e2b.template-id:yuki-desktop-v1}") String e2bTemplateId,
+            @Value("${yuki.desktop.e2b.sandbox-domain:e2b.app}") String e2bSandboxDomain,
+            @Value("${yuki.desktop.local.daemon-base-url:http://127.0.0.1:6080}") String localDaemonBaseUrl,
+            @Value("${yuki.desktop.local.traffic-token:}") String localTrafficToken,
+            @Value("${yuki.desktop.local.vnc-password:yukivnc8}") String localVncPassword,
+            @Value("${yuki.desktop.sandbox-timeout-seconds:900}") long sandboxTimeoutSeconds,
+            @Value("${yuki.desktop.ticket-ttl-seconds:600}") long ticketTtlSeconds,
+            @Value("${yuki.desktop.proxy-url:}") String proxyUrl,
+            @Value("${yuki.desktop.restic.enabled:false}") boolean resticEnabled,
+            @Value("${yuki.desktop.restic.s3-endpoint:${yuki.s3.endpoint:http://localhost:9000}}") String resticEndpoint,
+            @Value("${yuki.desktop.restic.bucket:${yuki.s3.bucket:yuki-data}}") String resticBucket,
+            @Value("${yuki.desktop.restic.access-key:${yuki.s3.access-key:rustfsadmin}}") String resticAccessKey,
+            @Value("${yuki.desktop.restic.secret-key:${yuki.s3.secret-key:rustfsadmin}}") String resticSecretKey,
+            @Value("${yuki.desktop.restic.key-prefix:desktop-backups}") String resticKeyPrefix) {
+        return new DesktopConfig(
+                enabled,
+                mode,
+                gatewayBaseUrl,
+                e2bApiBaseUrl,
+                e2bApiKey,
+                e2bTemplateId,
+                e2bSandboxDomain,
+                localDaemonBaseUrl,
+                localTrafficToken,
+                localVncPassword,
+                Duration.ofSeconds(sandboxTimeoutSeconds),
+                Duration.ofSeconds(ticketTtlSeconds),
+                proxyUrl,
+                new DesktopConfig.ResticConfig(
+                        resticEnabled,
+                        resticEndpoint,
+                        resticBucket,
+                        resticAccessKey,
+                        resticSecretKey,
+                        resticKeyPrefix));
+    }
+
+    @Bean
+    public DesktopProvider desktopProvider(
+            DesktopConfig config,
+            DesktopSandboxRepository sandboxRepository,
+            DesktopTicketStore ticketStore,
+            CredentialCipher cipher,
+            WorkspaceFileSystem workspaceFileSystem,
+            ObjectMapper mapper,
+            Clock clock) {
+        if (!config.enabled()) {
+            return new DisabledDesktopProvider();
+        }
+        E2bHttpClient e2bClient = config.isLocalMode()
+                ? null
+                : new E2bHttpClient(config.e2bApiBaseUrl(), config.e2bApiKey(), config.e2bSandboxDomain(), null, mapper);
+        DesktopWorkspaceSyncService syncService = e2bClient == null
+                ? null
+                : new DesktopWorkspaceSyncService(workspaceFileSystem, e2bClient);
+        return new E2bDesktopProvider(config, sandboxRepository, ticketStore, cipher, e2bClient, syncService, clock);
+    }
+
+    @Bean
+    public DesktopControlService desktopControlService(
+            AssistantRepository assistantRepository,
+            DesktopProvider desktopProvider) {
+        return new DesktopControlService(assistantRepository, desktopProvider);
     }
 
     @Bean

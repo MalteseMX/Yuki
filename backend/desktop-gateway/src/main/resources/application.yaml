@@ -6,13 +6,12 @@ spring:
     name: yuki-desktop-gateway
   data:
     redis:
-      host: ${YUKI_REDIS_HOST:localhost}
-      port: ${YUKI_REDIS_PORT:6379}
-      password: ${YUKI_REDIS_PASSWORD:}
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
 
 yuki:
-  redis:
-    env: ${YUKI_ENV:dev}
+  env: ${YUKI_APP_ENV:development}
   desktop-gateway:
     redis-evict:
       enabled: ${YUKI_DESKTOP_GATEWAY_REDIS_EVICT_ENABLED:true}
