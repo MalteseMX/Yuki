@@ -5,27 +5,38 @@ import app.maltese.yuki.domain.shared.DomainPreconditions;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Base64;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Function;
 
 /**
- * Pure JDK {@link HttpClient} adapter for the E2B Sandbox Control Plane REST API and per-sandbox {@code envd} API.
+ * Pure JDK {@link HttpClient} adapter for the E2B Sandbox Control Plane REST API and per-sandbox
+ * {@code envd} API (ConnectRPC {@code /process.Process/Start} and multipart {@code /files}).
  */
 public final class E2bHttpClient {
+
+    private static final String ENVD_USER = "user";
+    private static final String ENVD_BASIC_AUTH = "Basic "
+            + Base64.getEncoder().encodeToString((ENVD_USER + ":").getBytes(StandardCharsets.UTF_8));
 
     public record SandboxHandle(
             String sandboxId,
             String templateId,
             String envdAccessToken,
+            String trafficAccessToken,
             String domain
     ) {
     }
@@ -107,6 +118,10 @@ public final class E2bHttpClient {
                 Duration.ofSeconds(15));
     }
 
+    /**
+     * Executes a shell command inside the sandbox via E2B {@code envd} ConnectRPC
+     * {@code POST /process.Process/Start} (5-byte Connect envelope framing).
+     */
     public DesktopProvider.ExecResult execCommand(
             String sandboxId,
             String envdToken,
@@ -114,42 +129,54 @@ public final class E2bHttpClient {
             Map<String, String> env,
             int timeoutSeconds) {
         String envdBase = stripTrailingSlash(envdBaseUrlResolver.apply(sandboxId));
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("cmd", "/bin/bash");
-        body.put("args", java.util.List.of("-lc", command));
+        Map<String, Object> process = new LinkedHashMap<>();
+        process.put("cmd", "/bin/bash");
+        process.put("args", List.of("-lc", command));
         if (env != null && !env.isEmpty()) {
-            body.put("envs", env);
+            process.put("envs", env);
         }
-        int boundedTimeout = Math.max(5, Math.min(300, timeoutSeconds));
-        body.put("timeoutSec", boundedTimeout);
+        Map<String, Object> payload = Map.of("process", process);
+        byte[] jsonBytes = mapper.writeValueAsString(payload).getBytes(StandardCharsets.UTF_8);
+        byte[] framed = encodeConnectEnvelope((byte) 0, jsonBytes);
 
+        int boundedTimeout = Math.max(5, Math.min(300, timeoutSeconds));
         HttpRequest.Builder req = HttpRequest.newBuilder()
-                .uri(URI.create(envdBase + "/process/exec"))
+                .uri(URI.create(envdBase + "/process.Process/Start"))
                 .timeout(Duration.ofSeconds(boundedTimeout + 10L))
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body), StandardCharsets.UTF_8));
+                .header("Content-Type", "application/connect+json")
+                .header("Connect-Protocol-Version", "1")
+                .header("Connect-Timeout-Ms", String.valueOf(boundedTimeout * 1000L))
+                .POST(HttpRequest.BodyPublishers.ofByteArray(framed));
         applyEnvdAuth(req, envdToken);
 
-        HttpResponse<String> resp = send(req.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        HttpResponse<byte[]> resp = send(req.build(), HttpResponse.BodyHandlers.ofByteArray());
         if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
-            throw new IllegalStateException("E2B envd exec failed HTTP " + resp.statusCode() + ": " + resp.body());
+            throw new IllegalStateException("E2B envd exec failed HTTP " + resp.statusCode() + ": "
+                    + new String(resp.body(), StandardCharsets.UTF_8));
         }
-        JsonNode root = parseJsonOrEmpty(resp.body());
-        int exitCode = root.has("exitCode") ? root.get("exitCode").asInt(0)
-                : (root.has("exit_code") ? root.get("exit_code").asInt(0) : 0);
-        String stdout = root.has("stdout") && !root.get("stdout").isNull() ? root.get("stdout").asString() : "";
-        String stderr = root.has("stderr") && !root.get("stderr").isNull() ? root.get("stderr").asString() : "";
-        return new DesktopProvider.ExecResult(exitCode, stdout, stderr);
+        return parseConnectProcessStream(resp.body());
     }
 
+    /**
+     * Uploads a file into the sandbox via E2B {@code envd} multipart {@code POST /files?path=...&username=user}.
+     */
     public void writeFile(String sandboxId, String envdToken, String remotePath, byte[] bytes) {
         String envdBase = stripTrailingSlash(envdBaseUrlResolver.apply(sandboxId));
         String encodedPath = URLEncoder.encode(remotePath, StandardCharsets.UTF_8);
+        String filename = remotePath.contains("/")
+                ? remotePath.substring(remotePath.lastIndexOf('/') + 1)
+                : remotePath;
+        if (filename.isBlank()) {
+            filename = "file";
+        }
+        String boundary = "----YukiE2bBoundary" + UUID.randomUUID().toString().replace("-", "");
+        byte[] multipartBody = buildMultipartFile(boundary, filename, bytes == null ? new byte[0] : bytes);
+
         HttpRequest.Builder req = HttpRequest.newBuilder()
-                .uri(URI.create(envdBase + "/files?path=" + encodedPath))
+                .uri(URI.create(envdBase + "/files?path=" + encodedPath + "&username=" + ENVD_USER))
                 .timeout(Duration.ofSeconds(30))
-                .header("Content-Type", "application/octet-stream")
-                .POST(HttpRequest.BodyPublishers.ofByteArray(bytes == null ? new byte[0] : bytes));
+                .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+                .POST(HttpRequest.BodyPublishers.ofByteArray(multipartBody));
         applyEnvdAuth(req, envdToken);
 
         HttpResponse<String> resp = send(req.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
@@ -158,11 +185,14 @@ public final class E2bHttpClient {
         }
     }
 
+    /**
+     * Downloads a file from the sandbox via E2B {@code envd} {@code GET /files?path=...&username=user}.
+     */
     public byte[] readFile(String sandboxId, String envdToken, String remotePath) {
         String envdBase = stripTrailingSlash(envdBaseUrlResolver.apply(sandboxId));
         String encodedPath = URLEncoder.encode(remotePath, StandardCharsets.UTF_8);
         HttpRequest.Builder req = HttpRequest.newBuilder()
-                .uri(URI.create(envdBase + "/files?path=" + encodedPath))
+                .uri(URI.create(envdBase + "/files?path=" + encodedPath + "&username=" + ENVD_USER))
                 .timeout(Duration.ofSeconds(30))
                 .GET();
         applyEnvdAuth(req, envdToken);
@@ -172,6 +202,94 @@ public final class E2bHttpClient {
             throw new IllegalStateException("E2B envd readFile failed HTTP " + resp.statusCode());
         }
         return resp.body();
+    }
+
+    private DesktopProvider.ExecResult parseConnectProcessStream(byte[] raw) {
+        if (raw == null || raw.length == 0) {
+            return new DesktopProvider.ExecResult(0, "", "");
+        }
+        StringBuilder stdout = new StringBuilder();
+        StringBuilder stderr = new StringBuilder();
+        int exitCode = 0;
+
+        int offset = 0;
+        while (offset + 5 <= raw.length) {
+            byte flags = raw[offset];
+            int length = ByteBuffer.wrap(raw, offset + 1, 4).getInt();
+            offset += 5;
+            if (length < 0 || offset + length > raw.length) {
+                break;
+            }
+            String frameJson = new String(raw, offset, length, StandardCharsets.UTF_8);
+            offset += length;
+            JsonNode frame = parseJsonOrEmpty(frameJson);
+            if ((flags & 0x02) != 0) {
+                if (frame.has("error") && !frame.get("error").isNull()) {
+                    String errMsg = frame.get("error").path("message").asString(frame.get("error").toString());
+                    if (!errMsg.isBlank()) {
+                        stderr.append(errMsg);
+                        if (exitCode == 0) {
+                            exitCode = 1;
+                        }
+                    }
+                }
+                continue;
+            }
+            JsonNode event = frame.path("event");
+            JsonNode data = event.path("data");
+            if (data.isObject()) {
+                if (data.has("stdout") && !data.get("stdout").isNull()) {
+                    stdout.append(decodeBase64Utf8(data.get("stdout").asString()));
+                }
+                if (data.has("stderr") && !data.get("stderr").isNull()) {
+                    stderr.append(decodeBase64Utf8(data.get("stderr").asString()));
+                }
+            }
+            JsonNode end = event.path("end");
+            if (end.isObject()) {
+                if (end.has("exitCode")) {
+                    exitCode = end.get("exitCode").asInt(0);
+                } else if (end.has("exit_code")) {
+                    exitCode = end.get("exit_code").asInt(0);
+                }
+                if (end.has("error") && !end.get("error").isNull() && !end.get("error").asString().isBlank()) {
+                    stderr.append(end.get("error").asString());
+                }
+            }
+        }
+        return new DesktopProvider.ExecResult(exitCode, stdout.toString(), stderr.toString());
+    }
+
+    static byte[] encodeConnectEnvelope(byte flags, byte[] payload) {
+        ByteBuffer buf = ByteBuffer.allocate(5 + payload.length);
+        buf.put(flags);
+        buf.putInt(payload.length);
+        buf.put(payload);
+        return buf.array();
+    }
+
+    private static byte[] buildMultipartFile(String boundary, String filename, byte[] content) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        String safeName = filename.replace("\"", "_").replace("\r", "").replace("\n", "");
+        String header = "--" + boundary + "\r\n"
+                + "Content-Disposition: form-data; name=\"file\"; filename=\"" + safeName + "\"\r\n"
+                + "Content-Type: application/octet-stream\r\n\r\n";
+        String footer = "\r\n--" + boundary + "--\r\n";
+        out.writeBytes(header.getBytes(StandardCharsets.UTF_8));
+        out.writeBytes(content);
+        out.writeBytes(footer.getBytes(StandardCharsets.UTF_8));
+        return out.toByteArray();
+    }
+
+    private static String decodeBase64Utf8(String b64) {
+        if (b64 == null || b64.isBlank()) {
+            return "";
+        }
+        try {
+            return new String(Base64.getDecoder().decode(b64), StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException ex) {
+            return b64;
+        }
     }
 
     private JsonNode sendControlJson(String method, String path, Object body, Duration timeout) {
@@ -207,14 +325,16 @@ public final class E2bHttpClient {
             tpl = fallbackTemplateId == null ? "" : fallbackTemplateId;
         }
         String envdToken = firstText(node, "envdAccessToken", "envdToken", "accessToken");
+        String trafficToken = firstText(node, "trafficAccessToken", "trafficToken");
         String domain = firstText(node, "domain");
         if (domain.isBlank()) {
             domain = sandboxDomain;
         }
-        return new SandboxHandle(id, tpl, envdToken, domain);
+        return new SandboxHandle(id, tpl, envdToken, trafficToken, domain);
     }
 
     private static void applyEnvdAuth(HttpRequest.Builder req, String envdToken) {
+        req.header("Authorization", ENVD_BASIC_AUTH);
         if (envdToken != null && !envdToken.isBlank()) {
             req.header("X-Access-Token", envdToken);
         }

@@ -159,6 +159,10 @@ public final class E2bDesktopProvider implements DesktopProvider {
                     ? handle.envdAccessToken()
                     : decryptTokenOrEmpty(current.envdTokenEnc());
             String envdTokenEnc = envdToken.isBlank() ? "" : cipher.encrypt(envdToken).ciphertext();
+            if (handle.trafficAccessToken() != null && !handle.trafficAccessToken().isBlank()) {
+                trafficToken = handle.trafficAccessToken();
+                trafficTokenEnc = cipher.encrypt(trafficToken).ciphertext();
+            }
 
             DesktopSandbox initializing = sandboxRepository.upsert(new DesktopSandbox(
                     current.id(), userId, assistantId, handle.sandboxId(),
@@ -267,7 +271,8 @@ public final class E2bDesktopProvider implements DesktopProvider {
         ExecResult res = e2bClient.execCommand(
                 running.externalId(),
                 envdToken,
-                "DISPLAY=:99 scrot -o " + remoteFile + " || DISPLAY=:99 import -window root " + remoteFile,
+                "DISPLAY=:0 scrot -o " + remoteFile + " || DISPLAY=:0 import -window root " + remoteFile
+                        + " || DISPLAY=:99 scrot -o " + remoteFile,
                 Map.of(),
                 20);
         if (res.exitCode() != 0) {

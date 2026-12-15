@@ -89,6 +89,7 @@ public final class DesktopRelayWebSocketHandler extends AbstractWebSocketHandler
         try {
             upstream = httpClient.newWebSocketBuilder()
                     .connectTimeout(Duration.ofSeconds(UPSTREAM_CONNECT_TIMEOUT_SEC))
+                    .header("e2b-traffic-access-token", ticket.trafficToken())
                     .header("X-Yuki-Sandbox-Token", ticket.trafficToken())
                     .buildAsync(upstreamUri, listener)
                     .get(UPSTREAM_CONNECT_TIMEOUT_SEC + 2, TimeUnit.SECONDS);

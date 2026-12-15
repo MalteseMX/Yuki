@@ -70,14 +70,14 @@ class E2bDesktopProviderTest {
             if ("POST".equals(method) && "/sandboxes".equals(path)) {
                 createCount.incrementAndGet();
                 resp = """
-                        {"sandboxID":"sbx-test-42","templateID":"yuki-desktop-v1","envdAccessToken":"envd-secret-1"}
+                        {"sandboxID":"sbx-test-42","templateID":"yuki-desktop-v1","envdAccessToken":"envd-secret-1","trafficAccessToken":"traffic-secret-1"}
                         """.getBytes(StandardCharsets.UTF_8);
             } else if ("POST".equals(method) && path.endsWith("/pause")) {
                 pauseCount.incrementAndGet();
                 resp = "{}".getBytes(StandardCharsets.UTF_8);
             } else if ("POST".equals(method) && path.endsWith("/resume")) {
                 resp = """
-                        {"sandboxID":"sbx-test-42","templateID":"yuki-desktop-v1","envdAccessToken":"envd-secret-1"}
+                        {"sandboxID":"sbx-test-42","templateID":"yuki-desktop-v1","envdAccessToken":"envd-secret-1","trafficAccessToken":"traffic-secret-1"}
                         """.getBytes(StandardCharsets.UTF_8);
             } else if ("POST".equals(method) && path.endsWith("/timeout")) {
                 resp = "{}".getBytes(StandardCharsets.UTF_8);
@@ -89,26 +89,43 @@ class E2bDesktopProviderTest {
             exchange.getResponseBody().write(resp);
             exchange.close();
         });
-        mockServer.createContext("/process/exec", exchange -> {
-            String reqBody = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-            var json = mapper.readTree(reqBody);
-            String cmd = json.get("args").get(1).asString();
+        mockServer.createContext("/process.Process/Start", exchange -> {
+            byte[] framedReq = exchange.getRequestBody().readAllBytes();
+            String reqJson = new String(framedReq, 5, framedReq.length - 5, StandardCharsets.UTF_8);
+            var json = mapper.readTree(reqJson);
+            String cmd = json.path("process").path("args").get(1).asString();
             executedCommands.add(cmd);
             String stdout = cmd.contains("echo hello") ? "hello\n" : "";
-            byte[] resp = mapper.writeValueAsBytes(Map.of("exitCode", 0, "stdout", stdout, "stderr", ""));
-            exchange.getResponseHeaders().add("Content-Type", "application/json");
+
+            java.io.ByteArrayOutputStream respBuf = new java.io.ByteArrayOutputStream();
+            if (!stdout.isEmpty()) {
+                String b64 = Base64.getEncoder().encodeToString(stdout.getBytes(StandardCharsets.UTF_8));
+                byte[] dataEv = mapper.writeValueAsBytes(Map.of("event", Map.of("data", Map.of("stdout", b64))));
+                respBuf.write(E2bHttpClient.encodeConnectEnvelope((byte) 0, dataEv));
+            }
+            byte[] endEv = mapper.writeValueAsBytes(Map.of("event", Map.of("end", Map.of("exitCode", 0))));
+            respBuf.write(E2bHttpClient.encodeConnectEnvelope((byte) 0, endEv));
+            respBuf.write(E2bHttpClient.encodeConnectEnvelope((byte) 2, "{}".getBytes(StandardCharsets.UTF_8)));
+
+            byte[] resp = respBuf.toByteArray();
+            exchange.getResponseHeaders().add("Content-Type", "application/connect+json");
             exchange.sendResponseHeaders(200, resp.length);
             exchange.getResponseBody().write(resp);
             exchange.close();
         });
         mockServer.createContext("/files", exchange -> {
             String query = exchange.getRequestURI().getRawQuery();
-            String path = java.net.URLDecoder.decode(query.replaceFirst("^path=", ""), StandardCharsets.UTF_8);
+            String pathParam = "";
+            for (String part : query.split("&")) {
+                if (part.startsWith("path=")) {
+                    pathParam = java.net.URLDecoder.decode(part.substring(5), StandardCharsets.UTF_8);
+                }
+            }
             if ("POST".equals(exchange.getRequestMethod())) {
-                remoteFiles.put(path, exchange.getRequestBody().readAllBytes());
+                remoteFiles.put(pathParam, exchange.getRequestBody().readAllBytes());
                 exchange.sendResponseHeaders(200, 0);
             } else {
-                byte[] bytes = remoteFiles.getOrDefault(path, new byte[]{1, 2, 3});
+                byte[] bytes = remoteFiles.getOrDefault(pathParam, new byte[]{1, 2, 3});
                 exchange.sendResponseHeaders(200, bytes.length);
                 exchange.getResponseBody().write(bytes);
             }
@@ -172,6 +189,7 @@ class E2bDesktopProviderTest {
         assertThat(started.viewer().controlWsUrl()).startsWith("wss://desktop-gw.example.com/ws/control?ticket=");
         assertThat(started.viewer().vncPassword()).hasSize(8);
         assertThat(ticketStore.tickets).hasSize(1);
+        assertThat(ticketStore.tickets.values().iterator().next().trafficToken()).isEqualTo("traffic-secret-1");
         assertThat(remoteFiles).containsKey("/workspace/notes.md");
 
         // Tool execution via DesktopTools
