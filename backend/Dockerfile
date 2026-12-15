@@ -5,7 +5,7 @@
 # Usage:
 #   docker build -f backend/Dockerfile --build-arg SERVICE=api -t yuki-api:latest .
 # ---------------------------------------------------------------------------
-FROM eclipse-temurin:21-jdk-alpine AS builder
+FROM maven:3.9-eclipse-temurin-21-alpine AS builder
 ARG SERVICE=api
 WORKDIR /workspace
 
@@ -14,9 +14,8 @@ COPY backend/ backend/
 
 WORKDIR /workspace/backend
 RUN --mount=type=cache,target=/root/.m2 \
-    ./mvnw -B -pl "${SERVICE}" -am package -DskipTests && \
-    cp "${SERVICE}/target/yuki-${SERVICE}-"*.jar /workspace/app.jar && \
-    rm -f /workspace/*.original
+    mvn -B -pl "${SERVICE}" -am package -DskipTests && \
+    cp "${SERVICE}/target/yuki-${SERVICE}-"*.jar /workspace/app.jar
 
 # ---------------------------------------------------------------------------
 # Stage 2: Hardened non-root JRE runtime base shared by both `build` and `prebuilt`.

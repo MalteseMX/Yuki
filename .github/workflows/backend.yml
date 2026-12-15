@@ -48,12 +48,14 @@ jobs:
 
       - name: Run full Maven test & package (including PG17 Testcontainers)
         working-directory: backend
-        run: ./mvnw -B install
+        run: |
+          mvn -version
+          mvn -B install
 
       - name: Verify desktop-gateway has zero database dependencies
         working-directory: backend
         run: |
-          if ./mvnw -B -pl desktop-gateway dependency:tree | grep -E 'postgresql|jooq|jdbc|flyway|yuki-domain|yuki-persistence'; then
+          if mvn -B -pl desktop-gateway dependency:tree | grep -E 'postgresql|jooq|jdbc|flyway|yuki-domain|yuki-persistence'; then
             echo "desktop-gateway must stay strictly database-free!" >&2
             exit 1
           fi
