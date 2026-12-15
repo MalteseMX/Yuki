@@ -161,37 +161,6 @@ jobs:
         with:
           cache-cleanup: on-success
 
-      - name: Configure Google Maven Central mirror for Gradle
-        run: |
-          GRADLE_HOME_DIR="${GRADLE_USER_HOME:-$HOME/.gradle}"
-          mkdir -p "${GRADLE_HOME_DIR}/init.d"
-          cat > "${GRADLE_HOME_DIR}/init.d/maven-central-mirror.init.gradle" <<'EOF'
-          def mirrorUrl = "https://maven-central.storage-download.googleapis.com/maven2"
-          def rewriteRepos = { RepositoryHandler repos ->
-              repos.all { repo ->
-                  if (repo instanceof MavenArtifactRepository) {
-                      def url = repo.url?.toString()
-                      if (url != null && (url.startsWith("https://repo.maven.apache.org/maven2")
-                              || url.startsWith("http://repo.maven.apache.org/maven2")
-                              || url.startsWith("https://repo1.maven.org/maven2")
-                              || url.startsWith("http://repo1.maven.org/maven2"))) {
-                          repo.setUrl(mirrorUrl)
-                      }
-                  }
-              }
-          }
-
-          gradle.beforeSettings { settings ->
-              rewriteRepos(settings.pluginManagement.repositories)
-              rewriteRepos(settings.dependencyResolutionManagement.repositories)
-          }
-
-          gradle.allprojects { project ->
-              rewriteRepos(project.buildscript.repositories)
-              rewriteRepos(project.repositories)
-          }
-          EOF
-
       - name: Setup ccache
         run: |
           if ! command -v ccache >/dev/null; then
