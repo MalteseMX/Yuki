@@ -66,3 +66,10 @@ out/
 tmp/
 .cache/
 docker-compose.override.yml
+
+# Mobile / Android build artifacts
+**/android/build/
+**/android/.gradle/
+.expo/
+*.apk
+*.aab
