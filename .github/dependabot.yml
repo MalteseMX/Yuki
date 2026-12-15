@@ -1,0 +1,191 @@
+version: 2
+
+updates:
+  # Backend (Java 21 + Spring Boot 4.1 multi-module Maven reactor)
+  - package-ecosystem: "maven"
+    directory: "/backend"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Asia/Shanghai"
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: "build(deps)"
+    labels:
+      - "dependencies"
+      - "backend"
+    groups:
+      spring-and-jackson:
+        patterns:
+          - "org.springframework.*"
+          - "tools.jackson.*"
+          - "com.fasterxml.jackson.*"
+        update-types:
+          - "minor"
+          - "patch"
+      backend-minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+
+  # Admin Console (React + Vite + shadcn)
+  - package-ecosystem: "npm"
+    directory: "/frontend/admin"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Asia/Shanghai"
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "build(deps-admin)"
+    labels:
+      - "dependencies"
+      - "frontend"
+    groups:
+      admin-minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+
+  # Mobile App (Expo React Native)
+  - package-ecosystem: "npm"
+    directory: "/frontend/app"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Asia/Shanghai"
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "build(deps-app)"
+    labels:
+      - "dependencies"
+      - "mobile"
+    # Keep Expo SDK & React Native upgrades intentional rather than auto-bumped across majors.
+    ignore:
+      - dependency-name: "expo"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react-native"
+        update-types: ["version-update:semver-major"]
+    groups:
+      app-minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+
+  # Web Placeholder / Client
+  - package-ecosystem: "npm"
+    directory: "/frontend/web"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Asia/Shanghai"
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "build(deps-web)"
+    labels:
+      - "dependencies"
+      - "frontend"
+    groups:
+      web-minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+
+  # Rust PTC JS Runtime Sidecar
+  - package-ecosystem: "cargo"
+    directory: "/sandbox/js_runtime"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Asia/Shanghai"
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "build(deps-rust)"
+    labels:
+      - "dependencies"
+      - "sandbox"
+    groups:
+      rust-minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+
+  # Go Desktop Daemon
+  - package-ecosystem: "gomod"
+    directory: "/sandbox/daemon"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Asia/Shanghai"
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "build(deps-go)"
+    labels:
+      - "dependencies"
+      - "sandbox"
+
+  # Infrastructure Docker Compose Stack
+  - package-ecosystem: "docker-compose"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Asia/Shanghai"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps-docker)"
+    labels:
+      - "dependencies"
+      - "infra"
+
+  # E2B Cloud Desktop Base Image
+  - package-ecosystem: "docker"
+    directory: "/sandbox/e2b"
+    schedule:
+      interval: "monthly"
+      timezone: "Asia/Shanghai"
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: "chore(deps-sandbox)"
+    labels:
+      - "dependencies"
+      - "sandbox"
+
+  # GitHub Actions Workflows
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Asia/Shanghai"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "ci(deps)"
+    labels:
+      - "dependencies"
+      - "ci"
+    groups:
+      actions-minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
