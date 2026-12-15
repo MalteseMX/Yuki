@@ -16,8 +16,8 @@ Yuki 是一个可自部署、长期在线的多助手（Multi-Assistant）个人
 - **沙箱工具与代码编排（PTC）**：支持持久化工作区文件操作、无网无盘 JS 沙箱（`sandbox/js_runtime`，gRPC 双向流 + 幂等 `ProgramJournal`）、个人 MCP 服务与 Tavily 联网检索。
 - **生产级稳定性与可观测**：PostgreSQL 17 逻辑复制 + Debezium CDC Outbox Event Router → Apache Kafka 零丢数据异步骨干、TCC 微美元预冻结防透支账本、Redis + Lua RPM/TPM 双层限流与多 Provider 熔断降级、双层安全风控（静态 AVC + Fail-Closed LLM Reviewer）、ClickHouse 25.8 遥测/成本/审计分析与 OpenTelemetry 全链路追踪。
 
-### 当前非范围（保留接口与数据位，后续阶段激活）
-- **云桌面执行（E2B + Restic 加密快照 + Xray 代理）与独立热点转发网关（`desktop-gateway`）**：当前阶段保留 `domain/desktop` 契约、`execution` 中的 `DisabledDesktopProvider` 占位、`desktop_sandboxes` 表结构以及 `/api/v1/assistants/{id}/desktop*` 控制面契约（关闭时返回 `501 DESKTOP_DISABLED`），待 Phase 8 激活。
+### 按需启用特性（默认关闭）
+- **云桌面执行（E2B + Restic DEK 加密快照）与独立热点转发网关（`desktop-gateway`）**：Phase 8 已实现完整控制面、执行层、沙箱侧守护进程（`sandbox/daemon`）与无状态 WebSocket 网关（`backend/desktop-gateway`）。默认 `yuki.desktop.enabled=false` 时 `/api/v1/assistants/{id}/desktop*` 返回 `501 desktop_disabled`，不加载云桌面工具与自动休眠任务；开启后支持 `e2b` 云微虚拟机与 `local` 本地 daemon 两种运行模式。
 
 ---
 
@@ -35,18 +35,18 @@ Yuki 是一个可自部署、长期在线的多助手（Multi-Assistant）个人
 
 ---
 
-## 3. 代码分层与 10 模块依赖拓扑
+## 3. 代码分层与模块化依赖拓扑
 
-后端采用 Java 21（虚拟线程）+ Spring Boot `4.1.1` + jOOQ `3.21.5` + Jackson 3，严格维护单向无环（DAG）的 10 模块六边形架构：
+后端采用 Java 21（虚拟线程）+ Spring Boot `4.1.1` + jOOQ `3.21.5` + Jackson 3，严格维护单向无环（DAG）的 10 核心业务模块六边形架构，并外挂 1 个零数据库依赖的独立热点网关模块（`desktop-gateway`，仅依赖 `common` 与 Redis 7）：
 
 ```text
                        [ common ]  (仅 JDK 21 + slf4j，零业务/框架依赖)
-                           ▲
-                       [ domain ]  (仅依赖 common：纯模型、值对象、Repository & Port 接口)
-                           ▲
-      ┌────────────┬───────┼───────┬────────────┐
-      ▼            ▼       ▼       ▼            ▼
-[persistence]  [memory] [audit] [execution]  [agent]    ← 五大平级库，禁止互相直接依赖
+                           ▲                                  ▲
+                       [ domain ]                             │
+                           ▲                                  ▼
+      ┌────────────┬───────┼───────┬────────────┐   [ desktop-gateway ]
+      ▼            ▼       ▼       ▼            ▼   (独立无状态 WS 热点网关，
+[persistence]  [memory] [audit] [execution]  [agent]  零 PG/jOOQ 依赖，仅连 Redis)
       ▲            ▲       ▲       ▲            ▲
       └────────────┴───────┼───────┴────────────┘
                            │
@@ -67,10 +67,11 @@ Yuki 是一个可自部署、长期在线的多助手（Multi-Assistant）个人
 | `persistence` | `domain` + jOOQ + PG + Jackson 3 | `persistence/jooq`（真实 PG 反向生成，提交入库）+ `Jooq*Repository` 实现 + PostgreSQL Testcontainers 集成测试 |
 | `memory` | `domain` + ES 8 客户端 | 按 `assistant_id` 隔离的 L1 Core Memory、L2 Episodic、L3 Epoch Summary Worker、ES BM25 + kNN + RRF 融合检索与 PG 降级 |
 | `audit` | `domain` + ClickHouse + S3 | 内存读写锁 `PolicyCache`（静态 AVC）+ Redis Pub/Sub 热同步、ClickHouse 批量写入、RustFS Gzip 原始归档 |
-| `execution` | `domain` + gRPC + S3 + MCP | **全部工具调度与执行**：`DefaultToolDispatcher`、Schema/AVC/Review 门控、内置 `send_message`、工作区文件工具、`memory_search` / `memory_core_*` 代理、`spawn_subagent` 编排工具、PTC `ProgramJournal` + `sandbox/js_runtime` gRPC 双向流、MCP/Tavily、`DisabledDesktopProvider` |
+| `execution` | `domain` + gRPC + S3 + MCP | **全部工具调度与执行**：`DefaultToolDispatcher`、Schema/AVC/Review 门控、内置 `send_message`、工作区文件工具、`memory_search` / `memory_core_*` 代理、`spawn_subagent` 编排工具、PTC `ProgramJournal` + `sandbox/js_runtime` gRPC 双向流、MCP/Tavily、`E2bDesktopProvider` / `DisabledDesktopProvider` 与 `DesktopTools` |
 | `agent` | `domain` + Resilience4j | **纯认知循环与 LLM 层**：6 步 `AgentLoopEngine`、`ContextAssembler`、`ReminderBuilder`、`ContextCompactor`、LLM Gateway（Responses SSE + 熔断/降级 + RPM/TPM 限流 + TCC 计费装饰器）、`LlmToolReviewer`、`MemoryCurator` |
-| `api` | 聚合模块 + Spring Web + WebSocket | 独立持有 `error`/`exception`/`web`；认证安全（JWT/MFA/OAuth/Session/WS Ticket）、全部业务 REST API、增量同步接口、**用户级文本事件 WebSocket Hub（`/api/v1/ws`）** |
-| `worker` | 聚合模块 + Temporal + Kafka | Temporal Workflows（`AssistantLoopWorkflow`、`SubAgentWorkflow`、`ScheduleTriggerWorkflow`）与 Activities、Kafka Consumers（助手事件派发、记忆索引、离线 Push、ClickHouse 遥测）、TCC 超期冻结对账 |
+| `api` | 聚合模块 + Spring Web + WebSocket | 独立持有 `error`/`exception`/`web`；认证安全（JWT/MFA/OAuth/Session/WS Ticket）、全部业务 REST API、增量同步接口、**用户级文本事件 WebSocket Hub（`/api/v1/ws`）**、云桌面控制面（`DesktopControlService`） |
+| `worker` | 聚合模块 + Temporal + Kafka | Temporal Workflows（`AssistantLoopWorkflow`、`SubAgentWorkflow`、`ScheduleTriggerWorkflow`）与 Activities、Kafka Consumers（助手事件派发、记忆索引、离线 Push、ClickHouse 遥测）、TCC 超期冻结对账、云桌面空闲自动休眠清理器（`IdleDesktopReaper`） |
+| `desktop-gateway` | `common` + Spring WebSocket + Redis 7 | 独立无状态云桌面热点转发网关（默认 `:8085`，**零 PG/jOOQ/domain 依赖**）：查 Redis Hash 校验短效 Ticket、订阅 `yuki:{env}:desktop:evict` 即时踢线、向沙箱 `sandbox/daemon` 透传 `/ws/rfb` 二进制帧与 `/ws/control` 控制帧 |
 
 ### 跨语言侧边执行组件
 - `sandbox/js_runtime`（Rust + Deno/V8，运行于 gVisor `runsc`）：无网无盘隔离 JS 沙箱，通过 gRPC 双向流 `ExecuteProgram` 与 `execution` 协同完成 PTC。
@@ -100,10 +101,10 @@ Yuki 是一个可自部署、长期在线的多助手（Multi-Assistant）个人
 - 主 Assistant 取消时 Temporal 自动级联取消全部运行中的子分身；子分身产生的 Token 消耗与遥测 Span 统一通过 `root_run_id` 归因。
 
 ### 4.3 沙箱工作区与云桌面热点网关解耦
-- **当前阶段（Phase 4–7）**：每个助手拥有独立的持久化工作区（PG `workspace_nodes` + RustFS 对象存储 + ETag 乐观锁）与 PTC JS 沙箱，零冷启动提供文件读写与代码编排能力。
-- **未来阶段（Phase 8 云桌面）**：
-  - **控制面**留在 `execution` + `api` + `worker`：负责云桌面启停、Restic DEK 加密备份、与工作区双向同步，并在 Redis 签发短效 `DesktopViewer` 票据。
-  - **数据面（热点接口）**独立部署无状态 **`desktop-gateway`**（零 PG 依赖，只连 Redis 验 Ticket 并透传 `/ws/rfb` 与 `/ws/control`），实现高带宽二进制画面流与业务 `api` 的物理隔离。
+- **持久化工作区与 PTC（Phase 4–6）**：每个助手拥有独立的持久化工作区（PG `workspace_nodes` + RustFS 对象存储 + ETag 乐观锁）与 PTC JS 沙箱，零冷启动提供文件读写与代码编排能力。
+- **云桌面与独立热点网关（Phase 8，按需开启）**：
+  - **控制面**位于 `execution` + `api` + `worker`：负责 E2B（或本地 `local` 模式）云桌面启停、每沙箱 AES-256 DEK 封装与 Restic 加密快照、与工作区双向增量同步、空闲超时自动休眠清理，并在 Redis Hash `yuki:{env}:desktop:ticket:{token}` 签发短效 `DesktopViewer` 票据、通过 `yuki:{env}:desktop:evict` 广播踢线。
+  - **数据面（热点接口）**独立部署无状态 **`desktop-gateway`**（零 PG 依赖，只连 Redis 验 Ticket 并透传 `/ws/rfb` 与 `/ws/control` 到 `sandbox/daemon :6080`），实现高带宽二进制画面流与业务 `api` 的物理隔离。
 
 ---
 

@@ -118,9 +118,13 @@
 
 ---
 
-## 9. 云桌面控制面预留（Phase 8 激活）
-> 当前 Phase 0–7 保持关闭（`yuki.desktop.enabled=false` 时返回 `501 desktop_disabled`），契约与客户端原生 VNC 模块提前对齐：
+## 9. 云桌面控制面与独立热点网关（Phase 8，按需开启）
+> 默认保持关闭（`yuki.desktop.enabled=false` 时返回 `501 desktop_disabled`）；开启后由 `api` 提供控制面、由独立无状态 `desktop-gateway`（默认 `:8085`）承载高带宽 WebSocket 数据面，且响应绝不暴露 `dekWrapped` / `envdTokenEnc` / `trafficTokenEnc` 等加密凭据字段：
 
 - `GET /api/v1/assistants/{id}/desktop` — 查询该助手云桌面状态（`DesktopSandbox`）
-- `POST /api/v1/assistants/{id}/desktop/start` — 唤醒或创建云桌面，签发短效票据写入 Redis，返回 `{ desktop, viewer: { rfbWsUrl, controlWsUrl, vncPassword, expiresAt, runtimeRemainingSec } }`
-- `POST /api/v1/assistants/{id}/desktop/pause` — 暂停云桌面并触发快照备份
+- `POST /api/v1/assistants/{id}/desktop/start` — 唤醒或创建云桌面（支持 `e2b` / `local` 模式），签发短效票据写入 Redis Hash（`yuki:{env}:desktop:ticket:{token}`），返回 `{ desktop, viewer: { rfbWsUrl, controlWsUrl, vncPassword, expiresAt, runtimeRemainingSec } }`
+- `POST /api/v1/assistants/{id}/desktop/pause` — 广播 `yuki:{env}:desktop:evict` 立即断开活跃观看连接、回写工作区并触发 Restic DEK 加密快照后暂停云桌面
+- `DELETE /api/v1/assistants/{id}/desktop` — 广播踢线并销毁当前云桌面实例（保留历史 Restic 加密快照与 DEK）
+- `GET {desktop-gateway}/healthz` — 网关探活与当前活跃中继会话数 `{ status, activeSessions }`
+- `WS {desktop-gateway}/ws/rfb?ticket=...` — 校验 Redis 票据后携带 `X-Yuki-Sandbox-Token` 双向二进制透传至沙箱 `sandbox/daemon`（`:6080` → `Xvnc :5900`）
+- `WS {desktop-gateway}/ws/control?ticket=...` — 双向 JSON 文本控制通道，支持客户端 `ping` / `inject_text`（UTF-8/中文 X11 注入）与服务端 `pong` / `clipboard_changed`（剪贴板双向同步）

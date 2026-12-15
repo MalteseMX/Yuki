@@ -146,8 +146,8 @@
 
 ---
 
-## Phase 8（后续按需启用）：云桌面与独立热点网关
+## Phase 8（按需启用）：云桌面与独立热点网关
 
-- [ ] 激活 `execution` 中的 E2B `DesktopProvider`、Restic DEK 加密快照与工作区双向同步
-- [ ] 独立部署轻量无状态 **`desktop-gateway`** 进程（只连 Redis 验 Ticket、零 DB 依赖，透传 `/ws/rfb` + `/ws/control`，配合 `sandbox/daemon`）
-- [ ] 对接 `frontend/app` 原生 `yuki-vnc` 模块与 `frontend/web` noVNC 云桌面视图
+- [x] 激活 `execution` 中的 E2B `DesktopProvider`（含 `local` 本地模式）、每沙箱 AES-256 DEK 封装 + Restic 加密快照、工作区双向增量同步、4 个内置云桌面工具（`desktop_open`、`desktop_exec`、`desktop_screenshot`、`desktop_sync`）与 `worker` 空闲自动休眠清理器（`IdleDesktopReaper`）
+- [x] 实现独立轻量无状态 **`desktop-gateway`** 模块（`backend/desktop-gateway`，默认 `:8085`，零数据库依赖，仅连 Redis 7 验 Ticket 与订阅 `yuki:{env}:desktop:evict` 即时踢线，透传 `/ws/rfb` + `/ws/control`）及沙箱侧 Go 守护进程 `sandbox/daemon`（`:6080`）与 `sandbox/e2b` 镜像脚本
+- [x] 对齐控制面 API（`GET/DELETE /desktop`、`POST /desktop/start`、`POST /desktop/pause`，默认 `yuki.desktop.enabled=false` 时保持 `501 desktop_disabled`）与 `frontend/app` 原生 `yuki-vnc` 契约（`frontend/web` 按当前范围跳过）
