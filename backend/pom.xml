@@ -27,6 +27,7 @@
         <module>agent</module>
         <module>api</module>
         <module>worker</module>
+        <module>desktop-gateway</module>
     </modules>
 
     <properties>

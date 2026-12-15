@@ -63,6 +63,10 @@ public final class RedisKeys {
         return prefix + "desktop:ticket:" + segment(token, "token");
     }
 
+    public String desktopAssistantTickets(UUID assistantId) {
+        return prefix + "desktop:assistant_tickets:" + requireId(assistantId, "assistantId");
+    }
+
     public String desktopEvictChannel() {
         return prefix + "desktop:evict";
     }

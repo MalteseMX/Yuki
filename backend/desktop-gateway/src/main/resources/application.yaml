@@ -1,0 +1,24 @@
+server:
+  port: ${YUKI_DESKTOP_GATEWAY_PORT:8085}
+
+spring:
+  application:
+    name: yuki-desktop-gateway
+  data:
+    redis:
+      host: ${YUKI_REDIS_HOST:localhost}
+      port: ${YUKI_REDIS_PORT:6379}
+      password: ${YUKI_REDIS_PASSWORD:}
+
+yuki:
+  redis:
+    env: ${YUKI_ENV:dev}
+  desktop-gateway:
+    redis-evict:
+      enabled: ${YUKI_DESKTOP_GATEWAY_REDIS_EVICT_ENABLED:true}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
