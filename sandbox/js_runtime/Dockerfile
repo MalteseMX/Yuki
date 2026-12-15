@@ -2,7 +2,7 @@
 
 # Build from repository root:
 #   docker build -f sandbox/js_runtime/Dockerfile -t yuki-js-runtime:latest .
-FROM rust:1.86-bookworm AS builder
+FROM rust:1-bookworm AS builder
 WORKDIR /workspace
 
 COPY proto/ proto/
