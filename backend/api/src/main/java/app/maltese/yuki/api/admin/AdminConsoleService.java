@@ -1,5 +1,6 @@
 package app.maltese.yuki.api.admin;
 
+import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.api.cache.CacheInvalidationPublisher;
 import app.maltese.yuki.api.cache.CachedAssistantTemplateRepository;
 import app.maltese.yuki.api.cache.CachedModelCatalogRepository;
@@ -652,7 +653,7 @@ public final class AdminConsoleService {
         }
         try {
             auditRepository.record(new NewAuditEvent(
-                    UUID.randomUUID(),
+                    UuidV7.next(),
                     targetUserId,
                     "admin",
                     adminId == null ? "" : adminId.toString(),

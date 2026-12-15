@@ -1,5 +1,6 @@
 package app.maltese.yuki.persistence;
 
+import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.domain.account.DevicePlatform;
 import app.maltese.yuki.domain.account.UserDevice;
 import app.maltese.yuki.domain.account.UserDeviceRepository;
@@ -31,6 +32,7 @@ public final class JooqUserDeviceRepository implements UserDeviceRepository {
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
 
         UserDevicesRecord record = dsl.insertInto(USER_DEVICES)
+                .set(USER_DEVICES.ID, UuidV7.next())
                 .set(USER_DEVICES.USER_ID, userId)
                 .set(USER_DEVICES.DEVICE_ID, deviceId.trim())
                 .set(USER_DEVICES.PLATFORM, JooqSupport.wire(platform))

@@ -1,5 +1,6 @@
 package app.maltese.yuki.api.webhook;
 
+import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.agent.context.ContextItemCodec;
 import app.maltese.yuki.api.error.ApiException;
 import app.maltese.yuki.api.error.ErrorCode;
@@ -193,7 +194,7 @@ public class WebhookService {
         String notice = "Inbound webhook '" + webhook.name() + "' triggered:\n"
                 + (body.isEmpty() ? "(empty payload)" : body);
 
-        UUID runId = UUID.randomUUID();
+        UUID runId = UuidV7.next();
         String workflowId = "assistant-loop:" + webhook.userId() + ":" + webhook.assistantId();
         runs.create(new NewAgentRun(
                 runId, webhook.userId(), webhook.assistantId(), runId, null, 0,
@@ -223,7 +224,7 @@ public class WebhookService {
         dispatchPayload.put("coalesceMs", 0);
 
         outbox.publish(new OutboxEvent(
-                UUID.randomUUID(),
+                UuidV7.next(),
                 KafkaTopics.AGGREGATE_ASSISTANT_DISPATCH,
                 webhook.assistantId().toString(),
                 KafkaPartitionKeys.forAssistant(webhook.assistantId()),

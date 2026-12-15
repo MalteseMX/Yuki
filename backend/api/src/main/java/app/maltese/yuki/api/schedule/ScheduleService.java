@@ -1,5 +1,6 @@
 package app.maltese.yuki.api.schedule;
 
+import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.api.error.ApiException;
 import app.maltese.yuki.api.error.ErrorCode;
 import app.maltese.yuki.common.event.EventType;
@@ -181,7 +182,7 @@ public class ScheduleService {
         payload.put("action", action);
 
         outbox.publish(new OutboxEvent(
-                UUID.randomUUID(),
+                UuidV7.next(),
                 KafkaTopics.AGGREGATE_ASSISTANT_DISPATCH,
                 assistantId.toString(),
                 KafkaPartitionKeys.forAssistant(assistantId),

@@ -1,5 +1,6 @@
 package app.maltese.yuki.persistence;
 
+import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.domain.assistant.Assistant;
 import app.maltese.yuki.domain.assistant.AssistantMessage;
 import app.maltese.yuki.domain.assistant.AssistantRepository;
@@ -40,6 +41,7 @@ public final class JooqAssistantRepository implements AssistantRepository {
     public Assistant create(NewAssistant assistant) {
         DomainPreconditions.requireNonNull(assistant, "assistant");
         AssistantsRecord record = dsl.insertInto(ASSISTANTS)
+                .set(ASSISTANTS.ID, UuidV7.next())
                 .set(ASSISTANTS.USER_ID, assistant.userId())
                 .set(ASSISTANTS.NAME, assistant.name().trim())
                 .set(ASSISTANTS.AVATAR_ASSET_ID, assistant.avatarAssetId())
@@ -185,6 +187,7 @@ public final class JooqAssistantRepository implements AssistantRepository {
                     .execute();
 
             MessagesRecord inserted = tx.insertInto(MESSAGES)
+                    .set(MESSAGES.ID, UuidV7.next())
                     .set(MESSAGES.USER_ID, message.userId())
                     .set(MESSAGES.ASSISTANT_ID, message.assistantId())
                     .set(MESSAGES.SEQ, nextSeq)

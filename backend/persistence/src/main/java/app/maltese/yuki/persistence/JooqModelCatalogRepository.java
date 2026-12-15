@@ -1,5 +1,6 @@
 package app.maltese.yuki.persistence;
 
+import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.domain.catalog.ModelCatalogRepository;
 import app.maltese.yuki.domain.catalog.ModelPrice;
 import app.maltese.yuki.domain.catalog.ModelProvider;
@@ -50,6 +51,7 @@ public final class JooqModelCatalogRepository implements ModelCatalogRepository 
                         .execute();
             }
             ModelProvidersRecord record = tx.insertInto(MODEL_PROVIDERS)
+                    .set(MODEL_PROVIDERS.ID, UuidV7.next())
                     .set(MODEL_PROVIDERS.NAME, provider.name().trim())
                     .set(MODEL_PROVIDERS.CATEGORY, provider.category())
                     .set(MODEL_PROVIDERS.PROTOCOL, provider.protocol())
@@ -226,6 +228,7 @@ public final class JooqModelCatalogRepository implements ModelCatalogRepository 
                         .execute();
             }
             return tx.insertInto(PROVIDER_MODELS)
+                    .set(PROVIDER_MODELS.ID, UuidV7.next())
                     .set(PROVIDER_MODELS.PROVIDER_ID, model.providerId())
                     .set(PROVIDER_MODELS.MODEL_ID, model.modelId().trim())
                     .set(PROVIDER_MODELS.DISPLAY_NAME, model.displayName().trim())
@@ -339,6 +342,7 @@ public final class JooqModelCatalogRepository implements ModelCatalogRepository 
     public ModelPrice createPrice(NewModelPrice price) {
         DomainPreconditions.requireNonNull(price, "price");
         ModelPricesRecord record = dsl.insertInto(MODEL_PRICES)
+                .set(MODEL_PRICES.ID, UuidV7.next())
                 .set(MODEL_PRICES.MODEL_NAME, price.modelName().trim())
                 .set(MODEL_PRICES.INPUT_MICROS_PER_1M, price.inputMicrosPer1M())
                 .set(MODEL_PRICES.CACHED_INPUT_MICROS_PER_1M, price.cachedInputMicrosPer1M())

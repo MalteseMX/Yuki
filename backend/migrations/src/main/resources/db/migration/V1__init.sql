@@ -1,6 +1,6 @@
 -- Yuki V1 initial PostgreSQL 17+ schema (Multi-Assistant Personal Agent).
--- Compatible with PostgreSQL 17+ (uses built-in gen_random_uuid() as fallback default;
--- application code may supply time-ordered UUIDv7 or deterministic UUIDv5 values).
+-- Compatible with PostgreSQL 17+. All UUID primary keys are generated explicitly by
+-- application code as RFC 9562 monotonic UUIDv7 (no database-side UUID defaults).
 
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 
@@ -9,7 +9,7 @@ CREATE EXTENSION IF NOT EXISTS pg_trgm;
 -- =============================================================================
 
 CREATE TABLE user_accounts (
-    id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    id                uuid PRIMARY KEY,
     email             text NOT NULL UNIQUE,
     username          text NOT NULL UNIQUE,
     password_hash     text NOT NULL DEFAULT '',
@@ -32,7 +32,7 @@ CREATE INDEX idx_user_accounts_active
     WHERE deleted_at IS NULL;
 
 CREATE TABLE admin_accounts (
-    id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    id              uuid PRIMARY KEY,
     email           text NOT NULL UNIQUE,
     password_hash   text NOT NULL,
     display_name    text NOT NULL DEFAULT '',
@@ -46,7 +46,7 @@ CREATE TABLE admin_accounts (
 );
 
 CREATE TABLE user_sessions (
-    id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    id                 uuid PRIMARY KEY,
     user_id            uuid NOT NULL REFERENCES user_accounts(id) ON DELETE CASCADE,
     refresh_token_hash text NOT NULL UNIQUE,
     device_id          text NOT NULL DEFAULT '',
@@ -64,7 +64,7 @@ CREATE INDEX idx_user_sessions_user_active
     WHERE revoked_at IS NULL;
 
 CREATE TABLE user_devices (
-    id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    id         uuid PRIMARY KEY,
     user_id    uuid NOT NULL REFERENCES user_accounts(id) ON DELETE CASCADE,
     device_id  text NOT NULL,
     platform   text NOT NULL CHECK (platform IN ('ios', 'android', 'web')),
@@ -77,7 +77,7 @@ CREATE TABLE user_devices (
 CREATE INDEX idx_user_devices_user ON user_devices (user_id);
 
 CREATE TABLE oauth_identities (
-    id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    id                uuid PRIMARY KEY,
     user_id           uuid NOT NULL REFERENCES user_accounts(id) ON DELETE CASCADE,
     provider          text NOT NULL,
     provider_user_id  text NOT NULL,
@@ -91,7 +91,7 @@ CREATE TABLE oauth_identities (
 CREATE INDEX idx_oauth_identities_user ON oauth_identities (user_id);
 
 CREATE TABLE totp_recovery_codes (
-    id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    id         uuid PRIMARY KEY,
     user_id    uuid NOT NULL REFERENCES user_accounts(id) ON DELETE CASCADE,
     code_hash  text NOT NULL,
     used_at    timestamptz,
@@ -103,7 +103,7 @@ CREATE INDEX idx_totp_recovery_codes_user_unused
     WHERE used_at IS NULL;
 
 CREATE TABLE auth_verification_codes (
-    id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    id          uuid PRIMARY KEY,
     user_id     uuid REFERENCES user_accounts(id) ON DELETE CASCADE,
     email       text NOT NULL,
     purpose     text NOT NULL CHECK (purpose IN ('email_verify', 'password_reset')),
@@ -122,7 +122,7 @@ CREATE INDEX idx_auth_verification_codes_lookup
 -- =============================================================================
 
 CREATE TABLE assistant_templates (
-    id                   uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    id                   uuid PRIMARY KEY,
     name                 text NOT NULL,
     avatar_url           text NOT NULL DEFAULT '',
     bio                  text NOT NULL DEFAULT '',
@@ -141,7 +141,7 @@ CREATE INDEX idx_assistant_templates_enabled
     WHERE enabled = true;
 
 CREATE TABLE assistants (
-    id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    id              uuid PRIMARY KEY,
     user_id         uuid NOT NULL REFERENCES user_accounts(id) ON DELETE CASCADE,
     name            text NOT NULL,
     avatar_asset_id uuid,
@@ -168,7 +168,7 @@ CREATE INDEX idx_assistants_user_recent
     WHERE deleted_at IS NULL;
 
 CREATE TABLE agent_runs (
-    id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    id               uuid PRIMARY KEY,
     user_id          uuid NOT NULL REFERENCES user_accounts(id) ON DELETE CASCADE,
     assistant_id     uuid NOT NULL REFERENCES assistants(id) ON DELETE CASCADE,
     root_run_id      uuid NOT NULL,
@@ -195,7 +195,7 @@ CREATE INDEX idx_agent_runs_root ON agent_runs (root_run_id, depth ASC, started_
 CREATE INDEX idx_agent_runs_status ON agent_runs (status, started_at DESC);
 
 CREATE TABLE messages (
-    id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    id            uuid PRIMARY KEY,
     user_id       uuid NOT NULL REFERENCES user_accounts(id) ON DELETE CASCADE,
     assistant_id  uuid NOT NULL REFERENCES assistants(id) ON DELETE CASCADE,
     seq           bigint NOT NULL CHECK (seq > 0),
@@ -219,7 +219,7 @@ CREATE UNIQUE INDEX idx_messages_assistant_client_msg
 CREATE INDEX idx_messages_assistant_seq ON messages (assistant_id, seq ASC);
 
 CREATE TABLE assistant_schedules (
-    id                   uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    id                   uuid PRIMARY KEY,
     user_id              uuid NOT NULL REFERENCES user_accounts(id) ON DELETE CASCADE,
     assistant_id         uuid NOT NULL REFERENCES assistants(id) ON DELETE CASCADE,
     name                 text NOT NULL,
@@ -242,7 +242,7 @@ CREATE INDEX idx_assistant_schedules_user_active
     WHERE deleted_at IS NULL;
 
 CREATE TABLE assistant_webhooks (
-    id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    id                uuid PRIMARY KEY,
     user_id           uuid NOT NULL REFERENCES user_accounts(id) ON DELETE CASCADE,
     assistant_id      uuid NOT NULL REFERENCES assistants(id) ON DELETE CASCADE,
     name              text NOT NULL,
@@ -311,7 +311,7 @@ CREATE INDEX idx_context_items_assistant_epoch
     ON context_items (assistant_id, epoch, id ASC);
 
 CREATE TABLE tool_calls (
-    id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    id                  uuid PRIMARY KEY,
     user_id             uuid NOT NULL REFERENCES user_accounts(id) ON DELETE CASCADE,
     assistant_id        uuid NOT NULL REFERENCES assistants(id) ON DELETE CASCADE,
     run_id              uuid NOT NULL REFERENCES agent_runs(id) ON DELETE CASCADE,
@@ -358,7 +358,7 @@ CREATE TABLE agent_program_steps (
 -- =============================================================================
 
 CREATE TABLE core_memory_sections (
-    id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    id           uuid PRIMARY KEY,
     user_id      uuid NOT NULL REFERENCES user_accounts(id) ON DELETE CASCADE,
     assistant_id uuid NOT NULL REFERENCES assistants(id) ON DELETE CASCADE,
     slug         text NOT NULL,
@@ -370,7 +370,7 @@ CREATE TABLE core_memory_sections (
 );
 
 CREATE TABLE core_memory_entries (
-    id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    id           uuid PRIMARY KEY,
     user_id      uuid NOT NULL REFERENCES user_accounts(id) ON DELETE CASCADE,
     assistant_id uuid NOT NULL REFERENCES assistants(id) ON DELETE CASCADE,
     section_id   uuid NOT NULL REFERENCES core_memory_sections(id) ON DELETE CASCADE,
@@ -410,7 +410,7 @@ CREATE INDEX idx_core_memory_revisions_assistant_rev
     ON core_memory_revisions (assistant_id, rev ASC);
 
 CREATE TABLE episodic_memories (
-    id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    id             uuid PRIMARY KEY,
     user_id        uuid NOT NULL REFERENCES user_accounts(id) ON DELETE CASCADE,
     assistant_id   uuid NOT NULL REFERENCES assistants(id) ON DELETE CASCADE,
     source_run_id  uuid REFERENCES agent_runs(id) ON DELETE SET NULL,
@@ -432,7 +432,7 @@ CREATE INDEX idx_episodic_memories_tags
     WHERE invalidated_at IS NULL;
 
 CREATE TABLE epoch_summaries (
-    id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    id             uuid PRIMARY KEY,
     user_id        uuid NOT NULL REFERENCES user_accounts(id) ON DELETE CASCADE,
     assistant_id   uuid NOT NULL REFERENCES assistants(id) ON DELETE CASCADE,
     epoch          int NOT NULL CHECK (epoch > 0),
@@ -460,7 +460,7 @@ CREATE INDEX idx_epoch_summaries_pending
     WHERE status IN ('pending', 'failed');
 
 CREATE TABLE epoch_summary_chunks (
-    id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    id           uuid PRIMARY KEY,
     summary_id   uuid NOT NULL REFERENCES epoch_summaries(id) ON DELETE CASCADE,
     user_id      uuid NOT NULL REFERENCES user_accounts(id) ON DELETE CASCADE,
     assistant_id uuid NOT NULL REFERENCES assistants(id) ON DELETE CASCADE,
@@ -483,7 +483,7 @@ CREATE INDEX idx_epoch_summary_chunks_assistant
 -- =============================================================================
 
 CREATE TABLE workspace_nodes (
-    id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    id           uuid PRIMARY KEY,
     user_id      uuid NOT NULL REFERENCES user_accounts(id) ON DELETE CASCADE,
     assistant_id uuid NOT NULL REFERENCES assistants(id) ON DELETE CASCADE,
     path         text NOT NULL,
@@ -510,7 +510,7 @@ CREATE INDEX idx_workspace_nodes_assistant_parent_active
     WHERE deleted_at IS NULL;
 
 CREATE TABLE media_assets (
-    id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    id            uuid PRIMARY KEY,
     user_id       uuid NOT NULL REFERENCES user_accounts(id) ON DELETE CASCADE,
     storage_key   text NOT NULL UNIQUE,
     thumbnail_key text NOT NULL DEFAULT '',
@@ -530,7 +530,7 @@ CREATE TABLE media_assets (
 CREATE INDEX idx_media_assets_user ON media_assets (user_id, created_at DESC);
 
 CREATE TABLE mcp_servers (
-    id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    id                uuid PRIMARY KEY,
     user_id           uuid NOT NULL REFERENCES user_accounts(id) ON DELETE CASCADE,
     name              text NOT NULL,
     transport         text NOT NULL DEFAULT 'http' CHECK (transport IN ('http')),
@@ -552,7 +552,7 @@ CREATE INDEX idx_mcp_servers_user ON mcp_servers (user_id, enabled);
 -- =============================================================================
 
 CREATE TABLE model_providers (
-    id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    id          uuid PRIMARY KEY,
     name        text NOT NULL UNIQUE,
     protocol    text NOT NULL DEFAULT 'openai_responses'
         CHECK (protocol IN ('openai_responses')),
@@ -569,7 +569,7 @@ CREATE TABLE model_providers (
 );
 
 CREATE TABLE model_prices (
-    id                         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    id                         uuid PRIMARY KEY,
     model_name                 text NOT NULL,
     input_micros_per_1m        bigint NOT NULL CHECK (input_micros_per_1m >= 0),
     cached_input_micros_per_1m bigint NOT NULL CHECK (cached_input_micros_per_1m >= 0),
@@ -594,7 +594,7 @@ CREATE TABLE credit_accounts (
 );
 
 CREATE TABLE credit_reservations (
-    id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    id                  uuid PRIMARY KEY,
     user_id             uuid NOT NULL REFERENCES credit_accounts(user_id) ON DELETE CASCADE,
     assistant_id        uuid REFERENCES assistants(id) ON DELETE SET NULL,
     idempotency_key     text NOT NULL UNIQUE,
@@ -656,7 +656,7 @@ CREATE UNIQUE INDEX idx_risk_policies_single_active
     WHERE active = true;
 
 CREATE TABLE tool_approvals (
-    id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    id               uuid PRIMARY KEY,
     user_id          uuid NOT NULL REFERENCES user_accounts(id) ON DELETE CASCADE,
     assistant_id     uuid NOT NULL REFERENCES assistants(id) ON DELETE CASCADE,
     run_id           uuid NOT NULL REFERENCES agent_runs(id) ON DELETE CASCADE,
@@ -684,7 +684,7 @@ CREATE INDEX idx_tool_approvals_pending_expiry
     WHERE status = 'pending';
 
 CREATE TABLE audit_events (
-    id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    id            uuid PRIMARY KEY,
     user_id       uuid REFERENCES user_accounts(id) ON DELETE SET NULL,
     actor_type    text NOT NULL,
     actor_id      text NOT NULL DEFAULT '',
@@ -703,7 +703,7 @@ CREATE INDEX idx_audit_events_user ON audit_events (user_id, occurred_at DESC);
 
 -- Debezium Outbox EventRouter table (same-tx INSERT + DELETE zero-bloat pattern).
 CREATE TABLE outbox_events (
-    id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    id             uuid PRIMARY KEY,
     aggregate_type text NOT NULL,
     aggregate_id   text NOT NULL,
     partition_key  text NOT NULL,
@@ -723,7 +723,7 @@ CREATE TABLE debezium_heartbeat (
 
 -- Phase 8 reserved placeholder table for per-assistant cloud desktop sandboxes.
 CREATE TABLE desktop_sandboxes (
-    id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    id                uuid PRIMARY KEY,
     user_id           uuid NOT NULL REFERENCES user_accounts(id) ON DELETE CASCADE,
     assistant_id      uuid NOT NULL UNIQUE REFERENCES assistants(id) ON DELETE CASCADE,
     external_id       text NOT NULL DEFAULT '',

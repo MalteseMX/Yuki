@@ -1,5 +1,6 @@
 package app.maltese.yuki.domain.outbox;
 
+import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.common.event.EventType;
 import app.maltese.yuki.common.event.SchemaVersion;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
@@ -22,7 +23,7 @@ public record OutboxEvent(
 ) {
 
     public OutboxEvent {
-        id = id == null ? UUID.randomUUID() : id;
+        id = id == null ? UuidV7.next() : id;
         DomainPreconditions.requireNonBlank(aggregateType, "aggregateType");
         DomainPreconditions.requireNonBlank(aggregateId, "aggregateId");
         DomainPreconditions.requireNonBlank(partitionKey, "partitionKey");

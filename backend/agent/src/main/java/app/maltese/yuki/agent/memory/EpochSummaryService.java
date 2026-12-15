@@ -1,5 +1,6 @@
 package app.maltese.yuki.agent.memory;
 
+import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.common.crypto.TokenEstimator;
 import app.maltese.yuki.common.event.EventType;
 import app.maltese.yuki.common.event.SchemaVersion;
@@ -93,7 +94,7 @@ public final class EpochSummaryService {
 
         try {
             Assistant assistant = assistantOpt.get();
-            UUID runId = UUID.randomUUID();
+            UUID runId = UuidV7.next();
             LlmResponse response = llmClient.streamResponse(new LlmRequest(
                     assistant.modelName(),
                     SUMMARY_PROMPT,
@@ -130,7 +131,7 @@ public final class EpochSummaryService {
                 payload.put("summaryId", ready.id().toString());
                 payload.put("epoch", epoch);
                 outbox.publish(new OutboxEvent(
-                        UUID.randomUUID(),
+                        UuidV7.next(),
                         KafkaTopics.AGGREGATE_MEMORY_INDEX,
                         ready.id().toString(),
                         KafkaPartitionKeys.forAssistant(assistantId),

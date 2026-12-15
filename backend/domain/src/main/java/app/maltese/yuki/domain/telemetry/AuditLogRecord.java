@@ -1,5 +1,6 @@
 package app.maltese.yuki.domain.telemetry;
 
+import app.maltese.yuki.common.id.UuidV7;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -22,7 +23,7 @@ public record AuditLogRecord(
 ) {
 
     public AuditLogRecord {
-        eventId = eventId == null ? UUID.randomUUID() : eventId;
+        eventId = eventId == null ? UuidV7.next() : eventId;
         occurredAt = occurredAt == null ? Instant.now() : occurredAt;
         actorType = (actorType == null || actorType.isBlank()) ? "system" : actorType;
         actorId = actorId == null ? "" : actorId;

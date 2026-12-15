@@ -1,5 +1,6 @@
 package app.maltese.yuki.agent.memory;
 
+import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.common.crypto.TokenEstimator;
 import app.maltese.yuki.common.event.EventType;
 import app.maltese.yuki.common.event.SchemaVersion;
@@ -199,7 +200,7 @@ public final class MemoryCurator {
         payload.put("assistantId", memory.assistantId().toString());
         payload.put("memoryId", memory.id().toString());
         outbox.publish(new OutboxEvent(
-                UUID.randomUUID(),
+                UuidV7.next(),
                 KafkaTopics.AGGREGATE_MEMORY_INDEX,
                 memory.id().toString(),
                 KafkaPartitionKeys.forAssistant(memory.assistantId()),
@@ -220,7 +221,7 @@ public final class MemoryCurator {
         payload.put("assistantId", assistantId.toString());
         payload.put("docId", docId);
         outbox.publish(new OutboxEvent(
-                UUID.randomUUID(),
+                UuidV7.next(),
                 KafkaTopics.AGGREGATE_MEMORY_INDEX,
                 docId,
                 KafkaPartitionKeys.forAssistant(assistantId),

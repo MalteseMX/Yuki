@@ -1,5 +1,6 @@
 package app.maltese.yuki.api.risk;
 
+import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.api.error.ApiException;
 import app.maltese.yuki.api.error.ErrorCode;
 import app.maltese.yuki.audit.PolicyCache;
@@ -128,7 +129,7 @@ public final class RiskPolicyService {
 
         if (auditRepository != null) {
             auditRepository.record(new NewAuditEvent(
-                    UUID.randomUUID(),
+                    UuidV7.next(),
                     null,
                     "admin",
                     adminId == null ? "" : adminId.toString(),

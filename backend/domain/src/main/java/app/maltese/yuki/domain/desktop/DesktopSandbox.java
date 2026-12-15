@@ -1,5 +1,6 @@
 package app.maltese.yuki.domain.desktop;
 
+import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 
 import java.time.Instant;
@@ -43,7 +44,7 @@ public record DesktopSandbox(
 
     public static DesktopSandbox cold(UUID userId, UUID assistantId, String templateId, Instant now) {
         return new DesktopSandbox(
-                UUID.randomUUID(),
+                UuidV7.next(),
                 userId,
                 assistantId,
                 "",

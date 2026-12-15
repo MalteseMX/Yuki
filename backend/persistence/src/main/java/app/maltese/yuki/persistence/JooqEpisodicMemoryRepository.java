@@ -1,5 +1,6 @@
 package app.maltese.yuki.persistence;
 
+import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.domain.memory.EpisodicMemory;
 import app.maltese.yuki.domain.memory.EpisodicMemoryRepository;
 import app.maltese.yuki.domain.memory.NewEpisodicMemory;
@@ -47,6 +48,7 @@ public final class JooqEpisodicMemoryRepository implements EpisodicMemoryReposit
                     .distinct()
                     .toArray(String[]::new);
             EpisodicMemoriesRecord rec = tx.insertInto(EPISODIC_MEMORIES)
+                    .set(EPISODIC_MEMORIES.ID, UuidV7.next())
                     .set(EPISODIC_MEMORIES.USER_ID, memory.userId())
                     .set(EPISODIC_MEMORIES.ASSISTANT_ID, memory.assistantId())
                     .set(EPISODIC_MEMORIES.SOURCE_RUN_ID, memory.sourceRunId())

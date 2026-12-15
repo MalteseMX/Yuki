@@ -1,5 +1,6 @@
 package app.maltese.yuki.persistence;
 
+import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.domain.admin.AdminApprovalSummary;
 import app.maltese.yuki.domain.admin.AdminConsoleRepository;
 import app.maltese.yuki.domain.admin.AdminCreditAccountSummary;
@@ -266,6 +267,7 @@ public final class JooqAdminConsoleRepository implements AdminConsoleRepository 
             boolean enabled) {
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         AssistantTemplatesRecord rec = dsl.insertInto(ASSISTANT_TEMPLATES)
+                .set(ASSISTANT_TEMPLATES.ID, UuidV7.next())
                 .set(ASSISTANT_TEMPLATES.NAME, DomainPreconditions.requireNonBlank(name, "name").trim())
                 .set(ASSISTANT_TEMPLATES.AVATAR_URL, avatarUrl == null ? "" : avatarUrl.trim())
                 .set(ASSISTANT_TEMPLATES.BIO, bio == null ? "" : bio.trim())

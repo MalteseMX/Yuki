@@ -4,13 +4,15 @@
 
 所有数据库变更均由 `backend/migrations` 下的 Flyway 脚本驱动；jOOQ 实体从真实 PostgreSQL 反向工程生成（不使用 `DDLDatabase`），充分利用 PG 原生 `jsonb`、`timestamptz`、数组与部分唯一索引。
 
+> **主键生成约束**：全库所有 `uuid` 主键均由应用代码显式调用 `app.maltese.yuki.common.id.UuidV7.next()` 生成（RFC 9562 单调递增 UUIDv7），数据库表定义不设置 `DEFAULT gen_random_uuid()`，严禁依赖数据库自动生成主键。
+
 ---
 
 ## 1. PostgreSQL 17（OLTP 核心表）
 
 ### 1.1 账号、设备与安全
 - **`user_accounts`**：
-  - `id (UUID PK DEFAULT gen_random_uuid())`, `email (UNIQUE)`, `username (UNIQUE)`, `password_hash`, `display_name`, `avatar_asset_id (NULLABLE UUID)`
+  - `id (UUIDv7 PK，应用层生成)`, `email (UNIQUE)`, `username (UNIQUE)`, `password_hash`, `display_name`, `avatar_asset_id (NULLABLE UUID)`
   - `status (active / suspended)`, `email_verified_at (TIMESTAMPTZ)`
   - `totp_secret_enc (TEXT)`, `totp_enabled (BOOLEAN DEFAULT false)`
   - `local_db_key_enc (TEXT)`（端侧加密 SQLite 密钥密文）

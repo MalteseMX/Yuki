@@ -1,5 +1,6 @@
 package app.maltese.yuki.execution.tool;
 
+import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.common.event.EventType;
 import app.maltese.yuki.common.event.SchemaVersion;
 import app.maltese.yuki.common.kafka.KafkaPartitionKeys;
@@ -28,7 +29,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 
 /**
  * Core built-in {@code send_message} tool for the main Assistant (strictly forbidden for sub-agents).
@@ -149,7 +149,7 @@ public final class SendMessageTool implements ToolHandler {
             pushPayload.put("seq", saved.seq());
             pushPayload.put("preview", text.length() <= 140 ? text : text.substring(0, 140) + "...");
             outboxRepository.publish(new OutboxEvent(
-                    UUID.randomUUID(),
+                    UuidV7.next(),
                     KafkaTopics.AGGREGATE_PUSH_OUTBOUND,
                     saved.id().toString(),
                     KafkaPartitionKeys.forUser(context.userId()),

@@ -1,5 +1,6 @@
 package app.maltese.yuki.persistence;
 
+import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.domain.memory.EpochSummary;
 import app.maltese.yuki.domain.memory.EpochSummaryChunk;
 import app.maltese.yuki.domain.memory.EpochSummaryRepository;
@@ -37,6 +38,7 @@ public final class JooqEpochSummaryRepository implements EpochSummaryRepository 
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
 
         EpochSummariesRecord rec = dsl.insertInto(EPOCH_SUMMARIES)
+                .set(EPOCH_SUMMARIES.ID, UuidV7.next())
                 .set(EPOCH_SUMMARIES.USER_ID, userId)
                 .set(EPOCH_SUMMARIES.ASSISTANT_ID, assistantId)
                 .set(EPOCH_SUMMARIES.EPOCH, epoch)
@@ -93,6 +95,7 @@ public final class JooqEpochSummaryRepository implements EpochSummaryRepository 
             if (chunks != null) {
                 for (NewEpochSummaryChunk chunk : chunks) {
                     tx.insertInto(EPOCH_SUMMARY_CHUNKS)
+                            .set(EPOCH_SUMMARY_CHUNKS.ID, UuidV7.next())
                             .set(EPOCH_SUMMARY_CHUNKS.SUMMARY_ID, summaryId)
                             .set(EPOCH_SUMMARY_CHUNKS.USER_ID, updated.getUserId())
                             .set(EPOCH_SUMMARY_CHUNKS.ASSISTANT_ID, updated.getAssistantId())

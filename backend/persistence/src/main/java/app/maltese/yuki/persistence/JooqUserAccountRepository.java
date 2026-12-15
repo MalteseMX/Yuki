@@ -1,5 +1,6 @@
 package app.maltese.yuki.persistence;
 
+import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.domain.account.AccountStatus;
 import app.maltese.yuki.domain.account.NewUserAccount;
 import app.maltese.yuki.domain.account.UserAccount;
@@ -30,6 +31,7 @@ public final class JooqUserAccountRepository implements UserAccountRepository {
     public UserAccount create(NewUserAccount account) {
         DomainPreconditions.requireNonNull(account, "account");
         UserAccountsRecord record = dsl.insertInto(USER_ACCOUNTS)
+                .set(USER_ACCOUNTS.ID, UuidV7.next())
                 .set(USER_ACCOUNTS.EMAIL, account.email().trim().toLowerCase())
                 .set(USER_ACCOUNTS.USERNAME, account.username().trim().toLowerCase())
                 .set(USER_ACCOUNTS.PASSWORD_HASH, account.passwordHash())

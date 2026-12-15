@@ -1,5 +1,6 @@
 package app.maltese.yuki.worker.temporal;
 
+import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.agent.context.AssembledContext;
 import app.maltese.yuki.agent.context.CompactionResult;
 import app.maltese.yuki.agent.context.ContextAssembler;
@@ -198,7 +199,7 @@ public final class AssistantLoopActivitiesImpl implements AssistantLoopActivitie
                     uid, aid, rootId, rid, input.epoch, input.stepNo,
                     UUID.fromString(input.approvalId),
                     input.toolCallId == null || input.toolCallId.isBlank()
-                            ? UUID.randomUUID()
+                            ? UuidV7.next()
                             : UUID.fromString(input.toolCallId),
                     input.providerCallId,
                     input.toolName,
@@ -221,7 +222,7 @@ public final class AssistantLoopActivitiesImpl implements AssistantLoopActivitie
         UUID aid = UUID.fromString(input.assistantId);
         UUID rootId = UUID.fromString(input.rootRunId);
         UUID parentId = UUID.fromString(input.parentRunId);
-        UUID subRunId = UUID.randomUUID();
+        UUID subRunId = UuidV7.next();
 
         String modelName = assistantRepository.findById(uid, aid)
                 .map(Assistant::modelName)

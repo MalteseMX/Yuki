@@ -1,5 +1,6 @@
 package app.maltese.yuki.persistence;
 
+import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.domain.assistant.AssistantSchedule;
 import app.maltese.yuki.domain.assistant.AssistantScheduleRepository;
 import app.maltese.yuki.domain.assistant.AssistantScheduleUpdate;
@@ -30,6 +31,7 @@ public final class JooqAssistantScheduleRepository implements AssistantScheduleR
     public AssistantSchedule create(NewAssistantSchedule schedule) {
         DomainPreconditions.requireNonNull(schedule, "schedule");
         AssistantSchedulesRecord record = dsl.insertInto(ASSISTANT_SCHEDULES)
+                .set(ASSISTANT_SCHEDULES.ID, UuidV7.next())
                 .set(ASSISTANT_SCHEDULES.USER_ID, schedule.userId())
                 .set(ASSISTANT_SCHEDULES.ASSISTANT_ID, schedule.assistantId())
                 .set(ASSISTANT_SCHEDULES.NAME, schedule.name().trim())

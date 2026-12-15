@@ -1,5 +1,6 @@
 package app.maltese.yuki.persistence;
 
+import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.domain.account.AccountStatus;
 import app.maltese.yuki.domain.account.AdminAccount;
 import app.maltese.yuki.domain.account.AdminAccountRepository;
@@ -32,6 +33,7 @@ public final class JooqAdminAccountRepository implements AdminAccountRepository 
     public AdminAccount create(NewAdminAccount account) {
         DomainPreconditions.requireNonNull(account, "account");
         AdminAccountsRecord record = dsl.insertInto(ADMIN_ACCOUNTS)
+                .set(ADMIN_ACCOUNTS.ID, UuidV7.next())
                 .set(ADMIN_ACCOUNTS.EMAIL, account.email().trim().toLowerCase())
                 .set(ADMIN_ACCOUNTS.PASSWORD_HASH, account.passwordHash())
                 .set(ADMIN_ACCOUNTS.DISPLAY_NAME, account.displayName())
@@ -139,6 +141,7 @@ public final class JooqAdminAccountRepository implements AdminAccountRepository 
             if (recoveryCodeHashes != null) {
                 for (String hash : recoveryCodeHashes) {
                     tx.insertInto(ADMIN_TOTP_RECOVERY_CODES)
+                            .set(ADMIN_TOTP_RECOVERY_CODES.ID, UuidV7.next())
                             .set(ADMIN_TOTP_RECOVERY_CODES.ADMIN_ID, id)
                             .set(ADMIN_TOTP_RECOVERY_CODES.CODE_HASH, hash)
                             .execute();

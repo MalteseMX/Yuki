@@ -1,5 +1,6 @@
 package app.maltese.yuki.persistence;
 
+import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.domain.account.DevicePlatform;
 import app.maltese.yuki.domain.account.UserSession;
 import app.maltese.yuki.domain.account.UserSessionRepository;
@@ -35,6 +36,7 @@ public final class JooqUserSessionRepository implements UserSessionRepository {
         DomainPreconditions.requireNonNull(platform, "platform");
         DomainPreconditions.requireNonNull(expiresAt, "expiresAt");
         UserSessionsRecord record = dsl.insertInto(USER_SESSIONS)
+                .set(USER_SESSIONS.ID, UuidV7.next())
                 .set(USER_SESSIONS.USER_ID, userId)
                 .set(USER_SESSIONS.REFRESH_TOKEN_HASH, refreshTokenHash)
                 .set(USER_SESSIONS.DEVICE_ID, deviceId == null ? "" : deviceId)

@@ -1,5 +1,6 @@
 package app.maltese.yuki.domain.audit;
 
+import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 
 import java.util.UUID;
@@ -19,7 +20,7 @@ public record NewAuditEvent(
 ) {
 
     public NewAuditEvent {
-        id = id == null ? UUID.randomUUID() : id;
+        id = id == null ? UuidV7.next() : id;
         DomainPreconditions.requireNonBlank(actorType, "actorType");
         actorId = actorId == null ? "" : actorId;
         DomainPreconditions.requireNonBlank(category, "category");

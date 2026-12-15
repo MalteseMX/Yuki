@@ -1,5 +1,6 @@
 package app.maltese.yuki.domain.tool;
 
+import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 
 import java.time.Instant;
@@ -21,7 +22,7 @@ public record NewToolApproval(
 ) {
 
     public NewToolApproval {
-        id = id == null ? UUID.randomUUID() : id;
+        id = id == null ? UuidV7.next() : id;
         DomainPreconditions.requireNonNull(userId, "userId");
         DomainPreconditions.requireNonNull(assistantId, "assistantId");
         DomainPreconditions.requireNonNull(runId, "runId");

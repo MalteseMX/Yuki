@@ -1,5 +1,6 @@
 package app.maltese.yuki.persistence;
 
+import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.domain.assistant.AssistantWebhook;
 import app.maltese.yuki.domain.assistant.AssistantWebhookRepository;
 import app.maltese.yuki.domain.assistant.AssistantWebhookUpdate;
@@ -29,6 +30,7 @@ public final class JooqAssistantWebhookRepository implements AssistantWebhookRep
     public AssistantWebhook create(NewAssistantWebhook webhook) {
         DomainPreconditions.requireNonNull(webhook, "webhook");
         AssistantWebhooksRecord record = dsl.insertInto(ASSISTANT_WEBHOOKS)
+                .set(ASSISTANT_WEBHOOKS.ID, UuidV7.next())
                 .set(ASSISTANT_WEBHOOKS.USER_ID, webhook.userId())
                 .set(ASSISTANT_WEBHOOKS.ASSISTANT_ID, webhook.assistantId())
                 .set(ASSISTANT_WEBHOOKS.NAME, webhook.name().trim())

@@ -1,5 +1,6 @@
 package app.maltese.yuki.persistence;
 
+import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.domain.billing.CreditAccount;
 import app.maltese.yuki.domain.billing.CreditAccountStatus;
 import app.maltese.yuki.domain.billing.CreditLedgerEntry;
@@ -179,6 +180,7 @@ public final class JooqCreditRepository implements CreditRepository {
                     .execute();
 
             CreditReservationsRecord inserted = tx.insertInto(CREDIT_RESERVATIONS)
+                    .set(CREDIT_RESERVATIONS.ID, UuidV7.next())
                     .set(CREDIT_RESERVATIONS.USER_ID, userId)
                     .set(CREDIT_RESERVATIONS.ASSISTANT_ID, assistantId)
                     .set(CREDIT_RESERVATIONS.IDEMPOTENCY_KEY, idempotencyKey)

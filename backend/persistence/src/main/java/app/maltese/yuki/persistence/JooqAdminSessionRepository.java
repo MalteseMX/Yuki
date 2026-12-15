@@ -1,5 +1,6 @@
 package app.maltese.yuki.persistence;
 
+import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.domain.account.AdminSession;
 import app.maltese.yuki.domain.account.AdminSessionRepository;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
@@ -32,6 +33,7 @@ public final class JooqAdminSessionRepository implements AdminSessionRepository 
         DomainPreconditions.requireNonNull(adminId, "adminId");
         DomainPreconditions.requireNonNull(expiresAt, "expiresAt");
         AdminSessionsRecord record = dsl.insertInto(ADMIN_SESSIONS)
+                .set(ADMIN_SESSIONS.ID, UuidV7.next())
                 .set(ADMIN_SESSIONS.ADMIN_ID, adminId)
                 .set(ADMIN_SESSIONS.DEVICE_NAME, deviceName == null ? "" : deviceName)
                 .set(ADMIN_SESSIONS.IP_ADDRESS, ipAddress == null ? "" : ipAddress)

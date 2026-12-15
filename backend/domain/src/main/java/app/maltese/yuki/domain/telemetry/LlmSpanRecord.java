@@ -1,5 +1,6 @@
 package app.maltese.yuki.domain.telemetry;
 
+import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 
 import java.time.Instant;
@@ -47,7 +48,7 @@ public record LlmSpanRecord(
     public static final UUID ZERO_UUID = new UUID(0L, 0L);
 
     public LlmSpanRecord {
-        spanId = spanId == null ? UUID.randomUUID() : spanId;
+        spanId = spanId == null ? UuidV7.next() : spanId;
         occurredAt = occurredAt == null ? Instant.now() : occurredAt;
         userId = userId == null ? ZERO_UUID : userId;
         assistantId = assistantId == null ? ZERO_UUID : assistantId;

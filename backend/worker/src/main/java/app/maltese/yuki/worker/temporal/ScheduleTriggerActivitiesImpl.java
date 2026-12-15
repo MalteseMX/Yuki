@@ -1,5 +1,6 @@
 package app.maltese.yuki.worker.temporal;
 
+import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.agent.context.ContextItemCodec;
 import app.maltese.yuki.domain.agent.AgentRunRepository;
 import app.maltese.yuki.domain.agent.ContextItemType;
@@ -82,7 +83,7 @@ public final class ScheduleTriggerActivitiesImpl implements ScheduleTriggerActiv
         schedules.markTriggered(userId, scheduleId, clock.instant(), disableAfter);
 
         String notice = "Scheduled task '" + schedule.name() + "' triggered:\n" + schedule.promptPayload();
-        UUID runId = UUID.randomUUID();
+        UUID runId = UuidV7.next();
         String workflowId = AssistantWorkflowIds.assistantLoop(userId, assistantId);
         runs.create(new NewAgentRun(
                 runId, userId, assistantId, runId, null, 0, "main", workflowId, TriggerType.SCHEDULE));

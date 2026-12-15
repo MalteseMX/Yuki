@@ -1,5 +1,6 @@
 package app.maltese.yuki.persistence;
 
+import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.common.crypto.PathNormalizer;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 import app.maltese.yuki.domain.workspace.WorkspaceNode;
@@ -76,6 +77,7 @@ public final class JooqWorkspaceNodeRepository implements WorkspaceNodeRepositor
                 return map(r);
             }
             WorkspaceNodesRecord inserted = tx.insertInto(WORKSPACE_NODES)
+                    .set(WORKSPACE_NODES.ID, UuidV7.next())
                     .set(WORKSPACE_NODES.USER_ID, userId)
                     .set(WORKSPACE_NODES.ASSISTANT_ID, assistantId)
                     .set(WORKSPACE_NODES.PATH, path)
@@ -145,6 +147,7 @@ public final class JooqWorkspaceNodeRepository implements WorkspaceNodeRepositor
                 throw new IllegalStateException("expected etag on non-existent path: " + path);
             }
             WorkspaceNodesRecord inserted = tx.insertInto(WORKSPACE_NODES)
+                    .set(WORKSPACE_NODES.ID, UuidV7.next())
                     .set(WORKSPACE_NODES.USER_ID, userId)
                     .set(WORKSPACE_NODES.ASSISTANT_ID, assistantId)
                     .set(WORKSPACE_NODES.PATH, path)

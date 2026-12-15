@@ -1,5 +1,6 @@
 package app.maltese.yuki.domain.mcp;
 
+import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 
 import java.util.UUID;
@@ -16,7 +17,7 @@ public record NewMcpServer(
 ) {
 
     public NewMcpServer {
-        id = id == null ? UUID.randomUUID() : id;
+        id = id == null ? UuidV7.next() : id;
         DomainPreconditions.requireNonNull(userId, "userId");
         DomainPreconditions.requireNonBlank(name, "name");
         DomainPreconditions.requireNonBlank(endpoint, "endpoint");

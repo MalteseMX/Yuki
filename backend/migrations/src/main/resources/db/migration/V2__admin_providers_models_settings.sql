@@ -77,7 +77,7 @@ WHERE NOT EXISTS (SELECT 1 FROM model_providers WHERE name = 'Tavily');
 
 -- 2. Model catalog bound to LLM providers (both chat and embedding models).
 CREATE TABLE provider_models (
-    id                       uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    id                       uuid PRIMARY KEY,
     provider_id              uuid NOT NULL REFERENCES model_providers(id) ON DELETE CASCADE,
     model_id                 text NOT NULL,
     display_name             text NOT NULL,
@@ -193,7 +193,7 @@ ALTER TABLE admin_accounts
     ADD COLUMN IF NOT EXISTS totp_pending_secret_enc text;
 
 CREATE TABLE admin_sessions (
-    id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    id           uuid PRIMARY KEY,
     admin_id     uuid NOT NULL REFERENCES admin_accounts(id) ON DELETE CASCADE,
     device_name  text NOT NULL DEFAULT '',
     ip_address   text NOT NULL DEFAULT '',
@@ -207,7 +207,7 @@ CREATE TABLE admin_sessions (
 CREATE INDEX idx_admin_sessions_admin ON admin_sessions (admin_id, created_at DESC);
 
 CREATE TABLE admin_totp_recovery_codes (
-    id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    id         uuid PRIMARY KEY,
     admin_id   uuid NOT NULL REFERENCES admin_accounts(id) ON DELETE CASCADE,
     code_hash  text NOT NULL,
     used_at    timestamptz,

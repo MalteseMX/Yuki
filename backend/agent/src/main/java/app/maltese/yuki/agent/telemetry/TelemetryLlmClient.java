@@ -1,5 +1,6 @@
 package app.maltese.yuki.agent.telemetry;
 
+import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.agent.billing.CreditService;
 import app.maltese.yuki.agent.llm.LlmGatewayException;
 import app.maltese.yuki.domain.llm.LlmClient;
@@ -18,7 +19,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
@@ -80,7 +80,7 @@ public final class TelemetryLlmClient implements LlmClient {
             String rawPayload = captureRawPayloads ? serializeSnapshot(request, response, null) : null;
 
             LlmSpanRecord span = new LlmSpanRecord(
-                    UUID.randomUUID(),
+                    UuidV7.next(),
                     occurredAt,
                     request.userId(),
                     request.assistantId(),
@@ -120,7 +120,7 @@ public final class TelemetryLlmClient implements LlmClient {
             String rawPayload = captureRawPayloads ? serializeSnapshot(request, null, ex.getMessage()) : null;
 
             LlmSpanRecord span = new LlmSpanRecord(
-                    UUID.randomUUID(),
+                    UuidV7.next(),
                     occurredAt,
                     request.userId(),
                     request.assistantId(),

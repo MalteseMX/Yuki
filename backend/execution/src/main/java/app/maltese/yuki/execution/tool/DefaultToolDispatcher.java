@@ -1,5 +1,6 @@
 package app.maltese.yuki.execution.tool;
 
+import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.domain.agent.WsEventPublisher;
 import app.maltese.yuki.domain.agent.WsEventType;
 import app.maltese.yuki.domain.assistant.AssistantMessage;
@@ -343,7 +344,7 @@ public final class DefaultToolDispatcher implements ToolDispatcher {
         String argsSha256 = sha256Hex(safeArgs);
         Instant expiresAt = Instant.now().plus(DEFAULT_APPROVAL_TTL);
         ToolApproval created = approvalRepository.create(new NewToolApproval(
-                UUID.randomUUID(),
+                UuidV7.next(),
                 context.userId(),
                 context.assistantId(),
                 context.runId(),
@@ -432,7 +433,7 @@ public final class DefaultToolDispatcher implements ToolDispatcher {
             String outcome,
             String resourceId,
             String reason) {
-        UUID eventId = UUID.randomUUID();
+        UUID eventId = UuidV7.next();
         String actorType = context.isSubAgent() ? "subagent" : "assistant";
         String actorId = context.assistantId().toString();
         String metaJson;

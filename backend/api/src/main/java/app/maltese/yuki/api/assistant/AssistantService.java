@@ -1,5 +1,6 @@
 package app.maltese.yuki.api.assistant;
 
+import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.agent.context.ContextItemCodec;
 import app.maltese.yuki.api.error.ApiException;
 import app.maltese.yuki.api.error.ErrorCode;
@@ -453,7 +454,7 @@ public class AssistantService {
         // If clientMsgId was a retry, the previously committed message already has its runId; avoid duplicate dispatch.
         boolean isDuplicate = normalizedClientMsgId != null && saved.runId() != null;
         if (!isDuplicate) {
-            UUID runId = UUID.randomUUID();
+            UUID runId = UuidV7.next();
             String workflowId = "assistant-loop:" + userId + ":" + assistantId;
             runs.create(new NewAgentRun(
                     runId, userId, assistantId, runId, null, 0, "main", workflowId, TriggerType.USER_MESSAGE));
@@ -486,7 +487,7 @@ public class AssistantService {
             dispatchPayload.put("coalesceMs", coalesceMs);
 
             outbox.publish(new OutboxEvent(
-                    UUID.randomUUID(),
+                    UuidV7.next(),
                     KafkaTopics.AGGREGATE_ASSISTANT_DISPATCH,
                     assistantId.toString(),
                     KafkaPartitionKeys.forAssistant(assistantId),
@@ -534,7 +535,7 @@ public class AssistantService {
         payload.put("assistantId", run.assistantId().toString());
         payload.put("runId", run.id().toString());
         outbox.publish(new OutboxEvent(
-                UUID.randomUUID(),
+                UuidV7.next(),
                 KafkaTopics.AGGREGATE_ASSISTANT_DISPATCH,
                 run.assistantId().toString(),
                 KafkaPartitionKeys.forAssistant(run.assistantId()),
@@ -580,7 +581,7 @@ public class AssistantService {
         dispatchPayload.put("comment", decided.decidedNote());
 
         outbox.publish(new OutboxEvent(
-                UUID.randomUUID(),
+                UuidV7.next(),
                 KafkaTopics.AGGREGATE_ASSISTANT_DISPATCH,
                 decided.assistantId().toString(),
                 KafkaPartitionKeys.forAssistant(decided.assistantId()),

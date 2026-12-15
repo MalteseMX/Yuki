@@ -1,5 +1,6 @@
 package app.maltese.yuki.api.media;
 
+import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.api.error.ApiException;
 import app.maltese.yuki.api.error.ErrorCode;
 import app.maltese.yuki.domain.media.MediaAsset;
@@ -97,7 +98,7 @@ public final class MediaService {
             throw new ApiException(ErrorCode.PAYLOAD_TOO_LARGE, "file requires too many multipart segments");
         }
 
-        UUID assetId = UUID.randomUUID();
+        UUID assetId = UuidV7.next();
         String storageKey = "media/" + userId + "/" + assetId + "/" + cleanFilename;
         String uploadId = storage.initiateMultipartUpload(storageKey, cleanMime);
 

@@ -1,5 +1,6 @@
 package app.maltese.yuki.worker.telemetry;
 
+import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.common.event.EventEnvelope;
 import app.maltese.yuki.common.event.EventProducer;
 import app.maltese.yuki.common.event.EventType;
@@ -73,7 +74,7 @@ public final class KafkaTelemetryPublisher implements TelemetryPublisher {
         try {
             String traceId = OtelTemporalContextPropagator.currentTraceId(tracer);
             EventEnvelope<Object> envelope = new EventEnvelope<>(
-                    eventId == null ? UUID.randomUUID() : eventId,
+                    eventId == null ? UuidV7.next() : eventId,
                     type,
                     SchemaVersion.V1,
                     occurredAt == null ? Instant.now() : occurredAt,

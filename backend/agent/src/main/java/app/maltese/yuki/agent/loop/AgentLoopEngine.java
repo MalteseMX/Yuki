@@ -1,5 +1,6 @@
 package app.maltese.yuki.agent.loop;
 
+import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.agent.context.AssembledContext;
 import app.maltese.yuki.agent.context.CompactionResult;
 import app.maltese.yuki.agent.context.ContextAssembler;
@@ -462,7 +463,7 @@ public final class AgentLoopEngine {
             int callIndex) {
         ToolExecContext execCtx = new ToolExecContext(
                 userId, assistantId, rootRunId, runId, 0, epoch, stepNo,
-                toolCallId == null ? UUID.randomUUID() : toolCallId,
+                toolCallId == null ? UuidV7.next() : toolCallId,
                 "main", recentGoal, java.util.Set.of(), approvalId);
         ToolResult result;
         try {
@@ -619,7 +620,7 @@ public final class AgentLoopEngine {
                 }
                 ToolExecContext ctx = new ToolExecContext(
                         userId, assistantId, rootRunId, subRunId, 1, parentEpoch, step,
-                        UUID.randomUUID(), "subagent", goal, effectiveAllowlist, null);
+                        UuidV7.next(), "subagent", goal, effectiveAllowlist, null);
                 ToolResult tr = toolDispatcher.execute(ctx, call.name(), call.arguments(), totalToolCalls++);
                 history.add(LlmInputItem.functionCallOutput(call.callId(), tr.output()));
             }
@@ -662,7 +663,7 @@ public final class AgentLoopEngine {
             for (int i = 0; i < functionCalls.size(); i++) {
                 final LlmInputItem call = functionCalls.get(i);
                 final int callIndex = req.startingToolCallIndex() + i;
-                final UUID toolCallId = UUID.randomUUID();
+                final UUID toolCallId = UuidV7.next();
                 Callable<ExecutedToolCall> task = () -> {
                     if (cancellationPort.isCancelled(req.runId())
                             || cancellationPort.isCancelled(req.rootRunId())) {

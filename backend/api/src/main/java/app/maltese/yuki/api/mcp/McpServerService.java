@@ -1,5 +1,6 @@
 package app.maltese.yuki.api.mcp;
 
+import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.api.error.ApiException;
 import app.maltese.yuki.api.error.ErrorCode;
 import app.maltese.yuki.common.crypto.CredentialCipher;
@@ -75,7 +76,7 @@ public final class McpServerService {
         }
 
         McpServer created = repository.create(new NewMcpServer(
-                UUID.randomUUID(),
+                UuidV7.next(),
                 userId,
                 name.trim(),
                 endpoint.trim(),

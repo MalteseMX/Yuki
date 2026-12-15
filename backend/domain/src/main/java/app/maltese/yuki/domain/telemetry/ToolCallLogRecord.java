@@ -1,5 +1,6 @@
 package app.maltese.yuki.domain.telemetry;
 
+import app.maltese.yuki.common.id.UuidV7;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -24,7 +25,7 @@ public record ToolCallLogRecord(
 ) {
 
     public ToolCallLogRecord {
-        toolCallId = toolCallId == null ? UUID.randomUUID() : toolCallId;
+        toolCallId = toolCallId == null ? UuidV7.next() : toolCallId;
         occurredAt = occurredAt == null ? Instant.now() : occurredAt;
         userId = userId == null ? LlmSpanRecord.ZERO_UUID : userId;
         assistantId = assistantId == null ? LlmSpanRecord.ZERO_UUID : assistantId;

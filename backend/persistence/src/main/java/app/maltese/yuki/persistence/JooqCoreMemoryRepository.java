@@ -1,5 +1,6 @@
 package app.maltese.yuki.persistence;
 
+import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.domain.memory.CoreMemoryAuthor;
 import app.maltese.yuki.domain.memory.CoreMemoryEntry;
 import app.maltese.yuki.domain.memory.CoreMemoryRepository;
@@ -122,6 +123,7 @@ public final class JooqCoreMemoryRepository implements CoreMemoryRepository {
                     .fetchOne();
             if (section == null) {
                 section = tx.insertInto(CORE_MEMORY_SECTIONS)
+                        .set(CORE_MEMORY_SECTIONS.ID, UuidV7.next())
                         .set(CORE_MEMORY_SECTIONS.USER_ID, userId)
                         .set(CORE_MEMORY_SECTIONS.ASSISTANT_ID, assistantId)
                         .set(CORE_MEMORY_SECTIONS.SLUG, slug)
@@ -167,6 +169,7 @@ public final class JooqCoreMemoryRepository implements CoreMemoryRepository {
                         .fetchSingle();
             } else {
                 saved = tx.insertInto(CORE_MEMORY_ENTRIES)
+                        .set(CORE_MEMORY_ENTRIES.ID, UuidV7.next())
                         .set(CORE_MEMORY_ENTRIES.USER_ID, userId)
                         .set(CORE_MEMORY_ENTRIES.ASSISTANT_ID, assistantId)
                         .set(CORE_MEMORY_ENTRIES.SECTION_ID, section.getId())
