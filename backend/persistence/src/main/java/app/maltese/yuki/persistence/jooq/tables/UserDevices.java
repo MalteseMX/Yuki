@@ -65,7 +65,7 @@ public class UserDevices extends TableImpl<UserDevicesRecord> {
     /**
      * The column <code>public.user_devices.id</code>.
      */
-    public final TableField<UserDevicesRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false).defaultValue(DSL.field(DSL.raw("gen_random_uuid()"), SQLDataType.UUID)), this, "");
+    public final TableField<UserDevicesRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
      * The column <code>public.user_devices.user_id</code>.

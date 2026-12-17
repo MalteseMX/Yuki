@@ -64,7 +64,7 @@ public class OauthIdentities extends TableImpl<OauthIdentitiesRecord> {
     /**
      * The column <code>public.oauth_identities.id</code>.
      */
-    public final TableField<OauthIdentitiesRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false).defaultValue(DSL.field(DSL.raw("gen_random_uuid()"), SQLDataType.UUID)), this, "");
+    public final TableField<OauthIdentitiesRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
      * The column <code>public.oauth_identities.user_id</code>.

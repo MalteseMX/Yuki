@@ -65,7 +65,7 @@ public class MediaAssets extends TableImpl<MediaAssetsRecord> {
     /**
      * The column <code>public.media_assets.id</code>.
      */
-    public final TableField<MediaAssetsRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false).defaultValue(DSL.field(DSL.raw("gen_random_uuid()"), SQLDataType.UUID)), this, "");
+    public final TableField<MediaAssetsRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
      * The column <code>public.media_assets.user_id</code>.

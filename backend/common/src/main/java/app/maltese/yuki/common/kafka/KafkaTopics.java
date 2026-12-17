@@ -8,14 +8,10 @@ package app.maltese.yuki.common.kafka;
 public final class KafkaTopics {
 
     public static final String AGGREGATE_ASSISTANT_DISPATCH = "assistant.dispatch";
-    public static final String AGGREGATE_MEMORY_INDEX = "memory.index";
     public static final String AGGREGATE_PUSH_OUTBOUND = "push.outbound";
 
     public static final String ASSISTANT_DISPATCH = "yuki.assistant.dispatch";
     public static final String ASSISTANT_DISPATCH_DLQ = "yuki.assistant.dispatch.dlq";
-
-    public static final String MEMORY_INDEX = "yuki.memory.index";
-    public static final String MEMORY_INDEX_DLQ = "yuki.memory.index.dlq";
 
     public static final String PUSH_OUTBOUND = "yuki.push.outbound";
     public static final String PUSH_OUTBOUND_DLQ = "yuki.push.outbound.dlq";

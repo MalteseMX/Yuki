@@ -200,7 +200,7 @@ public class ContextItems extends TableImpl<ContextItemsRecord> {
 
     @Override
     public List<Index> getIndexes() {
-        return Arrays.asList(Indexes.IDX_CONTEXT_ITEMS_ASSISTANT_EPOCH);
+        return Arrays.asList(Indexes.IDX_CONTEXT_ITEMS_ASSISTANT_EPOCH, Indexes.IDX_CONTEXT_ITEMS_RUN_ID);
     }
 
     @Override

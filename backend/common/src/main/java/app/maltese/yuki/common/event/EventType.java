@@ -11,8 +11,6 @@ public enum EventType {
     ASSISTANT_RUN_CANCEL("assistant.run.cancel"),
     ASSISTANT_APPROVAL_DECIDED("assistant.approval.decided"),
     ASSISTANT_COMPACT_REQUESTED("assistant.compact.requested"),
-    MEMORY_INDEX_UPSERT("memory.index.upsert"),
-    MEMORY_INDEX_DELETE("memory.index.delete"),
     PUSH_OUTBOUND_SEND("push.outbound.send"),
     TELEMETRY_LLM_SPAN("telemetry.llm_span"),
     TELEMETRY_TOOL_CALL("telemetry.tool_call"),

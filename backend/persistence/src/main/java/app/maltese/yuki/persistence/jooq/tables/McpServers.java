@@ -66,7 +66,7 @@ public class McpServers extends TableImpl<McpServersRecord> {
     /**
      * The column <code>public.mcp_servers.id</code>.
      */
-    public final TableField<McpServersRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false).defaultValue(DSL.field(DSL.raw("gen_random_uuid()"), SQLDataType.UUID)), this, "");
+    public final TableField<McpServersRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
      * The column <code>public.mcp_servers.user_id</code>.

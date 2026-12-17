@@ -52,10 +52,9 @@ public final class AdminConsoleService {
     private static final Set<String> VALID_MODEL_TYPES = Set.of("chat", "embedding");
     private static final Set<String> VALID_EFFORTS = Set.of("off", "minimal", "low", "medium", "high", "xhigh");
     private static final Set<String> STRING_SETTING_KEYS = Set.of(
-            "defaultModel", "reviewerModel", "curatorModel", "compactModel", "summaryModel", "embeddingModel");
+            "defaultModel", "reviewerModel", "compactModel", "embeddingModel");
     private static final Set<String> EFFORT_SETTING_KEYS = Set.of(
-            "defaultReasoningEffort", "reviewerReasoningEffort", "curatorReasoningEffort",
-            "compactReasoningEffort", "summaryReasoningEffort");
+            "defaultReasoningEffort", "reviewerReasoningEffort", "compactReasoningEffort");
 
     public record ProviderTestResult(boolean ok, long latencyMs, String message, int modelsFound) {
     }

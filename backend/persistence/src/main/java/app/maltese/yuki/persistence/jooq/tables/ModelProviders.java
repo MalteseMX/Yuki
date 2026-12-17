@@ -66,7 +66,7 @@ public class ModelProviders extends TableImpl<ModelProvidersRecord> {
     /**
      * The column <code>public.model_providers.id</code>.
      */
-    public final TableField<ModelProvidersRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false).defaultValue(DSL.field(DSL.raw("gen_random_uuid()"), SQLDataType.UUID)), this, "");
+    public final TableField<ModelProvidersRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
      * The column <code>public.model_providers.name</code>.

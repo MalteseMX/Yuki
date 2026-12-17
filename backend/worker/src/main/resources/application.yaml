@@ -61,8 +61,6 @@ yuki:
   kafka:
     dispatch:
       enabled: ${YUKI_KAFKA_DISPATCH_ENABLED:true}
-    memory:
-      enabled: ${YUKI_KAFKA_MEMORY_ENABLED:true}
     push:
       enabled: ${YUKI_KAFKA_PUSH_ENABLED:true}
     telemetry:
@@ -78,11 +76,6 @@ yuki:
     sink:
       batch-size: ${YUKI_TELEMETRY_SINK_BATCH_SIZE:200}
       flush-interval-ms: ${YUKI_TELEMETRY_SINK_FLUSH_INTERVAL_MS:1000}
-  elasticsearch:
-    enabled: ${YUKI_ELASTICSEARCH_ENABLED:false}
-    url: ${ELASTICSEARCH_URL:http://localhost:9200}
-    username: ${ELASTICSEARCH_USERNAME:}
-    password: ${ELASTICSEARCH_PASSWORD:}
   neo4j:
     enabled: ${YUKI_NEO4J_ENABLED:false}
     uri: ${NEO4J_URI:bolt://localhost:7687}

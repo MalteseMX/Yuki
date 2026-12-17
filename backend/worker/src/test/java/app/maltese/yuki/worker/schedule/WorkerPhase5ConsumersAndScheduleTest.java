@@ -13,14 +13,8 @@ import app.maltese.yuki.domain.assistant.AssistantRepository;
 import app.maltese.yuki.domain.assistant.AssistantSchedule;
 import app.maltese.yuki.domain.assistant.AssistantScheduleRepository;
 import app.maltese.yuki.domain.assistant.ScheduleType;
-import app.maltese.yuki.domain.memory.EmbeddingPort;
-import app.maltese.yuki.domain.memory.EpisodicMemory;
-import app.maltese.yuki.domain.memory.EpisodicMemoryRepository;
-import app.maltese.yuki.domain.memory.EpochSummaryRepository;
 import app.maltese.yuki.domain.shared.JsonObject;
-import app.maltese.yuki.memory.ElasticsearchMemoryClient;
 import app.maltese.yuki.worker.dispatch.AssistantWorkflowDispatcher;
-import app.maltese.yuki.worker.memory.MemoryIndexConsumer;
 import app.maltese.yuki.worker.push.PushDeliveryClient;
 import app.maltese.yuki.worker.push.PushOutboundConsumer;
 import app.maltese.yuki.worker.temporal.AssistantMessageSignal;
@@ -147,11 +141,9 @@ class WorkerPhase5ConsumersAndScheduleTest {
 
     @SuppressWarnings("unchecked")
     @Test
-    void memoryIndexConsumerAndPushOutboundConsumerProcessAndDeduplicate() throws Exception {
+    void pushOutboundConsumerProcessesAndDeduplicates() {
         UUID uid = UUID.randomUUID();
         UUID aid = UUID.randomUUID();
-        UUID memId = UUID.randomUUID();
-        UUID evt1 = UUID.randomUUID();
         UUID evt2 = UUID.randomUUID();
         Instant now = Instant.now();
 
@@ -161,28 +153,6 @@ class WorkerPhase5ConsumersAndScheduleTest {
         RedisKeys keys = RedisKeys.of("test");
         KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
 
-        // 1. MemoryIndexConsumer
-        ElasticsearchMemoryClient es = mock(ElasticsearchMemoryClient.class);
-        EmbeddingPort emb = text -> Optional.of(new float[]{0.5f, 0.5f});
-        EpisodicMemoryRepository epRepo = mock(EpisodicMemoryRepository.class);
-        EpochSummaryRepository sumRepo = mock(EpochSummaryRepository.class);
-        EpisodicMemory mem = new EpisodicMemory(memId, uid, aid, null, "Likes matcha", List.of("drink"), 4, null, null, now, now);
-        when(epRepo.findById(uid, memId)).thenReturn(Optional.of(mem));
-        when(valueOps.setIfAbsent(eq(keys.dispatchDedup(evt1)), eq("1"), any(Duration.class))).thenReturn(true, false);
-
-        MemoryIndexConsumer memConsumer = new MemoryIndexConsumer(
-                es, emb, epRepo, sumRepo, redis, keys, kafka, new ObjectMapper());
-        ConsumerRecord<String, String> memRec = new ConsumerRecord<>(
-                KafkaTopics.MEMORY_INDEX, 0, 1L, aid.toString(),
-                "{\"docType\":\"episodic\",\"userId\":\"" + uid + "\",\"assistantId\":\"" + aid + "\",\"memoryId\":\"" + memId + "\"}");
-        memRec.headers().add("id", evt1.toString().getBytes(StandardCharsets.UTF_8));
-        memRec.headers().add("eventType", "memory.index.upsert".getBytes(StandardCharsets.UTF_8));
-
-        memConsumer.onRecord(memRec);
-        memConsumer.onRecord(memRec); // deduped
-        verify(es, times(1)).upsertEpisodic(eq(mem), any(float[].class));
-
-        // 2. PushOutboundConsumer
         UserDeviceRepository devices = mock(UserDeviceRepository.class);
         AssistantRepository assistants = mock(AssistantRepository.class);
         PushDeliveryClient pushClient = mock(PushDeliveryClient.class);
@@ -191,7 +161,7 @@ class WorkerPhase5ConsumersAndScheduleTest {
         when(assistants.findById(uid, aid)).thenReturn(Optional.of(new Assistant(
                 aid, uid, "Yuki", null, "", "", "gpt-5.2",
                 JsonObject.EMPTY_OBJECT, JsonObject.EMPTY_OBJECT, 0, 0, 0, 1, 0, false, false, now, now, now)));
-        when(valueOps.setIfAbsent(eq(keys.dispatchDedup(evt2)), eq("1"), any(Duration.class))).thenReturn(true);
+        when(valueOps.setIfAbsent(eq(keys.dispatchDedup(evt2)), eq("1"), any(Duration.class))).thenReturn(true, false);
 
         PushOutboundConsumer pushConsumer = new PushOutboundConsumer(
                 devices, assistants, pushClient, redis, keys, kafka, new ObjectMapper());
@@ -201,6 +171,7 @@ class WorkerPhase5ConsumersAndScheduleTest {
         pushRec.headers().add("id", evt2.toString().getBytes(StandardCharsets.UTF_8));
 
         pushConsumer.onRecord(pushRec);
+        pushConsumer.onRecord(pushRec); // deduped
         verify(pushClient, times(1)).sendBatch(eq(List.of("ExponentPushToken[abc]")), eq("Yuki"), eq("Hello!"), any(Map.class));
     }
 }

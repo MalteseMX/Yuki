@@ -15,12 +15,6 @@ import app.maltese.yuki.domain.memory.CoreMemoryAuthor;
 import app.maltese.yuki.domain.memory.CoreMemoryEntry;
 import app.maltese.yuki.domain.memory.CoreMemoryRevision;
 import app.maltese.yuki.domain.memory.CoreMemoryTree;
-import app.maltese.yuki.domain.memory.EpisodicMemory;
-import app.maltese.yuki.domain.memory.EpochSummary;
-import app.maltese.yuki.domain.memory.EpochSummaryChunk;
-import app.maltese.yuki.domain.memory.EpochSummaryStatus;
-import app.maltese.yuki.domain.memory.NewEpisodicMemory;
-import app.maltese.yuki.domain.memory.NewEpochSummaryChunk;
 import app.maltese.yuki.domain.shared.JsonObject;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
@@ -37,7 +31,6 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -72,12 +65,10 @@ class MemoryScheduleWebhookPersistenceTest {
     }
 
     @Test
-    void coreEpisodicSummaryMemoryAndScheduleWebhookRepositoriesWorkOnPg17() {
+    void coreMemoryAndScheduleWebhookRepositoriesWorkOnPg17() {
         JooqUserAccountRepository users = new JooqUserAccountRepository(dsl);
         JooqAssistantRepository assistants = new JooqAssistantRepository(dsl);
         JooqCoreMemoryRepository coreRepo = new JooqCoreMemoryRepository(dsl);
-        JooqEpisodicMemoryRepository episodicRepo = new JooqEpisodicMemoryRepository(dsl);
-        JooqEpochSummaryRepository summaryRepo = new JooqEpochSummaryRepository(dsl);
         JooqAssistantScheduleRepository scheduleRepo = new JooqAssistantScheduleRepository(dsl);
         JooqAssistantWebhookRepository webhookRepo = new JooqAssistantWebhookRepository(dsl);
 
@@ -96,7 +87,7 @@ class MemoryScheduleWebhookPersistenceTest {
                 "Prefers pour-over light roast", CoreMemoryAuthor.MAIN_AGENT, null, 1);
         CoreMemoryEntry e2 = coreRepo.upsertEntry(
                 user.id(), a1.id(), "preferences", "Preferences", "coffee",
-                "Prefers pour-over Ethiopian light roast", CoreMemoryAuthor.MEMORY_CURATOR, null, 2);
+                "Prefers pour-over Ethiopian light roast", CoreMemoryAuthor.MAIN_AGENT, null, 2);
         assertThat(e2.id()).isEqualTo(e1.id());
         assertThat(e2.rev()).isGreaterThan(e1.rev());
 
@@ -115,37 +106,7 @@ class MemoryScheduleWebhookPersistenceTest {
         assertThat(delRev.op()).isEqualTo("delete");
         assertThat(coreRepo.loadTree(user.id(), a1.id()).sections().get(0).entries()).isEmpty();
 
-        // 2. L2 Episodic Memory: advisory lock, tags, supersedes_id invalidation, text search
-        AtomicBoolean lockedRan = new AtomicBoolean(false);
-        episodicRepo.withAssistantAdvisoryLock(a1.id(), () -> {
-            lockedRan.set(true);
-            EpisodicMemory m1 = episodicRepo.create(new NewEpisodicMemory(
-                    user.id(), a1.id(), null, "User works in Shanghai",
-                    List.of("location", "work"), 4, null));
-            EpisodicMemory m2 = episodicRepo.create(new NewEpisodicMemory(
-                    user.id(), a1.id(), null, "User relocated to Tokyo",
-                    List.of("location", "relocation"), 5, m1.id()));
-            assertThat(episodicRepo.findById(user.id(), m1.id()).orElseThrow().isActive()).isFalse();
-            assertThat(episodicRepo.findById(user.id(), m2.id()).orElseThrow().isActive()).isTrue();
-        });
-        assertThat(lockedRan).isTrue();
-        assertThat(episodicRepo.listTopTags(user.id(), a1.id(), 30)).contains("location", "relocation");
-        assertThat(episodicRepo.searchActiveByText(user.id(), a1.id(), "Tokyo", 10)).hasSize(1);
-        assertThat(episodicRepo.searchActiveByText(user.id(), a2.id(), "Tokyo", 10)).isEmpty();
-
-        // 3. L3 Epoch Summary & Chunks
-        EpochSummary pending = summaryRepo.upsertPending(
-                user.id(), a1.id(), 1, 50_000, Instant.now().minusSeconds(3600), Instant.now());
-        EpochSummary ready = summaryRepo.saveReadyWithChunks(
-                pending.id(), "# Architecture\nUses Temporal", "Architecture Uses Temporal", "en", 120, "gpt-5.2",
-                List.of(new NewEpochSummaryChunk(0, "Architecture", "# Architecture\nUses Temporal",
-                        "Architecture Uses Temporal", 120, "en")));
-        assertThat(ready.status()).isEqualTo(EpochSummaryStatus.READY);
-        List<EpochSummaryChunk> chunks = summaryRepo.searchChunksByText(user.id(), a1.id(), "Temporal", 5);
-        assertThat(chunks).hasSize(1);
-        summaryRepo.markIndexed(ready.id(), Instant.now());
-
-        // 4. Schedules & Webhooks updates
+        // 2. Schedules & Webhooks updates
         AssistantSchedule sched = scheduleRepo.create(new NewAssistantSchedule(
                 user.id(), a1.id(), "Morning Brief", ScheduleType.CRON, "0 9 * * *",
                 null, null, "Asia/Shanghai", "Summarize inbox", true));

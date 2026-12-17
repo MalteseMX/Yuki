@@ -64,7 +64,7 @@ public class AdminTotpRecoveryCodes extends TableImpl<AdminTotpRecoveryCodesReco
     /**
      * The column <code>public.admin_totp_recovery_codes.id</code>.
      */
-    public final TableField<AdminTotpRecoveryCodesRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false).defaultValue(DSL.field(DSL.raw("gen_random_uuid()"), SQLDataType.UUID)), this, "");
+    public final TableField<AdminTotpRecoveryCodesRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
      * The column <code>public.admin_totp_recovery_codes.admin_id</code>.

@@ -18,9 +18,6 @@ import app.maltese.yuki.persistence.jooq.tables.CoreMemorySections.CoreMemorySec
 import app.maltese.yuki.persistence.jooq.tables.CreditLedger.CreditLedgerPath;
 import app.maltese.yuki.persistence.jooq.tables.CreditReservations.CreditReservationsPath;
 import app.maltese.yuki.persistence.jooq.tables.DesktopSandboxes.DesktopSandboxesPath;
-import app.maltese.yuki.persistence.jooq.tables.EpisodicMemories.EpisodicMemoriesPath;
-import app.maltese.yuki.persistence.jooq.tables.EpochSummaries.EpochSummariesPath;
-import app.maltese.yuki.persistence.jooq.tables.EpochSummaryChunks.EpochSummaryChunksPath;
 import app.maltese.yuki.persistence.jooq.tables.Messages.MessagesPath;
 import app.maltese.yuki.persistence.jooq.tables.ToolApprovals.ToolApprovalsPath;
 import app.maltese.yuki.persistence.jooq.tables.ToolCalls.ToolCallsPath;
@@ -84,7 +81,7 @@ public class Assistants extends TableImpl<AssistantsRecord> {
     /**
      * The column <code>public.assistants.id</code>.
      */
-    public final TableField<AssistantsRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false).defaultValue(DSL.field(DSL.raw("gen_random_uuid()"), SQLDataType.UUID)), this, "");
+    public final TableField<AssistantsRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
      * The column <code>public.assistants.user_id</code>.
@@ -417,45 +414,6 @@ public class Assistants extends TableImpl<AssistantsRecord> {
             _desktopSandboxes = new DesktopSandboxesPath(this, null, Keys.DESKTOP_SANDBOXES__DESKTOP_SANDBOXES_ASSISTANT_ID_FKEY.getInverseKey());
 
         return _desktopSandboxes;
-    }
-
-    private transient EpisodicMemoriesPath _episodicMemories;
-
-    /**
-     * Get the implicit to-many join path to the
-     * <code>public.episodic_memories</code> table
-     */
-    public EpisodicMemoriesPath episodicMemories() {
-        if (_episodicMemories == null)
-            _episodicMemories = new EpisodicMemoriesPath(this, null, Keys.EPISODIC_MEMORIES__EPISODIC_MEMORIES_ASSISTANT_ID_FKEY.getInverseKey());
-
-        return _episodicMemories;
-    }
-
-    private transient EpochSummariesPath _epochSummaries;
-
-    /**
-     * Get the implicit to-many join path to the
-     * <code>public.epoch_summaries</code> table
-     */
-    public EpochSummariesPath epochSummaries() {
-        if (_epochSummaries == null)
-            _epochSummaries = new EpochSummariesPath(this, null, Keys.EPOCH_SUMMARIES__EPOCH_SUMMARIES_ASSISTANT_ID_FKEY.getInverseKey());
-
-        return _epochSummaries;
-    }
-
-    private transient EpochSummaryChunksPath _epochSummaryChunks;
-
-    /**
-     * Get the implicit to-many join path to the
-     * <code>public.epoch_summary_chunks</code> table
-     */
-    public EpochSummaryChunksPath epochSummaryChunks() {
-        if (_epochSummaryChunks == null)
-            _epochSummaryChunks = new EpochSummaryChunksPath(this, null, Keys.EPOCH_SUMMARY_CHUNKS__EPOCH_SUMMARY_CHUNKS_ASSISTANT_ID_FKEY.getInverseKey());
-
-        return _epochSummaryChunks;
     }
 
     private transient MessagesPath _messages;

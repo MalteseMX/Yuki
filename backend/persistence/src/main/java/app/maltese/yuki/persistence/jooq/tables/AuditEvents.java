@@ -66,7 +66,7 @@ public class AuditEvents extends TableImpl<AuditEventsRecord> {
     /**
      * The column <code>public.audit_events.id</code>.
      */
-    public final TableField<AuditEventsRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false).defaultValue(DSL.field(DSL.raw("gen_random_uuid()"), SQLDataType.UUID)), this, "");
+    public final TableField<AuditEventsRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
      * The column <code>public.audit_events.user_id</code>.

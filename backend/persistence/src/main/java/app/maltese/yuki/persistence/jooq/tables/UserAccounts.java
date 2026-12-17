@@ -20,9 +20,6 @@ import app.maltese.yuki.persistence.jooq.tables.CoreMemoryRevisions.CoreMemoryRe
 import app.maltese.yuki.persistence.jooq.tables.CoreMemorySections.CoreMemorySectionsPath;
 import app.maltese.yuki.persistence.jooq.tables.CreditAccounts.CreditAccountsPath;
 import app.maltese.yuki.persistence.jooq.tables.DesktopSandboxes.DesktopSandboxesPath;
-import app.maltese.yuki.persistence.jooq.tables.EpisodicMemories.EpisodicMemoriesPath;
-import app.maltese.yuki.persistence.jooq.tables.EpochSummaries.EpochSummariesPath;
-import app.maltese.yuki.persistence.jooq.tables.EpochSummaryChunks.EpochSummaryChunksPath;
 import app.maltese.yuki.persistence.jooq.tables.McpServers.McpServersPath;
 import app.maltese.yuki.persistence.jooq.tables.MediaAssets.MediaAssetsPath;
 import app.maltese.yuki.persistence.jooq.tables.Messages.MessagesPath;
@@ -91,7 +88,7 @@ public class UserAccounts extends TableImpl<UserAccountsRecord> {
     /**
      * The column <code>public.user_accounts.id</code>.
      */
-    public final TableField<UserAccountsRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false).defaultValue(DSL.field(DSL.raw("gen_random_uuid()"), SQLDataType.UUID)), this, "");
+    public final TableField<UserAccountsRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
      * The column <code>public.user_accounts.email</code>.
@@ -412,45 +409,6 @@ public class UserAccounts extends TableImpl<UserAccountsRecord> {
             _desktopSandboxes = new DesktopSandboxesPath(this, null, Keys.DESKTOP_SANDBOXES__DESKTOP_SANDBOXES_USER_ID_FKEY.getInverseKey());
 
         return _desktopSandboxes;
-    }
-
-    private transient EpisodicMemoriesPath _episodicMemories;
-
-    /**
-     * Get the implicit to-many join path to the
-     * <code>public.episodic_memories</code> table
-     */
-    public EpisodicMemoriesPath episodicMemories() {
-        if (_episodicMemories == null)
-            _episodicMemories = new EpisodicMemoriesPath(this, null, Keys.EPISODIC_MEMORIES__EPISODIC_MEMORIES_USER_ID_FKEY.getInverseKey());
-
-        return _episodicMemories;
-    }
-
-    private transient EpochSummariesPath _epochSummaries;
-
-    /**
-     * Get the implicit to-many join path to the
-     * <code>public.epoch_summaries</code> table
-     */
-    public EpochSummariesPath epochSummaries() {
-        if (_epochSummaries == null)
-            _epochSummaries = new EpochSummariesPath(this, null, Keys.EPOCH_SUMMARIES__EPOCH_SUMMARIES_USER_ID_FKEY.getInverseKey());
-
-        return _epochSummaries;
-    }
-
-    private transient EpochSummaryChunksPath _epochSummaryChunks;
-
-    /**
-     * Get the implicit to-many join path to the
-     * <code>public.epoch_summary_chunks</code> table
-     */
-    public EpochSummaryChunksPath epochSummaryChunks() {
-        if (_epochSummaryChunks == null)
-            _epochSummaryChunks = new EpochSummaryChunksPath(this, null, Keys.EPOCH_SUMMARY_CHUNKS__EPOCH_SUMMARY_CHUNKS_USER_ID_FKEY.getInverseKey());
-
-        return _epochSummaryChunks;
     }
 
     private transient McpServersPath _mcpServers;

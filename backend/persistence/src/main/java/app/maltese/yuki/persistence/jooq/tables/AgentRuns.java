@@ -13,7 +13,6 @@ import app.maltese.yuki.persistence.jooq.tables.Assistants.AssistantsPath;
 import app.maltese.yuki.persistence.jooq.tables.ContextItems.ContextItemsPath;
 import app.maltese.yuki.persistence.jooq.tables.CoreMemoryRevisions.CoreMemoryRevisionsPath;
 import app.maltese.yuki.persistence.jooq.tables.CreditReservations.CreditReservationsPath;
-import app.maltese.yuki.persistence.jooq.tables.EpisodicMemories.EpisodicMemoriesPath;
 import app.maltese.yuki.persistence.jooq.tables.Messages.MessagesPath;
 import app.maltese.yuki.persistence.jooq.tables.ToolApprovals.ToolApprovalsPath;
 import app.maltese.yuki.persistence.jooq.tables.ToolCalls.ToolCallsPath;
@@ -76,7 +75,7 @@ public class AgentRuns extends TableImpl<AgentRunsRecord> {
     /**
      * The column <code>public.agent_runs.id</code>.
      */
-    public final TableField<AgentRunsRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false).defaultValue(DSL.field(DSL.raw("gen_random_uuid()"), SQLDataType.UUID)), this, "");
+    public final TableField<AgentRunsRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
      * The column <code>public.agent_runs.user_id</code>.
@@ -332,19 +331,6 @@ public class AgentRuns extends TableImpl<AgentRunsRecord> {
             _creditReservations = new CreditReservationsPath(this, null, Keys.CREDIT_RESERVATIONS__CREDIT_RESERVATIONS_RUN_ID_FKEY.getInverseKey());
 
         return _creditReservations;
-    }
-
-    private transient EpisodicMemoriesPath _episodicMemories;
-
-    /**
-     * Get the implicit to-many join path to the
-     * <code>public.episodic_memories</code> table
-     */
-    public EpisodicMemoriesPath episodicMemories() {
-        if (_episodicMemories == null)
-            _episodicMemories = new EpisodicMemoriesPath(this, null, Keys.EPISODIC_MEMORIES__EPISODIC_MEMORIES_SOURCE_RUN_ID_FKEY.getInverseKey());
-
-        return _episodicMemories;
     }
 
     private transient MessagesPath _messages;

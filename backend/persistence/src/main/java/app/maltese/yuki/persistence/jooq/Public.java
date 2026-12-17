@@ -25,9 +25,6 @@ import app.maltese.yuki.persistence.jooq.tables.CreditLedger;
 import app.maltese.yuki.persistence.jooq.tables.CreditReservations;
 import app.maltese.yuki.persistence.jooq.tables.DebeziumHeartbeat;
 import app.maltese.yuki.persistence.jooq.tables.DesktopSandboxes;
-import app.maltese.yuki.persistence.jooq.tables.EpisodicMemories;
-import app.maltese.yuki.persistence.jooq.tables.EpochSummaries;
-import app.maltese.yuki.persistence.jooq.tables.EpochSummaryChunks;
 import app.maltese.yuki.persistence.jooq.tables.McpServers;
 import app.maltese.yuki.persistence.jooq.tables.MediaAssets;
 import app.maltese.yuki.persistence.jooq.tables.Messages;
@@ -174,21 +171,6 @@ public class Public extends SchemaImpl {
     public final DesktopSandboxes DESKTOP_SANDBOXES = DesktopSandboxes.DESKTOP_SANDBOXES;
 
     /**
-     * The table <code>public.episodic_memories</code>.
-     */
-    public final EpisodicMemories EPISODIC_MEMORIES = EpisodicMemories.EPISODIC_MEMORIES;
-
-    /**
-     * The table <code>public.epoch_summaries</code>.
-     */
-    public final EpochSummaries EPOCH_SUMMARIES = EpochSummaries.EPOCH_SUMMARIES;
-
-    /**
-     * The table <code>public.epoch_summary_chunks</code>.
-     */
-    public final EpochSummaryChunks EPOCH_SUMMARY_CHUNKS = EpochSummaryChunks.EPOCH_SUMMARY_CHUNKS;
-
-    /**
      * The table <code>public.mcp_servers</code>.
      */
     public final McpServers MCP_SERVERS = McpServers.MCP_SERVERS;
@@ -310,9 +292,6 @@ public class Public extends SchemaImpl {
             CreditReservations.CREDIT_RESERVATIONS,
             DebeziumHeartbeat.DEBEZIUM_HEARTBEAT,
             DesktopSandboxes.DESKTOP_SANDBOXES,
-            EpisodicMemories.EPISODIC_MEMORIES,
-            EpochSummaries.EPOCH_SUMMARIES,
-            EpochSummaryChunks.EPOCH_SUMMARY_CHUNKS,
             McpServers.MCP_SERVERS,
             MediaAssets.MEDIA_ASSETS,
             Messages.MESSAGES,

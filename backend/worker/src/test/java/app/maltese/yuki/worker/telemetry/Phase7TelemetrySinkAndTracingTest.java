@@ -196,13 +196,13 @@ class Phase7TelemetrySinkAndTracingTest {
             metrics.recordLlmSpan(span);
             metrics.recordToolCall(new ToolCallLogRecord(
                     UUID.randomUUID(), Instant.now(), span.userId(), span.assistantId(),
-                    span.rootRunId(), span.runId(), "main", "memory_search", false,
+                    span.rootRunId(), span.runId(), "main", "memory_graph_search", false,
                     "succeeded", "skipped", null, 45, null));
 
             assertThat(meters.find("yuki.llm.requests").tag("model", "gpt-5").counter().count()).isEqualTo(1.0);
             assertThat(meters.find("yuki.llm.tokens").tag("type", "cached").counter().count()).isEqualTo(600.0);
             assertThat(meters.find("yuki.llm.cost.micros").counter().count()).isEqualTo(4200.0);
-            assertThat(meters.find("yuki.tool.calls").tag("tool", "memory_search").counter().count()).isEqualTo(1.0);
+            assertThat(meters.find("yuki.tool.calls").tag("tool", "memory_graph_search").counter().count()).isEqualTo(1.0);
         } finally {
             OtelTemporalContextPropagator.clearThreadTrace();
         }

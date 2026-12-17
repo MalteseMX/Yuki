@@ -57,7 +57,7 @@ class OpenAiResponsesClientTest {
                     data: {"type":"response.output_item.done","item":{"id":"msg_1","type":"message","role":"assistant","content":[{"type":"output_text","text":"Hello world!"}]}}
 
                     event: response.output_item.done
-                    data: {"type":"response.output_item.done","item":{"id":"fc_1","type":"function_call","call_id":"call_abc","name":"memory_search","arguments":"{\\"q\\":\\"plan\\"}"}}
+                    data: {"type":"response.output_item.done","item":{"id":"fc_1","type":"function_call","call_id":"call_abc","name":"memory_graph_search","arguments":"{\\"q\\":\\"plan\\"}"}}
 
                     event: response.completed
                     data: {"type":"response.completed","response":{"id":"resp_123","usage":{"input_tokens":1000,"input_tokens_details":{"cached_tokens":400},"output_tokens":200,"output_tokens_details":{"reasoning_tokens":50}}}}
@@ -82,7 +82,7 @@ class OpenAiResponsesClientTest {
                     List.of(
                             LlmInputItem.reasoning("rs_prev", "prev_enc_blob", List.of("prior")),
                             LlmInputItem.userText("Plan my week")),
-                    List.of(new ToolSpec("memory_search", "Search memory", JsonObject.EMPTY_OBJECT, ToolRisk.SAFE, ProgramAccess.READ)),
+                    List.of(new ToolSpec("memory_graph_search", "Search memory", JsonObject.EMPTY_OBJECT, ToolRisk.SAFE, ProgramAccess.READ)),
                     2048,
                     ReasoningEffort.HIGH,
                     "yuki:conv:1:e1",

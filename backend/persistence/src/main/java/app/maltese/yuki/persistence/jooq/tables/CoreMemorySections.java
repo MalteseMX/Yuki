@@ -64,7 +64,7 @@ public class CoreMemorySections extends TableImpl<CoreMemorySectionsRecord> {
     /**
      * The column <code>public.core_memory_sections.id</code>.
      */
-    public final TableField<CoreMemorySectionsRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false).defaultValue(DSL.field(DSL.raw("gen_random_uuid()"), SQLDataType.UUID)), this, "");
+    public final TableField<CoreMemorySectionsRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
      * The column <code>public.core_memory_sections.user_id</code>.

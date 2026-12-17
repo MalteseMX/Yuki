@@ -60,7 +60,7 @@ public class AssistantTemplates extends TableImpl<AssistantTemplatesRecord> {
     /**
      * The column <code>public.assistant_templates.id</code>.
      */
-    public final TableField<AssistantTemplatesRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false).defaultValue(DSL.field(DSL.raw("gen_random_uuid()"), SQLDataType.UUID)), this, "");
+    public final TableField<AssistantTemplatesRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
      * The column <code>public.assistant_templates.name</code>.

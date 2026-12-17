@@ -64,7 +64,7 @@ public class DesktopSandboxes extends TableImpl<DesktopSandboxesRecord> {
     /**
      * The column <code>public.desktop_sandboxes.id</code>.
      */
-    public final TableField<DesktopSandboxesRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false).defaultValue(DSL.field(DSL.raw("gen_random_uuid()"), SQLDataType.UUID)), this, "");
+    public final TableField<DesktopSandboxesRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
      * The column <code>public.desktop_sandboxes.user_id</code>.

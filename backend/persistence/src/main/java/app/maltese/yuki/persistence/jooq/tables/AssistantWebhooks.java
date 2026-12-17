@@ -66,7 +66,7 @@ public class AssistantWebhooks extends TableImpl<AssistantWebhooksRecord> {
     /**
      * The column <code>public.assistant_webhooks.id</code>.
      */
-    public final TableField<AssistantWebhooksRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false).defaultValue(DSL.field(DSL.raw("gen_random_uuid()"), SQLDataType.UUID)), this, "");
+    public final TableField<AssistantWebhooksRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
      * The column <code>public.assistant_webhooks.user_id</code>.

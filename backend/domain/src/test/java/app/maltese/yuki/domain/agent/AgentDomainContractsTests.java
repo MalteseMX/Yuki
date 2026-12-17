@@ -13,7 +13,6 @@ import app.maltese.yuki.domain.billing.CreditLedgerKind;
 import app.maltese.yuki.domain.billing.CreditSourceType;
 import app.maltese.yuki.domain.desktop.DesktopStatus;
 import app.maltese.yuki.domain.memory.CoreMemoryAuthor;
-import app.maltese.yuki.domain.memory.EpochSummaryStatus;
 import app.maltese.yuki.domain.shared.JsonObject;
 import app.maltese.yuki.domain.tool.ReviewDecisionType;
 import app.maltese.yuki.domain.tool.RiskLevel;
@@ -71,9 +70,6 @@ class AgentDomainContractsTests {
         }
         for (CoreMemoryAuthor author : CoreMemoryAuthor.values()) {
             assertThat(CoreMemoryAuthor.fromWire(author.wireValue())).isEqualTo(author);
-        }
-        for (EpochSummaryStatus status : EpochSummaryStatus.values()) {
-            assertThat(EpochSummaryStatus.fromWire(status.wireValue())).isEqualTo(status);
         }
         for (DesktopStatus status : DesktopStatus.values()) {
             assertThat(DesktopStatus.fromWire(status.wireValue())).isEqualTo(status);

@@ -69,7 +69,7 @@ public class ToolApprovals extends TableImpl<ToolApprovalsRecord> {
     /**
      * The column <code>public.tool_approvals.id</code>.
      */
-    public final TableField<ToolApprovalsRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false).defaultValue(DSL.field(DSL.raw("gen_random_uuid()"), SQLDataType.UUID)), this, "");
+    public final TableField<ToolApprovalsRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
      * The column <code>public.tool_approvals.user_id</code>.

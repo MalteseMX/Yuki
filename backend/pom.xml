@@ -47,7 +47,6 @@
         <temporal-sdk.version>1.28.0</temporal-sdk.version>
         <resilience4j.version>2.3.0</resilience4j.version>
         <openai-sdk.version>4.31.0</openai-sdk.version>
-        <elasticsearch-java.version>8.19.1</elasticsearch-java.version>
         <pinyin4j.version>2.5.1</pinyin4j.version>
         <grpc.version>1.83.1</grpc.version>
         <protobuf.version>4.35.1</protobuf.version>
@@ -125,11 +124,6 @@
                 <groupId>com.openai</groupId>
                 <artifactId>openai-java</artifactId>
                 <version>${openai-sdk.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>co.elastic.clients</groupId>
-                <artifactId>elasticsearch-java</artifactId>
-                <version>${elasticsearch-java.version}</version>
             </dependency>
             <dependency>
                 <groupId>com.belerweb</groupId>

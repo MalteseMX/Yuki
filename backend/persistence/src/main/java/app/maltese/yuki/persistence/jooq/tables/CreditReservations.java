@@ -68,7 +68,7 @@ public class CreditReservations extends TableImpl<CreditReservationsRecord> {
     /**
      * The column <code>public.credit_reservations.id</code>.
      */
-    public final TableField<CreditReservationsRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false).defaultValue(DSL.field(DSL.raw("gen_random_uuid()"), SQLDataType.UUID)), this, "");
+    public final TableField<CreditReservationsRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
      * The column <code>public.credit_reservations.user_id</code>.

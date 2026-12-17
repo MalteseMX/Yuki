@@ -70,7 +70,7 @@ public class ToolCalls extends TableImpl<ToolCallsRecord> {
     /**
      * The column <code>public.tool_calls.id</code>.
      */
-    public final TableField<ToolCallsRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false).defaultValue(DSL.field(DSL.raw("gen_random_uuid()"), SQLDataType.UUID)), this, "");
+    public final TableField<ToolCallsRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
      * The column <code>public.tool_calls.user_id</code>.

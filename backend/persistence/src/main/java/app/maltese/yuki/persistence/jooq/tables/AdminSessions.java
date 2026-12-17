@@ -64,7 +64,7 @@ public class AdminSessions extends TableImpl<AdminSessionsRecord> {
     /**
      * The column <code>public.admin_sessions.id</code>.
      */
-    public final TableField<AdminSessionsRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false).defaultValue(DSL.field(DSL.raw("gen_random_uuid()"), SQLDataType.UUID)), this, "");
+    public final TableField<AdminSessionsRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
      * The column <code>public.admin_sessions.admin_id</code>.

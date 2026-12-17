@@ -60,7 +60,7 @@ public class ModelPrices extends TableImpl<ModelPricesRecord> {
     /**
      * The column <code>public.model_prices.id</code>.
      */
-    public final TableField<ModelPricesRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false).defaultValue(DSL.field(DSL.raw("gen_random_uuid()"), SQLDataType.UUID)), this, "");
+    public final TableField<ModelPricesRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
      * The column <code>public.model_prices.model_name</code>.

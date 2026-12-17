@@ -66,8 +66,6 @@ class AdminSecurityAndCatalogServiceTest {
                 "gpt-5.4-pro", "high",
                 "gpt-5.4-mini", "low",
                 "gpt-5.4-mini", "low",
-                "gpt-5.4-mini", "low",
-                "gpt-5.4-mini", "low",
                 "text-embedding-3-large",
                 272_000, 128_000, 0.75, 400, 40, 600);
         when(delegate.upsert(any(), any())).thenReturn(next);

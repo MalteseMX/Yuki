@@ -64,7 +64,7 @@ public class TotpRecoveryCodes extends TableImpl<TotpRecoveryCodesRecord> {
     /**
      * The column <code>public.totp_recovery_codes.id</code>.
      */
-    public final TableField<TotpRecoveryCodesRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false).defaultValue(DSL.field(DSL.raw("gen_random_uuid()"), SQLDataType.UUID)), this, "");
+    public final TableField<TotpRecoveryCodesRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
      * The column <code>public.totp_recovery_codes.user_id</code>.

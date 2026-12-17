@@ -56,8 +56,6 @@ import app.maltese.yuki.domain.mcp.McpServerRepository;
 import app.maltese.yuki.domain.media.MediaAssetRepository;
 import app.maltese.yuki.domain.media.MediaStoragePort;
 import app.maltese.yuki.domain.memory.CoreMemoryRepository;
-import app.maltese.yuki.domain.memory.EpisodicMemoryRepository;
-import app.maltese.yuki.domain.memory.EpochSummaryRepository;
 import app.maltese.yuki.domain.memory.MemoryGraphPort;
 import app.maltese.yuki.domain.outbox.OutboxRepository;
 import app.maltese.yuki.domain.settings.SystemSettingsRepository;
@@ -98,8 +96,6 @@ import app.maltese.yuki.persistence.JooqContextRepository;
 import app.maltese.yuki.persistence.JooqCoreMemoryRepository;
 import app.maltese.yuki.persistence.JooqCreditRepository;
 import app.maltese.yuki.persistence.JooqDesktopSandboxRepository;
-import app.maltese.yuki.persistence.JooqEpisodicMemoryRepository;
-import app.maltese.yuki.persistence.JooqEpochSummaryRepository;
 import app.maltese.yuki.persistence.JooqMcpServerRepository;
 import app.maltese.yuki.persistence.JooqMediaAssetRepository;
 import app.maltese.yuki.persistence.JooqModelCatalogRepository;
@@ -297,16 +293,6 @@ public class ApiCoreConfig {
     @Bean
     public CoreMemoryRepository coreMemoryRepository(DSLContext dsl) {
         return new JooqCoreMemoryRepository(dsl);
-    }
-
-    @Bean
-    public EpisodicMemoryRepository episodicMemoryRepository(DSLContext dsl) {
-        return new JooqEpisodicMemoryRepository(dsl);
-    }
-
-    @Bean
-    public EpochSummaryRepository epochSummaryRepository(DSLContext dsl) {
-        return new JooqEpochSummaryRepository(dsl);
     }
 
     @Bean

@@ -45,8 +45,6 @@ import app.maltese.yuki.domain.media.MediaAssetRepository;
 import app.maltese.yuki.domain.media.MediaStoragePort;
 import app.maltese.yuki.domain.memory.CoreMemoryRepository;
 import app.maltese.yuki.domain.memory.EmbeddingPort;
-import app.maltese.yuki.domain.memory.EpisodicMemoryRepository;
-import app.maltese.yuki.domain.memory.EpochSummaryRepository;
 import app.maltese.yuki.domain.memory.MemoryGraphPort;
 import app.maltese.yuki.domain.outbox.OutboxRepository;
 import app.maltese.yuki.domain.settings.SystemSettings;
@@ -88,7 +86,6 @@ import app.maltese.yuki.execution.workspace.ManagedWorkspaceFileSystem;
 import app.maltese.yuki.execution.workspace.S3ObjectStorage;
 import app.maltese.yuki.execution.workspace.WorkspaceTools;
 import app.maltese.yuki.memory.CoreMemoryDeltaService;
-import app.maltese.yuki.memory.ElasticsearchMemoryClient;
 import app.maltese.yuki.memory.EmbeddingCachePort;
 import app.maltese.yuki.memory.Neo4jMemoryGraphRepository;
 import app.maltese.yuki.memory.OpenAiEmbeddingClient;
@@ -100,8 +97,6 @@ import app.maltese.yuki.persistence.JooqContextRepository;
 import app.maltese.yuki.persistence.JooqCoreMemoryRepository;
 import app.maltese.yuki.persistence.JooqCreditRepository;
 import app.maltese.yuki.persistence.JooqDesktopSandboxRepository;
-import app.maltese.yuki.persistence.JooqEpisodicMemoryRepository;
-import app.maltese.yuki.persistence.JooqEpochSummaryRepository;
 import app.maltese.yuki.persistence.JooqMcpServerRepository;
 import app.maltese.yuki.persistence.JooqMediaAssetRepository;
 import app.maltese.yuki.persistence.JooqModelCatalogRepository;
@@ -199,16 +194,6 @@ public class WorkerCoreConfig {
     @Bean
     public CoreMemoryRepository coreMemoryRepository(DSLContext dsl) {
         return new JooqCoreMemoryRepository(dsl);
-    }
-
-    @Bean
-    public EpisodicMemoryRepository episodicMemoryRepository(DSLContext dsl) {
-        return new JooqEpisodicMemoryRepository(dsl);
-    }
-
-    @Bean
-    public EpochSummaryRepository epochSummaryRepository(DSLContext dsl) {
-        return new JooqEpochSummaryRepository(dsl);
     }
 
     @Bean
@@ -474,18 +459,6 @@ public class WorkerCoreConfig {
             }
             return new OpenAiEmbeddingClient.EmbeddingConfig(fallbackBaseUrl, fallbackApiKey, model, dims);
         }, cache);
-    }
-
-    @Bean
-    public ElasticsearchMemoryClient elasticsearchMemoryClient(
-            @Value("${yuki.elasticsearch.enabled:false}") boolean enabled,
-            @Value("${yuki.elasticsearch.url:http://localhost:9200}") String url,
-            @Value("${yuki.elasticsearch.username:}") String username,
-            @Value("${yuki.elasticsearch.password:}") String password) {
-        if (!enabled || url == null || url.isBlank()) {
-            return null;
-        }
-        return new ElasticsearchMemoryClient(url, username, password);
     }
 
     @Bean

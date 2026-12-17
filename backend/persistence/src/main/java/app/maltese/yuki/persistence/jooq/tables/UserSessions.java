@@ -65,7 +65,7 @@ public class UserSessions extends TableImpl<UserSessionsRecord> {
     /**
      * The column <code>public.user_sessions.id</code>.
      */
-    public final TableField<UserSessionsRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false).defaultValue(DSL.field(DSL.raw("gen_random_uuid()"), SQLDataType.UUID)), this, "");
+    public final TableField<UserSessionsRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
      * The column <code>public.user_sessions.user_id</code>.

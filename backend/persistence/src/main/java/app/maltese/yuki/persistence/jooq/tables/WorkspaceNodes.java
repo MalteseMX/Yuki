@@ -66,7 +66,7 @@ public class WorkspaceNodes extends TableImpl<WorkspaceNodesRecord> {
     /**
      * The column <code>public.workspace_nodes.id</code>.
      */
-    public final TableField<WorkspaceNodesRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false).defaultValue(DSL.field(DSL.raw("gen_random_uuid()"), SQLDataType.UUID)), this, "");
+    public final TableField<WorkspaceNodesRecord, UUID> ID = createField(DSL.name("id"), SQLDataType.UUID.nullable(false), this, "");
 
     /**
      * The column <code>public.workspace_nodes.user_id</code>.

@@ -7,11 +7,6 @@ import app.maltese.yuki.domain.memory.CoreMemoryRepository;
 import app.maltese.yuki.domain.memory.CoreMemoryRevision;
 import app.maltese.yuki.domain.memory.CoreMemorySection;
 import app.maltese.yuki.domain.memory.CoreMemoryTree;
-import app.maltese.yuki.domain.memory.EmbeddingPort;
-import app.maltese.yuki.domain.memory.EpisodicMemory;
-import app.maltese.yuki.domain.memory.EpisodicMemoryRepository;
-import app.maltese.yuki.domain.memory.MemorySearchHit;
-import app.maltese.yuki.domain.memory.NewEpochSummaryChunk;
 import com.openai.client.OpenAIClient;
 import com.openai.models.embeddings.CreateEmbeddingResponse;
 import com.openai.models.embeddings.Embedding;
@@ -19,7 +14,6 @@ import com.openai.models.embeddings.EmbeddingCreateParams;
 import com.openai.services.blocking.EmbeddingService;
 import org.junit.jupiter.api.Test;
 
-import java.io.IOException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -29,9 +23,6 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -52,7 +43,7 @@ class MemoryEngineTest {
                                 CoreMemoryAuthor.MAIN_AGENT, Instant.now())), Instant.now()))));
         when(repo.listRevisionsAfter(uid, aid, 3L)).thenReturn(List.of(
                 new CoreMemoryRevision(4L, uid, aid, "profile", "city", "upsert", "Osaka",
-                        null, 2, CoreMemoryAuthor.MEMORY_CURATOR, Instant.now())));
+                        null, 2, CoreMemoryAuthor.MAIN_AGENT, Instant.now())));
 
         CoreMemoryDeltaService svc = new CoreMemoryDeltaService(repo);
         CoreMemoryDelta baseline = svc.loadDelta(uid, aid, 0L).orElseThrow();
@@ -64,28 +55,6 @@ class MemoryEngineTest {
         assertThat(delta.baseline()).isFalse();
         assertThat(delta.toRev()).isEqualTo(4L);
         assertThat(delta.renderedText()).contains("[rev 4] UPSERT profile.city = Osaka");
-    }
-
-    @Test
-    void rrfRankerAndMarkdownSummaryChunkerProduceDeterministicOutput() {
-        MemorySearchHit a = new MemorySearchHit("episodic", "1", 10.0, "", "Fact A", List.of(), null, Instant.now());
-        MemorySearchHit b = new MemorySearchHit("episodic", "2", 8.0, "", "Fact B", List.of(), null, Instant.now());
-        MemorySearchHit c = new MemorySearchHit("summary", "3", 9.0, "Design", "Summary C", List.of(), 1, Instant.now());
-
-        // Item 'b' appears in both BM25 (#2) and kNN (#1) -> should outrank single-list hits.
-        List<MemorySearchHit> fused = RrfRanker.fuse(List.of(List.of(a, b), List.of(b, c)), 3);
-        assertThat(fused).extracting(MemorySearchHit::id).containsExactly("2", "1", "3");
-
-        MarkdownSummaryChunker chunker = new MarkdownSummaryChunker();
-        List<NewEpochSummaryChunk> chunks = chunker.chunk("""
-                # Architecture
-                Uses PostgreSQL 17 and Temporal.
-                ## Memory
-                Four-tier memory with ES 8 RRF.
-                """, "en");
-        assertThat(chunks).hasSize(2);
-        assertThat(chunks.get(0).headingPath()).isEqualTo("Architecture");
-        assertThat(chunks.get(1).headingPath()).isEqualTo("Architecture > Memory");
     }
 
     @Test
@@ -119,25 +88,5 @@ class MemoryEngineTest {
         assertThat(first).containsExactly(0.1f, 0.2f, 0.3f);
         assertThat(second).containsExactly(0.1f, 0.2f, 0.3f);
         verify(embeddingService, times(1)).create(any(EmbeddingCreateParams.class));
-    }
-
-    @Test
-    void hybridMemoryRetrieverFallsBackToPostgresWhenEsFails() throws Exception {
-        UUID uid = UUID.randomUUID();
-        UUID aid = UUID.randomUUID();
-        ElasticsearchMemoryClient es = mock(ElasticsearchMemoryClient.class);
-        when(es.searchBm25(anyString(), anyString(), any(), any(), anyString(), anyBoolean(), anyInt()))
-                .thenThrow(new IOException("ES unreachable"));
-
-        EpisodicMemoryRepository episodicRepo = mock(EpisodicMemoryRepository.class);
-        when(episodicRepo.searchActiveByText(uid, aid, "Tokyo", 5)).thenReturn(List.of(
-                new EpisodicMemory(UUID.randomUUID(), uid, aid, null, "Lives in Tokyo",
-                        List.of("location"), 5, null, null, Instant.now(), Instant.now())));
-
-        HybridMemoryRetriever retriever = new HybridMemoryRetriever(
-                es, EmbeddingPort.noop(), episodicRepo, null, null);
-        List<MemorySearchHit> hits = retriever.searchMemories(uid, aid, "Tokyo", 5);
-        assertThat(hits).hasSize(1);
-        assertThat(hits.get(0).content()).contains("Tokyo");
     }
 }

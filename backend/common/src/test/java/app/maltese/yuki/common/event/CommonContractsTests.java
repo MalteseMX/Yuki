@@ -59,7 +59,6 @@ class CommonContractsTests {
         UUID assistantId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
         assertThat(KafkaTopics.ASSISTANT_DISPATCH).isEqualTo("yuki." + KafkaTopics.AGGREGATE_ASSISTANT_DISPATCH);
-        assertThat(KafkaTopics.MEMORY_INDEX).isEqualTo("yuki." + KafkaTopics.AGGREGATE_MEMORY_INDEX);
         assertThat(KafkaTopics.PUSH_OUTBOUND).isEqualTo("yuki." + KafkaTopics.AGGREGATE_PUSH_OUTBOUND);
         assertThat(KafkaConsumerGroups.ASSISTANT_DISPATCHER).isEqualTo("yuki-assistant-dispatcher");
         assertThat(KafkaConsumerGroups.PUSH_SENDER).isEqualTo("yuki-push-sender");
