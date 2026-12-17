@@ -5,8 +5,11 @@ import app.maltese.yuki.domain.account.UserAccount;
 import app.maltese.yuki.domain.agent.AgentRun;
 import app.maltese.yuki.domain.agent.AgentRunStatus;
 import app.maltese.yuki.domain.agent.ContextCheckpoint;
+import app.maltese.yuki.domain.agent.ContextGrepRequest;
+import app.maltese.yuki.domain.agent.ContextHistoryPage;
 import app.maltese.yuki.domain.agent.ContextItem;
 import app.maltese.yuki.domain.agent.ContextItemType;
+import app.maltese.yuki.domain.agent.ContextRangeBounds;
 import app.maltese.yuki.domain.agent.NewAgentRun;
 import app.maltese.yuki.domain.agent.NewContextCheckpoint;
 import app.maltese.yuki.domain.agent.NewContextItem;
@@ -140,5 +143,93 @@ class AssistantAndContextPersistenceTest {
         assertThat(appended).hasSize(2);
         assertThat(contexts.listEpochItems(assistant.id(), 2)).hasSize(2);
         assertThat(contexts.sumEpochTokens(assistant.id(), 2)).isEqualTo(40);
+    }
+
+    @Test
+    void contextHistoryFetchItemReadAndMultiPatternGrepExcludeReasoningAndReminders() {
+        JooqUserAccountRepository users = new JooqUserAccountRepository(dsl);
+        JooqAssistantRepository assistants = new JooqAssistantRepository(dsl);
+        JooqAgentRunRepository runs = new JooqAgentRunRepository(dsl);
+        JooqContextRepository contexts = new JooqContextRepository(dsl);
+
+        UserAccount user = users.create(new NewUserAccount(
+                "recall@yuki.dev", "recalluser", "hash", "Recall", "", JsonObject.EMPTY_OBJECT));
+        Assistant a1 = assistants.create(new NewAssistant(
+                user.id(), "Primary", null, "", "", "gpt-5.4",
+                JsonObject.EMPTY_OBJECT, JsonObject.EMPTY_OBJECT));
+        Assistant a2 = assistants.create(new NewAssistant(
+                user.id(), "Other", null, "", "", "gpt-5.4",
+                JsonObject.EMPTY_OBJECT, JsonObject.EMPTY_OBJECT));
+
+        UUID runId = UUID.randomUUID();
+        runs.create(new NewAgentRun(
+                runId, user.id(), a1.id(), runId, null, 0, "main",
+                "wf-" + runId, TriggerType.USER_MESSAGE));
+
+        List<ContextItem> inserted = contexts.appendItems(List.of(
+                new NewContextItem(user.id(), a1.id(), runId, 1, 1, ContextItemType.USER_MESSAGE,
+                        null, null, "{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"检查上海节点\"}]}",
+                        "检查上海节点", 10),
+                new NewContextItem(user.id(), a1.id(), runId, 1, 1, ContextItemType.SYSTEM_REMINDER,
+                        null, 1L, "{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"<system_reminder>上海</system_reminder>\"}]}",
+                        "<system_reminder>上海</system_reminder>", 10),
+                new NewContextItem(user.id(), a1.id(), runId, 1, 1, ContextItemType.REASONING,
+                        null, null, "{\"type\":\"reasoning\",\"summary\":[\"上海 secret draft\"]}",
+                        "上海 secret draft", 10),
+                new NewContextItem(user.id(), a1.id(), runId, 1, 1, ContextItemType.FUNCTION_CALL,
+                        null, null, "{\"type\":\"function_call\",\"call_id\":\"c1\",\"name\":\"run_code\",\"arguments\":\"{\\\"region\\\":\\\"cn-east\\\"}\"}",
+                        "run_code {\"region\":\"cn-east\"}", 10),
+                new NewContextItem(user.id(), a1.id(), runId, 1, 1, ContextItemType.FUNCTION_CALL_OUTPUT,
+                        null, null, "{\"type\":\"function_call_output\",\"call_id\":\"c1\",\"output\":\"host=Asia/Shanghai status=502\"}",
+                        "host=Asia/Shanghai status=502", 15),
+                new NewContextItem(user.id(), a2.id(), null, 1, 1, ContextItemType.USER_MESSAGE,
+                        null, null, "{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"上海 isolated\"}]}",
+                        "上海 isolated", 10)));
+
+        ContextItem userItem = inserted.get(0);
+        ContextItem reminderItem = inserted.get(1);
+        ContextItem reasoningItem = inserted.get(2);
+        ContextItem callItem = inserted.get(3);
+        ContextItem outputItem = inserted.get(4);
+
+        // 1. fetchHistory excludes reasoning & system_reminder and paginates with cursor
+        ContextHistoryPage page1 = contexts.fetchHistory(
+                user.id(), a1.id(), 1, userItem.id(), outputItem.id(), null, null, 2);
+        assertThat(page1.items()).extracting(ContextItem::id).containsExactly(userItem.id(), callItem.id());
+        assertThat(page1.hasMore()).isTrue();
+        assertThat(page1.nextCursorId()).isEqualTo(callItem.id());
+
+        ContextHistoryPage page2 = contexts.fetchHistory(
+                user.id(), a1.id(), 1, userItem.id(), outputItem.id(), page1.nextCursorId(), null, 2);
+        assertThat(page2.items()).extracting(ContextItem::id).containsExactly(outputItem.id());
+        assertThat(page2.hasMore()).isFalse();
+
+        // 2. findById returns whitelisted items O(1) and hides reasoning/system_reminder & cross-assistant items
+        assertThat(contexts.findById(user.id(), a1.id(), outputItem.id())).isPresent();
+        assertThat(contexts.findById(user.id(), a1.id(), reasoningItem.id())).isEmpty();
+        assertThat(contexts.findById(user.id(), a1.id(), reminderItem.id())).isEmpty();
+        assertThat(contexts.findById(user.id(), a2.id(), outputItem.id())).isEmpty();
+
+        // 3. Multi-pattern OR grep matches both Chinese "上海" and English "shanghai" across user + tool output
+        List<ContextItem> multiHits = contexts.grepItems(user.id(), a1.id(),
+                new ContextGrepRequest(List.of("上海", "shanghai"), false, null, 1, null, null, 10));
+        assertThat(multiHits).extracting(ContextItem::id).containsExactly(outputItem.id(), userItem.id());
+
+        // 4. toolName filter matches function_call_output linked via call_id to run_code
+        List<ContextItem> toolHits = contexts.grepItems(user.id(), a1.id(),
+                new ContextGrepRequest(List.of("status=502"), false, "run_code", 1, null, null, 10));
+        assertThat(toolHits).extracting(ContextItem::id).containsExactly(outputItem.id());
+
+        // 5. Regex grep works
+        List<ContextItem> regexHits = contexts.grepItems(user.id(), a1.id(),
+                new ContextGrepRequest(List.of("status=[0-9]{3}"), true, null, 1, null, null, 10));
+        assertThat(regexHits).extracting(ContextItem::id).containsExactly(outputItem.id());
+
+        // 6. Anchor helpers
+        assertThat(contexts.findLatestItemId(user.id(), a1.id(), 1)).contains(outputItem.id());
+        ContextRangeBounds bounds = contexts.findRunItemRange(user.id(), a1.id(), runId).orElseThrow();
+        assertThat(bounds.epoch()).isEqualTo(1);
+        assertThat(bounds.startItemId()).isEqualTo(userItem.id());
+        assertThat(bounds.endItemId()).isEqualTo(outputItem.id());
     }
 }
