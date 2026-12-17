@@ -20,23 +20,28 @@ import java.util.Set;
 /**
  * Spawns one or more bounded depth=1 sub-agents executed by Temporal {@code SubAgentWorkflow}
  * child workflows. Enforces {@code maxDepth = 1} and hard-forbids {@code send_message},
- * {@code core_memory_upsert}, {@code core_memory_delete}, and recursive {@code spawn_subagent}.
+ * {@code core_memory_upsert}, {@code core_memory_delete}, {@code memory_graph_upsert},
+ * {@code memory_graph_invalidate}, {@code memory_record_episode}, and recursive
+ * {@code spawn_subagent}.
  */
 public final class SpawnSubagentTool implements ToolHandler {
 
     public static final String TOOL_NAME = "spawn_subagent";
     public static final int MAX_TASKS_PER_SPAWN = 5;
 
-    private static final Set<String> FORBIDDEN_TOOLS = Set.of(
+    public static final Set<String> FORBIDDEN_TOOLS = Set.of(
             "send_message",
             "core_memory_upsert",
             "core_memory_delete",
+            "memory_graph_upsert",
+            "memory_graph_invalidate",
+            "memory_record_episode",
             TOOL_NAME);
 
     private static final ToolSpec SPEC = new ToolSpec(
             TOOL_NAME,
             "Delegate one or more focused subtasks to temporary depth=1 sub-agents running in parallel "
-                    + "or sequentially. Sub-agents cannot message the user or mutate core memory.",
+                    + "or sequentially. Sub-agents cannot message the user or mutate long-term memory.",
             new JsonObject("""
                     {
                       "type": "object",
