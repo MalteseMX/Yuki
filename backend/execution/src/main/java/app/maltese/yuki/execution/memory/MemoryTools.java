@@ -23,8 +23,6 @@ import app.maltese.yuki.domain.memory.GraphSearchResult;
 import app.maltese.yuki.domain.memory.GraphTripleMatcher;
 import app.maltese.yuki.domain.memory.GraphUpsertResult;
 import app.maltese.yuki.domain.memory.MemoryGraphPort;
-import app.maltese.yuki.domain.memory.MemorySearchHit;
-import app.maltese.yuki.domain.memory.MemorySearchPort;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 import app.maltese.yuki.domain.shared.JsonObject;
 import app.maltese.yuki.domain.tool.ProgramAccess;
@@ -95,26 +93,6 @@ public final class MemoryTools {
             registry.register(new ContextItemReadTool(contextRepository, om));
             registry.register(new ContextGrepTool(contextRepository, om));
         }
-    }
-
-    /**
-     * @deprecated Retained temporarily until worker and api wiring switches to Memory V2.
-     */
-    @Deprecated(forRemoval = true)
-    public static void registerAll(
-            ToolRegistry registry,
-            CoreMemoryRepository coreMemory,
-            MemorySearchPort memorySearch,
-            ObjectMapper mapper) {
-        DomainPreconditions.requireNonNull(registry, "registry");
-        ObjectMapper om = mapper == null ? new ObjectMapper() : mapper;
-        if (coreMemory != null) {
-            registry.register(new CoreMemoryUpsertTool(coreMemory, om));
-            registry.register(new CoreMemoryDeleteTool(coreMemory, om));
-        }
-        MemorySearchPort searchPort = memorySearch == null ? MemorySearchPort.empty() : memorySearch;
-        registry.register(new LegacyMemorySearchTool(searchPort, om));
-        registry.register(new LegacyConversationDetailSearchTool(searchPort, om));
     }
 
     // -------------------------------------------------------------------------
@@ -857,88 +835,6 @@ public final class MemoryTools {
                 matches.add(m);
             }
             return ToolResult.ok(mapper.writeValueAsString(Map.of("matches", matches)));
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // Legacy shims (removed in worker/api wiring commit)
-    // -------------------------------------------------------------------------
-
-    private static final class LegacyMemorySearchTool implements ToolHandler {
-        private static final ToolSpec SPEC = new ToolSpec(
-                "memory_search",
-                "Search the current assistant's long-term episodic memories and historical epoch summaries.",
-                new JsonObject("""
-                        {
-                          "type": "object",
-                          "properties": {
-                            "query": {"type": "string"},
-                            "topK": {"type": "integer"}
-                          },
-                          "required": ["query"]
-                        }
-                        """),
-                ToolRisk.SAFE,
-                ProgramAccess.READ);
-
-        private final MemorySearchPort search;
-        private final ObjectMapper mapper;
-
-        LegacyMemorySearchTool(MemorySearchPort search, ObjectMapper mapper) {
-            this.search = search;
-            this.mapper = mapper;
-        }
-
-        @Override
-        public ToolSpec spec() {
-            return SPEC;
-        }
-
-        @Override
-        public ToolResult execute(ToolExecContext ctx, String argumentsJson) {
-            JsonNode args = mapper.readTree(argumentsJson);
-            int topK = intOrDefault(args, "topK", 8);
-            List<MemorySearchHit> hits = search.searchMemories(ctx.userId(), ctx.assistantId(), text(args, "query"), topK);
-            return ToolResult.ok(mapper.writeValueAsString(Map.of("hits", hits)));
-        }
-    }
-
-    private static final class LegacyConversationDetailSearchTool implements ToolHandler {
-        private static final ToolSpec SPEC = new ToolSpec(
-                "conversation_detail_search",
-                "Search exact verbatim details from the current assistant's past conversation context items.",
-                new JsonObject("""
-                        {
-                          "type": "object",
-                          "properties": {
-                            "query": {"type": "string"},
-                            "topK": {"type": "integer"}
-                          },
-                          "required": ["query"]
-                        }
-                        """),
-                ToolRisk.SAFE,
-                ProgramAccess.READ);
-
-        private final MemorySearchPort search;
-        private final ObjectMapper mapper;
-
-        LegacyConversationDetailSearchTool(MemorySearchPort search, ObjectMapper mapper) {
-            this.search = search;
-            this.mapper = mapper;
-        }
-
-        @Override
-        public ToolSpec spec() {
-            return SPEC;
-        }
-
-        @Override
-        public ToolResult execute(ToolExecContext ctx, String argumentsJson) {
-            JsonNode args = mapper.readTree(argumentsJson);
-            int topK = intOrDefault(args, "topK", 8);
-            List<MemorySearchHit> hits = search.searchConversationDetails(ctx.userId(), ctx.assistantId(), text(args, "query"), topK);
-            return ToolResult.ok(mapper.writeValueAsString(Map.of("hits", hits)));
         }
     }
 

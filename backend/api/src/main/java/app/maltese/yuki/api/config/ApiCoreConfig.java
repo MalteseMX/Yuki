@@ -58,7 +58,7 @@ import app.maltese.yuki.domain.media.MediaStoragePort;
 import app.maltese.yuki.domain.memory.CoreMemoryRepository;
 import app.maltese.yuki.domain.memory.EpisodicMemoryRepository;
 import app.maltese.yuki.domain.memory.EpochSummaryRepository;
-import app.maltese.yuki.domain.memory.MemorySearchPort;
+import app.maltese.yuki.domain.memory.MemoryGraphPort;
 import app.maltese.yuki.domain.outbox.OutboxRepository;
 import app.maltese.yuki.domain.settings.SystemSettingsRepository;
 import app.maltese.yuki.domain.telemetry.AnalyticsQueryRepository;
@@ -538,6 +538,7 @@ public class ApiCoreConfig {
     public ToolRegistry apiToolRegistry(
             AssistantRepository assistantRepository,
             CoreMemoryRepository coreMemoryRepository,
+            ContextRepository contextRepository,
             WsEventPublisher wsPublisher,
             OutboxRepository outboxRepository,
             WorkspaceFileSystem workspaceFileSystem,
@@ -550,7 +551,7 @@ public class ApiCoreConfig {
         DefaultToolRegistry registry = new DefaultToolRegistry();
         registry.register(new SendMessageTool(assistantRepository, wsPublisher, outboxRepository, mapper));
         WorkspaceTools.registerAll(registry, workspaceFileSystem, mapper);
-        MemoryTools.registerAll(registry, coreMemoryRepository, MemorySearchPort.empty(), mapper);
+        MemoryTools.registerAll(registry, coreMemoryRepository, MemoryGraphPort.noop(), contextRepository, mapper);
         registry.register(new SpawnSubagentTool(mapper));
         if (desktopProvider != null && desktopProvider.isEnabled()) {
             DesktopTools.createAll(desktopProvider, workspaceFileSystem, mapper).forEach(registry::register);

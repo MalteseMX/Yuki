@@ -9,8 +9,6 @@ import app.maltese.yuki.agent.context.ReminderBuilder;
 import app.maltese.yuki.agent.llm.OpenAiResponsesClient;
 import app.maltese.yuki.agent.llm.ResilientLlmGateway;
 import app.maltese.yuki.agent.loop.AgentLoopEngine;
-import app.maltese.yuki.agent.memory.EpochSummaryService;
-import app.maltese.yuki.agent.memory.MemoryCurator;
 import app.maltese.yuki.agent.safety.LlmToolReviewer;
 import app.maltese.yuki.agent.telemetry.TelemetryLlmClient;
 import app.maltese.yuki.audit.PolicyCache;
@@ -49,8 +47,7 @@ import app.maltese.yuki.domain.memory.CoreMemoryRepository;
 import app.maltese.yuki.domain.memory.EmbeddingPort;
 import app.maltese.yuki.domain.memory.EpisodicMemoryRepository;
 import app.maltese.yuki.domain.memory.EpochSummaryRepository;
-import app.maltese.yuki.domain.memory.MemorySearchPort;
-import app.maltese.yuki.domain.memory.SummaryChunker;
+import app.maltese.yuki.domain.memory.MemoryGraphPort;
 import app.maltese.yuki.domain.outbox.OutboxRepository;
 import app.maltese.yuki.domain.settings.SystemSettings;
 import app.maltese.yuki.domain.settings.SystemSettingsRepository;
@@ -93,8 +90,7 @@ import app.maltese.yuki.execution.workspace.WorkspaceTools;
 import app.maltese.yuki.memory.CoreMemoryDeltaService;
 import app.maltese.yuki.memory.ElasticsearchMemoryClient;
 import app.maltese.yuki.memory.EmbeddingCachePort;
-import app.maltese.yuki.memory.HybridMemoryRetriever;
-import app.maltese.yuki.memory.MarkdownSummaryChunker;
+import app.maltese.yuki.memory.Neo4jMemoryGraphRepository;
 import app.maltese.yuki.memory.OpenAiEmbeddingClient;
 import app.maltese.yuki.persistence.JooqAgentRunRepository;
 import app.maltese.yuki.persistence.JooqAssistantRepository;
@@ -493,48 +489,24 @@ public class WorkerCoreConfig {
     }
 
     @Bean
-    public MemorySearchPort memorySearchPort(
-            ObjectProvider<ElasticsearchMemoryClient> esClientProvider,
+    public MemoryGraphPort memoryGraphPort(
+            @Value("${yuki.neo4j.enabled:false}") boolean enabled,
+            @Value("${yuki.neo4j.uri:bolt://localhost:7687}") String uri,
+            @Value("${yuki.neo4j.username:neo4j}") String username,
+            @Value("${yuki.neo4j.password:}") String password,
+            @Value("${yuki.neo4j.database:neo4j}") String database,
+            @Value("${yuki.embedding.dims:1536}") int embeddingDims,
             EmbeddingPort embeddingPort,
-            EpisodicMemoryRepository episodicRepo,
-            EpochSummaryRepository summaryRepo,
-            ContextRepository contextRepo) {
-        return new HybridMemoryRetriever(
-                esClientProvider.getIfAvailable(), embeddingPort, episodicRepo, summaryRepo, contextRepo);
-    }
-
-    @Bean
-    public SummaryChunker summaryChunker() {
-        return new MarkdownSummaryChunker();
+            Clock clock) {
+        if (!enabled || uri == null || uri.isBlank()) {
+            return MemoryGraphPort.noop();
+        }
+        return new Neo4jMemoryGraphRepository(uri, username, password, database, embeddingPort, embeddingDims, clock);
     }
 
     @Bean
     public CoreMemoryDeltaProvider coreMemoryDeltaProvider(CoreMemoryRepository coreMemoryRepository) {
         return new CoreMemoryDeltaService(coreMemoryRepository);
-    }
-
-    @Bean
-    public MemoryCurator memoryCurator(
-            LlmClient llmClient,
-            AssistantRepository assistants,
-            ContextRepository contexts,
-            CoreMemoryRepository coreMemory,
-            EpisodicMemoryRepository episodicMemory,
-            OutboxRepository outbox,
-            ObjectMapper mapper) {
-        return new MemoryCurator(llmClient, assistants, contexts, coreMemory, episodicMemory, outbox, mapper);
-    }
-
-    @Bean
-    public EpochSummaryService epochSummaryService(
-            LlmClient llmClient,
-            AssistantRepository assistants,
-            ContextRepository contexts,
-            EpochSummaryRepository summaries,
-            SummaryChunker chunker,
-            OutboxRepository outbox,
-            ObjectMapper mapper) {
-        return new EpochSummaryService(llmClient, assistants, contexts, summaries, chunker, outbox, mapper);
     }
 
     @Bean
@@ -772,7 +744,8 @@ public class WorkerCoreConfig {
     public ToolRegistry workerToolRegistry(
             AssistantRepository assistantRepository,
             CoreMemoryRepository coreMemoryRepository,
-            MemorySearchPort memorySearchPort,
+            MemoryGraphPort memoryGraphPort,
+            ContextRepository contextRepository,
             WsEventPublisher wsPublisher,
             OutboxRepository outboxRepository,
             WorkspaceFileSystem workspaceFileSystem,
@@ -785,7 +758,7 @@ public class WorkerCoreConfig {
         DefaultToolRegistry registry = new DefaultToolRegistry();
         registry.register(new SendMessageTool(assistantRepository, wsPublisher, outboxRepository, mapper));
         WorkspaceTools.registerAll(registry, workspaceFileSystem, mapper);
-        MemoryTools.registerAll(registry, coreMemoryRepository, memorySearchPort, mapper);
+        MemoryTools.registerAll(registry, coreMemoryRepository, memoryGraphPort, contextRepository, mapper);
         registry.register(new SpawnSubagentTool(mapper));
         if (desktopProvider != null && desktopProvider.isEnabled()) {
             DesktopTools.createAll(desktopProvider, workspaceFileSystem, mapper).forEach(registry::register);

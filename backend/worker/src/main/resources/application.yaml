@@ -83,6 +83,12 @@ yuki:
     url: ${ELASTICSEARCH_URL:http://localhost:9200}
     username: ${ELASTICSEARCH_USERNAME:}
     password: ${ELASTICSEARCH_PASSWORD:}
+  neo4j:
+    enabled: ${YUKI_NEO4J_ENABLED:false}
+    uri: ${NEO4J_URI:bolt://localhost:7687}
+    username: ${NEO4J_USER:neo4j}
+    password: ${NEO4J_PASSWORD:yukineo4jpassword}
+    database: ${NEO4J_DATABASE:neo4j}
   embedding:
     base-url: ${YUKI_EMBEDDING_BASE_URL:}
     api-key: ${YUKI_EMBEDDING_API_KEY:}
