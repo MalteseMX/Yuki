@@ -184,45 +184,30 @@ services:
     ports:
       - "${TEMPORAL_UI_PORT:-8233}:8080"
 
-  elasticsearch-plugins:
-    image: ${ELASTICSEARCH_IMAGE:-docker.elastic.co/elasticsearch/elasticsearch:8.19.26}
-    container_name: yuki-elasticsearch-plugins
-    restart: "no"
-    user: "0:0"
-    entrypoint: ["/bin/sh", "/usr/local/bin/install-ik.sh"]
-    volumes:
-      - elasticsearch_plugins:/usr/share/elasticsearch/plugins
-      - elasticsearch_ik_config:/usr/share/elasticsearch/config/analysis-ik
-      - ./infra/elasticsearch/install-ik.sh:/usr/local/bin/install-ik.sh:ro,z
-
-  elasticsearch:
-    image: ${ELASTICSEARCH_IMAGE:-docker.elastic.co/elasticsearch/elasticsearch:8.19.26}
-    container_name: yuki-elasticsearch
+  neo4j:
+    image: ${NEO4J_IMAGE:-neo4j:5.26-community}
+    container_name: yuki-neo4j
     restart: unless-stopped
-    depends_on:
-      elasticsearch-plugins:
-        condition: service_completed_successfully
     environment:
-      discovery.type: single-node
-      xpack.security.enabled: "false"
-      ES_JAVA_OPTS: "-Xms512m -Xmx1g"
+      NEO4J_AUTH: ${NEO4J_USER:-neo4j}/${NEO4J_PASSWORD:-yukineo4jpassword}
+      NEO4J_server_memory_heap_initial__size: 512m
+      NEO4J_server_memory_heap_max__size: 1G
+      NEO4J_server_memory_pagecache_size: 512m
     ports:
-      - "${ELASTICSEARCH_PORT:-9200}:9200"
+      - "${NEO4J_HTTP_PORT:-7474}:7474"
+      - "${NEO4J_BOLT_PORT:-7687}:7687"
     volumes:
-      - elasticsearch_data:/usr/share/elasticsearch/data
-      - elasticsearch_plugins:/usr/share/elasticsearch/plugins
-      - elasticsearch_ik_config:/usr/share/elasticsearch/config/analysis-ik
+      - neo4j_data:/data
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:9200/_cluster/health >/dev/null || exit 1"]
+      test: ["CMD-SHELL", "wget -qO- http://localhost:7474 >/dev/null 2>&1 || curl -fsS http://localhost:7474 >/dev/null 2>&1"]
       interval: 10s
       timeout: 5s
-      retries: 15
+      retries: 20
+      start_period: 20s
 
 volumes:
   postgres_data:
   redis_data:
   clickhouse_data:
   rustfs_data:
-  elasticsearch_data:
-  elasticsearch_plugins:
-  elasticsearch_ik_config:
+  neo4j_data:
