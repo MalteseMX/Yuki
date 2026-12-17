@@ -112,7 +112,7 @@
 - `GET /api/v1/admin/webhooks?q=&limit=50&offset=0` / `PATCH /api/v1/admin/webhooks/{webhookId}` — 全站入站 Webhook 列表与管理员禁用管控
 - `GET|POST /api/v1/admin/providers?category=` / `PATCH /api/v1/admin/providers/{providerId}` / `PATCH /api/v1/admin/providers/{providerId}/enabled` / `POST /api/v1/admin/providers/{providerId}/test` / `DELETE /api/v1/admin/providers/{providerId}` — 大模型（`category=llm`）与联网搜索（`category=search`，Tavily）服务商动态管理、密钥脱敏/轮换/清除、超时与缓存配置及一键连通性测试
 - `GET|POST /api/v1/admin/models` / `PATCH|DELETE /api/v1/admin/models/{id}` / `GET|POST /api/v1/admin/prices` — 可用模型目录（`chat` / `embedding`、上下文窗口、向量维度、默认思考深度）与模型价格表管理（变更自动广播 Redis Pub/Sub 失效各节点 Caffeine 缓存）
-- `GET|PATCH /api/v1/admin/settings` — 全局系统运行参数配置（6 类角色默认模型与思考深度、上下文容量/压缩阈值、步数保护与消息合并窗口；写 PG + Redis Pub/Sub 全集群热生效）
+- `GET|PATCH /api/v1/admin/settings` — 全局系统运行参数配置（对话/审核/压缩/向量 4 类角色默认模型与思考深度、上下文容量/压缩阈值、步数保护与消息合并窗口；写 PG + Redis Pub/Sub 全集群热生效）
 - `GET|PUT /api/v1/admin/risk/policy` / `GET /api/v1/admin/risk/policy/history` — 读取/发布新版本风控 AVC 策略与历史版本回溯（写 PG + Redis Pub/Sub 全集群热生效）
 - `GET /api/v1/admin/audit/logs?userId=&category=&action=&severity=&outcome=&q=&from=&to=&limit=50&offset=0` — 多维审计与工具拦截检索（ClickHouse 优先，不可用自动降级 PostgreSQL）
 

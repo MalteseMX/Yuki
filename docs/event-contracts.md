@@ -20,20 +20,19 @@
 }
 ```
 
-- **幂等性**：消费端基于 `event_id` 保证幂等（Redis `SETNX` 去重 / ES 确定性文档 ID / ClickHouse `ReplacingMergeTree`）。
+- **幂等性**：消费端基于 `event_id` 保证幂等（Redis `SETNX` 去重 / ClickHouse `ReplacingMergeTree`）。
 - **追踪透传**：`traceparent` 写入 Kafka Headers 与 `EventEnvelope.trace_id`，消费者恢复 Span Context。
 
 ---
 
 ## 2. Kafka Topics 契约
 
-- **绝不能丢的业务链路**（助手调度、记忆索引、离线推送）：经 PostgreSQL 同事务 `INSERT + DELETE` 写入 `outbox_events`，由 **Debezium Outbox Event Router（`infra/debezium/outbox-connector.json`）** 从 WAL 推送至对应 Topic。
+- **绝不能丢的业务链路**（助手调度、离线推送）：经 PostgreSQL 同事务 `INSERT + DELETE` 写入 `outbox_events`，由 **Debezium Outbox Event Router（`infra/debezium/outbox-connector.json`）** 从 WAL 推送至对应 Topic。
 - **高频可观测链路**（遥测与审计）：应用层直发 Kafka，不写 PG Outbox。
 
 | Topic 名称 | Partition Key | 生产者 | 消费者组 | 用途与重试/死信策略 |
 | :--- | :--- | :--- | :--- | :--- |
 | `yuki.assistant.dispatch` | `assistant_id` | Debezium CDC（`aggregate_type = assistant.dispatch`） | `yuki-assistant-dispatcher` | 用户消息、入站 Webhook、定时日程同步（`assistant.schedule.sync` → Temporal Native Schedules）、定时触发、审批决议、运行取消可靠路由至 Temporal（`SignalWithStart`）；同助手分区严格有序，失败进 `yuki.assistant.dispatch.dlq` |
-| `yuki.memory.index` | `assistant_id` | Debezium CDC（`aggregate_type = memory.index`） | `yuki-memory-indexer` | 分助手 L2 Episodic 与 L3 Summary/Context 增删事件；消费端限速调 Embedding API 后 Bulk 写 ES；失败退避重试后入 `yuki.memory.index.dlq` |
 | `yuki.push.outbound` | `user_id` | Debezium CDC（`aggregate_type = push.outbound`） | `yuki-push-sender` | 离线移动端 Push Notification（Expo Push / APNs / FCM）；消费端限速与频控，失败入 `yuki.push.outbound.dlq` |
 | `yuki.telemetry.raw` | `user_id` | `agent` / `execution` / `audit`（直发） | `yuki-clickhouse-sink` | LLM Span、Tool Call、安全审计高频流；消费端微批攒批（200 条或 1s）写 ClickHouse；失败重试后入 `yuki.telemetry.raw.dlq` |
 

@@ -4,13 +4,13 @@
 
 Yuki 是一个可自部署、长期在线的多助手（Multi-Assistant）个人 AI Agent 平台，面向移动端（`frontend/app`）与 Web 端（`frontend/web`）提供一致的长期陪伴与自主执行体验：
 
-- **多 Assistant 独立体**：每个用户可基于内置模板或自定义人设创建多个独立助手（`Assistant`），各自拥有独立人格（`system_prompt`）、模型与推理配置、消息时间线、四层长期记忆、定时日程、入站 Webhook 与持久化工作区。
+- **多 Assistant 独立体**：每个用户可基于内置模板或自定义人设创建多个独立助手（`Assistant`），各自拥有独立人格（`system_prompt`）、模型与推理配置、消息时间线、分层长期记忆、定时日程、入站 Webhook 与持久化工作区。
 - **事件驱动 IM 交互模型**：客户端通过长连接 WebSocket（`/api/v1/ws`）与增量同步（`/sync/bootstrap`、`/sync/delta`）实时收发气泡消息；助手在认知循环内通过内置 `send_message` 工具主动向用户发送消息（支持文本、多模态图片/文件、网页来源卡片、桌面入口卡片与上下文分隔标记），无须局限在一问一答。
-- **按助手隔离的四层记忆（L0–L3）**：
-  - **L0**：当前 Epoch 的活跃上下文窗口（严格按 `assistant_id` 隔离）；
+- **按助手隔离的记忆 V2 架构（L0–L2 + 原始上下文回表）**（详见 [memory-v2-design.md](./memory-v2-design.md)）：
+  - **L0（工作记忆）**：当前 Epoch 的活跃上下文窗口（严格按 `assistant_id` 隔离，80% 同步 Compact）；
   - **L1（Core Memory）**：结构化常驻热记忆章节树，按 `core_memory_rev` 做单向增量 Delta 注入；
-  - **L2（Episodic Memory）**：回合结束后由异步 Curator 沉淀的长期情景记忆，支持标签复用与冲突覆盖（`supersedes_id`）；
-  - **L3（Epoch Summary & Detail Chunks）**：历史 Epoch 归档摘要与语义切片，配合 Elasticsearch 8（BM25 + kNN）与确定性 RRF 混合检索。
+  - **L2（Neo4j 5.x 双层时序知识图谱）**：由主助手自主调用 `memory_graph_upsert` / `memory_graph_invalidate` / `memory_record_episode` 写入与维护的 `:Entity` 节点、双时态 `:RELATES_TO` 事实边（`valid_at`/`invalid_at` + PG 锚点）与时间线 `:Episode` 里程碑节点（`:NEXT` / `:MENTIONS`），通过原生 HNSW 多语言向量索引 + 精确/拼音别名 + 多跳图遍历实现零词典分词检索；
+  - **原始上下文与工具输出回表（PostgreSQL `context_items`）**：严格过滤 `reasoning` 与 `system_reminder`，完整保留 `user_message` / `assistant_message` / `function_call` / `function_call_output`，提供基于 Neo4j 锚点的三级渐进式回表（`context_history_fetch` 区间游标分页、`context_item_read` O(1) 主键分段精读、`context_grep` `pg_trgm` 多模式 OR 子串/正则查找）。
 - **按需派生轻量 Sub-Agent（Ephemeral Worker）**：对外永远只有主 Assistant 与用户交互；当面临重度调研、长文档阅读或可并行子任务时，主 Assistant 可通过内置 `spawn_subagent` 工具基于 Temporal `ChildWorkflow` 派生一次性隔离上下文的子分身（`maxDepth = 1`、只读/受限工具白名单、禁止写长期记忆与调用 `send_message`），干完活仅将精炼结论与产物路径回传主 Assistant，并支持父取消级联中止。
 - **主动唤醒能力**：内置定时日程（`cron` / `once` / `interval`，基于 Temporal Schedules）与每助手多条入站 Webhook（外部系统事件触发助手工作流），支持离屏消息合并（`coalesce_ms`）与移动端离线推送。
 - **沙箱工具与代码编排（PTC）**：支持持久化工作区文件操作、无网无盘 JS 沙箱（`sandbox/js_runtime`，gRPC 双向流 + 幂等 `ProgramJournal`）、个人 MCP 服务与 Tavily 联网检索。
@@ -65,12 +65,12 @@ Yuki 是一个可自部署、长期在线的多助手（Multi-Assistant）个人
 | `migrations` | 无代码 | Flyway SQL 迁移脚本 |
 | `domain` | `common` | 按业务子域组织的 `record`、`WireEnum`、`New*` 命令、`*Repository` 与核心 Port（`ToolDispatcher`、`ToolRegistry`、`ToolAvcEvaluator`、`ToolReviewer`、`WorkspaceFileSystem`、`DesktopProvider`、`RealtimeEventPublisher`、`PushNotifier`） |
 | `persistence` | `domain` + jOOQ + PG + Jackson 3 | `persistence/jooq`（真实 PG 反向生成，提交入库）+ `Jooq*Repository` 实现 + PostgreSQL Testcontainers 集成测试 |
-| `memory` | `domain` + ES 8 客户端 | 按 `assistant_id` 隔离的 L1 Core Memory、L2 Episodic、L3 Epoch Summary Worker、ES BM25 + kNN + RRF 融合检索与 PG 降级 |
+| `memory` | `domain` + Neo4j Driver + OpenAI SDK | 按 `assistant_id` 隔离的 L1 Core Memory Delta 服务、OpenAI Embedding 缓存客户端、拼音别名派生（`PinyinAliasGenerator`）与 Neo4j 5.x 双层时序知识图谱实现（`Neo4jMemoryGraphRepository`） |
 | `audit` | `domain` + ClickHouse + S3 | 内存读写锁 `PolicyCache`（静态 AVC）+ Redis Pub/Sub 热同步、ClickHouse 批量写入、RustFS Gzip 原始归档 |
-| `execution` | `domain` + gRPC + S3 + MCP | **全部工具调度与执行**：`DefaultToolDispatcher`、Schema/AVC/Review 门控、内置 `send_message`、工作区文件工具、`memory_search` / `memory_core_*` 代理、`spawn_subagent` 编排工具、PTC `ProgramJournal` + `sandbox/js_runtime` gRPC 双向流、MCP/Tavily、`E2bDesktopProvider` / `DisabledDesktopProvider` 与 `DesktopTools` |
-| `agent` | `domain` + Resilience4j | **纯认知循环与 LLM 层**：6 步 `AgentLoopEngine`、`ContextAssembler`、`ReminderBuilder`、`ContextCompactor`、LLM Gateway（Responses SSE + 熔断/降级 + RPM/TPM 限流 + TCC 计费装饰器）、`LlmToolReviewer`、`MemoryCurator` |
+| `execution` | `domain` + gRPC + S3 + MCP | **全部工具调度与执行**：`DefaultToolDispatcher`、Schema/AVC/Review 门控、内置 `send_message`、工作区文件工具、L1 `core_memory_*` 与 V2 图记忆/上下文回表工具（`memory_graph_*`、`memory_record_episode`、`context_history_fetch`、`context_item_read`、`context_grep`）、`spawn_subagent` 编排工具、PTC `ProgramJournal` + `sandbox/js_runtime` gRPC 双向流、MCP/Tavily、`E2bDesktopProvider` / `DisabledDesktopProvider` 与 `DesktopTools` |
+| `agent` | `domain` + Resilience4j | **纯认知循环与 LLM 层**：6 步 `AgentLoopEngine`、`ContextAssembler`、`ReminderBuilder`、`ContextCompactor`、LLM Gateway（Responses SSE + 熔断/降级 + RPM/TPM 限流 + TCC 计费装饰器）、`LlmToolReviewer` |
 | `api` | 聚合模块 + Spring Web + WebSocket | 独立持有 `error`/`exception`/`web`；认证安全（JWT/MFA/OAuth/Session/WS Ticket）、全部业务 REST API、增量同步接口、**用户级文本事件 WebSocket Hub（`/api/v1/ws`）**、云桌面控制面（`DesktopControlService`） |
-| `worker` | 聚合模块 + Temporal + Kafka | Temporal Workflows（`AssistantLoopWorkflow`、`SubAgentWorkflow`、`ScheduleTriggerWorkflow`）与 Activities、Kafka Consumers（助手事件派发、记忆索引、离线 Push、ClickHouse 遥测）、TCC 超期冻结对账、云桌面空闲自动休眠清理器（`IdleDesktopReaper`） |
+| `worker` | 聚合模块 + Temporal + Kafka | Temporal Workflows（`AssistantLoopWorkflow`、`SubAgentWorkflow`、`ScheduleTriggerWorkflow`）与 Activities、Kafka Consumers（助手事件派发、离线 Push、ClickHouse 遥测）、Neo4j 图记忆装配、TCC 超期冻结对账、云桌面空闲自动休眠清理器（`IdleDesktopReaper`） |
 | `desktop-gateway` | `common` + Spring WebSocket + Redis 7 | 独立无状态云桌面热点转发网关（默认 `:8085`，**零 PG/jOOQ/domain 依赖**）：查 Redis Hash 校验短效 Ticket、订阅 `yuki:{env}:desktop:evict` 即时踢线、向沙箱 `sandbox/daemon` 透传 `/ws/rfb` 二进制帧与 `/ws/control` 控制帧 |
 
 ### 跨语言侧边执行组件
@@ -116,18 +116,18 @@ Yuki 是一个可自部署、长期在线的多助手（Multi-Assistant）个人
         ▼                                          ▼
    [ yuki-api ]                            [ desktop-gateway (Phase 8 独立) ]
         │                                          │
-        ├──► PostgreSQL 17 (OLTP + logical WAL + TCC) └──► Cloud Desktop sandbox/daemon (:6080)
+        ├──► PostgreSQL 17 (OLTP + logical WAL + TCC + context_items pg_trgm 零分词回表) └──► Cloud Desktop sandbox/daemon (:6080)
         │       └──► Debezium Connect (Outbox EventRouter + Heartbeat)
-        │               └──► Apache Kafka KRaft (assistant.dispatch / memory.index / push.outbound)
-        ├──► Redis 7 (WS Ticket & Pub/Sub / 限流 / 策略热同步 / 桌面 Ticket)
+        │               └──► Apache Kafka KRaft (assistant.dispatch / push.outbound)
+        ├──► Redis 7 (WS Ticket & Pub/Sub / 限流 / 策略热同步 / Embedding 缓存 / 桌面 Ticket)
         ├──► RustFS (工作区文件 / 媒体资产 / 原始冷归档)
         │
    [ yuki-worker ]
         ├──► Temporal (AssistantLoop + SubAgent + Schedules)
+        ├──► Neo4j 5.x (分助手双层时序知识图谱 Entity + RELATES_TO + Episode + HNSW 向量索引)
         ├──► Kafka Consumers & Telemetry Producer
         │       ├──► Temporal SignalWithStart (assistant.dispatch)
         │       ├──► ClickHouse 25.8 (telemetry.raw 直发 → 成本物化视图 + 审计检索)
-        │       ├──► Elasticsearch 8 + IK (memory.index → 分助手记忆 BM25 + kNN + RRF)
         │       └──► Mobile Push Outbound (push.outbound)
         └──► gRPC 双向流 ──► sandbox/js_runtime (Rust Deno/V8 on gVisor)
 ```

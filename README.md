@@ -71,7 +71,7 @@
 ## Highlights
 
 - **Multi-Assistant Event-Driven IM**: Create multiple independent assistants per user with dedicated personas, models, timelines, schedules, webhooks, and persistent workspaces, delivered over WebSocket (`/api/v1/ws`) with delta sync (`/api/v1/sync/delta`).
-- **Four-Tier Memory (L0–L3)**: Active epoch context with 80% synchronous compaction (`L0`), incremental `Core Memory` delta injection (`L1`), post-turn curated `Episodic Memory` (`L2`), and `Epoch Summaries` indexed in Elasticsearch 8 with BM25 + kNN + RRF hybrid retrieval (`L3`).
+- **Memory V2 (L0–L2 + Context History Recall)**: Active epoch context with 80% synchronous compaction (`L0`), incremental `Core Memory` delta injection (`L1`), an agent-driven **Neo4j 5.x** dual-layer temporal knowledge graph (`Entity` + bitemporal `RELATES_TO` + timeline `Episode` with native HNSW vector search and automatic Pinyin aliases, `L2`), and zero-tokenizer PostgreSQL context history recall (`context_history_fetch`, `context_item_read`, multi-pattern `context_grep` via `pg_trgm`).
 - **Ephemeral Sub-Agents & Three-Tier Safety Gate**: Main assistants can spawn isolated depth-1 Temporal child workflows (`spawn_subagent`) with scoped permissions. Every tool call passes through an in-memory static AVC policy cache, an isolated fail-closed LLM reviewer, and in-chat user approval cards for sensitive actions.
 - **Production-Grade Backbone**: Java 21 virtual threads + Spring Boot 4.1 + jOOQ, PostgreSQL 17 logical WAL + Debezium CDC Outbox → Apache Kafka, Temporal workflows, Redis 7 rate limiting & Pub/Sub, TCC micro-USD credit ledger, RustFS S3 storage, ClickHouse 25.8 analytics & audit logs, and OpenTelemetry tracing.
 - **Optional Sandboxes**: Rust gRPC JavaScript sandbox (`sandbox/js_runtime`) for Programmatic Tool Calling (`run_code`), plus E2B cloud desktop VMs with DEK-encrypted Restic backups and a stateless zero-DB WebSocket relay (`backend/desktop-gateway`).
@@ -84,7 +84,7 @@ Yuki has three deployment tiers. The core deployment needs no sandbox infrastruc
 
 | Mode | What you get | Extra requirements |
 | :--- | :--- | :--- |
-| **Core** | Endless multi-assistant chat, L0–L3 memory, sub-agents, persistent workspaces, schedules, webhooks, web search, personal MCP tools | Docker infrastructure (`docker-compose.yaml`) + Java 21 |
+| **Core** | Endless multi-assistant chat, Memory V2 (Neo4j temporal graph + PG recall), sub-agents, persistent workspaces, schedules, webhooks, web search, personal MCP tools | Docker infrastructure (`docker-compose.yaml`) + Java 21 |
 | **Core + JS PTC sandbox** | Everything above, plus isolated JavaScript execution and programmatic tool orchestration (`run_code`) | Rust toolchain (`sandbox/js_runtime`) |
 | **Core + cloud desktop** | Everything above, plus per-assistant E2B desktop VMs, native VNC/control streaming, workspace sync, and encrypted Restic snapshots | An E2B API key, `yuki-desktop-v1` template, and `backend/desktop-gateway` |
 
@@ -110,7 +110,7 @@ docker compose up -d
 ./infra/debezium/register-connector.sh
 ```
 
-This starts PostgreSQL 17 (with `wal_level=logical`), Redis 7, Apache Kafka (KRaft), Debezium Connect, ClickHouse 25.8, RustFS (S3 API on `:9000`, Console on `:9001`), Temporal (`:7233`, UI on `:8233`), and Elasticsearch 8 with IK analysis (`:9200`), then registers the Outbox EventRouter CDC connector.
+This starts PostgreSQL 17 (with `wal_level=logical`), Redis 7, Apache Kafka (KRaft), Debezium Connect, ClickHouse 25.8, RustFS (S3 API on `:9000`, Console on `:9001`), Temporal (`:7233`, UI on `:8233`), and Neo4j 5 (`:7474` HTTP / `:7687` Bolt), then registers the Outbox EventRouter CDC connector.
 
 ### 3. Start Backend Services
 
@@ -209,6 +209,7 @@ cd backend
 ## Documentation
 
 - [Architecture & Module Boundaries](docs/architecture.md)
+- [Memory V2 Design](docs/memory-v2-design.md)
 - [Database Schema Design](docs/schema-design.md)
 - [API & WebSocket Contracts](docs/api-contracts.md)
 - [Event & Outbox Contracts](docs/event-contracts.md)

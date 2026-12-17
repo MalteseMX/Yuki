@@ -1,6 +1,6 @@
 # Yuki 存储与 Schema 设计
 
-本文档定义 PostgreSQL 17（OLTP 真值源）、ClickHouse 25.8（OLAP 遥测/成本/审计分析）与 Elasticsearch 8（分助手记忆混合检索）的核心表与索引设计。
+本文档定义 PostgreSQL 17（OLTP 真值源与上下文原文零分词回表）、ClickHouse 25.8（OLAP 遥测/成本/审计分析）与 Neo4j 5.x（分助手双层时序知识图谱）的核心表、图模型与索引设计。
 
 所有数据库变更均由 `backend/migrations` 下的 Flyway 脚本驱动；jOOQ 实体从真实 PostgreSQL 反向工程生成（不使用 `DDLDatabase`），充分利用 PG 原生 `jsonb`、`timestamptz`、数组与部分唯一索引。
 
@@ -76,8 +76,8 @@
   - `epoch (INT NOT NULL)`, `step_no (INT NOT NULL)`
   - `item_type (user_message / system_reminder / reasoning / assistant_message / function_call / function_call_output)`
   - `ref_message_id (NULLABLE UUID)`, `core_rev_injected (NULLABLE BIGINT)`
-  - `payload (JSONB NOT NULL)`, `search_text (TEXT)`, `token_count (INT)`, `created_at`
-  - 索引：`(assistant_id, epoch, id ASC)`
+  - `payload (JSONB NOT NULL)`, `search_text (TEXT)`, `token_count (INT)`, `created_at`（写入侧对 `reasoning`、`system_reminder` 与回表工具自身输出强制置空 `search_text`；所有回表与 `context_grep` 查询硬编码过滤 `item_type NOT IN ('reasoning', 'system_reminder')`）
+  - 索引：`(assistant_id, epoch, id ASC)`、`(assistant_id, run_id, id ASC) WHERE run_id IS NOT NULL`、部分 GIN 索引 `idx_context_items_search_trgm ON context_items USING gin (lower(search_text) gin_trgm_ops) WHERE item_type NOT IN ('reasoning', 'system_reminder') AND search_text <> ''`
 - **`tool_calls`**：
   - `id (UUID PK)`（PTC 场景下为确定性 UUIDv5）
   - `user_id`, `assistant_id`, `run_id (FK)`, `epoch`, `step_no`
@@ -91,13 +91,12 @@
   - `run_id (UUID FK)`, `step_no (INT)`, `plan (JSONB)`, `result (JSONB)`
   - 主键 `(run_id, step_no)`，约束 `CHECK ((plan IS NULL) <> (result IS NULL))`
 
-### 1.4 分助手长期记忆（严格按 `assistant_id` 隔离）
+### 1.4 分助手长期热记忆（L1 Core Memory，严格按 `assistant_id` 隔离）
 - **`core_memory_sections`**：`id`, `user_id`, `assistant_id (FK)`, `slug`, `title`, `description`, `sort_order`, `created_at`；唯一约束 `(assistant_id, slug)`
 - **`core_memory_entries`**：`id`, `user_id`, `assistant_id (FK)`, `section_id (FK)`, `entry_key`, `content (TEXT)`, `rev (BIGINT NOT NULL)`, `updated_by (main_agent / memory_curator / user)`, `updated_at`, `deleted_at`；唯一约束 `(section_id, entry_key) WHERE deleted_at IS NULL`
 - **`core_memory_revisions`**：`rev (BIGSERIAL PK)`, `user_id`, `assistant_id (FK)`, `section_slug`, `entry_key`, `op (upsert / delete)`, `value_after`, `source_run_id`, `source_step_no`, `updated_by`, `created_at`；索引 `(assistant_id, rev ASC)`
-- **`episodic_memories`**：`id (UUID PK)`, `user_id`, `assistant_id (FK)`, `source_run_id (NULLABLE UUID)`, `content (TEXT NOT NULL)`, `tags (TEXT[] NOT NULL DEFAULT '{}')`, `importance (SMALLINT)`, `supersedes_id (NULLABLE UUID)`, `invalidated_at`, `created_at`, `updated_at`
-- **`epoch_summaries`**：`id (UUID PK)`, `user_id`, `assistant_id (FK)`, `epoch`, `status (pending / running / ready / failed / cancelled)`, `summary_md`, `summary_text`, `lang`, `source_tokens`, `summary_tokens`, `model`, `attempts`, `error_message`, `time_from`, `time_to`, `finished_at`, `indexed_at`, `created_at`, `updated_at`；唯一约束 `(assistant_id, epoch)`
-- **`epoch_summary_chunks`**：`id (UUID PK)`, `summary_id (FK)`, `user_id`, `assistant_id (FK)`, `epoch`, `chunk_index`, `heading_path`, `content_md`, `content_text`, `token_count`, `lang`, `created_at`
+
+> 原旧版 `episodic_memories`、`epoch_summaries`、`epoch_summary_chunks` 表已在 `V4__drop_legacy_memory_tables.sql` 中清理退役，长期语义记忆与时间线目录统一由 Neo4j 5.x 承载。
 
 ### 1.5 助手工作区、媒体资产与 MCP 扩展
 - **`workspace_nodes`**：
@@ -125,7 +124,7 @@
   - 索引：`(user_id, assistant_id, status, created_at DESC)` 与 `(status, expires_at ASC) WHERE status = 'pending'`
 - **`audit_events`**：核心高优先级审计索引表（全量高频明细直发 Kafka 进 ClickHouse + RustFS）
 - **`outbox_events`**（Debezium Outbox Event Router 专用表，采用**同事务 `INSERT + DELETE` 零膨胀模式**，仅由 PostgreSQL `pgoutput` WAL 捕获，应用层不轮询）：
-  - `id (UUID PK)`, `aggregate_type (assistant.dispatch / memory.index / push.outbound)`, `aggregate_id`, `partition_key`, `event_type`, `schema_version`, `user_id`, `trace_id`, `payload (TEXT NOT NULL)`, `created_at`
+  - `id (UUID PK)`, `aggregate_type (assistant.dispatch / push.outbound)`, `aggregate_id`, `partition_key`, `event_type`, `schema_version`, `user_id`, `trace_id`, `payload (TEXT NOT NULL)`, `created_at`
 - **`debezium_heartbeat`**：`id (INT PK)`, `updated_at (TIMESTAMPTZ)`（配合 `max_slot_wal_keep_size=1024MB` 防止复制槽撑爆磁盘）
 - **`desktop_sandboxes`**（Phase 8 启用）：`id`, `user_id (FK)`, `assistant_id (UNIQUE FK)`, `external_id`, `template_id`, `status (cold / creating / initializing / running / pausing / paused / resuming / destroying / destroyed / failed)`, `error_message`, `dek_wrapped`, `envd_token_enc`, `traffic_token_enc`, `last_started_at`, `paused_at`, `last_backup_at`, `created_at`, `updated_at`
 
@@ -142,19 +141,30 @@
 
 ---
 
-## 3. Elasticsearch 8（分助手记忆混合检索）
+## 3. Neo4j 5.x（分助手双层时序知识图谱）
 
-所有记忆索引采用 **Index Alias**（零停机重建），查询强制携带 `filter: { term: { assistant_id } }` 与 `user_id` 隔离，在 `memory` 模块内通过确定性 **RRF（Reciprocal Rank Fusion）** 融合 BM25 与 kNN 排序：
+所有图节点与关系强制携带 `user_id` 与 `assistant_id` 隔离，由主助手自主通过工具读写（Sub-Agent 仅只读），不依赖任何词典分词器：
 
-- **`yuki_episodic`（Alias → `yuki_episodic_v1`）**：`user_id`, `assistant_id`, `memory_id`, `tags`, `content (ik)`, `embedding (dense_vector, cosine)`, `created_at`
-- **`yuki_summary`（Alias → `yuki_summary_v1`）**：`user_id`, `assistant_id`, `epoch`, `chunk_id`, `heading_path`, `content (ik)`, `embedding`, `time_from`, `time_to`
-- **`yuki_context`（Alias → `yuki_context_v1`）**：`user_id`, `assistant_id`, `epoch`, `item_id`, `item_type`, `content (ik)`, `embedding`, `created_at`
+- **`:Entity` 节点**：`id (UUIDv7)`, `user_id`, `assistant_id`, `name`, `normalized_name`, `entity_type`, `aliases (STRING[])`, `search_aliases (STRING[]，后端自动派生无声调拼音/规范别名)`, `identifiers (STRING[])`, `summary`, `embedding (FLOAT[])`, `created_at`, `updated_at`
+- **`:RELATES_TO` 双时态事实边**：`id (UUIDv7)`, `user_id`, `assistant_id`, `predicate`, `fact`, `embedding (FLOAT[])`, `valid_at`, `invalid_at`, `created_at`, `expired_at`, `invalidation_reason`, `source_run_id`, `source_epoch`, `source_item_id`
+- **`:Episode` 时间线节点**：`id (UUIDv7)`, `user_id`, `assistant_id`, `title`, `summary`, `embedding (FLOAT[])`, `started_at`, `ended_at`, `epoch`, `start_item_id`, `end_item_id`, `start_seq`, `end_seq`, `run_ids (STRING[])`
+  - 边：`(:Episode)-[:NEXT]->(:Episode)`（同助手时间线串联）、`(:Episode)-[:MENTIONS]->(:Entity)`（话题与实体关联）
+- **核心索引**：
+  - Range / 唯一索引：`:Entity(assistant_id, normalized_name)`、`:Entity(assistant_id, id)`、`:Episode(assistant_id, ended_at)`、`:Episode(assistant_id, id)`
+  - 原生 HNSW 向量索引（cosine）：`:Entity(embedding)`、`:RELATES_TO(embedding)`、`:Episode(embedding)`
 
 ---
 
-## 5. V2 增量迁移扩展（`V2__admin_providers_models_settings.sql`）
+## 4. V2–V4 增量迁移扩展
 
+### V2（`V2__admin_providers_models_settings.sql`）
 - **`model_providers` 扩展**：新增 `category ('llm'|'search')`、`protocol` 支持 `tavily`、`api_key_hint`、`extra_config (jsonb)`、`is_default`（按 `category` 唯一局部索引），并初始化默认 `OpenAI` 与 `Tavily` 记录（未配置密钥前不参与线上路由）。
 - **`provider_models`**：服务商下挂载的可用模型目录（`provider_id`, `model_id`, `display_name`, `model_type ('chat'|'embedding')`, `max_input_tokens`, `max_output_tokens`, `embedding_dimensions`, `supports_reasoning`, `supports_vision`, `default_reasoning_effort`, `is_default`, `enabled`, `sort_order`）。
-- **`system_settings`**：键值化 JSONB 全局运行时参数表（默认对话/审核/记忆整理/压缩/摘要/向量模型与思考深度、上下文容量与压缩比例、长对话步数保护、连续消息合并窗口），由 Redis Pub/Sub 广播触发 `api` 与 `worker` Caffeine 缓存热失效。
+- **`system_settings`**：键值化 JSONB 全局运行时参数表（默认对话/审核/压缩/向量模型与思考深度、上下文容量与压缩比例、长对话步数保护、连续消息合并窗口），由 Redis Pub/Sub 广播触发 `api` 与 `worker` Caffeine 缓存热失效。
 - **`admin_accounts` 扩展 + `admin_sessions` + `admin_totp_recovery_codes`**：支持管理员 TOTP 两步验证（待确认密钥 + 正式密钥 + 8 枚一次性恢复码哈希）与多端活跃会话追踪及强制下线。
+
+### V3（`V3__context_retrieval_indexes.sql`）
+- 启用 `pg_trgm` 扩展；清洗存量 `reasoning` 与 `system_reminder` 记录的 `search_text`；新增 `idx_context_items_run_id (assistant_id, run_id, id ASC)` 与部分 GIN 索引 `idx_context_items_search_trgm`。
+
+### V4（`V4__drop_legacy_memory_tables.sql`）
+- 删除已退役的 `epoch_summary_chunks`、`epoch_summaries`、`episodic_memories` 表，并从 `system_settings` 清理 `curatorModel`、`curatorReasoningEffort`、`summaryModel`、`summaryReasoningEffort`。
