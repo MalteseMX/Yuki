@@ -26,12 +26,8 @@ interface SettingsDraft {
   defaultReasoningEffort: string
   reviewerModel: string
   reviewerReasoningEffort: string
-  curatorModel: string
-  curatorReasoningEffort: string
   compactModel: string
   compactReasoningEffort: string
-  summaryModel: string
-  summaryReasoningEffort: string
   embeddingModel: string
   maxInputTokens: string
   maxOutputTokens: string
@@ -47,12 +43,8 @@ function toDraft(s: SystemSettingsMap): SettingsDraft {
     defaultReasoningEffort: s.defaultReasoningEffort,
     reviewerModel: s.reviewerModel,
     reviewerReasoningEffort: s.reviewerReasoningEffort,
-    curatorModel: s.curatorModel,
-    curatorReasoningEffort: s.curatorReasoningEffort,
     compactModel: s.compactModel,
     compactReasoningEffort: s.compactReasoningEffort,
-    summaryModel: s.summaryModel,
-    summaryReasoningEffort: s.summaryReasoningEffort,
     embeddingModel: s.embeddingModel,
     maxInputTokens: String(s.maxInputTokens),
     maxOutputTokens: String(s.maxOutputTokens),
@@ -108,7 +100,7 @@ export function SettingsPage() {
       })
     }
     const ensureValues = form
-      ? [form.defaultModel, form.reviewerModel, form.curatorModel, form.compactModel, form.summaryModel]
+      ? [form.defaultModel, form.reviewerModel, form.compactModel]
       : []
     for (const v of ensureValues) {
       if (v && !seen.has(v)) {
@@ -143,9 +135,7 @@ export function SettingsPage() {
     const chatValues = [
       form.defaultModel,
       form.reviewerModel,
-      form.curatorModel,
       form.compactModel,
-      form.summaryModel,
     ]
     return (
       chatValues.some((v) => !v || !chatIds.has(v)) ||
@@ -164,9 +154,7 @@ export function SettingsPage() {
     patchForm({
       defaultModel: defaultChat,
       reviewerModel: defaultChat,
-      curatorModel: defaultChat,
       compactModel: defaultChat,
-      summaryModel: defaultChat,
       embeddingModel: defaultEmb,
     })
   }
@@ -206,12 +194,8 @@ export function SettingsPage() {
       defaultReasoningEffort: form.defaultReasoningEffort,
       reviewerModel: form.reviewerModel.trim(),
       reviewerReasoningEffort: form.reviewerReasoningEffort,
-      curatorModel: form.curatorModel.trim(),
-      curatorReasoningEffort: form.curatorReasoningEffort,
       compactModel: form.compactModel.trim(),
       compactReasoningEffort: form.compactReasoningEffort,
-      summaryModel: form.summaryModel.trim(),
-      summaryReasoningEffort: form.summaryReasoningEffort,
       embeddingModel: form.embeddingModel.trim(),
       maxInputTokens: Number.isFinite(maxInputTokens) ? maxInputTokens : 272_000,
       maxOutputTokens: Number.isFinite(maxOutputTokens) ? maxOutputTokens : 128_000,
@@ -327,15 +311,6 @@ export function SettingsPage() {
                 onEffortChange={(v) => patchForm({ reviewerReasoningEffort: v })}
               />
               <ModelRoleRow
-                modelLabel="记忆整理模型"
-                effortLabel="记忆整理思考深度"
-                modelValue={form.curatorModel}
-                effortValue={form.curatorReasoningEffort}
-                options={chatModelOptions}
-                onModelChange={(v) => patchForm({ curatorModel: v })}
-                onEffortChange={(v) => patchForm({ curatorReasoningEffort: v })}
-              />
-              <ModelRoleRow
                 modelLabel="上下文摘要模型"
                 effortLabel="摘要思考深度"
                 modelValue={form.compactModel}
@@ -343,15 +318,6 @@ export function SettingsPage() {
                 options={chatModelOptions}
                 onModelChange={(v) => patchForm({ compactModel: v })}
                 onEffortChange={(v) => patchForm({ compactReasoningEffort: v })}
-              />
-              <ModelRoleRow
-                modelLabel="阶段摘要模型"
-                effortLabel="阶段摘要思考深度"
-                modelValue={form.summaryModel}
-                effortValue={form.summaryReasoningEffort}
-                options={chatModelOptions}
-                onModelChange={(v) => patchForm({ summaryModel: v })}
-                onEffortChange={(v) => patchForm({ summaryReasoningEffort: v })}
               />
 
               <div className="grid gap-4 sm:grid-cols-2">

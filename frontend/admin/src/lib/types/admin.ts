@@ -389,12 +389,8 @@ export interface SystemSettingsMap {
   defaultReasoningEffort: string
   reviewerModel: string
   reviewerReasoningEffort: string
-  curatorModel: string
-  curatorReasoningEffort: string
   compactModel: string
   compactReasoningEffort: string
-  summaryModel: string
-  summaryReasoningEffort: string
   embeddingModel: string
   maxInputTokens: number
   maxOutputTokens: number
