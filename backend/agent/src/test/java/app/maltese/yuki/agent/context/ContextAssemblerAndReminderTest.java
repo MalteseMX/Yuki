@@ -63,6 +63,10 @@ class ContextAssemblerAndReminderTest {
         assertThat(assembled.llmInputItems().get(2).type()).isEqualTo("reasoning");
         assertThat(assembled.llmInputItems().get(2).encryptedContent()).isEqualTo("gAAAAAB_OPAQUE_CIPHERTEXT");
         assertThat(assembled.estimatedTokens()).isEqualTo(150);
+        // Platform Memory V2 blacklist: reasoning must never emit search_text
+        assertThat(ContextItemCodec.extractSearchText(reasoning)).isEmpty();
+        assertThat(ContextItemCodec.extractSearchText(LlmInputItem.functionCallOutput("c1", "host=shanghai")))
+                .isEqualTo("host=shanghai");
     }
 
     @Test

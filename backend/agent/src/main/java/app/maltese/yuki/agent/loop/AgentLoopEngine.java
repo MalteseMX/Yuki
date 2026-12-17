@@ -78,7 +78,20 @@ public final class AgentLoopEngine {
             You are Yuki, a helpful, attentive personal AI assistant.
             Use the send_message tool to send messages to the user, use workspace and memory tools when needed,
             and respect all user preferences and safety constraints.
+            Memory guidelines:
+            - Call memory_graph_upsert selectively for durable people, projects, preferences, decisions,
+              identifiers, and state changes (pass supersedesEdgeIds when replacing outdated facts and
+              include multilingual aliases). Do not persist chitchat or transient debugging steps.
+            - Call memory_record_episode when a substantive topic or task wraps up.
+            - For past context, search Neo4j via memory_graph_search first, then use context_history_fetch,
+              context_item_read, or context_grep (passing Chinese/English/Pinyin/alias variants in patterns[]).
             """;
+
+    private static final java.util.Set<String> NON_INDEXED_RETRIEVAL_TOOLS = java.util.Set.of(
+            "memory_graph_search",
+            "context_history_fetch",
+            "context_item_read",
+            "context_grep");
 
     private final AssistantRepository assistantRepository;
     private final UserAccountRepository userAccountRepository;
@@ -331,7 +344,7 @@ public final class AgentLoopEngine {
                     null,
                     reminder.injectedCoreRev(),
                     reminderPayload,
-                    reminder.renderedText(),
+                    "",
                     reminder.estimatedTokens()));
         }
 
@@ -401,6 +414,9 @@ public final class AgentLoopEngine {
             }
             LlmInputItem outputItem = LlmInputItem.functionCallOutput(etc.call().callId(), etc.result().output());
             String payload = codec.encode(outputItem);
+            String outputSearchText = NON_INDEXED_RETRIEVAL_TOOLS.contains(etc.call().name())
+                    ? ""
+                    : etc.result().output();
             toPersist.add(new NewContextItem(
                     req.userId(),
                     req.assistantId(),
@@ -411,7 +427,7 @@ public final class AgentLoopEngine {
                     null,
                     null,
                     payload,
-                    etc.result().output(),
+                    outputSearchText,
                     TokenEstimator.estimateText(payload)));
         }
 
@@ -638,6 +654,9 @@ public final class AgentLoopEngine {
         return "send_message".equals(toolName)
                 || "core_memory_upsert".equals(toolName)
                 || "core_memory_delete".equals(toolName)
+                || "memory_graph_upsert".equals(toolName)
+                || "memory_graph_invalidate".equals(toolName)
+                || "memory_record_episode".equals(toolName)
                 || "spawn_subagent".equals(toolName);
     }
 

@@ -155,7 +155,7 @@ public final class ContextItemCodec {
             case "function_call" -> (item.name() == null ? "" : item.name())
                     + " " + (item.arguments() == null ? "" : item.arguments());
             case "function_call_output" -> item.output() == null ? "" : item.output();
-            case "reasoning" -> String.join("\n", item.reasoningSummary());
+            case "reasoning" -> "";
             default -> "";
         };
     }
