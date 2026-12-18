@@ -74,7 +74,7 @@ Yuki 是一个可自部署、长期在线的多助手（Multi-Assistant）个人
 | `desktop-gateway` | `common` + Spring WebSocket + Redis 7 | 独立无状态云桌面热点转发网关（默认 `:8085`，**零 PG/jOOQ/domain 依赖**）：查 Redis Hash 校验短效 Ticket、订阅 `yuki:{env}:desktop:evict` 即时踢线、向沙箱 `sandbox/daemon` 透传 `/ws/rfb` 二进制帧与 `/ws/control` 控制帧 |
 
 ### 跨语言侧边执行组件
-- `sandbox/js_runtime`（Rust + Deno/V8，运行于 gVisor `runsc`）：无网无盘隔离 JS 沙箱，通过 gRPC 双向流 `ExecuteProgram` 与 `execution` 协同完成 PTC。
+- `sandbox/js_runtime`（Rust + 官方 `deno_core` / V8，运行于 gVisor `runsc`）：无网无盘隔离 V8 沙箱，支持单次 V8 堆内存上限（`JS_RUNTIME_MAX_HEAP_MB`，默认 64 MiB + 近上限回调安全中止）、`v8::IsolateHandle::terminate_execution()` 超时/取消硬中止、并发信号量限流（`JS_RUNTIME_MAX_CONCURRENCY`，默认 16），通过 gRPC 双向流 `ExecuteProgram` 与 `execution` 协同完成 `async/await` 与 `Promise.all` 并发 PTC。
 - `sandbox/daemon`（Go，Phase 8 运行于云桌面内）：监听 `:6080`，提供 `/ws/rfb`（透传 `Xvnc :5900`）与 `/ws/control`（X11 中文 IME 注入与剪贴板同步）。
 
 ---

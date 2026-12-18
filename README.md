@@ -159,7 +159,7 @@ adb reverse tcp:8085 tcp:8085
 
 ### 6. Optional: JavaScript PTC Sandbox (`sandbox/js_runtime`)
 
-`sandbox/js_runtime` is a Rust gRPC sidecar that executes isolated JavaScript programs with bidirectional tool callbacks (`ExecuteProgram` + idempotent `ProgramJournal`):
+`sandbox/js_runtime` is a Rust + official `deno_core` (V8) gRPC sidecar that executes isolated async JavaScript programs (`await` / `Promise.all`) with per-execution V8 heap limits, hard `IsolateHandle` timeout/cancel termination, concurrency backpressure, and bidirectional tool callbacks (`ExecuteProgram` + idempotent `ProgramJournal`):
 
 ```bash
 cargo build --release --manifest-path sandbox/js_runtime/Cargo.toml
