@@ -13,7 +13,20 @@ use tokio_stream::wrappers::TcpListenerStream;
 use tonic::transport::Server;
 
 use crate::proto::js_runtime_service_server::JsRuntimeServiceServer;
-use crate::server::JsRuntimeServer;
+use crate::runtime::DEFAULT_MAX_HEAP_MB;
+use crate::server::{DEFAULT_MAX_CONCURRENCY, JsRuntimeServer};
+
+fn parse_listen_addr() -> String {
+    let args: Vec<String> = std::env::args().collect();
+    for flag in ["--addr", "--listen"] {
+        if let Some(pos) = args.iter().position(|a| a == flag) {
+            if let Some(val) = args.get(pos + 1) {
+                return val.clone();
+            }
+        }
+    }
+    std::env::var("JS_RUNTIME_ADDR").unwrap_or_else(|_| "127.0.0.1:50055".to_string())
+}
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -25,11 +38,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
         .init();
 
-    let addr_str = std::env::args()
-        .skip_while(|a| a != "--addr")
-        .nth(1)
-        .or_else(|| std::env::var("JS_RUNTIME_ADDR").ok())
-        .unwrap_or_else(|| "127.0.0.1:50055".to_string());
+    let addr_str = parse_listen_addr();
+    let max_concurrency = std::env::var("JS_RUNTIME_MAX_CONCURRENCY")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(DEFAULT_MAX_CONCURRENCY);
+    let max_heap_mb = std::env::var("JS_RUNTIME_MAX_HEAP_MB")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(DEFAULT_MAX_HEAP_MB);
 
     let addr: SocketAddr = addr_str.parse()?;
     let listener = TcpListener::bind(addr).await?;
@@ -39,8 +56,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("LISTENING {local_addr}");
     let _ = std::io::stdout().flush();
 
+    let service = JsRuntimeServer::new(max_concurrency, max_heap_mb * 1024 * 1024);
+
     Server::builder()
-        .add_service(JsRuntimeServiceServer::new(JsRuntimeServer))
+        .add_service(JsRuntimeServiceServer::new(service))
         .serve_with_incoming_shutdown(TcpListenerStream::new(listener), async {
             let _ = tokio::signal::ctrl_c().await;
         })
@@ -53,37 +72,45 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 mod tests {
     use super::*;
     use crate::proto::js_runtime_service_client::JsRuntimeServiceClient;
-    use crate::proto::{HostMessage, StartProgram, ToolCallResponse, host_message, runtime_message};
+    use crate::proto::{
+        CancelProgram, HostMessage, StartProgram, ToolCallResponse, host_message, runtime_message,
+    };
     use tokio_stream::StreamExt;
     use tokio_stream::wrappers::ReceiverStream;
 
-    #[tokio::test]
-    async fn bidirectional_streaming_executes_js_and_tool_callbacks_and_blocks_infinite_loops() {
+    async fn start_test_server() -> (String, tokio::task::JoinHandle<()>) {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
-
         let server_task = tokio::spawn(async move {
             Server::builder()
-                .add_service(JsRuntimeServiceServer::new(JsRuntimeServer))
+                .add_service(JsRuntimeServiceServer::new(JsRuntimeServer::default()))
                 .serve_with_incoming(TcpListenerStream::new(listener))
                 .await
                 .unwrap();
         });
+        (format!("http://{addr}"), server_task)
+    }
 
-        let endpoint = format!("http://{addr}");
+    #[tokio::test]
+    async fn deno_v8_executes_async_and_parallel_promise_all_tool_callbacks_and_locks_sandbox() {
+        let (endpoint, server_task) = start_test_server().await;
         let mut client = JsRuntimeServiceClient::connect(endpoint).await.unwrap();
 
-        // 1. Happy path: JS calls two tools and aggregates their JSON responses.
+        // 1. Parallel Promise.all tool calls + out-of-order responses + sandbox isolation checks.
         let (tx, rx) = tokio::sync::mpsc::channel(16);
         tx.send(HostMessage {
             payload: Some(host_message::Payload::Start(StartProgram {
                 run_id: "run-1".into(),
                 parent_tool_call_id: "call-1".into(),
                 code: r#"
-                    console.log("starting ptc");
-                    const a = tools.fetch_price({ symbol: "BTC" });
-                    const b = tools.fetch_price({ symbol: "ETH" });
-                    return { total: a.price + b.price, count: 2 };
+                    console.log("starting deno v8 ptc");
+                    if (typeof Deno !== "undefined") throw new Error("Deno leaked");
+                    if (typeof fetch !== "undefined") throw new Error("fetch leaked");
+                    const [a, b] = await Promise.all([
+                        tools.fetch_price({ symbol: "BTC" }),
+                        tools.fetch_price({ symbol: "ETH" }),
+                    ]);
+                    return { total: a.price + b.price, btc: a.price, eth: b.price };
                 "#
                 .into(),
                 available_tools: vec!["fetch_price".into()],
@@ -101,23 +128,33 @@ mod tests {
             .into_inner();
 
         let mut logs = Vec::new();
+        let mut buffered_requests = Vec::new();
         let mut finished = None;
+
         while let Some(msg) = stream.next().await {
             let msg = msg.unwrap();
             match msg.payload {
                 Some(runtime_message::Payload::LogLine(l)) => logs.push(l.message),
                 Some(runtime_message::Payload::ToolRequest(req)) => {
                     assert_eq!(req.tool_name, "fetch_price");
-                    let price = if req.arguments_json.contains("BTC") { 100 } else { 50 };
-                    tx.send(HostMessage {
-                        payload: Some(host_message::Payload::ToolResponse(ToolCallResponse {
-                            call_index: req.call_index,
-                            output: format!(r#"{{"price":{price}}}"#),
-                            is_error: false,
-                        })),
-                    })
-                    .await
-                    .unwrap();
+                    buffered_requests.push(req);
+                    // Wait until BOTH concurrent Promise.all requests arrive, then reply out-of-order!
+                    if buffered_requests.len() == 2 {
+                        for r in buffered_requests.drain(..).rev() {
+                            let price = if r.arguments_json.contains("BTC") { 100 } else { 50 };
+                            tx.send(HostMessage {
+                                payload: Some(host_message::Payload::ToolResponse(
+                                    ToolCallResponse {
+                                        call_index: r.call_index,
+                                        output: format!(r#"{{"price":{price}}}"#),
+                                        is_error: false,
+                                    },
+                                )),
+                            })
+                            .await
+                            .unwrap();
+                        }
+                    }
                 }
                 Some(runtime_message::Payload::Finished(f)) => {
                     finished = Some(f);
@@ -130,17 +167,55 @@ mod tests {
         assert!(fin.success, "error: {}", fin.error);
         assert_eq!(fin.tool_calls_executed, 2);
         assert!(fin.output.contains("\"total\":150"));
-        assert!(logs.iter().any(|l| l.contains("starting ptc")));
+        assert!(fin.output.contains("\"btc\":100"));
+        assert!(fin.output.contains("\"eth\":50"));
+        assert!(logs.iter().any(|l| l.contains("starting deno v8 ptc")));
 
-        // 2. Safety limit: infinite loop is terminated by Boa runtime loop limit.
+        server_task.abort();
+    }
+
+    #[tokio::test]
+    async fn deno_v8_hard_terminates_infinite_loop_oom_and_host_cancel() {
+        let (endpoint, server_task) = start_test_server().await;
+        let mut client = JsRuntimeServiceClient::connect(endpoint).await.unwrap();
+
+        // 1. Infinite loop hard-terminated by V8 IsolateHandle::terminate_execution() on timeout.
+        let (tx1, rx1) = tokio::sync::mpsc::channel(4);
+        tx1.send(HostMessage {
+            payload: Some(host_message::Payload::Start(StartProgram {
+                run_id: "run-loop".into(),
+                parent_tool_call_id: "call-loop".into(),
+                code: "while (true) {}".into(),
+                available_tools: vec![],
+                timeout_ms: 600,
+                max_tool_calls: 5,
+            })),
+        })
+        .await
+        .unwrap();
+        let mut stream1 = client
+            .execute_program(ReceiverStream::new(rx1))
+            .await
+            .unwrap()
+            .into_inner();
+        let fin1 = loop {
+            let msg = stream1.next().await.unwrap().unwrap();
+            if let Some(runtime_message::Payload::Finished(f)) = msg.payload {
+                break f;
+            }
+        };
+        assert!(!fin1.success);
+        assert!(fin1.error.contains("timeout"), "unexpected error: {}", fin1.error);
+
+        // 2. Host CancelProgram hard-terminates a spinning script immediately.
         let (tx2, rx2) = tokio::sync::mpsc::channel(4);
         tx2.send(HostMessage {
             payload: Some(host_message::Payload::Start(StartProgram {
-                run_id: "run-2".into(),
-                parent_tool_call_id: "call-2".into(),
+                run_id: "run-cancel".into(),
+                parent_tool_call_id: "call-cancel".into(),
                 code: "while (true) {}".into(),
                 available_tools: vec![],
-                timeout_ms: 5_000,
+                timeout_ms: 10_000,
                 max_tool_calls: 5,
             })),
         })
@@ -151,6 +226,14 @@ mod tests {
             .await
             .unwrap()
             .into_inner();
+        tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+        tx2.send(HostMessage {
+            payload: Some(host_message::Payload::Cancel(CancelProgram {
+                reason: "user cancelled".into(),
+            })),
+        })
+        .await
+        .unwrap();
         let fin2 = loop {
             let msg = stream2.next().await.unwrap().unwrap();
             if let Some(runtime_message::Payload::Finished(f)) = msg.payload {
@@ -158,7 +241,73 @@ mod tests {
             }
         };
         assert!(!fin2.success);
-        assert!(!fin2.error.is_empty());
+        assert!(fin2.error.contains("user cancelled"), "unexpected error: {}", fin2.error);
+
+        // 3. Memory bomb hits V8 near-heap-limit callback and terminates cleanly without crashing server.
+        let (tx3, rx3) = tokio::sync::mpsc::channel(4);
+        tx3.send(HostMessage {
+            payload: Some(host_message::Payload::Start(StartProgram {
+                run_id: "run-oom".into(),
+                parent_tool_call_id: "call-oom".into(),
+                code: r#"
+                    const chunks = [];
+                    while (true) {
+                        chunks.push("A".repeat(1024 * 1024));
+                    }
+                "#
+                .into(),
+                available_tools: vec![],
+                timeout_ms: 10_000,
+                max_tool_calls: 5,
+            })),
+        })
+        .await
+        .unwrap();
+        let mut stream3 = client
+            .execute_program(ReceiverStream::new(rx3))
+            .await
+            .unwrap()
+            .into_inner();
+        let fin3 = loop {
+            let msg = stream3.next().await.unwrap().unwrap();
+            if let Some(runtime_message::Payload::Finished(f)) = msg.payload {
+                break f;
+            }
+        };
+        assert!(!fin3.success);
+        assert!(
+            fin3.error.contains("heap memory limit") || fin3.error.contains("timeout"),
+            "unexpected oom error: {}",
+            fin3.error
+        );
+
+        // 4. Server stays healthy after OOM & timeout & cancel.
+        let (tx4, rx4) = tokio::sync::mpsc::channel(4);
+        tx4.send(HostMessage {
+            payload: Some(host_message::Payload::Start(StartProgram {
+                run_id: "run-ok".into(),
+                parent_tool_call_id: "call-ok".into(),
+                code: "21 * 2".into(),
+                available_tools: vec![],
+                timeout_ms: 5_000,
+                max_tool_calls: 5,
+            })),
+        })
+        .await
+        .unwrap();
+        let mut stream4 = client
+            .execute_program(ReceiverStream::new(rx4))
+            .await
+            .unwrap()
+            .into_inner();
+        let fin4 = loop {
+            let msg = stream4.next().await.unwrap().unwrap();
+            if let Some(runtime_message::Payload::Finished(f)) = msg.payload {
+                break f;
+            }
+        };
+        assert!(fin4.success, "error: {}", fin4.error);
+        assert_eq!(fin4.output, "42");
 
         server_task.abort();
     }

@@ -1,18 +1,43 @@
+use std::collections::HashMap;
 use std::pin::Pin;
-use std::sync::mpsc;
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use tokio::sync::mpsc as tokio_mpsc;
+use deno_core::v8;
+use tokio::sync::{Semaphore, mpsc as tokio_mpsc, oneshot};
 use tokio_stream::wrappers::ReceiverStream;
 use tokio_stream::{Stream, StreamExt};
 use tonic::{Request, Response, Status, Streaming};
 
 use crate::proto::js_runtime_service_server::JsRuntimeService;
 use crate::proto::{HostMessage, ProgramFinished, RuntimeMessage, host_message, runtime_message};
-use crate::runtime::{ProgramSpec, execute_js_blocking};
+use crate::runtime::{
+    DEFAULT_MAX_HEAP_MB, PendingToolCalls, ProgramSpec, TerminationFlags, execute_js_blocking,
+};
 
-#[derive(Debug, Default)]
-pub struct JsRuntimeServer;
+pub const DEFAULT_MAX_CONCURRENCY: usize = 16;
+
+#[derive(Debug, Clone)]
+pub struct JsRuntimeServer {
+    concurrency_limit: Arc<Semaphore>,
+    max_heap_bytes: usize,
+}
+
+impl Default for JsRuntimeServer {
+    fn default() -> Self {
+        Self::new(DEFAULT_MAX_CONCURRENCY, DEFAULT_MAX_HEAP_MB * 1024 * 1024)
+    }
+}
+
+impl JsRuntimeServer {
+    pub fn new(max_concurrency: usize, max_heap_bytes: usize) -> Self {
+        Self {
+            concurrency_limit: Arc::new(Semaphore::new(max_concurrency.max(1))),
+            max_heap_bytes: max_heap_bytes.clamp(16 * 1024 * 1024, 512 * 1024 * 1024),
+        }
+    }
+}
 
 #[tonic::async_trait]
 impl JsRuntimeService for JsRuntimeServer {
@@ -30,8 +55,25 @@ impl JsRuntimeService for JsRuntimeServer {
             .map(str::to_owned);
         let mut inbound = request.into_inner();
         let (out_tx, out_rx) = tokio_mpsc::channel::<Result<RuntimeMessage, Status>>(64);
+        let semaphore = Arc::clone(&self.concurrency_limit);
+        let max_heap_bytes = self.max_heap_bytes;
 
         tokio::spawn(async move {
+            let _permit = match semaphore.acquire_owned().await {
+                Ok(permit) => permit,
+                Err(_) => {
+                    let _ = out_tx
+                        .send(Ok(finished_msg(
+                            false,
+                            "",
+                            "Sandbox runtime is shutting down",
+                            0,
+                        )))
+                        .await;
+                    return;
+                }
+            };
+
             let first = match inbound.next().await {
                 Some(Ok(msg)) => msg,
                 Some(Err(status)) => {
@@ -71,7 +113,7 @@ impl JsRuntimeService for JsRuntimeServer {
                     traceparent = %tp,
                     run_id = %start.run_id,
                     parent_tool_call_id = %start.parent_tool_call_id,
-                    "executing PTC program with propagated trace context"
+                    "executing Deno/V8 PTC program with propagated trace context"
                 );
             }
 
@@ -90,26 +132,36 @@ impl JsRuntimeService for JsRuntimeServer {
                 } else {
                     start.max_tool_calls
                 },
+                max_heap_bytes,
             };
 
-            let (resp_tx, resp_rx) = mpsc::channel();
+            let pending_calls: PendingToolCalls = Arc::new(Mutex::new(HashMap::new()));
+            let worker_pending = Arc::clone(&pending_calls);
             let worker_out_tx = out_tx.clone();
+            let (handle_tx, mut handle_rx) = oneshot::channel::<v8::IsolateHandle>();
+            let flags = TerminationFlags::default();
+            let worker_flags = flags.clone();
+
             let mut js_handle = tokio::task::spawn_blocking(move || {
-                execute_js_blocking(spec, worker_out_tx, resp_rx)
+                execute_js_blocking(spec, worker_out_tx, worker_pending, handle_tx, worker_flags)
             });
 
-            let timeout_sleep = tokio::time::sleep(Duration::from_millis(timeout_ms + 250));
+            let mut isolate_handle: Option<v8::IsolateHandle> = None;
+            let timeout_sleep = tokio::time::sleep(Duration::from_millis(timeout_ms));
             tokio::pin!(timeout_sleep);
 
             loop {
                 tokio::select! {
+                    Ok(h) = &mut handle_rx, if isolate_handle.is_none() => {
+                        isolate_handle = Some(h);
+                    }
                     res = &mut js_handle => {
                         let finished = match res {
                             Ok(f) => f,
                             Err(join_err) => ProgramFinished {
                                 success: false,
                                 output: String::new(),
-                                error: format!("Sandbox worker panicked: {join_err}"),
+                                error: format!("Deno/V8 sandbox worker panicked: {join_err}"),
                                 tool_calls_executed: 0,
                             },
                         };
@@ -123,35 +175,57 @@ impl JsRuntimeService for JsRuntimeServer {
                             Some(Ok(host_msg)) => {
                                 match host_msg.payload {
                                     Some(host_message::Payload::ToolResponse(tr)) => {
-                                        let _ = resp_tx.send(tr);
+                                        let sender = pending_calls
+                                            .lock()
+                                            .ok()
+                                            .and_then(|mut map| map.remove(&tr.call_index));
+                                        if let Some(tx) = sender {
+                                            let _ = tx.send(tr);
+                                        }
                                     }
                                     Some(host_message::Payload::Cancel(c)) => {
-                                        drop(resp_tx);
                                         let reason = if c.reason.is_empty() {
                                             "Cancelled by host".to_string()
                                         } else {
                                             c.reason
                                         };
-                                        let _ = out_tx.send(Ok(finished_msg(false, "", &reason, 0))).await;
+                                        flags.cancelled.store(true, Ordering::SeqCst);
+                                        if let Ok(mut guard) = flags.cancel_reason.lock() {
+                                            *guard = Some(reason.clone());
+                                        }
+                                        cancel_pending(&pending_calls);
+                                        terminate_isolate(&mut isolate_handle, &mut handle_rx);
+                                        let finished = await_worker_or_fallback(
+                                            &mut js_handle,
+                                            &reason,
+                                        ).await;
+                                        let _ = out_tx.send(Ok(RuntimeMessage {
+                                            payload: Some(runtime_message::Payload::Finished(finished)),
+                                        })).await;
                                         break;
                                     }
                                     _ => {}
                                 }
                             }
                             Some(Err(_)) | None => {
-                                drop(resp_tx);
+                                flags.cancelled.store(true, Ordering::SeqCst);
+                                cancel_pending(&pending_calls);
+                                terminate_isolate(&mut isolate_handle, &mut handle_rx);
                                 break;
                             }
                         }
                     }
                     _ = &mut timeout_sleep => {
-                        drop(resp_tx);
-                        let _ = out_tx.send(Ok(finished_msg(
-                            false,
-                            "",
+                        flags.timed_out.store(true, Ordering::SeqCst);
+                        cancel_pending(&pending_calls);
+                        terminate_isolate(&mut isolate_handle, &mut handle_rx);
+                        let finished = await_worker_or_fallback(
+                            &mut js_handle,
                             "PTC program execution exceeded wall-clock timeout",
-                            0,
-                        ))).await;
+                        ).await;
+                        let _ = out_tx.send(Ok(RuntimeMessage {
+                            payload: Some(runtime_message::Payload::Finished(finished)),
+                        })).await;
                         break;
                     }
                 }
@@ -159,6 +233,47 @@ impl JsRuntimeService for JsRuntimeServer {
         });
 
         Ok(Response::new(Box::pin(ReceiverStream::new(out_rx))))
+    }
+}
+
+fn cancel_pending(pending: &PendingToolCalls) {
+    if let Ok(mut map) = pending.lock() {
+        map.clear();
+    }
+}
+
+fn terminate_isolate(
+    isolate_handle: &mut Option<v8::IsolateHandle>,
+    handle_rx: &mut oneshot::Receiver<v8::IsolateHandle>,
+) {
+    if isolate_handle.is_none() {
+        if let Ok(h) = handle_rx.try_recv() {
+            *isolate_handle = Some(h);
+        }
+    }
+    if let Some(handle) = isolate_handle.as_ref() {
+        handle.terminate_execution();
+    }
+}
+
+async fn await_worker_or_fallback(
+    js_handle: &mut tokio::task::JoinHandle<ProgramFinished>,
+    fallback_error: &str,
+) -> ProgramFinished {
+    match tokio::time::timeout(Duration::from_secs(2), js_handle).await {
+        Ok(Ok(f)) => f,
+        Ok(Err(join_err)) => ProgramFinished {
+            success: false,
+            output: String::new(),
+            error: format!("Deno/V8 sandbox worker panicked: {join_err}"),
+            tool_calls_executed: 0,
+        },
+        Err(_) => ProgramFinished {
+            success: false,
+            output: String::new(),
+            error: fallback_error.to_string(),
+            tool_calls_executed: 0,
+        },
     }
 }
 
