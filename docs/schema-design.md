@@ -145,7 +145,7 @@
 
 所有图节点与关系强制携带 `user_id` 与 `assistant_id` 隔离，由主助手自主通过工具读写（Sub-Agent 仅只读），不依赖任何词典分词器：
 
-- **`:Entity` 节点**：`id (UUIDv7)`, `user_id`, `assistant_id`, `name`, `normalized_name`, `entity_type`, `aliases (STRING[])`, `search_aliases (STRING[]，后端自动派生无声调拼音/规范别名)`, `identifiers (STRING[])`, `summary`, `embedding (FLOAT[])`, `created_at`, `updated_at`
+- **`:Entity` 节点**：`id (UUIDv7)`, `user_id`, `assistant_id`, `name`, `normalized_name`, `entity_type`, `aliases (STRING[])`, `identifiers (STRING[])`, `summary`, `embedding (FLOAT[])`, `created_at`, `updated_at`
 - **`:RELATES_TO` 双时态事实边**：`id (UUIDv7)`, `user_id`, `assistant_id`, `predicate`, `fact`, `embedding (FLOAT[])`, `valid_at`, `invalid_at`, `created_at`, `expired_at`, `invalidation_reason`, `source_run_id`, `source_epoch`, `source_item_id`
 - **`:Episode` 时间线节点**：`id (UUIDv7)`, `user_id`, `assistant_id`, `title`, `summary`, `embedding (FLOAT[])`, `started_at`, `ended_at`, `epoch`, `start_item_id`, `end_item_id`, `start_seq`, `end_seq`, `run_ids (STRING[])`
   - 边：`(:Episode)-[:NEXT]->(:Episode)`（同助手时间线串联）、`(:Episode)-[:MENTIONS]->(:Entity)`（话题与实体关联）

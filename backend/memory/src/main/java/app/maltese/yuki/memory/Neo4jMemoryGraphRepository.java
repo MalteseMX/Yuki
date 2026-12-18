@@ -47,7 +47,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * <p>Stores per-assistant {@code :Entity} nodes, bitemporal {@code :RELATES_TO} fact edges
  * carrying PostgreSQL {@code context_items} anchors, and sequential timeline {@code :Episode}
  * milestones ({@code :NEXT} / {@code :MENTIONS}). Uses native Neo4j HNSW vector indexes +
- * exact/alias/Pinyin lookup + 1..3 hop traversal with zero dictionary tokenizers.
+ * exact/alias/identifier lookup + 1..3 hop traversal with zero dictionary tokenizers.
  */
 public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCloseable {
 
@@ -318,15 +318,15 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
                 }
 
                 for (GraphTripleMatcher triple : request.triples()) {
-                    String sNorm = PinyinAliasGenerator.normalizeName(triple.subject());
-                    String oNorm = PinyinAliasGenerator.normalizeName(triple.object());
+                    String sNorm = normalizeName(triple.subject());
+                    String oNorm = normalizeName(triple.object());
                     String predLower = triple.predicate().toLowerCase(Locale.ROOT);
                     Record r = tx.run("""
                             MATCH (s:Entity {user_id: $uid, assistant_id: $aid})
                                   -[rel:RELATES_TO {user_id: $uid, assistant_id: $aid}]->
                                   (o:Entity {user_id: $uid, assistant_id: $aid})
-                            WHERE (s.normalized_name = $sNorm OR $sNorm IN coalesce(s.search_aliases, []))
-                              AND (o.normalized_name = $oNorm OR $oNorm IN coalesce(o.search_aliases, []))
+                            WHERE (s.normalized_name = $sNorm OR any(a IN coalesce(s.aliases, []) WHERE toLower(a) = $sNorm))
+                              AND (o.normalized_name = $oNorm OR any(a IN coalesce(o.aliases, []) WHERE toLower(a) = $oNorm))
                               AND toLower(rel.predicate) = $pred
                               AND rel.invalid_at IS NULL
                             SET rel.invalid_at = $now,
@@ -464,15 +464,13 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
                 Map<UUID, GraphEdge> edges = new LinkedHashMap<>();
                 Map<UUID, GraphEpisode> episodes = new LinkedHashMap<>();
 
-                // 1. Exact / alias / Pinyin / identifier / substring entity match
+                // 1. Exact / alias / identifier / substring entity match
                 if (!lookupTerms.isEmpty()) {
                     List<Record> matchedEntities = tx.run("""
                             MATCH (e:Entity {user_id: $uid, assistant_id: $aid})
                             WHERE any(term IN $terms WHERE
                                 e.normalized_name = term
-                                OR term IN coalesce(e.search_aliases, [])
                                 OR any(a IN coalesce(e.aliases, []) WHERE toLower(a) = term OR toLower(a) CONTAINS term)
-                                OR any(sa IN coalesce(e.search_aliases, []) WHERE sa CONTAINS term)
                                 OR any(idv IN coalesce(e.identifiers, []) WHERE toLower(idv) CONTAINS term)
                                 OR e.normalized_name CONTAINS term
                                 OR toLower(coalesce(e.summary, '')) CONTAINS term)
@@ -757,8 +755,7 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
             String summary,
             double[] embedding,
             String nowIso) {
-        String normalized = PinyinAliasGenerator.normalizeName(name);
-        List<String> searchAliases = PinyinAliasGenerator.generateSearchAliases(name, aliases);
+        String normalized = normalizeName(name);
         UUID newId = UuidV7.next();
 
         // First check if an entity with this normalized_name already exists so we can union lists cleanly.
@@ -769,16 +766,14 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
                 """, Map.of("aid", aid, "norm", normalized, "uid", uid)).list().stream().findFirst();
 
         List<String> mergedAliases = aliases == null ? List.of() : aliases;
-        List<String> mergedSearchAliases = searchAliases;
         List<String> mergedIdentifiers = identifiers == null ? List.of() : identifiers;
         String resolvedSummary = summary == null ? "" : summary;
         String resolvedType = (entityType == null || entityType.isBlank()) ? "concept" : entityType;
 
         if (existing.isPresent()) {
             GraphEntity cur = mapEntity(existing.get().get("e"));
-            mergedAliases = PinyinAliasGenerator.mergeDistinct(cur.aliases(), mergedAliases);
-            mergedSearchAliases = PinyinAliasGenerator.mergeDistinct(cur.searchAliases(), mergedSearchAliases);
-            mergedIdentifiers = PinyinAliasGenerator.mergeDistinct(cur.identifiers(), mergedIdentifiers);
+            mergedAliases = mergeDistinct(cur.aliases(), mergedAliases);
+            mergedIdentifiers = mergeDistinct(cur.identifiers(), mergedIdentifiers);
             if (resolvedSummary.isBlank()) {
                 resolvedSummary = cur.summary();
             }
@@ -795,7 +790,6 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
         params.put("norm", normalized);
         params.put("entityType", resolvedType);
         params.put("aliases", mergedAliases);
-        params.put("searchAliases", mergedSearchAliases);
         params.put("identifiers", mergedIdentifiers);
         params.put("summary", resolvedSummary);
         params.put("now", nowIso);
@@ -809,7 +803,6 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
                   e.name = $name,
                   e.entity_type = $entityType,
                   e.aliases = $aliases,
-                  e.search_aliases = $searchAliases,
                   e.identifiers = $identifiers,
                   e.summary = $summary,
                   e.created_at = $now,
@@ -817,7 +810,6 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
                 ON MATCH SET
                   e.entity_type = $entityType,
                   e.aliases = $aliases,
-                  e.search_aliases = $searchAliases,
                   e.identifiers = $identifiers,
                   e.summary = $summary,
                   e.updated_at = $now
@@ -835,10 +827,10 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
             String aid,
             GraphEntityMergeSpec spec,
             String nowIso) {
-        String keepNorm = PinyinAliasGenerator.normalizeName(spec.keep());
+        String keepNorm = normalizeName(spec.keep());
         List<Record> keepRecs = tx.run("""
                 MATCH (k:Entity {user_id: $uid, assistant_id: $aid})
-                WHERE k.normalized_name = $norm OR $norm IN coalesce(k.search_aliases, [])
+                WHERE k.normalized_name = $norm OR any(a IN coalesce(k.aliases, []) WHERE toLower(a) = $norm)
                 RETURN k LIMIT 1
                 """, Map.of("uid", uid, "aid", aid, "norm", keepNorm)).list();
         if (keepRecs.isEmpty()) {
@@ -847,26 +839,24 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
         GraphEntity keep = mapEntity(keepRecs.get(0).get("k"));
 
         List<String> aliases = new ArrayList<>(keep.aliases());
-        List<String> searchAliases = new ArrayList<>(keep.searchAliases());
         List<String> identifiers = new ArrayList<>(keep.identifiers());
         String summary = keep.summary();
 
         int mergedCount = 0;
         for (String targetName : spec.merge()) {
-            String targetNorm = PinyinAliasGenerator.normalizeName(targetName);
+            String targetNorm = normalizeName(targetName);
             List<Record> dupRecs = tx.run("""
                     MATCH (d:Entity {user_id: $uid, assistant_id: $aid})
-                    WHERE (d.normalized_name = $norm OR $norm IN coalesce(d.search_aliases, []))
+                    WHERE (d.normalized_name = $norm OR any(a IN coalesce(d.aliases, []) WHERE toLower(a) = $norm))
                       AND d.id <> $keepId
                     RETURN d
                     """, Map.of("uid", uid, "aid", aid, "norm", targetNorm, "keepId", keep.id().toString())).list();
 
             for (Record dupRec : dupRecs) {
                 GraphEntity dup = mapEntity(dupRec.get("d"));
-                aliases = PinyinAliasGenerator.mergeDistinct(aliases, List.of(dup.name()));
-                aliases = PinyinAliasGenerator.mergeDistinct(aliases, dup.aliases());
-                searchAliases = PinyinAliasGenerator.mergeDistinct(searchAliases, dup.searchAliases());
-                identifiers = PinyinAliasGenerator.mergeDistinct(identifiers, dup.identifiers());
+                aliases = mergeDistinct(aliases, List.of(dup.name()));
+                aliases = mergeDistinct(aliases, dup.aliases());
+                identifiers = mergeDistinct(identifiers, dup.identifiers());
                 if (summary.isBlank() && !dup.summary().isBlank()) {
                     summary = dup.summary();
                 }
@@ -912,7 +902,6 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
             tx.run("""
                     MATCH (k:Entity {id: $keepId, user_id: $uid, assistant_id: $aid})
                     SET k.aliases = $aliases,
-                        k.search_aliases = $searchAliases,
                         k.identifiers = $identifiers,
                         k.summary = $summary,
                         k.updated_at = $now
@@ -921,7 +910,6 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
                     "uid", uid,
                     "aid", aid,
                     "aliases", aliases,
-                    "searchAliases", searchAliases,
                     "identifiers", identifiers,
                     "summary", summary,
                     "now", nowIso)).consume();
@@ -933,18 +921,53 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
         Set<String> terms = new LinkedHashSet<>();
         if (entityNames != null) {
             for (String name : entityNames) {
-                terms.addAll(PinyinAliasGenerator.generateSearchAliases(name, List.of()));
+                String norm = normalizeName(name);
+                if (!norm.isEmpty()) {
+                    terms.add(norm);
+                }
             }
         }
         if (query != null && !query.isBlank()) {
-            terms.addAll(PinyinAliasGenerator.generateSearchAliases(query, List.of()));
+            String normQ = normalizeName(query);
+            if (!normQ.isEmpty()) {
+                terms.add(normQ);
+            }
             for (String token : query.trim().split("\\s+")) {
                 if (token.length() >= 2) {
-                    terms.addAll(PinyinAliasGenerator.generateSearchAliases(token, List.of()));
+                    String nt = normalizeName(token);
+                    if (!nt.isEmpty()) {
+                        terms.add(nt);
+                    }
                 }
             }
         }
         return List.copyOf(terms);
+    }
+
+    private static String normalizeName(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        return raw.trim().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
+    }
+
+    private static List<String> mergeDistinct(List<String> existing, List<String> incoming) {
+        Set<String> merged = new LinkedHashSet<>();
+        if (existing != null) {
+            for (String s : existing) {
+                if (s != null && !s.isBlank()) {
+                    merged.add(s.trim());
+                }
+            }
+        }
+        if (incoming != null) {
+            for (String s : incoming) {
+                if (s != null && !s.isBlank()) {
+                    merged.add(s.trim());
+                }
+            }
+        }
+        return new ArrayList<>(merged);
     }
 
     private double[] embedText(String text) {
@@ -994,7 +1017,6 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
                 n.get("normalized_name").asString(""),
                 n.get("entity_type").asString("concept"),
                 stringList(n.get("aliases")),
-                stringList(n.get("search_aliases")),
                 stringList(n.get("identifiers")),
                 n.get("summary").asString(""),
                 parseInstant(n.get("created_at"), Instant.EPOCH),

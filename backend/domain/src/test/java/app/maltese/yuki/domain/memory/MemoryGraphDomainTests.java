@@ -23,7 +23,7 @@ class MemoryGraphDomainTests {
 
         GraphEntity entity = new GraphEntity(
                 e1, uid, aid, "上海", null, null,
-                List.of("Shanghai", "SH"), List.of("shanghai"), List.of("cn-east"),
+                List.of("Shanghai", "SH"), List.of("cn-east"),
                 "Primary city", now, null);
         assertThat(entity.normalizedName()).isEqualTo("上海");
         assertThat(entity.entityType()).isEqualTo("concept");

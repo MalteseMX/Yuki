@@ -17,7 +17,6 @@ public record GraphEntity(
         String normalizedName,
         String entityType,
         List<String> aliases,
-        List<String> searchAliases,
         List<String> identifiers,
         String summary,
         Instant createdAt,
@@ -34,7 +33,6 @@ public record GraphEntity(
                 : normalizedName.trim();
         entityType = (entityType == null || entityType.isBlank()) ? "concept" : entityType.trim();
         aliases = aliases == null ? List.of() : List.copyOf(aliases);
-        searchAliases = searchAliases == null ? List.of() : List.copyOf(searchAliases);
         identifiers = identifiers == null ? List.of() : List.copyOf(identifiers);
         summary = summary == null ? "" : summary.trim();
         DomainPreconditions.requireNonNull(createdAt, "createdAt");

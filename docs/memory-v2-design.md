@@ -69,7 +69,7 @@ flowchart TB
 ### 4.1 节点与边 Schema（双层结构）
 
 1. **`:Entity`（实体节点）**
-   - 核心属性：`id`（UUIDv7）、`user_id`、`assistant_id`、`name`、`normalized_name`（小写去空白规范名，用于确定性 `MERGE`）、`entity_type`（`person` / `project` / `organization` / `location` / `tool` / `concept` / `artifact` 等）、`aliases`（`STRING[]`）、`search_aliases`（`STRING[]`，后端自动追加中文拼音等派生别名）、`identifiers`（`STRING[]`，UUID/仓库名/域名/订单号/错误码等精确槽位）、`summary`、`embedding`（`FLOAT[]`）、`created_at`、`updated_at`。
+   - 核心属性：`id`（UUIDv7）、`user_id`、`assistant_id`、`name`、`normalized_name`（小写去空白规范名，用于确定性 `MERGE`）、`entity_type`（`person` / `project` / `organization` / `location` / `tool` / `concept` / `artifact` 等）、`aliases`（`STRING[]`）、`identifiers`（`STRING[]`，UUID/仓库名/域名/订单号/错误码等精确槽位）、`summary`、`embedding`（`FLOAT[]`）、`created_at`、`updated_at`。
 2. **`:RELATES_TO`（双时态事实边）**
    - 核心属性：`id`（UUIDv7，可读 `edgeId`）、`user_id`、`assistant_id`、`predicate`、`fact`、`embedding`（`FLOAT[]`）、双时态字段 `valid_at` / `invalid_at` / `created_at` / `expired_at`、`invalidation_reason`、PG 回表锚点 `source_run_id` / `source_epoch` / `source_item_id`。
 3. **`:Episode`（时间线话题/阶段节点）**
@@ -96,7 +96,7 @@ flowchart TB
 - **写入侧**：`ContextItemCodec.extractSearchText` 对 `reasoning` 返回 `""`；`AgentLoopEngine` 持久化 `SYSTEM_REMINDER` 及记忆/回表工具输出时 `search_text` 写 `""`。
 - **查询侧**：所有上下文回表与 `context_grep` SQL 硬编码 `AND item_type NOT IN ('reasoning', 'system_reminder')`，完整保留 `user_message`、`assistant_message`、`function_call`、`function_call_output`。
 - **索引**：初期启用标准 `postgres:17` 自带的 `pg_trgm` 部分 GIN 索引（`lower(search_text) gin_trgm_ops WHERE item_type NOT IN ('reasoning', 'system_reminder') AND search_text <> ''`），未来单助手历史达十万级且 2 字 CJK 高频检索时可平滑切换至 `pg_bigm`。
-- **跨语种错配（`上海` ↔ `shanghai` / `cn-sh-01`）三层解法**：Neo4j 多语言向量 + 后端确定性拼音 `search_aliases`；`context_grep(patterns: string[])` 多词 OR 扩检（PG `BitmapOr`）；`Episode` 区间锚点直接回表。
+- **跨语种错配（`上海` ↔ `shanghai` / `cn-sh-01`）三层解法**：Neo4j 多语言向量 kNN + 显式多语言 `aliases`；`context_grep(patterns: string[])` 多词 OR 扩检（PG `BitmapOr`）；`Episode` 区间锚点直接回表。
 
 ---
 
@@ -118,7 +118,7 @@ flowchart TB
 
 - **`common`**：移除 `KafkaTopics.MEMORY_INDEX*` / `AGGREGATE_MEMORY_INDEX`、`KafkaConsumerGroups.MEMORY_INDEXER`、`EventType.MEMORY_INDEX_*`。
 - **`domain`**：新增 `MemoryGraphPort`、`GraphEntity`、`GraphEdge`、`GraphEpisode`、`GraphSearchResult` 等图记忆模型及 `ContextRepository` 区间分页/主键点查/多模式 `grep` 方法；移除旧 `EpisodicMemory*` / `EpochSummary*` / `MemorySearchPort` / `SummaryChunker` 端口，以及 `SystemSettings` 中的 `curatorModel` / `curatorReasoningEffort` / `summaryModel` / `summaryReasoningEffort`。
-- **`memory`**：引入 `neo4j-java-driver` 与拼音库实现 `Neo4jMemoryGraphRepository` 与 `PinyinAliasGenerator`；移除 `ElasticsearchMemoryClient`、`HybridMemoryRetriever`、`MarkdownSummaryChunker`、`RrfRanker`。
+- **`memory`**：引入 `neo4j-java-driver` 实现 `Neo4jMemoryGraphRepository`；移除 `ElasticsearchMemoryClient`、`HybridMemoryRetriever`、`MarkdownSummaryChunker`、`RrfRanker`。
 - **`migrations` & `persistence`**：新增 `V3__context_retrieval_indexes.sql`（`pg_trgm`、清洗黑名单 `search_text`、新增 `idx_context_items_run_id` 与部分 GIN 索引）与 `V4__drop_legacy_memory_tables.sql`（删除 `episodic_memories`、`epoch_summaries`、`epoch_summary_chunks` 与废弃 `system_settings` 键）并重新生成 jOOQ 代码；在 `JooqContextRepository` 实现白名单区间分页、主键点查与多模式 `grep`。
 - **`execution`**：在 `MemoryTools` 注册上述 7 个工具（移除旧 `memory_search` / `conversation_detail_search`）；在 `SpawnSubagentTool.FORBIDDEN_TOOLS` 中加入 `memory_graph_upsert`、`memory_graph_invalidate`、`memory_record_episode`。
 - **`agent`**：修复 `ContextItemCodec` 与 `AgentLoopEngine`，停止向 `search_text` 写入 `REASONING`、`SYSTEM_REMINDER` 及回表工具输出；移除 `MemoryCurator`、`EpochSummaryService`。

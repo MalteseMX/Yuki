@@ -9,7 +9,7 @@ Yuki 是一个可自部署、长期在线的多助手（Multi-Assistant）个人
 - **按助手隔离的记忆 V2 架构（L0–L2 + 原始上下文回表）**（详见 [memory-v2-design.md](./memory-v2-design.md)）：
   - **L0（工作记忆）**：当前 Epoch 的活跃上下文窗口（严格按 `assistant_id` 隔离，80% 同步 Compact）；
   - **L1（Core Memory）**：结构化常驻热记忆章节树，按 `core_memory_rev` 做单向增量 Delta 注入；
-  - **L2（Neo4j 5.x 双层时序知识图谱）**：由主助手自主调用 `memory_graph_upsert` / `memory_graph_invalidate` / `memory_record_episode` 写入与维护的 `:Entity` 节点、双时态 `:RELATES_TO` 事实边（`valid_at`/`invalid_at` + PG 锚点）与时间线 `:Episode` 里程碑节点（`:NEXT` / `:MENTIONS`），通过原生 HNSW 多语言向量索引 + 精确/拼音别名 + 多跳图遍历实现零词典分词检索；
+  - **L2（Neo4j 5.x 双层时序知识图谱）**：由主助手自主调用 `memory_graph_upsert` / `memory_graph_invalidate` / `memory_record_episode` 写入与维护的 `:Entity` 节点、双时态 `:RELATES_TO` 事实边（`valid_at`/`invalid_at` + PG 锚点）与时间线 `:Episode` 里程碑节点（`:NEXT` / `:MENTIONS`），通过原生 HNSW 多语言向量索引 + 精确/别名/标识符匹配 + 多跳图遍历实现零词典分词检索；
   - **原始上下文与工具输出回表（PostgreSQL `context_items`）**：严格过滤 `reasoning` 与 `system_reminder`，完整保留 `user_message` / `assistant_message` / `function_call` / `function_call_output`，提供基于 Neo4j 锚点的三级渐进式回表（`context_history_fetch` 区间游标分页、`context_item_read` O(1) 主键分段精读、`context_grep` `pg_trgm` 多模式 OR 子串/正则查找）。
 - **按需派生轻量 Sub-Agent（Ephemeral Worker）**：对外永远只有主 Assistant 与用户交互；当面临重度调研、长文档阅读或可并行子任务时，主 Assistant 可通过内置 `spawn_subagent` 工具基于 Temporal `ChildWorkflow` 派生一次性隔离上下文的子分身（`maxDepth = 1`、只读/受限工具白名单、禁止写长期记忆与调用 `send_message`），干完活仅将精炼结论与产物路径回传主 Assistant，并支持父取消级联中止。
 - **主动唤醒能力**：内置定时日程（`cron` / `once` / `interval`，基于 Temporal Schedules）与每助手多条入站 Webhook（外部系统事件触发助手工作流），支持离屏消息合并（`coalesce_ms`）与移动端离线推送。
@@ -65,7 +65,7 @@ Yuki 是一个可自部署、长期在线的多助手（Multi-Assistant）个人
 | `migrations` | 无代码 | Flyway SQL 迁移脚本 |
 | `domain` | `common` | 按业务子域组织的 `record`、`WireEnum`、`New*` 命令、`*Repository` 与核心 Port（`ToolDispatcher`、`ToolRegistry`、`ToolAvcEvaluator`、`ToolReviewer`、`WorkspaceFileSystem`、`DesktopProvider`、`RealtimeEventPublisher`、`PushNotifier`） |
 | `persistence` | `domain` + jOOQ + PG + Jackson 3 | `persistence/jooq`（真实 PG 反向生成，提交入库）+ `Jooq*Repository` 实现 + PostgreSQL Testcontainers 集成测试 |
-| `memory` | `domain` + Neo4j Driver + OpenAI SDK | 按 `assistant_id` 隔离的 L1 Core Memory Delta 服务、OpenAI Embedding 缓存客户端、拼音别名派生（`PinyinAliasGenerator`）与 Neo4j 5.x 双层时序知识图谱实现（`Neo4jMemoryGraphRepository`） |
+| `memory` | `domain` + Neo4j Driver + OpenAI SDK | 按 `assistant_id` 隔离的 L1 Core Memory Delta 服务、OpenAI Embedding 缓存客户端与 Neo4j 5.x 双层时序知识图谱实现（`Neo4jMemoryGraphRepository`） |
 | `audit` | `domain` + ClickHouse + S3 | 内存读写锁 `PolicyCache`（静态 AVC）+ Redis Pub/Sub 热同步、ClickHouse 批量写入、RustFS Gzip 原始归档 |
 | `execution` | `domain` + gRPC + S3 + MCP | **全部工具调度与执行**：`DefaultToolDispatcher`、Schema/AVC/Review 门控、内置 `send_message`、工作区文件工具、L1 `core_memory_*` 与 V2 图记忆/上下文回表工具（`memory_graph_*`、`memory_record_episode`、`context_history_fetch`、`context_item_read`、`context_grep`）、`spawn_subagent` 编排工具、PTC `ProgramJournal` + `sandbox/js_runtime` gRPC 双向流、MCP/Tavily、`E2bDesktopProvider` / `DisabledDesktopProvider` 与 `DesktopTools` |
 | `agent` | `domain` + Resilience4j | **纯认知循环与 LLM 层**：6 步 `AgentLoopEngine`、`ContextAssembler`、`ReminderBuilder`、`ContextCompactor`、LLM Gateway（Responses SSE + 熔断/降级 + RPM/TPM 限流 + TCC 计费装饰器）、`LlmToolReviewer` |

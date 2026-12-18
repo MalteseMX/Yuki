@@ -60,7 +60,7 @@ class MemoryToolsTest {
         when(graphPort.isEnabled()).thenReturn(true);
         GraphEntity shanghai = new GraphEntity(
                 UUID.randomUUID(), uid, aid, "上海", "上海", "location",
-                List.of("Shanghai"), List.of("shanghai"), List.of("cn-east"), "City", now, now);
+                List.of("Shanghai"), List.of("cn-east"), "City", now, now);
         GraphEdge edge = new GraphEdge(
                 UUID.randomUUID(), uid, aid, UUID.randomUUID(), "王明", shanghai.id(), "上海",
                 "located_in", "王明在上海", now, null, now, null, "", runId, 2, 105L);

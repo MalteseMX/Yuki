@@ -75,13 +75,13 @@ class Neo4jMemoryGraphIntegrationTest {
     }
 
     @Test
-    void upsertsBitemporalFactsWithPinyinAliasesVectorSearchEpisodesAndAssistantIsolation() {
+    void upsertsBitemporalFactsWithVectorSearchEpisodesAndAssistantIsolation() {
         UUID uid = UUID.randomUUID();
         UUID aid1 = UUID.randomUUID();
         UUID aid2 = UUID.randomUUID();
         UUID runId = UUID.randomUUID();
 
-        // 1. Upsert fact with Chinese entity "上海" (no English alias passed -> Pinyin auto-derived!)
+        // 1. Upsert fact with Chinese entity "上海" (no English alias passed -> matched cross-lingually via embedding vector kNN)
         GraphUpsertResult r1 = repo.upsertFacts(uid, aid1, List.of(
                 new GraphFactUpsert(
                         "王明", "person", List.of(), List.of("emp-007"), "Backend lead",
@@ -100,11 +100,11 @@ class Neo4jMemoryGraphIntegrationTest {
         assertThat(initialEdge.sourceItemId()).isEqualTo(105L);
         assertThat(initialEdge.isActive()).isTrue();
 
-        // Cross-language Pinyin query ("shanghai") finds Chinese entity "上海" and edge!
-        GraphSearchResult pinyinHit = repo.search(uid, aid1,
+        // Cross-language embedding query ("shanghai") finds Chinese entity "上海" and edge via HNSW vector kNN!
+        GraphSearchResult vectorHit = repo.search(uid, aid1,
                 new GraphSearchRequest("shanghai", List.of(), 1, false, null, null, 10));
-        assertThat(pinyinHit.entities()).extracting(GraphEntity::name).contains("上海", "王明");
-        assertThat(pinyinHit.edges()).extracting(GraphEdge::id).contains(initialEdge.id());
+        assertThat(vectorHit.entities()).extracting(GraphEntity::name).contains("上海", "王明");
+        assertThat(vectorHit.edges()).extracting(GraphEdge::id).contains(initialEdge.id());
 
         // Strict assistant_id isolation: aid2 sees nothing
         GraphSearchResult isolated = repo.search(uid, aid2,
