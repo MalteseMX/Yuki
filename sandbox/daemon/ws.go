@@ -2,6 +2,8 @@ package main
 
 import (
 	"bufio"
+	"context"
+	"crypto/rand"
 	"crypto/sha1"
 	"encoding/base64"
 	"encoding/binary"
@@ -10,6 +12,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 )
@@ -24,13 +27,14 @@ const (
 	opPing   = 0x9
 	opPong   = 0xA
 
-	maxWSFrameBytes = 16 * 1024 * 1024
+	maxWSFrameBytes = 32 * 1024 * 1024
 )
 
 type wsConn struct {
-	conn net.Conn
-	br   *bufio.Reader
-	wmu  sync.Mutex
+	conn     net.Conn
+	br       *bufio.Reader
+	wmu      sync.Mutex
+	isClient bool
 }
 
 func upgradeWebSocket(w http.ResponseWriter, r *http.Request) (*wsConn, error) {
@@ -74,7 +78,78 @@ func upgradeWebSocket(w http.ResponseWriter, r *http.Request) (*wsConn, error) {
 		_ = conn.Close()
 		return nil, err
 	}
-	return &wsConn{conn: conn, br: rw.Reader}, nil
+	return &wsConn{conn: conn, br: rw.Reader, isClient: false}, nil
+}
+
+// dialWebSocket opens a minimal RFC 6455 client WebSocket connection (used to speak CDP to Chromium).
+func dialWebSocket(ctx context.Context, rawURL string) (*wsConn, error) {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return nil, err
+	}
+	host := u.Host
+	if !strings.Contains(host, ":") {
+		if u.Scheme == "wss" {
+			host += ":443"
+		} else {
+			host += ":80"
+		}
+	}
+	path := u.RequestURI()
+	if path == "" {
+		path = "/"
+	}
+
+	var dialer net.Dialer
+	conn, err := dialer.DialContext(ctx, "tcp", host)
+	if err != nil {
+		return nil, err
+	}
+	if dl, ok := ctx.Deadline(); ok {
+		_ = conn.SetDeadline(dl)
+	}
+
+	var keyBytes [16]byte
+	if _, err := rand.Read(keyBytes[:]); err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+	wsKey := base64.StdEncoding.EncodeToString(keyBytes[:])
+
+	var req strings.Builder
+	req.WriteString("GET " + path + " HTTP/1.1\r\n")
+	req.WriteString("Host: " + u.Host + "\r\n")
+	req.WriteString("Upgrade: websocket\r\n")
+	req.WriteString("Connection: Upgrade\r\n")
+	req.WriteString("Sec-WebSocket-Version: 13\r\n")
+	req.WriteString("Sec-WebSocket-Key: " + wsKey + "\r\n\r\n")
+
+	if _, err := conn.Write([]byte(req.String())); err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+
+	br := bufio.NewReader(conn)
+	statusLine, err := br.ReadString('\n')
+	if err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+	if !strings.Contains(statusLine, "101") {
+		_ = conn.Close()
+		return nil, fmt.Errorf("websocket dial failed: %s", strings.TrimSpace(statusLine))
+	}
+	for {
+		line, err := br.ReadString('\n')
+		if err != nil {
+			_ = conn.Close()
+			return nil, err
+		}
+		if line == "\r\n" {
+			break
+		}
+	}
+	return &wsConn{conn: conn, br: br, isClient: true}, nil
 }
 
 func firstSubprotocol(header string) string {
@@ -175,22 +250,46 @@ func (c *wsConn) WriteFrame(op byte, payload []byte) error {
 	c.wmu.Lock()
 	defer c.wmu.Unlock()
 
-	var header [10]byte
+	var header [14]byte
 	header[0] = 0x80 | (op & 0x0F)
 	n := len(payload)
 	hdrLen := 2
+	maskBit := byte(0)
+	if c.isClient {
+		maskBit = 0x80
+	}
 	switch {
 	case n <= 125:
-		header[1] = byte(n)
+		header[1] = maskBit | byte(n)
 	case n <= 65535:
-		header[1] = 126
+		header[1] = maskBit | 126
 		binary.BigEndian.PutUint16(header[2:4], uint16(n))
 		hdrLen = 4
 	default:
-		header[1] = 127
+		header[1] = maskBit | 127
 		binary.BigEndian.PutUint64(header[2:10], uint64(n))
 		hdrLen = 10
 	}
+
+	if c.isClient {
+		var maskKey [4]byte
+		_, _ = rand.Read(maskKey[:])
+		copy(header[hdrLen:hdrLen+4], maskKey[:])
+		hdrLen += 4
+		if _, err := c.conn.Write(header[:hdrLen]); err != nil {
+			return err
+		}
+		if n > 0 {
+			masked := make([]byte, n)
+			for i := range payload {
+				masked[i] = payload[i] ^ maskKey[i%4]
+			}
+			_, err := c.conn.Write(masked)
+			return err
+		}
+		return nil
+	}
+
 	if _, err := c.conn.Write(header[:hdrLen]); err != nil {
 		return err
 	}

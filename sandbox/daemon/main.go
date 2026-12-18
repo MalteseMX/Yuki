@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -20,15 +21,17 @@ import (
 
 const sandboxTokenHeader = "X-Yuki-Sandbox-Token"
 
-// TextInjector injects UTF-8/CJK text into the active X11 window inside the cloud desktop.
+// TextInjector injects UTF-8/CJK text into the active Chromium X11 window inside the browser sandbox.
 type TextInjector func(ctx context.Context, text string) error
 
-// ClipboardReader reads the current X11 clipboard text inside the cloud desktop.
+// ClipboardReader reads the current X11 clipboard text inside the browser sandbox.
 type ClipboardReader func(ctx context.Context) (string, error)
 
 type DaemonConfig struct {
 	ListenAddr        string
 	VncAddr           string
+	CdpURL            string
+	WorkspaceDir      string
 	TrafficToken      string
 	Display           string
 	ClipboardPollFreq time.Duration
@@ -45,6 +48,12 @@ func newDaemonMux(cfg DaemonConfig) http.Handler {
 	if cfg.VncAddr == "" {
 		cfg.VncAddr = "127.0.0.1:5900"
 	}
+	if cfg.CdpURL == "" {
+		cfg.CdpURL = "http://127.0.0.1:9222"
+	}
+	if cfg.WorkspaceDir == "" {
+		cfg.WorkspaceDir = "/workspace"
+	}
 	if cfg.ClipboardPollFreq <= 0 {
 		cfg.ClipboardPollFreq = 800 * time.Millisecond
 	}
@@ -55,11 +64,19 @@ func newDaemonMux(cfg DaemonConfig) http.Handler {
 		cfg.ReadClipboard = defaultX11ClipboardReader(cfg.Display)
 	}
 
+	cdp := NewCDPController(cfg.CdpURL)
 	mux := http.NewServeMux()
+
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"status":"ok"}`))
+		ctx, cancel := context.WithTimeout(r.Context(), 1*time.Second)
+		defer cancel()
+		writeJSON(w, http.StatusOK, map[string]any{
+			"status":   "ok",
+			"cdpReady": cdp.IsReady(ctx),
+		})
 	})
+
+	// Visual browser stream (RFB VNC binary frames)
 	mux.HandleFunc("/ws/rfb", func(w http.ResponseWriter, r *http.Request) {
 		if !authorized(r, cfg.TrafficToken) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
@@ -67,6 +84,8 @@ func newDaemonMux(cfg DaemonConfig) http.Handler {
 		}
 		handleRFB(w, r, cfg.VncAddr)
 	})
+
+	// UTF-8/CJK IME injection & clipboard sync channel
 	mux.HandleFunc("/ws/control", func(w http.ResponseWriter, r *http.Request) {
 		if !authorized(r, cfg.TrafficToken) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
@@ -74,7 +93,193 @@ func newDaemonMux(cfg DaemonConfig) http.Handler {
 		}
 		handleControl(w, r, cfg)
 	})
+
+	// Browser-only CDP control endpoints
+	mux.HandleFunc("/api/browser/tabs", func(w http.ResponseWriter, r *http.Request) {
+		if !authorized(r, cfg.TrafficToken) {
+			writeJSONError(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		if r.Method != http.MethodGet {
+			writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
+		}
+		tabs, err := cdp.ListTabs(r.Context())
+		if err != nil {
+			writeJSONError(w, http.StatusBadGateway, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"tabs": tabs})
+	})
+
+	mux.HandleFunc("/api/browser/navigate", func(w http.ResponseWriter, r *http.Request) {
+		if !authorized(r, cfg.TrafficToken) {
+			writeJSONError(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		if r.Method != http.MethodPost {
+			writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
+		}
+		var req BrowserNavigateRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeJSONError(w, http.StatusBadRequest, "invalid json: "+err.Error())
+			return
+		}
+		res, err := cdp.Navigate(r.Context(), req)
+		if err != nil {
+			writeJSONError(w, http.StatusBadGateway, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, res)
+	})
+
+	mux.HandleFunc("/api/browser/snapshot", func(w http.ResponseWriter, r *http.Request) {
+		if !authorized(r, cfg.TrafficToken) {
+			writeJSONError(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		if r.Method != http.MethodPost {
+			writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
+		}
+		var req BrowserSnapshotRequest
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		res, err := cdp.Snapshot(r.Context(), req)
+		if err != nil {
+			writeJSONError(w, http.StatusBadGateway, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, res)
+	})
+
+	mux.HandleFunc("/api/browser/act", func(w http.ResponseWriter, r *http.Request) {
+		if !authorized(r, cfg.TrafficToken) {
+			writeJSONError(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		if r.Method != http.MethodPost {
+			writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
+		}
+		var req BrowserActRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeJSONError(w, http.StatusBadRequest, "invalid json: "+err.Error())
+			return
+		}
+		res, err := cdp.Act(r.Context(), req)
+		if err != nil {
+			writeJSONError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, res)
+	})
+
+	mux.HandleFunc("/api/browser/eval", func(w http.ResponseWriter, r *http.Request) {
+		if !authorized(r, cfg.TrafficToken) {
+			writeJSONError(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		if r.Method != http.MethodPost {
+			writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
+		}
+		var req BrowserEvalRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeJSONError(w, http.StatusBadRequest, "invalid json: "+err.Error())
+			return
+		}
+		res, err := cdp.Eval(r.Context(), req)
+		if err != nil {
+			writeJSONError(w, http.StatusBadGateway, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, res)
+	})
+
+	// Shell data-processing execution inside /workspace
+	mux.HandleFunc("/api/shell/exec", func(w http.ResponseWriter, r *http.Request) {
+		if !authorized(r, cfg.TrafficToken) {
+			writeJSONError(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		if r.Method != http.MethodPost {
+			writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
+		}
+		var req ShellExecRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeJSONError(w, http.StatusBadRequest, "invalid json: "+err.Error())
+			return
+		}
+		res, err := runShellCommand(r.Context(), cfg.WorkspaceDir, req)
+		if err != nil {
+			writeJSONError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, res)
+	})
+
+	// Workspace file read/write endpoint for unified E2B & local/Docker workspace sync
+	mux.HandleFunc("/api/files", func(w http.ResponseWriter, r *http.Request) {
+		if !authorized(r, cfg.TrafficToken) {
+			writeJSONError(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		targetPath, err := resolveSafeWorkspaceFile(cfg.WorkspaceDir, r.URL.Query().Get("path"))
+		if err != nil {
+			writeJSONError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		switch r.Method {
+		case http.MethodGet:
+			data, err := os.ReadFile(targetPath)
+			if err != nil {
+				if os.IsNotExist(err) {
+					writeJSONError(w, http.StatusNotFound, "file not found")
+					return
+				}
+				writeJSONError(w, http.StatusInternalServerError, err.Error())
+				return
+			}
+			w.Header().Set("Content-Type", "application/octet-stream")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write(data)
+		case http.MethodPost, http.MethodPut:
+			body, err := io.ReadAll(io.LimitReader(r.Body, maxFileBytes+1))
+			if err != nil {
+				writeJSONError(w, http.StatusBadRequest, err.Error())
+				return
+			}
+			if len(body) > maxFileBytes {
+				writeJSONError(w, http.StatusRequestEntityTooLarge, "file exceeds 16 MiB limit")
+				return
+			}
+			if err := os.MkdirAll(filepath.Dir(targetPath), 0o755); err != nil {
+				writeJSONError(w, http.StatusInternalServerError, err.Error())
+				return
+			}
+			if err := os.WriteFile(targetPath, body, 0o644); err != nil {
+				writeJSONError(w, http.StatusInternalServerError, err.Error())
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "sizeBytes": len(body)})
+		default:
+			writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
+		}
+	})
+
 	return mux
+}
+
+func writeJSON(w http.ResponseWriter, status int, payload any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(payload)
+}
+
+func writeJSONError(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, map[string]any{"error": msg})
 }
 
 func authorized(r *http.Request, expected string) bool {
@@ -210,7 +415,6 @@ func defaultX11TextInjector(display string) TextInjector {
 		display = ":99"
 	}
 	return func(ctx context.Context, text string) error {
-		// Copy UTF-8/Chinese text to X11 clipboard via xclip, then trigger Ctrl+V via xdotool.
 		copyCmd := exec.CommandContext(ctx, "xclip", "-selection", "clipboard", "-i")
 		copyCmd.Env = append(os.Environ(), "DISPLAY="+display)
 		copyCmd.Stdin = strings.NewReader(text)
@@ -241,12 +445,16 @@ func defaultX11ClipboardReader(display string) ClipboardReader {
 func main() {
 	listenAddr := flag.String("listen", envOrDefault("YUKI_DAEMON_LISTEN", ":6080"), "HTTP/WS listen address")
 	vncAddr := flag.String("vnc", envOrDefault("YUKI_VNC_ADDR", "127.0.0.1:5900"), "Xvnc TCP address")
+	cdpURL := flag.String("cdp", envOrDefault("YUKI_CDP_URL", "http://127.0.0.1:9222"), "Chromium CDP base URL")
+	workspaceDir := flag.String("workspace", envOrDefault("YUKI_WORKSPACE_DIR", "/workspace"), "Workspace directory for shell execution")
 	display := flag.String("display", envOrDefault("DISPLAY", ":99"), "X11 display")
 	flag.Parse()
 
 	cfg := DaemonConfig{
 		ListenAddr:   *listenAddr,
 		VncAddr:      *vncAddr,
+		CdpURL:       *cdpURL,
+		WorkspaceDir: *workspaceDir,
 		TrafficToken: os.Getenv("YUKI_TRAFFIC_TOKEN"),
 		Display:      *display,
 	}
@@ -261,7 +469,8 @@ func main() {
 	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
 
 	go func() {
-		log.Printf("yuki sandbox daemon listening on %s (vnc=%s display=%s)", cfg.ListenAddr, cfg.VncAddr, cfg.Display)
+		log.Printf("yuki browser sandbox daemon listening on %s (vnc=%s cdp=%s display=%s workspace=%s)",
+			cfg.ListenAddr, cfg.VncAddr, cfg.CdpURL, cfg.Display, cfg.WorkspaceDir)
 		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("daemon server failed: %v", err)
 		}
