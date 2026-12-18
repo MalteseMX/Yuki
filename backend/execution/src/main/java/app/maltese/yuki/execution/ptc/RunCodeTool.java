@@ -30,13 +30,14 @@ public final class RunCodeTool implements ToolHandler {
 
     private static final ToolSpec SPEC = new ToolSpec(
             TOOL_NAME,
-            "Execute a sandboxed JavaScript program that orchestrates multiple allowed tools via "
-                    + "`tools.<name>(args)` or `callTool(name, args)` and returns a structured result.",
+            "Execute a sandboxed JavaScript program inside an isolated Deno/V8 runtime that orchestrates "
+                    + "multiple allowed tools via `await tools.<name>(args)`, `await callTool(name, args)`, "
+                    + "or parallel `await Promise.all([...])`, and returns a structured result.",
             new JsonObject("""
                     {
                       "type": "object",
                       "properties": {
-                        "code": { "type": "string", "description": "JavaScript snippet to run inside the sandbox" },
+                        "code": { "type": "string", "description": "Async JavaScript body (supports top-level await, Promise.all, and return)." },
                         "timeoutMs": { "type": "integer", "description": "Optional timeout in milliseconds (500..60000)" }
                       },
                       "required": ["code"]

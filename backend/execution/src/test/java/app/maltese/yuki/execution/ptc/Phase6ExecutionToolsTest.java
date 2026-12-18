@@ -47,6 +47,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -62,9 +63,11 @@ class Phase6ExecutionToolsTest {
 
     @Test
     void javaGrpcClientExecutesRealRustJsRuntimeSidecarWithJournalReplayAndOutcomeUnknown() throws Exception {
-        Path binary = Path.of("../../sandbox/js_runtime/target/debug/js_runtime").toAbsolutePath().normalize();
+        Path unixBinary = Path.of("../../sandbox/js_runtime/target/debug/js_runtime").toAbsolutePath().normalize();
+        Path winBinary = Path.of("../../sandbox/js_runtime/target/debug/js_runtime.exe").toAbsolutePath().normalize();
+        Path binary = Files.isExecutable(winBinary) ? winBinary : unixBinary;
         assertThat(Files.isExecutable(binary))
-                .as("Expected compiled Rust js_runtime binary at " + binary)
+                .as("Expected compiled Rust js_runtime binary at " + unixBinary + " or " + winBinary)
                 .isTrue();
 
         Process proc = new ProcessBuilder(binary.toString(), "--addr", "127.0.0.1:0")
@@ -84,6 +87,7 @@ class Phase6ExecutionToolsTest {
             DefaultToolRegistry registry = new DefaultToolRegistry();
 
             AtomicInteger priceCalls = new AtomicInteger();
+            CountDownLatch parallelLatch = new CountDownLatch(2);
             registry.register(new ToolHandler() {
                 @Override
                 public ToolSpec spec() {
@@ -95,6 +99,14 @@ class Phase6ExecutionToolsTest {
                 @Override
                 public ToolResult execute(ToolExecContext context, String argumentsJson) {
                     priceCalls.incrementAndGet();
+                    parallelLatch.countDown();
+                    try {
+                        // Proves Promise.all runs both callbacks concurrently across Deno/V8 + Java virtual threads.
+                        assertThat(parallelLatch.await(3, TimeUnit.SECONDS)).isTrue();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        return ToolResult.failed("interrupted");
+                    }
                     return argumentsJson.contains("BTC")
                             ? ToolResult.ok("{\"price\":100}")
                             : ToolResult.ok("{\"price\":50}");
@@ -118,9 +130,11 @@ class Phase6ExecutionToolsTest {
 
                 String scriptArgs = MAPPER.writeValueAsString(Map.of(
                         "code", """
-                                console.log("running from java");
-                                const a = tools.get_price({ symbol: "BTC" });
-                                const b = tools.get_price({ symbol: "ETH" });
+                                console.log("running deno v8 from java");
+                                const [a, b] = await Promise.all([
+                                  tools.get_price({ symbol: "BTC" }),
+                                  tools.get_price({ symbol: "ETH" }),
+                                ]);
                                 return { sum: a.price + b.price };
                                 """));
 

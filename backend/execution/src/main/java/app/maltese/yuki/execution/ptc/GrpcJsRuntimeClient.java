@@ -20,6 +20,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
@@ -77,6 +79,7 @@ public final class GrpcJsRuntimeClient implements ProgramRuntimeClient, AutoClos
         List<String> logs = Collections.synchronizedList(new ArrayList<>());
         CompletableFuture<ProgramExecutionResult> done = new CompletableFuture<>();
         AtomicReference<StreamObserver<HostMessage>> reqObserverRef = new AtomicReference<>();
+        ExecutorService callbackExecutor = Executors.newVirtualThreadPerTaskExecutor();
 
         StreamObserver<RuntimeMessage> respObserver = new StreamObserver<>() {
             @Override
@@ -84,7 +87,10 @@ public final class GrpcJsRuntimeClient implements ProgramRuntimeClient, AutoClos
                 switch (message.getPayloadCase()) {
                     case LOG_LINE -> logs.add("[" + message.getLogLine().getLevel() + "] "
                             + message.getLogLine().getMessage());
-                    case TOOL_REQUEST -> handleToolRequest(message.getToolRequest());
+                    case TOOL_REQUEST -> {
+                        ToolCallRequest toolReq = message.getToolRequest();
+                        callbackExecutor.submit(() -> handleToolRequest(toolReq));
+                    }
                     case FINISHED -> {
                         ProgramFinished fin = message.getFinished();
                         done.complete(new ProgramExecutionResult(
@@ -170,6 +176,8 @@ public final class GrpcJsRuntimeClient implements ProgramRuntimeClient, AutoClos
             return new ProgramExecutionResult(
                     false, "", "Timed out or interrupted executing PTC program: " + ex.getMessage(),
                     List.copyOf(logs), 0);
+        } finally {
+            callbackExecutor.shutdownNow();
         }
     }
 
