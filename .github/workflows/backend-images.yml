@@ -8,6 +8,7 @@ on:
       - "v*"
     paths:
       - "backend/**"
+      - "infra/postgres/**"
       - "proto/**"
       - "sandbox/js_runtime/**"
       - "sandbox/daemon/**"
@@ -15,6 +16,7 @@ on:
   pull_request:
     paths:
       - "backend/**"
+      - "infra/postgres/**"
       - "proto/**"
       - "sandbox/js_runtime/**"
       - "sandbox/daemon/**"
@@ -82,7 +84,7 @@ jobs:
           if [ "$WORKFLOW_CHANGED" = "true" ]; then
             JAVA=true; JS=true; GW=true; SBX=true
           else
-            echo "$CHANGED" | grep -v '^backend/browser-gateway/' | grep -Eq '^(backend/|proto/|sandbox/js_runtime/)' && JAVA=true || true
+            echo "$CHANGED" | grep -v '^backend/browser-gateway/' | grep -Eq '^(backend/|infra/postgres/|proto/|sandbox/js_runtime/)' && JAVA=true || true
             has_match '^(sandbox/js_runtime/|proto/)' && JS=true || true
             has_match '^backend/browser-gateway/' && GW=true || true
             has_match '^sandbox/daemon/' && SBX=true || true
@@ -217,8 +219,24 @@ jobs:
       - name: Mark js_runtime executable
         run: chmod 0755 sandbox/js_runtime/target/debug/js_runtime
 
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build cached PostgreSQL 17 + pg_bigm test image
+        uses: docker/build-push-action@v6
+        with:
+          context: infra/postgres
+          file: infra/postgres/Dockerfile
+          platforms: linux/amd64
+          load: true
+          tags: yuki-postgres-17-bigm:ci
+          cache-from: type=gha,scope=postgres-bigm
+          cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max,scope=postgres-bigm' || '' }}
+
       - name: Test & package Maven reactor (with parallel build)
         working-directory: backend
+        env:
+          YUKI_TEST_POSTGRES_IMAGE: yuki-postgres-17-bigm:ci
         run: |
           mvn -version
           mvn -B -T 1C install
@@ -237,9 +255,6 @@ jobs:
             cp "$JAR_FILE" "${STAGE_DIR}/yuki-${svc}.jar"
           done
           echo "OWNER=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
-
-      - name: Setup Docker Buildx
-        uses: docker/setup-buildx-action@v3
 
       - name: Log in to GHCR
         if: github.event_name != 'pull_request'

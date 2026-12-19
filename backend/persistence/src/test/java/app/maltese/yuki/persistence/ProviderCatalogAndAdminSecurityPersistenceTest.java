@@ -34,7 +34,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ProviderCatalogAndAdminSecurityPersistenceTest {
 
     @Container
-    static final PostgreSQLContainer<?> PG = new PostgreSQLContainer<>("postgres:17")
+    static final PostgreSQLContainer<?> PG = PostgresTestContainerSupport.newContainer()
             .withDatabaseName("yuki_catalog_security_test")
             .withUsername("yuki")
             .withPassword("yuki");

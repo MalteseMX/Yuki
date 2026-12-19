@@ -46,7 +46,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class AssistantAndContextPersistenceTest {
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17")
+    static final PostgreSQLContainer<?> POSTGRES = PostgresTestContainerSupport.newContainer()
             .withDatabaseName("yuki")
             .withUsername("yuki")
             .withPassword("yukipassword");
@@ -191,6 +191,15 @@ class AssistantAndContextPersistenceTest {
         ContextItem reasoningItem = inserted.get(2);
         ContextItem callItem = inserted.get(3);
         ContextItem outputItem = inserted.get(4);
+
+        // 0. Verify pg_bigm extension & partial GIN index are installed
+        String extName = dsl.fetchOne("SELECT extname FROM pg_extension WHERE extname = 'pg_bigm'")
+                .get(0, String.class);
+        assertThat(extName).isEqualTo("pg_bigm");
+        String indexDef = dsl.fetchOne(
+                "SELECT indexdef FROM pg_indexes WHERE tablename = 'context_items' AND indexname = 'idx_context_items_search_bigm'")
+                .get(0, String.class);
+        assertThat(indexDef).contains("gin_bigm_ops");
 
         // 1. fetchHistory excludes reasoning & system_reminder and paginates with cursor
         ContextHistoryPage page1 = contexts.fetchHistory(

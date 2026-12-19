@@ -79,7 +79,7 @@
   - `item_type (user_message / system_reminder / reasoning / assistant_message / function_call / function_call_output)`
   - `ref_message_id (NULLABLE UUID)`, `core_rev_injected (NULLABLE BIGINT)`
   - `payload (JSONB NOT NULL)`, `search_text (TEXT)`, `token_count (INT)`, `created_at`（写入侧对 `reasoning`、`system_reminder` 与回表工具自身输出强制置空 `search_text`；所有回表与 `context_grep` 查询硬编码过滤 `item_type NOT IN ('reasoning', 'system_reminder')`）
-  - 索引：`(assistant_id, epoch, id ASC)`、`(assistant_id, run_id, id ASC) WHERE run_id IS NOT NULL`、部分 GIN 索引 `idx_context_items_search_trgm ON context_items USING gin (lower(search_text) gin_trgm_ops) WHERE item_type NOT IN ('reasoning', 'system_reminder') AND search_text <> ''`
+  - 索引：`(assistant_id, epoch, id ASC)`、`(assistant_id, run_id, id ASC) WHERE run_id IS NOT NULL`、部分 GIN 索引 `idx_context_items_search_bigm ON context_items USING gin (lower(search_text) gin_bigm_ops) WHERE item_type NOT IN ('reasoning', 'system_reminder') AND search_text <> ''`
 - **`tool_calls`**：
   - `id (UUID PK)`（PTC 场景下为确定性 UUIDv5）
   - `user_id`, `assistant_id`, `run_id (FK)`, `epoch`, `step_no`

@@ -51,7 +51,7 @@ flowchart TB
     Agent -->|"2. 拿锚点分页回表 / 子串正则查工具输出"| HistoryTools["上下文回表工具\ncontext_history_fetch / context_item_read\ncontext_grep"]
 
     GraphTools --> Neo4j[("Neo4j 5.x\n• Entity 节点 + 原生向量/精确索引\n• RELATES_TO 双时态边 (valid_at/invalid_at)\n• Episode 时间线节点 (epoch, item_id 区间)")]
-    HistoryTools --> PG[("PostgreSQL 17\n• context_items (排除 reasoning/system_reminder)\n• 完整保留 user/assistant/function_call/function_call_output\n• 索引: (assistant_id, epoch, id) + (assistant_id, run_id, id) + pg_trgm")]
+    HistoryTools --> PG[("PostgreSQL 17\n• context_items (排除 reasoning/system_reminder)\n• 完整保留 user/assistant/function_call/function_call_output\n• 索引: (assistant_id, epoch, id) + (assistant_id, run_id, id) + pg_bigm")]
     Neo4j -. "返回 (epoch, start_item_id..end_item_id) / source_item_id 锚点" .-> HistoryTools
 ```
 
@@ -91,11 +91,11 @@ flowchart TB
 
 ---
 
-## 6. 零词典分词检索：`pg_trgm` / `pg_bigm` 与跨语种处理
+## 6. 零词典分词检索：`pg_bigm` 与跨语种处理
 
 - **写入侧**：`ContextItemCodec.extractSearchText` 对 `reasoning` 返回 `""`；`AgentLoopEngine` 持久化 `SYSTEM_REMINDER` 及记忆/回表工具输出时 `search_text` 写 `""`。
 - **查询侧**：所有上下文回表与 `context_grep` SQL 硬编码 `AND item_type NOT IN ('reasoning', 'system_reminder')`，完整保留 `user_message`、`assistant_message`、`function_call`、`function_call_output`。
-- **索引**：初期启用标准 `postgres:17` 自带的 `pg_trgm` 部分 GIN 索引（`lower(search_text) gin_trgm_ops WHERE item_type NOT IN ('reasoning', 'system_reminder') AND search_text <> ''`），未来单助手历史达十万级且 2 字 CJK 高频检索时可平滑切换至 `pg_bigm`。
+- **索引**：通过 `infra/postgres/Dockerfile` 在 `postgres:17` 中编译安装 `pg_bigm` 扩展，并建立部分 GIN 索引（`lower(search_text) gin_bigm_ops WHERE item_type NOT IN ('reasoning', 'system_reminder') AND search_text <> ''`），确保 2 字中日韩词（如 `%上海%`）与带符号路径/代码均可直接命中 GIN 索引。
 - **跨语种错配（`上海` ↔ `shanghai` / `cn-sh-01`）三层解法**：Neo4j 多语言向量 kNN + 显式多语言 `aliases`；`context_grep(patterns: string[])` 多词 OR 扩检（PG `BitmapOr`）；`Episode` 区间锚点直接回表。
 
 ---
@@ -105,7 +105,7 @@ flowchart TB
 | 工具名 | 权限 | 核心参数 | 职责 |
 | :--- | :--- | :--- | :--- |
 | `memory_graph_search` | 主助手 + Sub-Agent | `query`, `entityNames?`, `hops(1..3)`, `includeExpired?`, `timeRange?`, `limit` | 查实体、双时态关系与 `Episode` 时间线，返回 `edgeId` 与 PG 锚点 |
-| `memory_graph_upsert` | **仅主助手** | `facts: [{ subject, subjectType, subjectAliases?, subjectIdentifiers?, predicate, object, objectType, objectAliases?, objectIdentifiers?, fact, validAt?, supersedesEdgeIds? }]` | 批量写入/更新实体与事实，自动归一、补拼音别名、软失效旧边、注入 PG 锚点 |
+| `memory_graph_upsert` | **仅主助手** | `facts: [{ subject, subjectType, subjectAliases?, subjectIdentifiers?, predicate, object, objectType, objectAliases?, objectIdentifiers?, fact, validAt?, supersedesEdgeIds? }]` | 批量写入/更新实体与事实，自动归一、软失效旧边、注入 PG 锚点 |
 | `memory_graph_invalidate` | **仅主助手** | `edgeIds?`, `triples?`, `mergeEntities?: { keep, merge[] }`, `reason?` | 显式废弃过期事实（软失效）或合并重复实体 |
 | `memory_record_episode` | **仅主助手** | `title`, `summary`, `mentionedEntities[]` | 记录阶段性话题/里程碑节点，自动绑定 PG 区间并连入 `:NEXT` 链 |
 | `context_history_fetch` | 主助手 + Sub-Agent | `epoch?`, `startItemId?`, `endItemId?`, `cursorId?`, `runId?`, `limit?` | 按锚点区间分页回表 PG `context_items`（过滤黑名单，长工具输出吐预览） |
@@ -119,7 +119,7 @@ flowchart TB
 - **`common`**：移除 `KafkaTopics.MEMORY_INDEX*` / `AGGREGATE_MEMORY_INDEX`、`KafkaConsumerGroups.MEMORY_INDEXER`、`EventType.MEMORY_INDEX_*`。
 - **`domain`**：新增 `MemoryGraphPort`、`GraphEntity`、`GraphEdge`、`GraphEpisode`、`GraphSearchResult` 等图记忆模型及 `ContextRepository` 区间分页/主键点查/多模式 `grep` 方法；移除旧 `EpisodicMemory*` / `EpochSummary*` / `MemorySearchPort` / `SummaryChunker` 端口，以及 `SystemSettings` 中的 `curatorModel` / `curatorReasoningEffort` / `summaryModel` / `summaryReasoningEffort`。
 - **`memory`**：引入 `neo4j-java-driver` 实现 `Neo4jMemoryGraphRepository`；移除 `ElasticsearchMemoryClient`、`HybridMemoryRetriever`、`MarkdownSummaryChunker`、`RrfRanker`。
-- **`migrations` & `persistence`**：新增 `V3__context_retrieval_indexes.sql`（`pg_trgm`、清洗黑名单 `search_text`、新增 `idx_context_items_run_id` 与部分 GIN 索引）与 `V4__drop_legacy_memory_tables.sql`（删除 `episodic_memories`、`epoch_summaries`、`epoch_summary_chunks` 与废弃 `system_settings` 键）并重新生成 jOOQ 代码；在 `JooqContextRepository` 实现白名单区间分页、主键点查与多模式 `grep`。
+- **`migrations` & `persistence`**：在 `V1__init.sql` 启用 `pg_bigm` 扩展（由 `infra/postgres/Dockerfile` 编译安装）并建立 `idx_context_items_run_id` 与部分 GIN 索引 `idx_context_items_search_bigm (lower(search_text) gin_bigm_ops)`；在 `JooqContextRepository` 实现白名单区间分页、主键点查与多模式 `grep`。
 - **`execution`**：在 `MemoryTools` 注册上述 7 个工具（移除旧 `memory_search` / `conversation_detail_search`）；在 `SpawnSubagentTool.FORBIDDEN_TOOLS` 中加入 `memory_graph_upsert`、`memory_graph_invalidate`、`memory_record_episode`。
 - **`agent`**：修复 `ContextItemCodec` 与 `AgentLoopEngine`，停止向 `search_text` 写入 `REASONING`、`SYSTEM_REMINDER` 及回表工具输出；移除 `MemoryCurator`、`EpochSummaryService`。
 - **`worker` & `api` & `infra`**：移除 `MemoryIndexConsumer` 与 `yuki.memory.index` 消费链，装配 Neo4j Driver 与图记忆服务；`docker-compose.yaml` 中将 `elasticsearch` / `elasticsearch-plugins` 替换为 `neo4j:5`，移除 `infra/elasticsearch/` 目录。

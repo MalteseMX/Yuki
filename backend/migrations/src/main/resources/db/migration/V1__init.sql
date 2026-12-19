@@ -2,7 +2,7 @@
 -- Compatible with PostgreSQL 17+. All UUID primary keys are generated explicitly by
 -- application code as RFC 9562 monotonic UUIDv7 (no database-side UUID defaults).
 
-CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE EXTENSION IF NOT EXISTS pg_bigm;
 
 -- =============================================================================
 -- 1. Accounts, Devices, Admin RBAC & Security
@@ -340,8 +340,8 @@ CREATE INDEX idx_context_items_run_id
     ON context_items (assistant_id, run_id, id ASC)
     WHERE run_id IS NOT NULL;
 
-CREATE INDEX idx_context_items_search_trgm
-    ON context_items USING gin (lower(search_text) gin_trgm_ops)
+CREATE INDEX idx_context_items_search_bigm
+    ON context_items USING gin (lower(search_text) gin_bigm_ops)
     WHERE item_type NOT IN ('reasoning', 'system_reminder')
       AND search_text <> '';
 

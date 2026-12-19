@@ -58,7 +58,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class PersistenceRepositoriesIntegrationTest {
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17")
+    static final PostgreSQLContainer<?> POSTGRES = PostgresTestContainerSupport.newContainer()
             .withDatabaseName("yuki")
             .withUsername("yuki")
             .withPassword("yukipassword");

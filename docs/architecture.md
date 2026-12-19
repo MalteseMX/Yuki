@@ -10,7 +10,7 @@ Yuki 是一个可自部署、长期在线的多助手（Multi-Assistant）个人
   - **L0（工作记忆）**：当前 Epoch 的活跃上下文窗口（严格按 `assistant_id` 隔离，80% 同步 Compact）；
   - **L1（Core Memory）**：结构化常驻热记忆章节树，按 `core_memory_rev` 做单向增量 Delta 注入；
   - **L2（Neo4j 5.x 双层时序知识图谱）**：由主助手自主调用 `memory_graph_upsert` / `memory_graph_invalidate` / `memory_record_episode` 写入与维护的 `:Entity` 节点、双时态 `:RELATES_TO` 事实边（`valid_at`/`invalid_at` + PG 锚点）与时间线 `:Episode` 里程碑节点（`:NEXT` / `:MENTIONS`），通过原生 HNSW 多语言向量索引 + 精确/别名/标识符匹配 + 多跳图遍历实现零词典分词检索；
-  - **原始上下文与工具输出回表（PostgreSQL `context_items`）**：严格过滤 `reasoning` 与 `system_reminder`，完整保留 `user_message` / `assistant_message` / `function_call` / `function_call_output`，提供基于 Neo4j 锚点的三级渐进式回表（`context_history_fetch` 区间游标分页、`context_item_read` O(1) 主键分段精读、`context_grep` `pg_trgm` 多模式 OR 子串/正则查找）。
+  - **原始上下文与工具输出回表（PostgreSQL `context_items`）**：严格过滤 `reasoning` 与 `system_reminder`，完整保留 `user_message` / `assistant_message` / `function_call` / `function_call_output`，提供基于 Neo4j 锚点的三级渐进式回表（`context_history_fetch` 区间游标分页、`context_item_read` O(1) 主键分段精读、`context_grep` `pg_bigm` 多模式 OR 子串/正则查找）。
 - **按需派生轻量 Sub-Agent（Ephemeral Worker）**：对外永远只有主 Assistant 与用户交互；当面临重度调研、长文档阅读或可并行子任务时，主 Assistant 可通过内置 `spawn_subagent` 工具基于 Temporal `ChildWorkflow` 派生一次性隔离上下文的子分身（`maxDepth = 1`、只读/受限工具白名单、禁止写长期记忆与调用 `send_message`），干完活仅将精炼结论与产物路径回传主 Assistant，并支持父取消级联中止。
 - **主动唤醒能力**：内置定时日程（`cron` / `once` / `interval`，基于 Temporal Schedules）与每助手多条入站 Webhook（外部系统事件触发助手工作流），支持离屏消息合并（`coalesce_ms`）与移动端离线推送。
 - **沙箱工具与代码编排（PTC）**：支持持久化工作区文件操作、无网无盘 JS 沙箱（`sandbox/js_runtime`，gRPC 双向流 + 幂等 `ProgramJournal`）、个人 MCP 服务与 Tavily 联网检索。
@@ -116,7 +116,7 @@ Yuki 是一个可自部署、长期在线的多助手（Multi-Assistant）个人
         ▼                                          ▼
    [ yuki-api ]                            [ browser-gateway (独立无状态) ]
         │                                          │
-        ├──► PostgreSQL 17 (OLTP + logical WAL + TCC + context_items pg_trgm 零分词回表) └──► Browser Sandbox sandbox/daemon (:6080: RFB + CDP + Shell)
+        ├──► PostgreSQL 17 (OLTP + logical WAL + TCC + context_items pg_bigm 零分词回表) └──► Browser Sandbox sandbox/daemon (:6080: RFB + CDP + Shell)
         │       └──► Debezium Connect (Outbox EventRouter + Heartbeat)
         │               └──► Apache Kafka KRaft (assistant.dispatch / push.outbound)
         ├──► Redis 7 (WS Ticket & Pub/Sub / 限流 / 策略热同步 / Embedding 缓存 / 浏览器 Ticket)

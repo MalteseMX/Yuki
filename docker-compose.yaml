@@ -2,11 +2,16 @@ name: yuki
 
 services:
   postgres:
-    image: postgres:17
+    build:
+      context: ./infra/postgres
+      dockerfile: Dockerfile
+    image: ${POSTGRES_IMAGE:-yuki-postgres:17-bigm}
     container_name: yuki-postgres
     restart: unless-stopped
     command:
       - postgres
+      - -c
+      - shared_preload_libraries=pg_bigm
       - -c
       - wal_level=logical
       - -c

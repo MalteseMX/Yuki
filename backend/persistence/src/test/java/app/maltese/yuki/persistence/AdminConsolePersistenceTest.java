@@ -43,7 +43,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class AdminConsolePersistenceTest {
 
     @Container
-    static final PostgreSQLContainer<?> PG = new PostgreSQLContainer<>("postgres:17")
+    static final PostgreSQLContainer<?> PG = PostgresTestContainerSupport.newContainer()
             .withDatabaseName("yuki_admin_test")
             .withUsername("yuki")
             .withPassword("yuki");
