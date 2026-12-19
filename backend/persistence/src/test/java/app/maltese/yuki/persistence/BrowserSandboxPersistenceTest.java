@@ -4,8 +4,8 @@ import app.maltese.yuki.domain.account.NewUserAccount;
 import app.maltese.yuki.domain.account.UserAccount;
 import app.maltese.yuki.domain.assistant.Assistant;
 import app.maltese.yuki.domain.assistant.NewAssistant;
-import app.maltese.yuki.domain.desktop.DesktopSandbox;
-import app.maltese.yuki.domain.desktop.DesktopStatus;
+import app.maltese.yuki.domain.browser.BrowserSandbox;
+import app.maltese.yuki.domain.browser.BrowserStatus;
 import app.maltese.yuki.domain.shared.JsonObject;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
@@ -27,7 +27,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @Testcontainers
-class DesktopSandboxPersistenceTest {
+class BrowserSandboxPersistenceTest {
 
     @Container
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17")
@@ -64,21 +64,21 @@ class DesktopSandboxPersistenceTest {
     void upsertLifecycleTransitionsAndIdleQueryWorkOnPostgres17() {
         JooqUserAccountRepository users = new JooqUserAccountRepository(dsl);
         JooqAssistantRepository assistants = new JooqAssistantRepository(dsl);
-        JooqDesktopSandboxRepository desktops = new JooqDesktopSandboxRepository(dsl);
+        JooqBrowserSandboxRepository browsers = new JooqBrowserSandboxRepository(dsl);
 
         UserAccount user = users.create(new NewUserAccount(
-                "desktop-owner@example.com", "desktop_owner", "bcrypt-hash", "Desktop Owner", "", JsonObject.EMPTY_OBJECT));
+                "browser-owner@example.com", "browser_owner", "bcrypt-hash", "Browser Owner", "", JsonObject.EMPTY_OBJECT));
         Assistant assistant = assistants.create(new NewAssistant(
-                user.id(), "Yuki Desktop", null, "", "", "", JsonObject.EMPTY_OBJECT, JsonObject.EMPTY_OBJECT));
+                user.id(), "Yuki Browser", null, "", "", "", JsonObject.EMPTY_OBJECT, JsonObject.EMPTY_OBJECT));
 
         Instant started = Instant.now().minusSeconds(1200);
-        DesktopSandbox initial = new DesktopSandbox(
+        BrowserSandbox initial = new BrowserSandbox(
                 UUID.randomUUID(),
                 user.id(),
                 assistant.id(),
                 "sbx-e2b-001",
-                "yuki-desktop-v1",
-                DesktopStatus.RUNNING,
+                "yuki-browser-v1",
+                BrowserStatus.RUNNING,
                 "",
                 "wrapped-dek-v1",
                 "enc-envd-token",
@@ -89,23 +89,23 @@ class DesktopSandboxPersistenceTest {
                 started,
                 started);
 
-        DesktopSandbox saved = desktops.upsert(initial);
+        BrowserSandbox saved = browsers.upsert(initial);
         assertThat(saved.externalId()).isEqualTo("sbx-e2b-001");
-        assertThat(saved.status()).isEqualTo(DesktopStatus.RUNNING);
-        assertThat(desktops.findByAssistantId(user.id(), assistant.id())).isPresent();
+        assertThat(saved.status()).isEqualTo(BrowserStatus.RUNNING);
+        assertThat(browsers.findByAssistantId(user.id(), assistant.id())).isPresent();
 
-        List<DesktopSandbox> idle = desktops.listRunningStartedBefore(Instant.now().minusSeconds(900), 10);
-        assertThat(idle).extracting(DesktopSandbox::assistantId).contains(assistant.id());
+        List<BrowserSandbox> idle = browsers.listRunningStartedBefore(Instant.now().minusSeconds(900), 10);
+        assertThat(idle).extracting(BrowserSandbox::assistantId).contains(assistant.id());
 
         Instant backupAt = Instant.now();
-        DesktopSandbox paused = desktops.updateLifecycle(
-                assistant.id(), DesktopStatus.PAUSED, "", null, backupAt, backupAt).orElseThrow();
-        assertThat(paused.status()).isEqualTo(DesktopStatus.PAUSED);
+        BrowserSandbox paused = browsers.updateLifecycle(
+                assistant.id(), BrowserStatus.PAUSED, "", null, backupAt, backupAt).orElseThrow();
+        assertThat(paused.status()).isEqualTo(BrowserStatus.PAUSED);
         assertThat(paused.pausedAt()).isNotNull();
         assertThat(paused.lastBackupAt()).isNotNull();
 
-        assertThat(desktops.listRunningStartedBefore(Instant.now(), 10))
-                .extracting(DesktopSandbox::assistantId)
+        assertThat(browsers.listRunningStartedBefore(Instant.now(), 10))
+                .extracting(BrowserSandbox::assistantId)
                 .doesNotContain(assistant.id());
     }
 }

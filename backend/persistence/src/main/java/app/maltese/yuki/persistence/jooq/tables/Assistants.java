@@ -10,6 +10,7 @@ import app.maltese.yuki.persistence.jooq.Public;
 import app.maltese.yuki.persistence.jooq.tables.AgentRuns.AgentRunsPath;
 import app.maltese.yuki.persistence.jooq.tables.AssistantSchedules.AssistantSchedulesPath;
 import app.maltese.yuki.persistence.jooq.tables.AssistantWebhooks.AssistantWebhooksPath;
+import app.maltese.yuki.persistence.jooq.tables.BrowserSandboxes.BrowserSandboxesPath;
 import app.maltese.yuki.persistence.jooq.tables.ContextCheckpoints.ContextCheckpointsPath;
 import app.maltese.yuki.persistence.jooq.tables.ContextItems.ContextItemsPath;
 import app.maltese.yuki.persistence.jooq.tables.CoreMemoryEntries.CoreMemoryEntriesPath;
@@ -17,7 +18,6 @@ import app.maltese.yuki.persistence.jooq.tables.CoreMemoryRevisions.CoreMemoryRe
 import app.maltese.yuki.persistence.jooq.tables.CoreMemorySections.CoreMemorySectionsPath;
 import app.maltese.yuki.persistence.jooq.tables.CreditLedger.CreditLedgerPath;
 import app.maltese.yuki.persistence.jooq.tables.CreditReservations.CreditReservationsPath;
-import app.maltese.yuki.persistence.jooq.tables.DesktopSandboxes.DesktopSandboxesPath;
 import app.maltese.yuki.persistence.jooq.tables.Messages.MessagesPath;
 import app.maltese.yuki.persistence.jooq.tables.ToolApprovals.ToolApprovalsPath;
 import app.maltese.yuki.persistence.jooq.tables.ToolCalls.ToolCallsPath;
@@ -312,6 +312,19 @@ public class Assistants extends TableImpl<AssistantsRecord> {
         return _assistantWebhooks;
     }
 
+    private transient BrowserSandboxesPath _browserSandboxes;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.browser_sandboxes</code> table
+     */
+    public BrowserSandboxesPath browserSandboxes() {
+        if (_browserSandboxes == null)
+            _browserSandboxes = new BrowserSandboxesPath(this, null, Keys.BROWSER_SANDBOXES__BROWSER_SANDBOXES_ASSISTANT_ID_FKEY.getInverseKey());
+
+        return _browserSandboxes;
+    }
+
     private transient ContextCheckpointsPath _contextCheckpoints;
 
     /**
@@ -401,19 +414,6 @@ public class Assistants extends TableImpl<AssistantsRecord> {
             _creditReservations = new CreditReservationsPath(this, null, Keys.CREDIT_RESERVATIONS__CREDIT_RESERVATIONS_ASSISTANT_ID_FKEY.getInverseKey());
 
         return _creditReservations;
-    }
-
-    private transient DesktopSandboxesPath _desktopSandboxes;
-
-    /**
-     * Get the implicit to-many join path to the
-     * <code>public.desktop_sandboxes</code> table
-     */
-    public DesktopSandboxesPath desktopSandboxes() {
-        if (_desktopSandboxes == null)
-            _desktopSandboxes = new DesktopSandboxesPath(this, null, Keys.DESKTOP_SANDBOXES__DESKTOP_SANDBOXES_ASSISTANT_ID_FKEY.getInverseKey());
-
-        return _desktopSandboxes;
     }
 
     private transient MessagesPath _messages;

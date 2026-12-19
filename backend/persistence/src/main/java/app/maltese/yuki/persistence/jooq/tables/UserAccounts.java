@@ -13,13 +13,13 @@ import app.maltese.yuki.persistence.jooq.tables.AssistantWebhooks.AssistantWebho
 import app.maltese.yuki.persistence.jooq.tables.Assistants.AssistantsPath;
 import app.maltese.yuki.persistence.jooq.tables.AuditEvents.AuditEventsPath;
 import app.maltese.yuki.persistence.jooq.tables.AuthVerificationCodes.AuthVerificationCodesPath;
+import app.maltese.yuki.persistence.jooq.tables.BrowserSandboxes.BrowserSandboxesPath;
 import app.maltese.yuki.persistence.jooq.tables.ContextCheckpoints.ContextCheckpointsPath;
 import app.maltese.yuki.persistence.jooq.tables.ContextItems.ContextItemsPath;
 import app.maltese.yuki.persistence.jooq.tables.CoreMemoryEntries.CoreMemoryEntriesPath;
 import app.maltese.yuki.persistence.jooq.tables.CoreMemoryRevisions.CoreMemoryRevisionsPath;
 import app.maltese.yuki.persistence.jooq.tables.CoreMemorySections.CoreMemorySectionsPath;
 import app.maltese.yuki.persistence.jooq.tables.CreditAccounts.CreditAccountsPath;
-import app.maltese.yuki.persistence.jooq.tables.DesktopSandboxes.DesktopSandboxesPath;
 import app.maltese.yuki.persistence.jooq.tables.McpServers.McpServersPath;
 import app.maltese.yuki.persistence.jooq.tables.MediaAssets.MediaAssetsPath;
 import app.maltese.yuki.persistence.jooq.tables.Messages.MessagesPath;
@@ -320,6 +320,19 @@ public class UserAccounts extends TableImpl<UserAccountsRecord> {
         return _authVerificationCodes;
     }
 
+    private transient BrowserSandboxesPath _browserSandboxes;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.browser_sandboxes</code> table
+     */
+    public BrowserSandboxesPath browserSandboxes() {
+        if (_browserSandboxes == null)
+            _browserSandboxes = new BrowserSandboxesPath(this, null, Keys.BROWSER_SANDBOXES__BROWSER_SANDBOXES_USER_ID_FKEY.getInverseKey());
+
+        return _browserSandboxes;
+    }
+
     private transient ContextCheckpointsPath _contextCheckpoints;
 
     /**
@@ -396,19 +409,6 @@ public class UserAccounts extends TableImpl<UserAccountsRecord> {
             _creditAccounts = new CreditAccountsPath(this, null, Keys.CREDIT_ACCOUNTS__CREDIT_ACCOUNTS_USER_ID_FKEY.getInverseKey());
 
         return _creditAccounts;
-    }
-
-    private transient DesktopSandboxesPath _desktopSandboxes;
-
-    /**
-     * Get the implicit to-many join path to the
-     * <code>public.desktop_sandboxes</code> table
-     */
-    public DesktopSandboxesPath desktopSandboxes() {
-        if (_desktopSandboxes == null)
-            _desktopSandboxes = new DesktopSandboxesPath(this, null, Keys.DESKTOP_SANDBOXES__DESKTOP_SANDBOXES_USER_ID_FKEY.getInverseKey());
-
-        return _desktopSandboxes;
     }
 
     private transient McpServersPath _mcpServers;

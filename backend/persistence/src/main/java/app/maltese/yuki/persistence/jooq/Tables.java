@@ -15,6 +15,7 @@ import app.maltese.yuki.persistence.jooq.tables.AssistantWebhooks;
 import app.maltese.yuki.persistence.jooq.tables.Assistants;
 import app.maltese.yuki.persistence.jooq.tables.AuditEvents;
 import app.maltese.yuki.persistence.jooq.tables.AuthVerificationCodes;
+import app.maltese.yuki.persistence.jooq.tables.BrowserSandboxes;
 import app.maltese.yuki.persistence.jooq.tables.ContextCheckpoints;
 import app.maltese.yuki.persistence.jooq.tables.ContextItems;
 import app.maltese.yuki.persistence.jooq.tables.CoreMemoryEntries;
@@ -24,7 +25,6 @@ import app.maltese.yuki.persistence.jooq.tables.CreditAccounts;
 import app.maltese.yuki.persistence.jooq.tables.CreditLedger;
 import app.maltese.yuki.persistence.jooq.tables.CreditReservations;
 import app.maltese.yuki.persistence.jooq.tables.DebeziumHeartbeat;
-import app.maltese.yuki.persistence.jooq.tables.DesktopSandboxes;
 import app.maltese.yuki.persistence.jooq.tables.McpServers;
 import app.maltese.yuki.persistence.jooq.tables.MediaAssets;
 import app.maltese.yuki.persistence.jooq.tables.Messages;
@@ -106,6 +106,11 @@ public class Tables {
     public static final AuthVerificationCodes AUTH_VERIFICATION_CODES = AuthVerificationCodes.AUTH_VERIFICATION_CODES;
 
     /**
+     * The table <code>public.browser_sandboxes</code>.
+     */
+    public static final BrowserSandboxes BROWSER_SANDBOXES = BrowserSandboxes.BROWSER_SANDBOXES;
+
+    /**
      * The table <code>public.context_checkpoints</code>.
      */
     public static final ContextCheckpoints CONTEXT_CHECKPOINTS = ContextCheckpoints.CONTEXT_CHECKPOINTS;
@@ -149,11 +154,6 @@ public class Tables {
      * The table <code>public.debezium_heartbeat</code>.
      */
     public static final DebeziumHeartbeat DEBEZIUM_HEARTBEAT = DebeziumHeartbeat.DEBEZIUM_HEARTBEAT;
-
-    /**
-     * The table <code>public.desktop_sandboxes</code>.
-     */
-    public static final DesktopSandboxes DESKTOP_SANDBOXES = DesktopSandboxes.DESKTOP_SANDBOXES;
 
     /**
      * The table <code>public.mcp_servers</code>.
