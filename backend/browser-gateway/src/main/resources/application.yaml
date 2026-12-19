@@ -1,9 +1,9 @@
 server:
-  port: ${YUKI_DESKTOP_GATEWAY_PORT:8085}
+  port: ${YUKI_BROWSER_GATEWAY_PORT:8085}
 
 spring:
   application:
-    name: yuki-desktop-gateway
+    name: yuki-browser-gateway
   data:
     redis:
       host: ${REDIS_HOST:localhost}
@@ -12,9 +12,9 @@ spring:
 
 yuki:
   env: ${YUKI_APP_ENV:development}
-  desktop-gateway:
+  browser-gateway:
     redis-evict:
-      enabled: ${YUKI_DESKTOP_GATEWAY_REDIS_EVICT_ENABLED:true}
+      enabled: ${YUKI_BROWSER_GATEWAY_REDIS_EVICT_ENABLED:true}
 
 management:
   endpoints:

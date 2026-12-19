@@ -1,4 +1,4 @@
-package app.maltese.yuki.desktopgateway;
+package app.maltese.yuki.browsergateway;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -12,11 +12,9 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.data.redis.connection.DefaultMessage;
 
 import java.io.BufferedInputStream;
-import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.ServerSocket;
@@ -47,16 +45,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest(
-        classes = {YukiDesktopGatewayApplication.class, DesktopGatewayRelayTest.TestConfig.class},
+        classes = {YukiBrowserGatewayApplication.class, BrowserGatewayRelayTest.TestConfig.class},
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
-                "yuki.desktop-gateway.redis-evict.enabled=false"
+                "yuki.browser-gateway.redis-evict.enabled=false"
         }
 )
-class DesktopGatewayRelayTest {
+class BrowserGatewayRelayTest {
 
     private static final String EXPECTED_TOKEN = "sandbox-secret-token";
-    private static final Map<String, ResolvedDesktopTicket> TICKETS = new ConcurrentHashMap<>();
+    private static final Map<String, ResolvedBrowserTicket> TICKETS = new ConcurrentHashMap<>();
     private static final AtomicReference<String> LAST_UPSTREAM_AUTH = new AtomicReference<>("");
 
     private static ServerSocket upstreamServer;
@@ -66,16 +64,16 @@ class DesktopGatewayRelayTest {
     private int port;
 
     @Autowired
-    private DesktopSessionRegistry sessionRegistry;
+    private BrowserSessionRegistry sessionRegistry;
 
     @Autowired
-    private DesktopEvictSubscriber evictSubscriber;
+    private BrowserEvictSubscriber evictSubscriber;
 
     @TestConfiguration
     static class TestConfig {
         @Bean
         @Primary
-        DesktopTicketLookup testTicketLookup() {
+        BrowserTicketLookup testTicketLookup() {
             return token -> Optional.ofNullable(token == null ? null : TICKETS.get(token));
         }
     }
@@ -127,14 +125,14 @@ class DesktopGatewayRelayTest {
                         return null;
                     }
                 }).get(5, TimeUnit.SECONDS);
-        assertEquals(DesktopRelayWebSocketHandler.INVALID_TICKET_CLOSE_CODE, badCloseCode.get(5, TimeUnit.SECONDS));
+        assertEquals(BrowserRelayWebSocketHandler.INVALID_TICKET_CLOSE_CODE, badCloseCode.get(5, TimeUnit.SECONDS));
 
         // 3. Register valid ticket pointing to local mock sandbox daemon
         UUID userId = UUID.randomUUID();
         UUID assistantId = UUID.randomUUID();
         UUID sandboxId = UUID.randomUUID();
         String ticketToken = "valid-ticket-" + UUID.randomUUID();
-        TICKETS.put(ticketToken, new ResolvedDesktopTicket(
+        TICKETS.put(ticketToken, new ResolvedBrowserTicket(
                 ticketToken,
                 userId,
                 assistantId,
@@ -194,13 +192,13 @@ class DesktopGatewayRelayTest {
         assertEquals(2, sessionRegistry.activeSessionCount());
 
         // 6. Trigger eviction via Redis Pub/Sub subscriber and confirm instant disconnect (code 4001)
-        String evictJson = "{\"userId\":\"" + userId + "\",\"assistantId\":\"" + assistantId + "\",\"reason\":\"desktop_paused\"}";
+        String evictJson = "{\"userId\":\"" + userId + "\",\"assistantId\":\"" + assistantId + "\",\"reason\":\"browser_paused\"}";
         evictSubscriber.onMessage(new DefaultMessage(
-                "yuki:dev:desktop:evict".getBytes(StandardCharsets.UTF_8),
+                "yuki:dev:browser:evict".getBytes(StandardCharsets.UTF_8),
                 evictJson.getBytes(StandardCharsets.UTF_8)), null);
 
-        assertEquals(DesktopSessionRegistry.EVICT_CLOSE_CODE, rfbClosedCode.get(5, TimeUnit.SECONDS));
-        assertEquals(DesktopSessionRegistry.EVICT_CLOSE_CODE, controlClosedCode.get(5, TimeUnit.SECONDS));
+        assertEquals(BrowserSessionRegistry.EVICT_CLOSE_CODE, rfbClosedCode.get(5, TimeUnit.SECONDS));
+        assertEquals(BrowserSessionRegistry.EVICT_CLOSE_CODE, controlClosedCode.get(5, TimeUnit.SECONDS));
         assertEquals(0, sessionRegistry.activeSessionCount());
     }
 

@@ -1,4 +1,4 @@
-package app.maltese.yuki.desktopgateway;
+package app.maltese.yuki.browsergateway;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,10 +24,10 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Stateless WebSocket relay bridging client connections ({@code /ws/rfb?ticket=...} or
- * {@code /ws/control?ticket=...}) to the sandbox daemon ({@code :6080}) with
+ * {@code /ws/control?ticket=...}) to the browser sandbox daemon ({@code :6080}) with
  * {@code X-Yuki-Sandbox-Token} authentication.
  */
-public final class DesktopRelayWebSocketHandler extends AbstractWebSocketHandler {
+public final class BrowserRelayWebSocketHandler extends AbstractWebSocketHandler {
 
     public enum Mode {
         RFB("/ws/rfb"),
@@ -47,22 +47,22 @@ public final class DesktopRelayWebSocketHandler extends AbstractWebSocketHandler
     public static final int INVALID_TICKET_CLOSE_CODE = 4401;
     public static final int UPSTREAM_ERROR_CLOSE_CODE = 4502;
 
-    private static final Logger log = LoggerFactory.getLogger(DesktopRelayWebSocketHandler.class);
-    private static final String ATTR_UPSTREAM = "yuki.desktop.upstream";
-    private static final String ATTR_WRITE_LOCK = "yuki.desktop.writeLock";
+    private static final Logger log = LoggerFactory.getLogger(BrowserRelayWebSocketHandler.class);
+    private static final String ATTR_UPSTREAM = "yuki.browser.upstream";
+    private static final String ATTR_WRITE_LOCK = "yuki.browser.writeLock";
     private static final int SEND_TIME_LIMIT_MS = 15_000;
     private static final int SEND_BUFFER_LIMIT_BYTES = 4 * 1024 * 1024;
     private static final long UPSTREAM_CONNECT_TIMEOUT_SEC = 10;
 
     private final Mode mode;
-    private final DesktopTicketLookup ticketLookup;
-    private final DesktopSessionRegistry registry;
+    private final BrowserTicketLookup ticketLookup;
+    private final BrowserSessionRegistry registry;
     private final HttpClient httpClient;
 
-    public DesktopRelayWebSocketHandler(
+    public BrowserRelayWebSocketHandler(
             Mode mode,
-            DesktopTicketLookup ticketLookup,
-            DesktopSessionRegistry registry,
+            BrowserTicketLookup ticketLookup,
+            BrowserSessionRegistry registry,
             HttpClient httpClient) {
         this.mode = Objects.requireNonNull(mode, "mode");
         this.ticketLookup = Objects.requireNonNull(ticketLookup, "ticketLookup");
@@ -73,13 +73,13 @@ public final class DesktopRelayWebSocketHandler extends AbstractWebSocketHandler
     @Override
     public void afterConnectionEstablished(WebSocketSession rawSession) throws Exception {
         String ticketToken = extractTicket(rawSession.getUri());
-        Optional<ResolvedDesktopTicket> resolvedOpt = ticketLookup.resolve(ticketToken);
+        Optional<ResolvedBrowserTicket> resolvedOpt = ticketLookup.resolve(ticketToken);
         if (resolvedOpt.isEmpty()) {
             rawSession.close(new CloseStatus(INVALID_TICKET_CLOSE_CODE, "invalid_or_expired_ticket"));
             return;
         }
 
-        ResolvedDesktopTicket ticket = resolvedOpt.get();
+        ResolvedBrowserTicket ticket = resolvedOpt.get();
         WebSocketSession downstream = new ConcurrentWebSocketSessionDecorator(
                 rawSession, SEND_TIME_LIMIT_MS, SEND_BUFFER_LIMIT_BYTES);
         URI upstreamUri = ticket.toUpstreamWsUri(mode.upstreamPath());
@@ -94,7 +94,7 @@ public final class DesktopRelayWebSocketHandler extends AbstractWebSocketHandler
                     .buildAsync(upstreamUri, listener)
                     .get(UPSTREAM_CONNECT_TIMEOUT_SEC + 2, TimeUnit.SECONDS);
         } catch (Exception ex) {
-            log.warn("Failed to connect upstream desktop daemon uri={} assistant={} mode={}: {}",
+            log.warn("Failed to connect upstream browser daemon uri={} assistant={} mode={}: {}",
                     upstreamUri, ticket.assistantId(), mode, ex.getMessage());
             rawSession.close(new CloseStatus(UPSTREAM_ERROR_CLOSE_CODE, "upstream_unreachable"));
             return;
@@ -102,14 +102,14 @@ public final class DesktopRelayWebSocketHandler extends AbstractWebSocketHandler
 
         rawSession.getAttributes().put(ATTR_UPSTREAM, upstream);
         rawSession.getAttributes().put(ATTR_WRITE_LOCK, new Object());
-        registry.register(new DesktopSessionRegistry.ActiveRelaySession(
+        registry.register(new BrowserSessionRegistry.ActiveRelaySession(
                 rawSession.getId(),
                 ticket.userId(),
                 ticket.assistantId(),
                 mode.name(),
                 downstream,
                 upstream));
-        log.debug("Connected desktop relay session={} assistant={} mode={} upstream={}",
+        log.debug("Connected browser relay session={} assistant={} mode={} upstream={}",
                 rawSession.getId(), ticket.assistantId(), mode, upstreamUri);
     }
 
@@ -142,7 +142,7 @@ public final class DesktopRelayWebSocketHandler extends AbstractWebSocketHandler
 
     @Override
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
-        DesktopSessionRegistry.ActiveRelaySession active = registry.unregister(session.getId());
+        BrowserSessionRegistry.ActiveRelaySession active = registry.unregister(session.getId());
         if (active != null) {
             active.closeQuietly(status == null ? CloseStatus.NORMAL : status);
         } else {
@@ -159,7 +159,7 @@ public final class DesktopRelayWebSocketHandler extends AbstractWebSocketHandler
 
     @Override
     public void handleTransportError(WebSocketSession session, Throwable exception) {
-        log.debug("Downstream desktop WS transport error session={}: {}", session.getId(), exception.getMessage());
+        log.debug("Downstream browser WS transport error session={}: {}", session.getId(), exception.getMessage());
         afterConnectionClosed(session, CloseStatus.SERVER_ERROR);
     }
 
@@ -222,7 +222,7 @@ public final class DesktopRelayWebSocketHandler extends AbstractWebSocketHandler
 
         @Override
         public void onError(WebSocket webSocket, Throwable error) {
-            log.debug("Upstream desktop WS error session={}: {}", sessionId, error.getMessage());
+            log.debug("Upstream browser WS error session={}: {}", sessionId, error.getMessage());
             registry.unregister(sessionId);
             closeDownstreamQuietly(new CloseStatus(UPSTREAM_ERROR_CLOSE_CODE, "upstream_error"));
         }

@@ -1,4 +1,4 @@
-package app.maltese.yuki.desktopgateway;
+package app.maltese.yuki.browsergateway;
 
 import app.maltese.yuki.common.redis.RedisKeys;
 import org.slf4j.Logger;
@@ -13,30 +13,30 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Resolves short-lived viewer tickets directly from Redis Hash {@code yuki:{env}:desktop:ticket:{token}}.
+ * Resolves short-lived browser viewer tickets directly from Redis Hash {@code yuki:{env}:browser:ticket:{token}}.
  */
-public final class RedisDesktopTicketLookup implements DesktopTicketLookup {
+public final class RedisBrowserTicketLookup implements BrowserTicketLookup {
 
-    private static final Logger log = LoggerFactory.getLogger(RedisDesktopTicketLookup.class);
+    private static final Logger log = LoggerFactory.getLogger(RedisBrowserTicketLookup.class);
 
     private final StringRedisTemplate redis;
     private final RedisKeys keys;
     private final Clock clock;
 
-    public RedisDesktopTicketLookup(StringRedisTemplate redis, RedisKeys keys, Clock clock) {
+    public RedisBrowserTicketLookup(StringRedisTemplate redis, RedisKeys keys, Clock clock) {
         this.redis = Objects.requireNonNull(redis, "redis");
         this.keys = Objects.requireNonNull(keys, "keys");
         this.clock = clock == null ? Clock.systemUTC() : clock;
     }
 
     @Override
-    public Optional<ResolvedDesktopTicket> resolve(String token) {
+    public Optional<ResolvedBrowserTicket> resolve(String token) {
         if (token == null || token.isBlank()) {
             return Optional.empty();
         }
         String key;
         try {
-            key = keys.desktopTicket(token);
+            key = keys.browserTicket(token);
         } catch (IllegalArgumentException ex) {
             return Optional.empty();
         }
@@ -57,7 +57,7 @@ public final class RedisDesktopTicketLookup implements DesktopTicketLookup {
             if (upstreamBaseUrl.isBlank() || trafficToken.isBlank()) {
                 return Optional.empty();
             }
-            ResolvedDesktopTicket ticket = new ResolvedDesktopTicket(
+            ResolvedBrowserTicket ticket = new ResolvedBrowserTicket(
                     token.trim(),
                     userId,
                     assistantId,
@@ -71,7 +71,7 @@ public final class RedisDesktopTicketLookup implements DesktopTicketLookup {
             }
             return Optional.of(ticket);
         } catch (RuntimeException ex) {
-            log.warn("Malformed desktop ticket hash for key {}: {}", key, ex.getMessage());
+            log.warn("Malformed browser ticket hash for key {}: {}", key, ex.getMessage());
             return Optional.empty();
         }
     }

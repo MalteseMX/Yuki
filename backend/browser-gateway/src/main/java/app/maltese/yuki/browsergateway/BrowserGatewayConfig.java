@@ -1,4 +1,4 @@
-package app.maltese.yuki.desktopgateway;
+package app.maltese.yuki.browsergateway;
 
 import app.maltese.yuki.common.redis.RedisKeys;
 import org.springframework.beans.factory.annotation.Value;
@@ -22,60 +22,60 @@ import java.time.Duration;
 
 @Configuration
 @EnableWebSocket
-public class DesktopGatewayConfig {
+public class BrowserGatewayConfig {
 
     @Bean
-    public Clock desktopGatewayClock() {
+    public Clock browserGatewayClock() {
         return Clock.systemUTC();
     }
 
     @Bean
-    public RedisKeys desktopGatewayRedisKeys(@Value("${yuki.env:development}") String env) {
+    public RedisKeys browserGatewayRedisKeys(@Value("${yuki.env:development}") String env) {
         return RedisKeys.of(env);
     }
 
     @Bean
-    public DesktopSessionRegistry desktopSessionRegistry() {
-        return new DesktopSessionRegistry();
+    public BrowserSessionRegistry browserSessionRegistry() {
+        return new BrowserSessionRegistry();
     }
 
     @Bean
-    public HttpClient desktopUpstreamHttpClient() {
+    public HttpClient browserUpstreamHttpClient() {
         return HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(10))
                 .build();
     }
 
     @Bean
-    @ConditionalOnMissingBean(DesktopTicketLookup.class)
-    public DesktopTicketLookup desktopTicketLookup(
+    @ConditionalOnMissingBean(BrowserTicketLookup.class)
+    public BrowserTicketLookup browserTicketLookup(
             StringRedisTemplate redis,
             RedisKeys keys,
             Clock clock) {
-        return new RedisDesktopTicketLookup(redis, keys, clock);
+        return new RedisBrowserTicketLookup(redis, keys, clock);
     }
 
     @Bean
-    public DesktopEvictSubscriber desktopEvictSubscriber(
-            DesktopSessionRegistry registry,
+    public BrowserEvictSubscriber browserEvictSubscriber(
+            BrowserSessionRegistry registry,
             ObjectMapper objectMapper) {
-        return new DesktopEvictSubscriber(registry, objectMapper);
+        return new BrowserEvictSubscriber(registry, objectMapper);
     }
 
     @Bean
-    @ConditionalOnProperty(name = "yuki.desktop-gateway.redis-evict.enabled", havingValue = "true", matchIfMissing = true)
-    public RedisMessageListenerContainer desktopEvictListenerContainer(
+    @ConditionalOnProperty(name = "yuki.browser-gateway.redis-evict.enabled", havingValue = "true", matchIfMissing = true)
+    public RedisMessageListenerContainer browserEvictListenerContainer(
             RedisConnectionFactory connectionFactory,
             RedisKeys keys,
-            DesktopEvictSubscriber subscriber) {
+            BrowserEvictSubscriber subscriber) {
         RedisMessageListenerContainer container = new RedisMessageListenerContainer();
         container.setConnectionFactory(connectionFactory);
-        container.addMessageListener(subscriber, ChannelTopic.of(keys.desktopEvictChannel()));
+        container.addMessageListener(subscriber, ChannelTopic.of(keys.browserEvictChannel()));
         return container;
     }
 
     @Bean
-    public ServletServerContainerFactoryBean desktopWebSocketContainer() {
+    public ServletServerContainerFactoryBean browserWebSocketContainer() {
         ServletServerContainerFactoryBean container = new ServletServerContainerFactoryBean();
         container.setMaxBinaryMessageBufferSize(4 * 1024 * 1024);
         container.setMaxTextMessageBufferSize(512 * 1024);
@@ -84,14 +84,14 @@ public class DesktopGatewayConfig {
     }
 
     @Bean
-    public WebSocketConfigurer desktopWebSocketConfigurer(
-            DesktopTicketLookup ticketLookup,
-            DesktopSessionRegistry registry,
+    public WebSocketConfigurer browserWebSocketConfigurer(
+            BrowserTicketLookup ticketLookup,
+            BrowserSessionRegistry registry,
             HttpClient httpClient) {
-        DesktopRelayWebSocketHandler rfbHandler = new DesktopRelayWebSocketHandler(
-                DesktopRelayWebSocketHandler.Mode.RFB, ticketLookup, registry, httpClient);
-        DesktopRelayWebSocketHandler controlHandler = new DesktopRelayWebSocketHandler(
-                DesktopRelayWebSocketHandler.Mode.CONTROL, ticketLookup, registry, httpClient);
+        BrowserRelayWebSocketHandler rfbHandler = new BrowserRelayWebSocketHandler(
+                BrowserRelayWebSocketHandler.Mode.RFB, ticketLookup, registry, httpClient);
+        BrowserRelayWebSocketHandler controlHandler = new BrowserRelayWebSocketHandler(
+                BrowserRelayWebSocketHandler.Mode.CONTROL, ticketLookup, registry, httpClient);
         return (WebSocketHandlerRegistry handlers) -> {
             handlers.addHandler(rfbHandler, "/ws/rfb").setAllowedOriginPatterns("*");
             handlers.addHandler(controlHandler, "/ws/control").setAllowedOriginPatterns("*");

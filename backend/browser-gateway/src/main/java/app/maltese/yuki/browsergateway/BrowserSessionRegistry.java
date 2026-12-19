@@ -1,4 +1,4 @@
-package app.maltese.yuki.desktopgateway;
+package app.maltese.yuki.browsergateway;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -15,11 +15,11 @@ import java.util.concurrent.atomic.AtomicInteger;
  * Tracks live client-to-sandbox WebSocket relay pairs on this stateless gateway node
  * so Redis Pub/Sub eviction events can disconnect every RFB/Control socket for an assistant immediately.
  */
-public final class DesktopSessionRegistry {
+public final class BrowserSessionRegistry {
 
     public static final int EVICT_CLOSE_CODE = 4001;
 
-    private static final Logger log = LoggerFactory.getLogger(DesktopSessionRegistry.class);
+    private static final Logger log = LoggerFactory.getLogger(BrowserSessionRegistry.class);
 
     public record ActiveRelaySession(
             String sessionId,
@@ -81,7 +81,7 @@ public final class DesktopSessionRegistry {
         if (ids == null || ids.isEmpty()) {
             return 0;
         }
-        String safeReason = (reason == null || reason.isBlank()) ? "desktop_evicted" : reason.trim();
+        String safeReason = (reason == null || reason.isBlank()) ? "browser_evicted" : reason.trim();
         if (safeReason.length() > 100) {
             safeReason = safeReason.substring(0, 100);
         }
@@ -95,7 +95,7 @@ public final class DesktopSessionRegistry {
             }
         }
         if (closed.get() > 0) {
-            log.info("Evicted {} desktop WebSocket relay session(s) for assistant={} reason={}",
+            log.info("Evicted {} browser WebSocket relay session(s) for assistant={} reason={}",
                     closed.get(), assistantId, safeReason);
         }
         return closed.get();

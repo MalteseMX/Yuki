@@ -1,4 +1,4 @@
-package app.maltese.yuki.desktopgateway;
+package app.maltese.yuki.browsergateway;
 
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -8,9 +8,9 @@ import java.util.Map;
 @RestController
 public final class GatewayHealthController {
 
-    private final DesktopSessionRegistry registry;
+    private final BrowserSessionRegistry registry;
 
-    public GatewayHealthController(DesktopSessionRegistry registry) {
+    public GatewayHealthController(BrowserSessionRegistry registry) {
         this.registry = registry;
     }
 

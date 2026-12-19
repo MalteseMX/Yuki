@@ -1,4 +1,4 @@
-package app.maltese.yuki.desktopgateway;
+package app.maltese.yuki.browsergateway;
 
 import java.net.URI;
 import java.time.Instant;
@@ -6,9 +6,9 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Validated desktop viewer ticket resolved from Redis Hash {@code yuki:{env}:desktop:ticket:{token}}.
+ * Validated browser viewer ticket resolved from Redis Hash {@code yuki:{env}:browser:ticket:{token}}.
  */
-public record ResolvedDesktopTicket(
+public record ResolvedBrowserTicket(
         String token,
         UUID userId,
         UUID assistantId,
@@ -18,7 +18,7 @@ public record ResolvedDesktopTicket(
         String trafficToken,
         Instant expiresAt
 ) {
-    public ResolvedDesktopTicket {
+    public ResolvedBrowserTicket {
         Objects.requireNonNull(token, "token");
         Objects.requireNonNull(userId, "userId");
         Objects.requireNonNull(assistantId, "assistantId");

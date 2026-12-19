@@ -9,10 +9,10 @@
         <version>1.0-SNAPSHOT</version>
     </parent>
 
-    <artifactId>yuki-desktop-gateway</artifactId>
+    <artifactId>yuki-browser-gateway</artifactId>
 
     <!--
-      Stateless Phase 8 cloud desktop hot-path WebSocket gateway.
+      Stateless browser sandbox hot-path WebSocket gateway.
       Intentionally has ZERO database / JDBC / jOOQ / persistence / domain dependencies:
       only depends on yuki-common (Redis key conventions) and Redis 7 for ticket validation
       and Pub/Sub eviction.

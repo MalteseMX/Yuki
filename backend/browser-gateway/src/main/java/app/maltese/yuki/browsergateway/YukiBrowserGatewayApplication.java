@@ -1,12 +1,12 @@
-package app.maltese.yuki.desktopgateway;
+package app.maltese.yuki.browsergateway;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 @SpringBootApplication
-public class YukiDesktopGatewayApplication {
+public class YukiBrowserGatewayApplication {
 
     public static void main(String[] args) {
-        SpringApplication.run(YukiDesktopGatewayApplication.class, args);
+        SpringApplication.run(YukiBrowserGatewayApplication.class, args);
     }
 }
