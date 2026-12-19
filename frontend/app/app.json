@@ -2,18 +2,19 @@
   "expo": {
     "name": "Yuki",
     "slug": "yuki-app",
-    "version": "1.0.1",
+    "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "yuki",
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "app.maltese.yuki",
+      "buildNumber": "1",
       "supportsTablet": true
     },
     "android": {
       "package": "app.maltese.yuki",
-      "versionCode": 2,
+      "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#74C1FF",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
