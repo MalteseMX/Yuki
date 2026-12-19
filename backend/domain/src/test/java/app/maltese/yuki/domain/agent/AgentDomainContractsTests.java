@@ -11,7 +11,8 @@ import app.maltese.yuki.domain.assistant.ScheduleType;
 import app.maltese.yuki.domain.billing.CreditAccountStatus;
 import app.maltese.yuki.domain.billing.CreditLedgerKind;
 import app.maltese.yuki.domain.billing.CreditSourceType;
-import app.maltese.yuki.domain.desktop.DesktopStatus;
+import app.maltese.yuki.domain.browser.BrowserStatus;
+import app.maltese.yuki.domain.browser.ViewerProtocol;
 import app.maltese.yuki.domain.memory.CoreMemoryAuthor;
 import app.maltese.yuki.domain.shared.JsonObject;
 import app.maltese.yuki.domain.tool.ReviewDecisionType;
@@ -71,8 +72,11 @@ class AgentDomainContractsTests {
         for (CoreMemoryAuthor author : CoreMemoryAuthor.values()) {
             assertThat(CoreMemoryAuthor.fromWire(author.wireValue())).isEqualTo(author);
         }
-        for (DesktopStatus status : DesktopStatus.values()) {
-            assertThat(DesktopStatus.fromWire(status.wireValue())).isEqualTo(status);
+        for (BrowserStatus status : BrowserStatus.values()) {
+            assertThat(BrowserStatus.fromWire(status.wireValue())).isEqualTo(status);
+        }
+        for (ViewerProtocol protocol : ViewerProtocol.values()) {
+            assertThat(ViewerProtocol.fromWire(protocol.wireValue())).isEqualTo(protocol);
         }
         for (ReviewDecisionType decision : ReviewDecisionType.values()) {
             assertThat(ReviewDecisionType.fromWire(decision.wireValue())).isEqualTo(decision);

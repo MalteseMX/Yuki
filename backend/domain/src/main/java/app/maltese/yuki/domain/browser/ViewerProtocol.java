@@ -1,4 +1,4 @@
-package app.maltese.yuki.domain.desktop;
+package app.maltese.yuki.domain.browser;
 
 import app.maltese.yuki.domain.shared.WireEnum;
 import app.maltese.yuki.domain.shared.WireEnums;

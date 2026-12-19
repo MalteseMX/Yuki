@@ -1,9 +1,9 @@
-package app.maltese.yuki.domain.desktop;
+package app.maltese.yuki.domain.browser;
 
 import app.maltese.yuki.domain.shared.WireEnum;
 import app.maltese.yuki.domain.shared.WireEnums;
 
-public enum DesktopStatus implements WireEnum {
+public enum BrowserStatus implements WireEnum {
     COLD("cold"),
     CREATING("creating"),
     INITIALIZING("initializing"),
@@ -17,7 +17,7 @@ public enum DesktopStatus implements WireEnum {
 
     private final String wireValue;
 
-    DesktopStatus(String wireValue) {
+    BrowserStatus(String wireValue) {
         this.wireValue = wireValue;
     }
 
@@ -26,7 +26,7 @@ public enum DesktopStatus implements WireEnum {
         return wireValue;
     }
 
-    public static DesktopStatus fromWire(String raw) {
-        return WireEnums.fromWire(DesktopStatus.class, raw);
+    public static BrowserStatus fromWire(String raw) {
+        return WireEnums.fromWire(BrowserStatus.class, raw);
     }
 }

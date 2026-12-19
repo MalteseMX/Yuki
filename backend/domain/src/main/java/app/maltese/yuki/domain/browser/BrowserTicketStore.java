@@ -1,4 +1,4 @@
-package app.maltese.yuki.domain.desktop;
+package app.maltese.yuki.domain.browser;
 
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 
@@ -9,9 +9,9 @@ import java.util.UUID;
 
 /**
  * Redis-backed short-lived viewer ticket store & eviction broadcaster shared between
- * the control plane ({@code api}/{@code execution}) and the stateless {@code desktop-gateway}.
+ * the control plane ({@code api}/{@code execution}) and the stateless {@code browser-gateway}.
  */
-public interface DesktopTicketStore {
+public interface BrowserTicketStore {
 
     record TicketRecord(
             String token,
@@ -41,8 +41,8 @@ public interface DesktopTicketStore {
 
     void revokeAndEvict(UUID userId, UUID assistantId, String reason);
 
-    static DesktopTicketStore noop() {
-        return new DesktopTicketStore() {
+    static BrowserTicketStore noop() {
+        return new BrowserTicketStore() {
             @Override
             public void saveTicket(TicketRecord ticket, Duration ttl) {
             }

@@ -59,16 +59,16 @@ public final class RedisKeys {
         return prefix + "embed:cache:" + segment(sha256, "sha256");
     }
 
-    public String desktopTicket(String token) {
-        return prefix + "desktop:ticket:" + segment(token, "token");
+    public String browserTicket(String token) {
+        return prefix + "browser:ticket:" + segment(token, "token");
     }
 
-    public String desktopAssistantTickets(UUID assistantId) {
-        return prefix + "desktop:assistant_tickets:" + requireId(assistantId, "assistantId");
+    public String browserAssistantTickets(UUID assistantId) {
+        return prefix + "browser:assistant_tickets:" + requireId(assistantId, "assistantId");
     }
 
-    public String desktopEvictChannel() {
-        return prefix + "desktop:evict";
+    public String browserEvictChannel() {
+        return prefix + "browser:evict";
     }
 
     private static String segment(String value, String name) {

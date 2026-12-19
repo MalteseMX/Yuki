@@ -1,4 +1,4 @@
-package app.maltese.yuki.domain.desktop;
+package app.maltese.yuki.domain.browser;
 
 import java.time.Instant;
 import java.util.List;
@@ -6,22 +6,22 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Persistence contract for per-assistant {@link DesktopSandbox} rows.
+ * Persistence contract for per-assistant {@link BrowserSandbox} rows.
  */
-public interface DesktopSandboxRepository {
+public interface BrowserSandboxRepository {
 
-    Optional<DesktopSandbox> findByAssistantId(UUID userId, UUID assistantId);
+    Optional<BrowserSandbox> findByAssistantId(UUID userId, UUID assistantId);
 
-    Optional<DesktopSandbox> findByAssistantId(UUID assistantId);
+    Optional<BrowserSandbox> findByAssistantId(UUID assistantId);
 
     /**
      * Atomically inserts or updates the sandbox record keyed by unique {@code assistant_id}.
      */
-    DesktopSandbox upsert(DesktopSandbox sandbox);
+    BrowserSandbox upsert(BrowserSandbox sandbox);
 
-    Optional<DesktopSandbox> updateLifecycle(
+    Optional<BrowserSandbox> updateLifecycle(
             UUID assistantId,
-            DesktopStatus status,
+            BrowserStatus status,
             String errorMessage,
             Instant lastStartedAt,
             Instant pausedAt,
@@ -30,5 +30,5 @@ public interface DesktopSandboxRepository {
     /**
      * Lists running sandboxes whose {@code last_started_at} is older than {@code cutoff} for idle auto-pause.
      */
-    List<DesktopSandbox> listRunningStartedBefore(Instant cutoff, int limit);
+    List<BrowserSandbox> listRunningStartedBefore(Instant cutoff, int limit);
 }
