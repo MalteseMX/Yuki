@@ -5,7 +5,7 @@
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 
 -- =============================================================================
--- 1. Accounts, Devices & Security
+-- 1. Accounts, Devices, Admin RBAC & Security
 -- =============================================================================
 
 CREATE TABLE user_accounts (
@@ -32,18 +32,44 @@ CREATE INDEX idx_user_accounts_active
     WHERE deleted_at IS NULL;
 
 CREATE TABLE admin_accounts (
-    id              uuid PRIMARY KEY,
-    email           text NOT NULL UNIQUE,
-    password_hash   text NOT NULL,
-    display_name    text NOT NULL DEFAULT '',
-    role            text NOT NULL DEFAULT 'admin'
+    id                      uuid PRIMARY KEY,
+    email                   text NOT NULL UNIQUE,
+    password_hash           text NOT NULL,
+    display_name            text NOT NULL DEFAULT '',
+    role                    text NOT NULL DEFAULT 'admin'
         CHECK (role IN ('super_admin', 'admin', 'auditor')),
-    status          text NOT NULL DEFAULT 'active'
+    status                  text NOT NULL DEFAULT 'active'
         CHECK (status IN ('active', 'suspended')),
-    totp_secret_enc text,
-    created_at      timestamptz NOT NULL DEFAULT now(),
-    updated_at      timestamptz NOT NULL DEFAULT now()
+    totp_secret_enc         text,
+    totp_enabled            boolean NOT NULL DEFAULT false,
+    totp_pending_secret_enc text,
+    created_at              timestamptz NOT NULL DEFAULT now(),
+    updated_at              timestamptz NOT NULL DEFAULT now()
 );
+
+CREATE TABLE admin_sessions (
+    id           uuid PRIMARY KEY,
+    admin_id     uuid NOT NULL REFERENCES admin_accounts(id) ON DELETE CASCADE,
+    device_name  text NOT NULL DEFAULT '',
+    ip_address   text NOT NULL DEFAULT '',
+    user_agent   text NOT NULL DEFAULT '',
+    expires_at   timestamptz NOT NULL,
+    revoked_at   timestamptz,
+    last_seen_at timestamptz NOT NULL DEFAULT now(),
+    created_at   timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX idx_admin_sessions_admin ON admin_sessions (admin_id, created_at DESC);
+
+CREATE TABLE admin_totp_recovery_codes (
+    id         uuid PRIMARY KEY,
+    admin_id   uuid NOT NULL REFERENCES admin_accounts(id) ON DELETE CASCADE,
+    code_hash  text NOT NULL,
+    used_at    timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX idx_admin_recovery_codes_admin ON admin_totp_recovery_codes (admin_id);
 
 CREATE TABLE user_sessions (
     id                 uuid PRIMARY KEY,
@@ -310,6 +336,15 @@ CREATE TABLE context_items (
 CREATE INDEX idx_context_items_assistant_epoch
     ON context_items (assistant_id, epoch, id ASC);
 
+CREATE INDEX idx_context_items_run_id
+    ON context_items (assistant_id, run_id, id ASC)
+    WHERE run_id IS NOT NULL;
+
+CREATE INDEX idx_context_items_search_trgm
+    ON context_items USING gin (lower(search_text) gin_trgm_ops)
+    WHERE item_type NOT IN ('reasoning', 'system_reminder')
+      AND search_text <> '';
+
 CREATE TABLE tool_calls (
     id                  uuid PRIMARY KEY,
     user_id             uuid NOT NULL REFERENCES user_accounts(id) ON DELETE CASCADE,
@@ -354,7 +389,7 @@ CREATE TABLE agent_program_steps (
 );
 
 -- =============================================================================
--- 4. Per-Assistant Long-Term Memory (L1 Core / L2 Episodic / L3 Epoch Summary)
+-- 4. Per-Assistant Long-Term Hot Memory (L1 Core Memory; L2 Graph lives in Neo4j 5)
 -- =============================================================================
 
 CREATE TABLE core_memory_sections (
@@ -408,75 +443,6 @@ CREATE TABLE core_memory_revisions (
 
 CREATE INDEX idx_core_memory_revisions_assistant_rev
     ON core_memory_revisions (assistant_id, rev ASC);
-
-CREATE TABLE episodic_memories (
-    id             uuid PRIMARY KEY,
-    user_id        uuid NOT NULL REFERENCES user_accounts(id) ON DELETE CASCADE,
-    assistant_id   uuid NOT NULL REFERENCES assistants(id) ON DELETE CASCADE,
-    source_run_id  uuid REFERENCES agent_runs(id) ON DELETE SET NULL,
-    content        text NOT NULL,
-    tags           text[] NOT NULL DEFAULT '{}'::text[],
-    importance     smallint NOT NULL DEFAULT 3 CHECK (importance BETWEEN 1 AND 5),
-    supersedes_id  uuid REFERENCES episodic_memories(id) ON DELETE SET NULL,
-    invalidated_at timestamptz,
-    created_at     timestamptz NOT NULL DEFAULT now(),
-    updated_at     timestamptz NOT NULL DEFAULT now()
-);
-
-CREATE INDEX idx_episodic_memories_assistant_active
-    ON episodic_memories (assistant_id, created_at DESC)
-    WHERE invalidated_at IS NULL;
-
-CREATE INDEX idx_episodic_memories_tags
-    ON episodic_memories USING gin (tags)
-    WHERE invalidated_at IS NULL;
-
-CREATE TABLE epoch_summaries (
-    id             uuid PRIMARY KEY,
-    user_id        uuid NOT NULL REFERENCES user_accounts(id) ON DELETE CASCADE,
-    assistant_id   uuid NOT NULL REFERENCES assistants(id) ON DELETE CASCADE,
-    epoch          int NOT NULL CHECK (epoch > 0),
-    status         text NOT NULL DEFAULT 'pending'
-        CHECK (status IN ('pending', 'running', 'ready', 'failed', 'cancelled')),
-    summary_md     text NOT NULL DEFAULT '',
-    summary_text   text NOT NULL DEFAULT '',
-    lang           text NOT NULL DEFAULT 'zh',
-    source_tokens  int NOT NULL DEFAULT 0 CHECK (source_tokens >= 0),
-    summary_tokens int NOT NULL DEFAULT 0 CHECK (summary_tokens >= 0),
-    model          text NOT NULL DEFAULT '',
-    attempts       int NOT NULL DEFAULT 0 CHECK (attempts >= 0),
-    error_message  text NOT NULL DEFAULT '',
-    time_from      timestamptz,
-    time_to        timestamptz,
-    finished_at    timestamptz,
-    indexed_at     timestamptz,
-    created_at     timestamptz NOT NULL DEFAULT now(),
-    updated_at     timestamptz NOT NULL DEFAULT now(),
-    UNIQUE (assistant_id, epoch)
-);
-
-CREATE INDEX idx_epoch_summaries_pending
-    ON epoch_summaries (status, created_at ASC)
-    WHERE status IN ('pending', 'failed');
-
-CREATE TABLE epoch_summary_chunks (
-    id           uuid PRIMARY KEY,
-    summary_id   uuid NOT NULL REFERENCES epoch_summaries(id) ON DELETE CASCADE,
-    user_id      uuid NOT NULL REFERENCES user_accounts(id) ON DELETE CASCADE,
-    assistant_id uuid NOT NULL REFERENCES assistants(id) ON DELETE CASCADE,
-    epoch        int NOT NULL CHECK (epoch > 0),
-    chunk_index  int NOT NULL CHECK (chunk_index >= 0),
-    heading_path text NOT NULL DEFAULT '',
-    content_md   text NOT NULL,
-    content_text text NOT NULL,
-    token_count  int NOT NULL DEFAULT 0 CHECK (token_count >= 0),
-    lang         text NOT NULL DEFAULT 'zh',
-    created_at   timestamptz NOT NULL DEFAULT now(),
-    UNIQUE (summary_id, chunk_index)
-);
-
-CREATE INDEX idx_epoch_summary_chunks_assistant
-    ON epoch_summary_chunks (assistant_id, epoch);
 
 -- =============================================================================
 -- 5. Per-Assistant Workspace, Media Assets & MCP Servers
@@ -548,25 +514,188 @@ CREATE TABLE mcp_servers (
 CREATE INDEX idx_mcp_servers_user ON mcp_servers (user_id, enabled);
 
 -- =============================================================================
--- 6. Model Catalog & TCC Micro-USD Credit Ledger
+-- 6. Dynamic Model / Search Catalog, Runtime Settings & TCC Credit Ledger
 -- =============================================================================
 
 CREATE TABLE model_providers (
-    id          uuid PRIMARY KEY,
-    name        text NOT NULL UNIQUE,
-    protocol    text NOT NULL DEFAULT 'openai_responses'
-        CHECK (protocol IN ('openai_responses')),
-    base_url    text NOT NULL,
-    api_key_enc text NOT NULL,
-    key_version text NOT NULL DEFAULT 'v1',
-    weight      int NOT NULL DEFAULT 100 CHECK (weight > 0),
-    priority    int NOT NULL DEFAULT 100,
-    enabled     boolean NOT NULL DEFAULT true,
-    rpm_limit   int NOT NULL DEFAULT 0 CHECK (rpm_limit >= 0),
-    tpm_limit   bigint NOT NULL DEFAULT 0 CHECK (tpm_limit >= 0),
-    created_at  timestamptz NOT NULL DEFAULT now(),
-    updated_at  timestamptz NOT NULL DEFAULT now()
+    id           uuid PRIMARY KEY,
+    name         text NOT NULL UNIQUE,
+    category     text NOT NULL DEFAULT 'llm'
+        CHECK (category IN ('llm', 'search')),
+    protocol     text NOT NULL DEFAULT 'openai_responses'
+        CHECK (protocol IN ('openai_responses', 'tavily')),
+    base_url     text NOT NULL,
+    api_key_enc  text NOT NULL DEFAULT '',
+    api_key_hint text NOT NULL DEFAULT '',
+    key_version  text NOT NULL DEFAULT 'v1',
+    weight       int NOT NULL DEFAULT 100 CHECK (weight > 0),
+    priority     int NOT NULL DEFAULT 100,
+    enabled      boolean NOT NULL DEFAULT true,
+    rpm_limit    int NOT NULL DEFAULT 0 CHECK (rpm_limit >= 0),
+    tpm_limit    bigint NOT NULL DEFAULT 0 CHECK (tpm_limit >= 0),
+    extra_config jsonb NOT NULL DEFAULT '{}'::jsonb,
+    is_default   boolean NOT NULL DEFAULT false,
+    created_at   timestamptz NOT NULL DEFAULT now(),
+    updated_at   timestamptz NOT NULL DEFAULT now()
 );
+
+CREATE INDEX idx_model_providers_category_enabled
+    ON model_providers (category, enabled, priority ASC, weight DESC);
+
+CREATE UNIQUE INDEX idx_model_providers_single_default_per_category
+    ON model_providers (category)
+    WHERE is_default = true;
+
+-- Seed baseline OpenAI (LLM) and Tavily (Search) providers when absent.
+INSERT INTO model_providers (
+    id, name, category, protocol, base_url, api_key_enc, api_key_hint, key_version,
+    weight, priority, enabled, rpm_limit, tpm_limit, extra_config, is_default
+)
+SELECT
+    '01950000-0000-7000-8000-000000000001'::uuid,
+    'OpenAI',
+    'llm',
+    'openai_responses',
+    'https://api.openai.com/v1',
+    '',
+    '',
+    'v1',
+    100,
+    10,
+    true,
+    0,
+    0,
+    '{"timeoutSeconds": 600}'::jsonb,
+    NOT EXISTS (SELECT 1 FROM model_providers WHERE category = 'llm' AND is_default = true)
+WHERE NOT EXISTS (SELECT 1 FROM model_providers WHERE name = 'OpenAI');
+
+INSERT INTO model_providers (
+    id, name, category, protocol, base_url, api_key_enc, api_key_hint, key_version,
+    weight, priority, enabled, rpm_limit, tpm_limit, extra_config, is_default
+)
+SELECT
+    '01950000-0000-7000-8000-000000000002'::uuid,
+    'Tavily',
+    'search',
+    'tavily',
+    'https://api.tavily.com',
+    '',
+    '',
+    'v1',
+    100,
+    10,
+    true,
+    0,
+    0,
+    '{"timeoutSeconds": 30, "cacheTtlSeconds": 600}'::jsonb,
+    NOT EXISTS (SELECT 1 FROM model_providers WHERE category = 'search' AND is_default = true)
+WHERE NOT EXISTS (SELECT 1 FROM model_providers WHERE name = 'Tavily');
+
+CREATE TABLE provider_models (
+    id                       uuid PRIMARY KEY,
+    provider_id              uuid NOT NULL REFERENCES model_providers(id) ON DELETE CASCADE,
+    model_id                 text NOT NULL,
+    display_name             text NOT NULL,
+    model_type               text NOT NULL DEFAULT 'chat'
+        CHECK (model_type IN ('chat', 'embedding')),
+    max_input_tokens         int NOT NULL DEFAULT 272000 CHECK (max_input_tokens >= 0),
+    max_output_tokens        int NOT NULL DEFAULT 128000 CHECK (max_output_tokens >= 0),
+    embedding_dimensions     int NOT NULL DEFAULT 0 CHECK (embedding_dimensions >= 0),
+    supports_reasoning       boolean NOT NULL DEFAULT true,
+    supports_vision          boolean NOT NULL DEFAULT true,
+    default_reasoning_effort text NOT NULL DEFAULT 'medium'
+        CHECK (default_reasoning_effort IN ('off', 'minimal', 'low', 'medium', 'high', 'xhigh')),
+    is_default               boolean NOT NULL DEFAULT false,
+    enabled                  boolean NOT NULL DEFAULT true,
+    sort_order               int NOT NULL DEFAULT 50,
+    created_at               timestamptz NOT NULL DEFAULT now(),
+    updated_at               timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (provider_id, model_id)
+);
+
+CREATE INDEX idx_provider_models_provider
+    ON provider_models (provider_id, sort_order ASC, model_id ASC);
+
+CREATE INDEX idx_provider_models_type_enabled
+    ON provider_models (model_type, enabled, sort_order ASC);
+
+CREATE UNIQUE INDEX idx_provider_models_single_default_per_type
+    ON provider_models (model_type)
+    WHERE is_default = true;
+
+-- Seed baseline chat & embedding models attached to OpenAI provider if present.
+INSERT INTO provider_models (
+    id, provider_id, model_id, display_name, model_type,
+    max_input_tokens, max_output_tokens, embedding_dimensions,
+    supports_reasoning, supports_vision, default_reasoning_effort,
+    is_default, enabled, sort_order
+)
+SELECT
+    '01950000-0000-7000-8000-000000000101'::uuid,
+    p.id,
+    'gpt-5.4',
+    'GPT-5.4',
+    'chat',
+    272000,
+    128000,
+    0,
+    true,
+    true,
+    'medium',
+    true,
+    true,
+    10
+FROM model_providers p
+WHERE p.name = 'OpenAI'
+ON CONFLICT DO NOTHING;
+
+INSERT INTO provider_models (
+    id, provider_id, model_id, display_name, model_type,
+    max_input_tokens, max_output_tokens, embedding_dimensions,
+    supports_reasoning, supports_vision, default_reasoning_effort,
+    is_default, enabled, sort_order
+)
+SELECT
+    '01950000-0000-7000-8000-000000000102'::uuid,
+    p.id,
+    'text-embedding-3-small',
+    'Text Embedding 3 Small',
+    'embedding',
+    8191,
+    0,
+    1536,
+    false,
+    false,
+    'off',
+    true,
+    true,
+    20
+FROM model_providers p
+WHERE p.name = 'OpenAI'
+ON CONFLICT DO NOTHING;
+
+CREATE TABLE system_settings (
+    key        text PRIMARY KEY,
+    value_json jsonb NOT NULL,
+    updated_by uuid REFERENCES admin_accounts(id) ON DELETE SET NULL,
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+INSERT INTO system_settings (key, value_json) VALUES
+    ('defaultModel', '"gpt-5.4"'::jsonb),
+    ('defaultReasoningEffort', '"medium"'::jsonb),
+    ('reviewerModel', '"gpt-4.1-mini"'::jsonb),
+    ('reviewerReasoningEffort', '"low"'::jsonb),
+    ('compactModel', '"gpt-4.1-mini"'::jsonb),
+    ('compactReasoningEffort', '"low"'::jsonb),
+    ('embeddingModel', '"text-embedding-3-small"'::jsonb),
+    ('maxInputTokens', '272000'::jsonb),
+    ('maxOutputTokens', '128000'::jsonb),
+    ('compactRatio', '0.8'::jsonb),
+    ('softStepWarn', '500'::jsonb),
+    ('hardStepGrace', '50'::jsonb),
+    ('coalesceMs', '800'::jsonb)
+ON CONFLICT (key) DO NOTHING;
 
 CREATE TABLE model_prices (
     id                         uuid PRIMARY KEY,
@@ -639,7 +768,7 @@ CREATE INDEX idx_credit_ledger_user_created ON credit_ledger (user_id, id DESC);
 CREATE INDEX idx_credit_ledger_user_source ON credit_ledger (user_id, source_type, id DESC);
 
 -- =============================================================================
--- 7. Risk Policy, Audit, Debezium CDC Outbox & Cloud Desktop Placeholder
+-- 7. Risk Policy, Audit, Debezium CDC Outbox & Browser-Only Sandboxes
 -- =============================================================================
 
 CREATE TABLE risk_policies (
@@ -721,8 +850,8 @@ CREATE TABLE debezium_heartbeat (
     updated_at timestamptz NOT NULL DEFAULT now()
 );
 
--- Phase 8 reserved placeholder table for per-assistant cloud desktop sandboxes.
-CREATE TABLE desktop_sandboxes (
+-- Per-assistant browser-only Chromium + shell sandbox state.
+CREATE TABLE browser_sandboxes (
     id                uuid PRIMARY KEY,
     user_id           uuid NOT NULL REFERENCES user_accounts(id) ON DELETE CASCADE,
     assistant_id      uuid NOT NULL UNIQUE REFERENCES assistants(id) ON DELETE CASCADE,

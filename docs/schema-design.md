@@ -18,7 +18,9 @@
   - `local_db_key_enc (TEXT)`（端侧加密 SQLite 密钥密文）
   - `settings_json (JSONB DEFAULT '{}')`（含 `timezone`, `locale`, `interests`, `onboarding_completed`, `proactive_enabled`）
   - `created_at`, `updated_at`, `deleted_at`
-- **`admin_accounts`**：独立管理员表（与普通用户隔离），`id`, `email (UNIQUE)`, `password_hash`, `role`, `status`, `totp_secret_enc`, `created_at`, `updated_at`
+- **`admin_accounts`**：独立管理员表（与普通用户隔离），`id`, `email (UNIQUE)`, `password_hash`, `role`, `status`, `totp_secret_enc`, `totp_enabled`, `totp_pending_secret_enc`, `created_at`, `updated_at`
+- **`admin_sessions`**：`id`, `admin_id (FK)`, `device_name`, `ip_address`, `user_agent`, `expires_at`, `revoked_at`, `last_seen_at`, `created_at`
+- **`admin_totp_recovery_codes`**：`id`, `admin_id (FK)`, `code_hash`, `used_at`, `created_at`
 - **`user_sessions`**：`id`, `user_id (FK)`, `refresh_token_hash`, `device_id`, `device_name`, `platform (ios / android / web)`, `expires_at`, `last_seen_at`, `revoked_at`, `created_at`
 - **`user_devices`**：`id`, `user_id (FK)`, `device_id`, `platform`, `push_token`, `updated_at`, `created_at`；唯一约束 `(user_id, device_id)`
 - **`oauth_identities`**：`id`, `user_id (FK)`, `provider`, `provider_user_id`, `provider_username`, `provider_email`, `avatar_url`, `created_at`；唯一约束 `(provider, provider_user_id)`
@@ -96,7 +98,7 @@
 - **`core_memory_entries`**：`id`, `user_id`, `assistant_id (FK)`, `section_id (FK)`, `entry_key`, `content (TEXT)`, `rev (BIGINT NOT NULL)`, `updated_by (main_agent / memory_curator / user)`, `updated_at`, `deleted_at`；唯一约束 `(section_id, entry_key) WHERE deleted_at IS NULL`
 - **`core_memory_revisions`**：`rev (BIGSERIAL PK)`, `user_id`, `assistant_id (FK)`, `section_slug`, `entry_key`, `op (upsert / delete)`, `value_after`, `source_run_id`, `source_step_no`, `updated_by`, `created_at`；索引 `(assistant_id, rev ASC)`
 
-> 原旧版 `episodic_memories`、`epoch_summaries`、`epoch_summary_chunks` 表已在 `V4__drop_legacy_memory_tables.sql` 中清理退役，长期语义记忆与时间线目录统一由 Neo4j 5.x 承载。
+> 长期语义记忆与时间线目录统一由 Neo4j 5.x 承载，PG 仅保留 L1 Core Memory 与原始上下文 `context_items`。
 
 ### 1.5 助手工作区、媒体资产与 MCP 扩展
 - **`workspace_nodes`**：
@@ -107,7 +109,9 @@
 - **`mcp_servers`**：`id`, `user_id`, `name`, `transport (http)`, `endpoint_or_cmd`, `args_json`, `headers_enc`, `has_auth (BOOLEAN)`, `enabled`, `cached_tools_json`, `created_at`, `updated_at`
 
 ### 1.6 模型目录与 TCC 不可变微美元账本
-- **`model_providers`**：`id`, `name`, `protocol (openai_responses)`, `base_url`, `api_key_enc`, `key_version`, `weight`, `priority`, `enabled`, `rpm_limit`, `tpm_limit`, `created_at`, `updated_at`
+- **`model_providers`**：`id`, `name`, `category (llm / search)`, `protocol (openai_responses / tavily)`, `base_url`, `api_key_enc`, `api_key_hint`, `key_version`, `weight`, `priority`, `enabled`, `rpm_limit`, `tpm_limit`, `extra_config (JSONB)`, `is_default`, `created_at`, `updated_at`
+- **`provider_models`**：`id`, `provider_id (FK)`, `model_id`, `display_name`, `model_type (chat / embedding)`, `max_input_tokens`, `max_output_tokens`, `embedding_dimensions`, `supports_reasoning`, `supports_vision`, `default_reasoning_effort`, `is_default`, `enabled`, `sort_order`, `created_at`, `updated_at`
+- **`system_settings`**：`key (TEXT PK)`, `value_json (JSONB)`, `updated_by (FK)`, `updated_at`
 - **`model_prices`**：`id`, `model_name`, `input_micros_per_1m`, `cached_input_micros_per_1m`, `output_micros_per_1m`, `effective_from`, `created_at`
 - **`credit_accounts`**：`user_id (UUID PK)`, `balance_usd_micros (BIGINT NOT NULL DEFAULT 0)`, `reserved_usd_micros (BIGINT NOT NULL DEFAULT 0)`, `status (active / frozen)`, `frozen_reason`, `frozen_at`, `updated_at`
   - 约束：`CHECK (reserved_usd_micros >= 0 AND balance_usd_micros >= reserved_usd_micros)`
@@ -126,7 +130,7 @@
 - **`outbox_events`**（Debezium Outbox Event Router 专用表，采用**同事务 `INSERT + DELETE` 零膨胀模式**，仅由 PostgreSQL `pgoutput` WAL 捕获，应用层不轮询）：
   - `id (UUID PK)`, `aggregate_type (assistant.dispatch / push.outbound)`, `aggregate_id`, `partition_key`, `event_type`, `schema_version`, `user_id`, `trace_id`, `payload (TEXT NOT NULL)`, `created_at`
 - **`debezium_heartbeat`**：`id (INT PK)`, `updated_at (TIMESTAMPTZ)`（配合 `max_slot_wal_keep_size=1024MB` 防止复制槽撑爆磁盘）
-- **`browser_sandboxes`**（`V5__browser_sandbox.sql` 由原 `desktop_sandboxes` 迁移更名）：`id`, `user_id (FK)`, `assistant_id (UNIQUE FK)`, `external_id`, `template_id`, `status (cold / creating / initializing / running / pausing / paused / resuming / destroying / destroyed / failed)`, `error_message`, `dek_wrapped`, `envd_token_enc`, `traffic_token_enc`, `last_started_at`, `paused_at`, `last_backup_at`, `created_at`, `updated_at`
+- **`browser_sandboxes`**：`id`, `user_id (FK)`, `assistant_id (UNIQUE FK)`, `external_id`, `template_id`, `status (cold / creating / initializing / running / pausing / paused / resuming / destroying / destroyed / failed)`, `error_message`, `dek_wrapped`, `envd_token_enc`, `traffic_token_enc`, `last_started_at`, `paused_at`, `last_backup_at`, `created_at`, `updated_at`
 
 ---
 
@@ -152,19 +156,3 @@
 - **核心索引**：
   - Range / 唯一索引：`:Entity(assistant_id, normalized_name)`、`:Entity(assistant_id, id)`、`:Episode(assistant_id, ended_at)`、`:Episode(assistant_id, id)`
   - 原生 HNSW 向量索引（cosine）：`:Entity(embedding)`、`:RELATES_TO(embedding)`、`:Episode(embedding)`
-
----
-
-## 4. V2–V4 增量迁移扩展
-
-### V2（`V2__admin_providers_models_settings.sql`）
-- **`model_providers` 扩展**：新增 `category ('llm'|'search')`、`protocol` 支持 `tavily`、`api_key_hint`、`extra_config (jsonb)`、`is_default`（按 `category` 唯一局部索引），并初始化默认 `OpenAI` 与 `Tavily` 记录（未配置密钥前不参与线上路由）。
-- **`provider_models`**：服务商下挂载的可用模型目录（`provider_id`, `model_id`, `display_name`, `model_type ('chat'|'embedding')`, `max_input_tokens`, `max_output_tokens`, `embedding_dimensions`, `supports_reasoning`, `supports_vision`, `default_reasoning_effort`, `is_default`, `enabled`, `sort_order`）。
-- **`system_settings`**：键值化 JSONB 全局运行时参数表（默认对话/审核/压缩/向量模型与思考深度、上下文容量与压缩比例、长对话步数保护、连续消息合并窗口），由 Redis Pub/Sub 广播触发 `api` 与 `worker` Caffeine 缓存热失效。
-- **`admin_accounts` 扩展 + `admin_sessions` + `admin_totp_recovery_codes`**：支持管理员 TOTP 两步验证（待确认密钥 + 正式密钥 + 8 枚一次性恢复码哈希）与多端活跃会话追踪及强制下线。
-
-### V3（`V3__context_retrieval_indexes.sql`）
-- 启用 `pg_trgm` 扩展；清洗存量 `reasoning` 与 `system_reminder` 记录的 `search_text`；新增 `idx_context_items_run_id (assistant_id, run_id, id ASC)` 与部分 GIN 索引 `idx_context_items_search_trgm`。
-
-### V4（`V4__drop_legacy_memory_tables.sql`）
-- 删除已退役的 `epoch_summary_chunks`、`epoch_summaries`、`episodic_memories` 表，并从 `system_settings` 清理 `curatorModel`、`curatorReasoningEffort`、`summaryModel`、`summaryReasoningEffort`。
