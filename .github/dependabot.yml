@@ -125,6 +125,23 @@ updates:
           - "minor"
           - "patch"
 
+  # Go Browser Gateway (Stateless WebSocket Relay)
+  - package-ecosystem: "gomod"
+    directory: "/backend/browser-gateway"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Asia/Shanghai"
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "build(deps-gateway)"
+    labels:
+      - "dependencies"
+      - "backend"
+
   # Go Browser/Shell Sandbox Daemon
   - package-ecosystem: "gomod"
     directory: "/sandbox/daemon"
@@ -170,10 +187,11 @@ updates:
       - "dependencies"
       - "sandbox"
 
-  # Backend, JS Runtime & Admin Console Dockerfiles
+  # Backend, Browser Gateway, JS Runtime & Admin Console Dockerfiles
   - package-ecosystem: "docker"
     directories:
       - "/backend"
+      - "/backend/browser-gateway"
       - "/sandbox/js_runtime"
       - "/frontend/admin"
     schedule:

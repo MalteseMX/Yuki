@@ -37,16 +37,16 @@ Yuki 是一个可自部署、长期在线的多助手（Multi-Assistant）个人
 
 ## 3. 代码分层与模块化依赖拓扑
 
-后端采用 Java 21（虚拟线程）+ Spring Boot `4.1.1` + jOOQ `3.21.5` + Jackson 3，严格维护单向无环（DAG）的 10 核心业务模块六边形架构，并外挂 1 个零数据库依赖的独立热点网关模块（`browser-gateway`，仅依赖 `common` 与 Redis 7）：
+后端核心采用 Java 21（虚拟线程）+ Spring Boot `4.1.1` + jOOQ `3.21.5` + Jackson 3，严格维护单向无环（DAG）的 10 核心业务模块六边形架构，并外挂 1 个独立的 Go 无状态热点转发网关（`backend/browser-gateway`，零数据库依赖，仅连 Redis 7）：
 
 ```text
                        [ common ]  (仅 JDK 21 + slf4j，零业务/框架依赖)
-                           ▲                                  ▲
-                       [ domain ]                             │
-                           ▲                                  ▼
-      ┌────────────┬───────┼───────┬────────────┐   [ browser-gateway ]
+                           ▲
+                       [ domain ]
+                           ▲
+      ┌────────────┬───────┼───────┬────────────┐   [ browser-gateway (Go) ]
       ▼            ▼       ▼       ▼            ▼   (独立无状态 WS 热点网关，
-[persistence]  [memory] [audit] [execution]  [agent]  零 PG/jOOQ 依赖，仅连 Redis)
+[persistence]  [memory] [audit] [execution]  [agent]  零 PG 依赖，仅连 Redis 7)
       ▲            ▲       ▲       ▲            ▲
       └────────────┴───────┼───────┴────────────┘
                            │
@@ -71,7 +71,7 @@ Yuki 是一个可自部署、长期在线的多助手（Multi-Assistant）个人
 | `agent` | `domain` + Resilience4j | **纯认知循环与 LLM 层**：6 步 `AgentLoopEngine`、`ContextAssembler`、`ReminderBuilder`、`ContextCompactor`、LLM Gateway（Responses SSE + 熔断/降级 + RPM/TPM 限流 + TCC 计费装饰器）、`LlmToolReviewer` |
 | `api` | 聚合模块 + Spring Web + WebSocket | 独立持有 `error`/`exception`/`web`；认证安全（JWT/MFA/OAuth/Session/WS Ticket）、全部业务 REST API、增量同步接口、**用户级文本事件 WebSocket Hub（`/api/v1/ws`）**、浏览器沙箱控制面（`BrowserControlService`） |
 | `worker` | 聚合模块 + Temporal + Kafka | Temporal Workflows（`AssistantLoopWorkflow`、`SubAgentWorkflow`、`ScheduleTriggerWorkflow`）与 Activities、Kafka Consumers（助手事件派发、离线 Push、ClickHouse 遥测）、Neo4j 图记忆装配、TCC 超期冻结对账、浏览器沙箱空闲自动休眠清理器（`IdleBrowserReaper`） |
-| `browser-gateway` | `common` + Spring WebSocket + Redis 7 | 独立无状态浏览器画面热点转发网关（默认 `:8085`，**零 PG/jOOQ/domain 依赖**）：查 Redis Hash 校验短效 Ticket、订阅 `yuki:{env}:browser:evict` 即时踢线、向沙箱 `sandbox/daemon` 透传 `/ws/rfb` 二进制帧与 `/ws/control` 控制帧 |
+| `browser-gateway` | Go（`gorilla/websocket` + `go-redis/v9`） | 独立无状态浏览器画面热点转发网关（默认 `:8085`，**零数据库依赖**）：查 Redis Hash 校验短效 Ticket、订阅 `yuki:{env}:browser:evict` 即时踢线、以 32 KiB 池化流式管道向沙箱 `sandbox/daemon` 透传 `/ws/rfb` 二进制帧与 `/ws/control` 控制帧，并暴露 `/healthz` 与 `/metrics` |
 
 ### 跨语言侧边执行组件
 - `sandbox/js_runtime`（Rust + 官方 `deno_core` / V8，运行于 gVisor `runsc`）：无网无盘隔离 V8 沙箱，支持单次 V8 堆内存上限（`JS_RUNTIME_MAX_HEAP_MB`，默认 64 MiB + 近上限回调安全中止）、`v8::IsolateHandle::terminate_execution()` 超时/取消硬中止、并发信号量限流（`JS_RUNTIME_MAX_CONCURRENCY`，默认 16），通过 gRPC 双向流 `ExecuteProgram` 与 `execution` 协同完成 `async/await` 与 `Promise.all` 并发 PTC。

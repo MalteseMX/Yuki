@@ -64,20 +64,12 @@ jobs:
           mvn -version
           mvn -B install
 
-      - name: Verify browser-gateway has zero database dependencies
-        working-directory: backend
-        run: |
-          if mvn -B -pl browser-gateway dependency:tree | grep -E 'postgresql|jooq|jdbc|flyway|yuki-domain|yuki-persistence'; then
-            echo "browser-gateway must stay strictly database-free!" >&2
-            exit 1
-          fi
-
       - name: Stage prebuilt executable JARs
         run: |
           STAGE_DIR="${GITHUB_WORKSPACE}/.backend-build"
           mkdir -p "$STAGE_DIR"
           cp backend/Dockerfile "${STAGE_DIR}/Dockerfile"
-          for svc in api worker browser-gateway; do
+          for svc in api worker; do
             JAR_FILE="$(ls backend/${svc}/target/yuki-${svc}-*.jar | grep -v '\.original$' | head -n 1)"
             if [ -z "$JAR_FILE" ] || [ ! -f "$JAR_FILE" ]; then
               echo "Missing packaged JAR for ${svc}" >&2
@@ -122,7 +114,7 @@ jobs:
 
           meta = json.loads(os.environ["META_JSON"])
           push = os.environ["PUSH_IMAGES"].lower() == "true"
-          services = ["api", "worker", "browser-gateway"]
+          services = ["api", "worker"]
           output = ["type=registry"] if push else ["type=cacheonly"]
 
           targets = {}
@@ -156,6 +148,65 @@ jobs:
         with:
           source: .
           files: .backend-build/docker-bake.json
+
+  browser-gateway:
+    name: Vet, test & publish Go browser-gateway image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/browser-gateway/go.mod
+
+      - name: go vet & test
+        working-directory: backend/browser-gateway
+        run: |
+          go vet ./...
+          go test -race -count=1 ./...
+
+      - name: Resolve GHCR owner
+        run: echo "OWNER=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract image metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ env.OWNER }}/yuki-browser-gateway
+          tags: |
+            type=ref,event=branch
+            type=sha,format=short
+            type=semver,pattern={{version}}
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build and push browser-gateway image
+        uses: docker/build-push-action@v6
+        with:
+          context: backend/browser-gateway
+          file: backend/browser-gateway/Dockerfile
+          platforms: linux/amd64
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=browser-gateway
+          cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max,scope=browser-gateway' || '' }}
 
   sandbox-daemon:
     name: Vet, test & build Go browser/shell daemon

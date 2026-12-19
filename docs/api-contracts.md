@@ -125,7 +125,8 @@
 - `POST /api/v1/assistants/{id}/browser/start` — 唤醒或创建浏览器沙箱（支持 `e2b` / `local` 模式），签发短效票据写入 Redis Hash（`yuki:{env}:browser:ticket:{token}`），返回 `{ browser, viewer: { rfbWsUrl, controlWsUrl, vncPassword, expiresAt, runtimeRemainingSec } }`
 - `POST /api/v1/assistants/{id}/browser/pause` — 广播 `yuki:{env}:browser:evict` 立即断开活跃观看连接、回写工作区并触发 Restic DEK 加密快照（`/workspace` + `/home/user/.chrome-profile`）后暂停沙箱
 - `DELETE /api/v1/assistants/{id}/browser` — 广播踢线并销毁当前浏览器沙箱实例（保留历史 Restic 加密快照与 DEK）
-- `GET {browser-gateway}/healthz` — 网关探活与当前活跃中继会话数 `{ status, activeSessions }`
+- `GET {browser-gateway}/healthz` — Go 网关探活与当前活跃中继会话数 `{ status, activeSessions }`
+- `GET {browser-gateway}/metrics` — Prometheus 指标暴露（活跃会话、累计连接、踢线次数与上下行字节数）
 - `WS {browser-gateway}/ws/rfb?ticket=...` — 校验 Redis 票据后携带 `X-Yuki-Sandbox-Token` 双向二进制透传至沙箱 `sandbox/daemon`（`:6080` → 最大化 Chromium `Xvnc :5900`）
 - `WS {browser-gateway}/ws/control?ticket=...` — 双向 JSON 文本控制通道，支持客户端 `ping` / `inject_text`（UTF-8/中文 X11 注入）与服务端 `pong` / `clipboard_changed`（剪贴板双向同步）
 - 沙箱内部控制接口（由 `BrowserDaemonClient` 凭 `X-Yuki-Sandbox-Token` 内部调用，不直接对终端用户暴露）：

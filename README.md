@@ -74,7 +74,7 @@
 - **Memory V2 (L0–L2 + Context History Recall)**: Active epoch context with 80% synchronous compaction (`L0`), incremental `Core Memory` delta injection (`L1`), an agent-driven **Neo4j 5.x** dual-layer temporal knowledge graph (`Entity` + bitemporal `RELATES_TO` + timeline `Episode` with native HNSW vector search, `L2`), and zero-tokenizer PostgreSQL context history recall (`context_history_fetch`, `context_item_read`, multi-pattern `context_grep` via `pg_trgm`).
 - **Ephemeral Sub-Agents & Three-Tier Safety Gate**: Main assistants can spawn isolated depth-1 Temporal child workflows (`spawn_subagent`) with scoped permissions. Every tool call passes through an in-memory static AVC policy cache, an isolated fail-closed LLM reviewer, and in-chat user approval cards for sensitive actions.
 - **Production-Grade Backbone**: Java 21 virtual threads + Spring Boot 4.1 + jOOQ, PostgreSQL 17 logical WAL + Debezium CDC Outbox → Apache Kafka, Temporal workflows, Redis 7 rate limiting & Pub/Sub, TCC micro-USD credit ledger, RustFS S3 storage, ClickHouse 25.8 analytics & audit logs, and OpenTelemetry tracing.
-- **Optional Sandboxes**: Rust `deno_core` (V8) gRPC JavaScript sandbox (`sandbox/js_runtime`) for Programmatic Tool Calling (`run_code`), plus a browser-only Chromium + shell sandbox (`sandbox/browser` + Go CDP/shell `sandbox/daemon`, supporting E2B and local/Docker modes) with DEK-encrypted Restic backups and a stateless zero-DB WebSocket relay (`backend/browser-gateway`).
+- **Optional Sandboxes**: Rust `deno_core` (V8) gRPC JavaScript sandbox (`sandbox/js_runtime`) for Programmatic Tool Calling (`run_code`), plus a browser-only Chromium + shell sandbox (`sandbox/browser` + Go CDP/shell `sandbox/daemon`, supporting E2B and local/Docker modes) with DEK-encrypted Restic backups and a stateless Go WebSocket relay (`backend/browser-gateway`).
 
 ---
 
@@ -202,12 +202,12 @@ YUKI_BROWSER_E2B_TEMPLATE_ID=yuki-browser-v1
 YUKI_BROWSER_RESTIC_ENABLED=true
 ```
 
-Restart `api` and `worker`, then start the independent stateless WebSocket relay (`backend/browser-gateway`, zero database dependencies—validates short-lived tickets and eviction broadcasts via Redis 7 only):
+Restart `api` and `worker`, then start the independent stateless Go WebSocket relay (`backend/browser-gateway`, zero database dependencies—validates short-lived tickets and eviction broadcasts via Redis 7 only):
 
 ```bash
 set -a && source .env && set +a
-cd backend
-./mvnw -B -pl browser-gateway spring-boot:run   # RFB & Control WS gateway (:8085)
+cd backend/browser-gateway
+go run .   # RFB & Control WS gateway (:8085)
 ```
 
 ---
