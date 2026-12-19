@@ -1,0 +1,231 @@
+package main
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"io"
+	"log/slog"
+	"net/http"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/gorilla/websocket"
+)
+
+type RelayMode struct {
+	Name         string
+	UpstreamPath string
+	ReadLimit    int64
+}
+
+var (
+	ModeRFB = RelayMode{
+		Name:         "RFB",
+		UpstreamPath: "/ws/rfb",
+		ReadLimit:    4 * 1024 * 1024,
+	}
+	ModeControl = RelayMode{
+		Name:         "CONTROL",
+		UpstreamPath: "/ws/control",
+		ReadLimit:    512 * 1024,
+	}
+)
+
+const (
+	relayBufferSize       = 32 * 1024
+	writeDeadlineDuration = 15 * time.Second
+	idleReadTimeout       = 10 * time.Minute
+	upstreamDialTimeout   = 10 * time.Second
+)
+
+var relayBufPool = sync.Pool{
+	New: func() any {
+		buf := make([]byte, relayBufferSize)
+		return &buf
+	},
+}
+
+type RelayHandler struct {
+	mode     RelayMode
+	lookup   TicketLookup
+	registry *SessionRegistry
+	upgrader websocket.Upgrader
+	dialer   websocket.Dialer
+	logger   *slog.Logger
+}
+
+func NewRelayHandler(mode RelayMode, lookup TicketLookup, registry *SessionRegistry, logger *slog.Logger) *RelayHandler {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	return &RelayHandler{
+		mode:     mode,
+		lookup:   lookup,
+		registry: registry,
+		upgrader: websocket.Upgrader{
+			ReadBufferSize:  relayBufferSize,
+			WriteBufferSize: relayBufferSize,
+			CheckOrigin:     func(*http.Request) bool { return true },
+		},
+		dialer: websocket.Dialer{
+			HandshakeTimeout: upstreamDialTimeout,
+			ReadBufferSize:   relayBufferSize,
+			WriteBufferSize:  relayBufferSize,
+		},
+		logger: logger,
+	}
+}
+
+func (h *RelayHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	rawDownstream, err := h.upgrader.Upgrade(w, r, nil)
+	if err != nil {
+		h.logger.Debug("websocket upgrade failed", "mode", h.mode.Name, "err", err)
+		return
+	}
+	downstream := &lockedConn{conn: rawDownstream}
+
+	ticketToken := r.URL.Query().Get("ticket")
+	ticket, ok := h.lookup.Resolve(r.Context(), ticketToken)
+	if !ok {
+		downstream.writeClose(InvalidTicketCloseCode, "invalid_or_expired_ticket")
+		return
+	}
+
+	upstreamURL := ticket.UpstreamWSURL(h.mode.UpstreamPath)
+	headers := http.Header{}
+	headers.Set("e2b-traffic-access-token", ticket.TrafficToken)
+	headers.Set("X-Yuki-Sandbox-Token", ticket.TrafficToken)
+
+	rawUpstream, resp, err := h.dialer.DialContext(r.Context(), upstreamURL, headers)
+	if resp != nil && resp.Body != nil {
+		_ = resp.Body.Close()
+	}
+	if err != nil {
+		h.logger.Warn("failed to connect upstream browser daemon",
+			"uri", upstreamURL,
+			"assistantId", ticket.AssistantID,
+			"mode", h.mode.Name,
+			"err", err)
+		downstream.writeClose(UpstreamErrorCloseCode, "upstream_unreachable")
+		return
+	}
+	upstream := &lockedConn{conn: rawUpstream}
+
+	rawDownstream.SetReadLimit(h.mode.ReadLimit)
+	rawUpstream.SetReadLimit(h.mode.ReadLimit)
+	_ = rawDownstream.SetReadDeadline(time.Now().Add(idleReadTimeout))
+	_ = rawUpstream.SetReadDeadline(time.Now().Add(idleReadTimeout))
+	rawDownstream.SetPongHandler(func(string) error {
+		return rawDownstream.SetReadDeadline(time.Now().Add(idleReadTimeout))
+	})
+	rawUpstream.SetPongHandler(func(string) error {
+		return rawUpstream.SetReadDeadline(time.Now().Add(idleReadTimeout))
+	})
+
+	session := &ActiveSession{
+		ID:          newSessionID(),
+		UserID:      ticket.UserID,
+		AssistantID: ticket.AssistantID,
+		Mode:        h.mode.Name,
+		downstream:  downstream,
+		upstream:    upstream,
+	}
+	h.registry.Register(session)
+	h.logger.Debug("connected browser relay session",
+		"sessionId", session.ID,
+		"assistantId", ticket.AssistantID,
+		"mode", h.mode.Name,
+		"upstream", upstreamURL)
+
+	defer func() {
+		h.registry.Unregister(session.ID)
+		session.Close(websocket.CloseNormalClosure, "closed")
+	}()
+
+	var wg sync.WaitGroup
+	wg.Add(2)
+
+	// Downstream -> Upstream streaming pump (zero per-frame heap allocation)
+	go func() {
+		defer wg.Done()
+		if err := pumpMessages(downstream, upstream, &h.registry.Metrics().BytesToUpstream); err != nil {
+			h.logger.Debug("downstream->upstream relay ended", "sessionId", session.ID, "err", err)
+		}
+		h.registry.Unregister(session.ID)
+		session.Close(websocket.CloseNormalClosure, "downstream_closed")
+	}()
+
+	// Upstream -> Downstream streaming pump
+	go func() {
+		defer wg.Done()
+		if err := pumpMessages(upstream, downstream, &h.registry.Metrics().BytesToDownstream); err != nil {
+			h.logger.Debug("upstream->downstream relay ended", "sessionId", session.ID, "err", err)
+			h.registry.Unregister(session.ID)
+			if isUnexpectedRelayError(err) {
+				session.Close(UpstreamErrorCloseCode, "upstream_error")
+				return
+			}
+		}
+		h.registry.Unregister(session.ID)
+		session.Close(websocket.CloseNormalClosure, "upstream_closed")
+	}()
+
+	wg.Wait()
+}
+
+// pumpMessages streams WebSocket message payloads directly from src to dst using
+// pooled 32 KiB buffers without buffering entire RFB frames in heap memory.
+func pumpMessages(src, dst *lockedConn, byteCounter *atomic.Int64) error {
+	bufPtr := relayBufPool.Get().(*[]byte)
+	buf := *bufPtr
+	defer relayBufPool.Put(bufPtr)
+
+	for {
+		msgType, reader, err := src.conn.NextReader()
+		if err != nil {
+			return err
+		}
+		_ = src.conn.SetReadDeadline(time.Now().Add(idleReadTimeout))
+
+		dst.mu.Lock()
+		_ = dst.conn.SetWriteDeadline(time.Now().Add(writeDeadlineDuration))
+		writer, err := dst.conn.NextWriter(msgType)
+		if err != nil {
+			dst.mu.Unlock()
+			return err
+		}
+		n, copyErr := io.CopyBuffer(writer, reader, buf)
+		closeErr := writer.Close()
+		dst.mu.Unlock()
+
+		if n > 0 && byteCounter != nil {
+			byteCounter.Add(n)
+		}
+		if copyErr != nil {
+			return copyErr
+		}
+		if closeErr != nil {
+			return closeErr
+		}
+	}
+}
+
+func isUnexpectedRelayError(err error) bool {
+	if err == nil {
+		return false
+	}
+	return websocket.IsUnexpectedCloseError(
+		err,
+		websocket.CloseNormalClosure,
+		websocket.CloseGoingAway,
+		websocket.CloseNoStatusReceived,
+		EvictCloseCode,
+	)
+}
+
+func newSessionID() string {
+	var b [12]byte
+	_, _ = rand.Read(b[:])
+	return hex.EncodeToString(b[:])
+}

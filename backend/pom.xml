@@ -27,7 +27,6 @@
         <module>agent</module>
         <module>api</module>
         <module>worker</module>
-        <module>browser-gateway</module>
     </modules>
 
     <properties>
