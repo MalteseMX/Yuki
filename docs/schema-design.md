@@ -44,7 +44,7 @@
   - `role (user / assistant / system_event)`
   - `sender_type (user / send_message_tool / system)`
   - `run_id (NULLABLE UUID FK -> agent_runs)`, `tool_call_id (NULLABLE UUID)`
-  - `content_text (TEXT)`, `parts_json (JSONB DEFAULT '[]')`（有序存储 `text`, `image`, `file`, `audio`, `web_sources`, `desktop_entry`, `context_boundary`, `approval_request`）
+  - `content_text (TEXT)`, `parts_json (JSONB DEFAULT '[]')`（有序存储 `text`, `image`, `file`, `audio`, `web_sources`, `browser_entry`, `context_boundary`, `approval_request`）
   - `reply_to_seq (NULLABLE BIGINT)`, `created_at`, `updated_at`
   - 索引：`(assistant_id, seq ASC)`
 - **`assistant_schedules`**：
@@ -114,7 +114,7 @@
 - **`credit_reservations`**（TCC 预扣单）：`id`, `user_id (FK)`, `assistant_id (NULLABLE UUID)`, `idempotency_key (UNIQUE)`, `run_id`, `source_type (llm / sandbox / search)`, `reserved_usd_micros`, `settled_usd_micros`, `status (reserved / settled / released / expired)`, `expires_at`, `created_at`, `updated_at`
 - **`credit_ledger`**（不可变账本流水）：`id (BIGSERIAL PK)`, `user_id (FK)`, `assistant_id (NULLABLE UUID)`, `reservation_id`, `idempotency_key (UNIQUE)`, `kind (grant / usage / adjustment / reversal)`, `source_type (llm / sandbox / search / adjustment)`, `product_key`, `reason`, `reference_type`, `reference_id`, `reverses_entry_id`, `billable (BOOLEAN)`, `delta_usd_micros (BIGINT NOT NULL)`, `balance_after_usd_micros (BIGINT NOT NULL)`, `usage_lines_json (JSONB)`, `created_at`
 
-### 1.7 风控、审计、Debezium CDC Outbox 与云桌面预留
+### 1.7 风控、审计、Debezium CDC Outbox 与浏览器沙箱
 - **`risk_policies`**：`version (BIGSERIAL PK)`, `active (BOOLEAN)`, `spec_json (JSONB NOT NULL)`, `note`, `created_by`, `created_at`
 - **`tool_approvals`**（高危敏感操作用户气泡审批单，冻结参数哈希防掉包）：
   - `id (UUID PK)`, `user_id (FK)`, `assistant_id (FK)`, `run_id (FK -> agent_runs)`, `tool_call_id (FK -> tool_calls)`
@@ -126,7 +126,7 @@
 - **`outbox_events`**（Debezium Outbox Event Router 专用表，采用**同事务 `INSERT + DELETE` 零膨胀模式**，仅由 PostgreSQL `pgoutput` WAL 捕获，应用层不轮询）：
   - `id (UUID PK)`, `aggregate_type (assistant.dispatch / push.outbound)`, `aggregate_id`, `partition_key`, `event_type`, `schema_version`, `user_id`, `trace_id`, `payload (TEXT NOT NULL)`, `created_at`
 - **`debezium_heartbeat`**：`id (INT PK)`, `updated_at (TIMESTAMPTZ)`（配合 `max_slot_wal_keep_size=1024MB` 防止复制槽撑爆磁盘）
-- **`desktop_sandboxes`**（Phase 8 启用）：`id`, `user_id (FK)`, `assistant_id (UNIQUE FK)`, `external_id`, `template_id`, `status (cold / creating / initializing / running / pausing / paused / resuming / destroying / destroyed / failed)`, `error_message`, `dek_wrapped`, `envd_token_enc`, `traffic_token_enc`, `last_started_at`, `paused_at`, `last_backup_at`, `created_at`, `updated_at`
+- **`browser_sandboxes`**（`V5__browser_sandbox.sql` 由原 `desktop_sandboxes` 迁移更名）：`id`, `user_id (FK)`, `assistant_id (UNIQUE FK)`, `external_id`, `template_id`, `status (cold / creating / initializing / running / pausing / paused / resuming / destroying / destroyed / failed)`, `error_message`, `dek_wrapped`, `envd_token_enc`, `traffic_token_enc`, `last_started_at`, `paused_at`, `last_backup_at`, `created_at`, `updated_at`
 
 ---
 

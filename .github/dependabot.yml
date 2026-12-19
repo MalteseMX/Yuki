@@ -125,7 +125,7 @@ updates:
           - "minor"
           - "patch"
 
-  # Go Desktop Daemon
+  # Go Browser/Shell Sandbox Daemon
   - package-ecosystem: "gomod"
     directory: "/sandbox/daemon"
     schedule:
@@ -157,9 +157,9 @@ updates:
       - "dependencies"
       - "infra"
 
-  # E2B Cloud Desktop Base Image
+  # Browser-Only Sandbox Image
   - package-ecosystem: "docker"
-    directory: "/sandbox/e2b"
+    directory: "/sandbox/browser"
     schedule:
       interval: "monthly"
       timezone: "Asia/Shanghai"

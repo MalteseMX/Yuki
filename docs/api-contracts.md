@@ -118,13 +118,16 @@
 
 ---
 
-## 9. 云桌面控制面与独立热点网关（Phase 8，按需开启）
-> 默认保持关闭（`yuki.desktop.enabled=false` 时返回 `501 desktop_disabled`）；开启后由 `api` 提供控制面、由独立无状态 `desktop-gateway`（默认 `:8085`）承载高带宽 WebSocket 数据面，且响应绝不暴露 `dekWrapped` / `envdTokenEnc` / `trafficTokenEnc` 等加密凭据字段：
+## 9. 浏览器专属沙箱控制面与独立热点网关（按需开启）
+> 默认保持关闭（`yuki.browser.enabled=false` 时返回 `501 browser_disabled`）；开启后由 `api` 提供控制面、由独立无状态 `browser-gateway`（默认 `:8085`）承载高带宽浏览器实时画面 WebSocket 数据面，且响应绝不暴露 `dekWrapped` / `envdTokenEnc` / `trafficTokenEnc` 等加密凭据字段：
 
-- `GET /api/v1/assistants/{id}/desktop` — 查询该助手云桌面状态（`DesktopSandbox`）
-- `POST /api/v1/assistants/{id}/desktop/start` — 唤醒或创建云桌面（支持 `e2b` / `local` 模式），签发短效票据写入 Redis Hash（`yuki:{env}:desktop:ticket:{token}`），返回 `{ desktop, viewer: { rfbWsUrl, controlWsUrl, vncPassword, expiresAt, runtimeRemainingSec } }`
-- `POST /api/v1/assistants/{id}/desktop/pause` — 广播 `yuki:{env}:desktop:evict` 立即断开活跃观看连接、回写工作区并触发 Restic DEK 加密快照后暂停云桌面
-- `DELETE /api/v1/assistants/{id}/desktop` — 广播踢线并销毁当前云桌面实例（保留历史 Restic 加密快照与 DEK）
-- `GET {desktop-gateway}/healthz` — 网关探活与当前活跃中继会话数 `{ status, activeSessions }`
-- `WS {desktop-gateway}/ws/rfb?ticket=...` — 校验 Redis 票据后携带 `X-Yuki-Sandbox-Token` 双向二进制透传至沙箱 `sandbox/daemon`（`:6080` → `Xvnc :5900`）
-- `WS {desktop-gateway}/ws/control?ticket=...` — 双向 JSON 文本控制通道，支持客户端 `ping` / `inject_text`（UTF-8/中文 X11 注入）与服务端 `pong` / `clipboard_changed`（剪贴板双向同步）
+- `GET /api/v1/assistants/{id}/browser` — 查询该助手浏览器沙箱状态（`BrowserSandbox`）
+- `POST /api/v1/assistants/{id}/browser/start` — 唤醒或创建浏览器沙箱（支持 `e2b` / `local` 模式），签发短效票据写入 Redis Hash（`yuki:{env}:browser:ticket:{token}`），返回 `{ browser, viewer: { rfbWsUrl, controlWsUrl, vncPassword, expiresAt, runtimeRemainingSec } }`
+- `POST /api/v1/assistants/{id}/browser/pause` — 广播 `yuki:{env}:browser:evict` 立即断开活跃观看连接、回写工作区并触发 Restic DEK 加密快照（`/workspace` + `/home/user/.chrome-profile`）后暂停沙箱
+- `DELETE /api/v1/assistants/{id}/browser` — 广播踢线并销毁当前浏览器沙箱实例（保留历史 Restic 加密快照与 DEK）
+- `GET {browser-gateway}/healthz` — 网关探活与当前活跃中继会话数 `{ status, activeSessions }`
+- `WS {browser-gateway}/ws/rfb?ticket=...` — 校验 Redis 票据后携带 `X-Yuki-Sandbox-Token` 双向二进制透传至沙箱 `sandbox/daemon`（`:6080` → 最大化 Chromium `Xvnc :5900`）
+- `WS {browser-gateway}/ws/control?ticket=...` — 双向 JSON 文本控制通道，支持客户端 `ping` / `inject_text`（UTF-8/中文 X11 注入）与服务端 `pong` / `clipboard_changed`（剪贴板双向同步）
+- 沙箱内部控制接口（由 `BrowserDaemonClient` 凭 `X-Yuki-Sandbox-Token` 内部调用，不直接对终端用户暴露）：
+  - `GET /api/browser/tabs`、`POST /api/browser/navigate`、`POST /api/browser/snapshot`、`POST /api/browser/act`、`POST /api/browser/eval`（直连 Chromium CDP `127.0.0.1:9222`）
+  - `POST /api/shell/exec`（`/workspace` 隔离 Shell 数据处理）、`GET|PUT /api/files?path=...`（工作区增量文件同步）

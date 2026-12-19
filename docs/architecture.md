@@ -5,7 +5,7 @@
 Yuki 是一个可自部署、长期在线的多助手（Multi-Assistant）个人 AI Agent 平台，面向移动端（`frontend/app`）与 Web 端（`frontend/web`）提供一致的长期陪伴与自主执行体验：
 
 - **多 Assistant 独立体**：每个用户可基于内置模板或自定义人设创建多个独立助手（`Assistant`），各自拥有独立人格（`system_prompt`）、模型与推理配置、消息时间线、分层长期记忆、定时日程、入站 Webhook 与持久化工作区。
-- **事件驱动 IM 交互模型**：客户端通过长连接 WebSocket（`/api/v1/ws`）与增量同步（`/sync/bootstrap`、`/sync/delta`）实时收发气泡消息；助手在认知循环内通过内置 `send_message` 工具主动向用户发送消息（支持文本、多模态图片/文件、网页来源卡片、桌面入口卡片与上下文分隔标记），无须局限在一问一答。
+- **事件驱动 IM 交互模型**：客户端通过长连接 WebSocket（`/api/v1/ws`）与增量同步（`/sync/bootstrap`、`/sync/delta`）实时收发气泡消息；助手在认知循环内通过内置 `send_message` 工具主动向用户发送消息（支持文本、多模态图片/文件、网页来源卡片、浏览器入口卡片与上下文分隔标记），无须局限在一问一答。
 - **按助手隔离的记忆 V2 架构（L0–L2 + 原始上下文回表）**（详见 [memory-v2-design.md](./memory-v2-design.md)）：
   - **L0（工作记忆）**：当前 Epoch 的活跃上下文窗口（严格按 `assistant_id` 隔离，80% 同步 Compact）；
   - **L1（Core Memory）**：结构化常驻热记忆章节树，按 `core_memory_rev` 做单向增量 Delta 注入；
@@ -17,7 +17,7 @@ Yuki 是一个可自部署、长期在线的多助手（Multi-Assistant）个人
 - **生产级稳定性与可观测**：PostgreSQL 17 逻辑复制 + Debezium CDC Outbox Event Router → Apache Kafka 零丢数据异步骨干、TCC 微美元预冻结防透支账本、Redis + Lua RPM/TPM 双层限流与多 Provider 熔断降级、双层安全风控（静态 AVC + Fail-Closed LLM Reviewer）、ClickHouse 25.8 遥测/成本/审计分析与 OpenTelemetry 全链路追踪。
 
 ### 按需启用特性（默认关闭）
-- **云桌面执行（E2B + Restic DEK 加密快照）与独立热点转发网关（`desktop-gateway`）**：Phase 8 已实现完整控制面、执行层、沙箱侧守护进程（`sandbox/daemon`）与无状态 WebSocket 网关（`backend/desktop-gateway`）。默认 `yuki.desktop.enabled=false` 时 `/api/v1/assistants/{id}/desktop*` 返回 `501 desktop_disabled`，不加载云桌面工具与自动休眠任务；开启后支持 `e2b` 云微虚拟机与 `local` 本地 daemon 两种运行模式。
+- **浏览器专属沙箱 + Shell 数据处理（E2B / Local Docker + Restic DEK 加密快照）与独立热点转发网关（`browser-gateway`）**：沙箱镜像（`sandbox/browser/Dockerfile`）仅运行最大化 Chromium（无完整桌面环境/窗口管理器），由零外部依赖的 Go 守护进程（`sandbox/daemon`）统一提供浏览器实时画面（`/ws/rfb` + `/ws/control`）、原生 Chromium CDP 浏览器自动化（`/api/browser/*`）、`/workspace` 隔离 Shell 数据处理（`/api/shell/exec`）与文件同步（`/api/files`），并配合无状态零 DB 网关（`backend/browser-gateway`）。默认 `yuki.browser.enabled=false` 时 `/api/v1/assistants/{id}/browser*` 返回 `501 browser_disabled`，不加载浏览器/Shell 工具与自动休眠任务；开启后支持 `e2b` 云微虚拟机与 `local` 本地/Docker 两种运行模式（两种模式均支持完整 CDP 浏览器控制、Shell 与工作区同步）。
 
 ---
 
@@ -37,14 +37,14 @@ Yuki 是一个可自部署、长期在线的多助手（Multi-Assistant）个人
 
 ## 3. 代码分层与模块化依赖拓扑
 
-后端采用 Java 21（虚拟线程）+ Spring Boot `4.1.1` + jOOQ `3.21.5` + Jackson 3，严格维护单向无环（DAG）的 10 核心业务模块六边形架构，并外挂 1 个零数据库依赖的独立热点网关模块（`desktop-gateway`，仅依赖 `common` 与 Redis 7）：
+后端采用 Java 21（虚拟线程）+ Spring Boot `4.1.1` + jOOQ `3.21.5` + Jackson 3，严格维护单向无环（DAG）的 10 核心业务模块六边形架构，并外挂 1 个零数据库依赖的独立热点网关模块（`browser-gateway`，仅依赖 `common` 与 Redis 7）：
 
 ```text
                        [ common ]  (仅 JDK 21 + slf4j，零业务/框架依赖)
                            ▲                                  ▲
                        [ domain ]                             │
                            ▲                                  ▼
-      ┌────────────┬───────┼───────┬────────────┐   [ desktop-gateway ]
+      ┌────────────┬───────┼───────┬────────────┐   [ browser-gateway ]
       ▼            ▼       ▼       ▼            ▼   (独立无状态 WS 热点网关，
 [persistence]  [memory] [audit] [execution]  [agent]  零 PG/jOOQ 依赖，仅连 Redis)
       ▲            ▲       ▲       ▲            ▲
@@ -63,19 +63,19 @@ Yuki 是一个可自部署、长期在线的多助手（Multi-Assistant）个人
 | :--- | :--- | :--- |
 | `common` | 仅 JDK + slf4j | `logging`、`pagination`、`crypto`（AES-GCM/路径校验/Token 估算/UUIDv5）、`redis` Key 常量、`kafka` 常量、`event` 信封。**不放 HTTP 错误码与响应体** |
 | `migrations` | 无代码 | Flyway SQL 迁移脚本 |
-| `domain` | `common` | 按业务子域组织的 `record`、`WireEnum`、`New*` 命令、`*Repository` 与核心 Port（`ToolDispatcher`、`ToolRegistry`、`ToolAvcEvaluator`、`ToolReviewer`、`WorkspaceFileSystem`、`DesktopProvider`、`RealtimeEventPublisher`、`PushNotifier`） |
+| `domain` | `common` | 按业务子域组织的 `record`、`WireEnum`、`New*` 命令、`*Repository` 与核心 Port（`ToolDispatcher`、`ToolRegistry`、`ToolAvcEvaluator`、`ToolReviewer`、`WorkspaceFileSystem`、`BrowserProvider`、`RealtimeEventPublisher`、`PushNotifier`） |
 | `persistence` | `domain` + jOOQ + PG + Jackson 3 | `persistence/jooq`（真实 PG 反向生成，提交入库）+ `Jooq*Repository` 实现 + PostgreSQL Testcontainers 集成测试 |
 | `memory` | `domain` + Neo4j Driver + OpenAI SDK | 按 `assistant_id` 隔离的 L1 Core Memory Delta 服务、OpenAI Embedding 缓存客户端与 Neo4j 5.x 双层时序知识图谱实现（`Neo4jMemoryGraphRepository`） |
 | `audit` | `domain` + ClickHouse + S3 | 内存读写锁 `PolicyCache`（静态 AVC）+ Redis Pub/Sub 热同步、ClickHouse 批量写入、RustFS Gzip 原始归档 |
-| `execution` | `domain` + gRPC + S3 + MCP | **全部工具调度与执行**：`DefaultToolDispatcher`、Schema/AVC/Review 门控、内置 `send_message`、工作区文件工具、L1 `core_memory_*` 与 V2 图记忆/上下文回表工具（`memory_graph_*`、`memory_record_episode`、`context_history_fetch`、`context_item_read`、`context_grep`）、`spawn_subagent` 编排工具、PTC `ProgramJournal` + `sandbox/js_runtime` gRPC 双向流、MCP/Tavily、`E2bDesktopProvider` / `DisabledDesktopProvider` 与 `DesktopTools` |
+| `execution` | `domain` + gRPC + S3 + MCP | **全部工具调度与执行**：`DefaultToolDispatcher`、Schema/AVC/Review 门控、内置 `send_message`、工作区文件工具、L1 `core_memory_*` 与 V2 图记忆/上下文回表工具（`memory_graph_*`、`memory_record_episode`、`context_history_fetch`、`context_item_read`、`context_grep`）、`spawn_subagent` 编排工具、PTC `ProgramJournal` + `sandbox/js_runtime` gRPC 双向流、MCP/Tavily、`BrowserDaemonClient` / `E2bBrowserProvider` / `DisabledBrowserProvider` 与 `BrowserTools`（`browser_*` + `sandbox_shell` + `sandbox_sync`） |
 | `agent` | `domain` + Resilience4j | **纯认知循环与 LLM 层**：6 步 `AgentLoopEngine`、`ContextAssembler`、`ReminderBuilder`、`ContextCompactor`、LLM Gateway（Responses SSE + 熔断/降级 + RPM/TPM 限流 + TCC 计费装饰器）、`LlmToolReviewer` |
-| `api` | 聚合模块 + Spring Web + WebSocket | 独立持有 `error`/`exception`/`web`；认证安全（JWT/MFA/OAuth/Session/WS Ticket）、全部业务 REST API、增量同步接口、**用户级文本事件 WebSocket Hub（`/api/v1/ws`）**、云桌面控制面（`DesktopControlService`） |
-| `worker` | 聚合模块 + Temporal + Kafka | Temporal Workflows（`AssistantLoopWorkflow`、`SubAgentWorkflow`、`ScheduleTriggerWorkflow`）与 Activities、Kafka Consumers（助手事件派发、离线 Push、ClickHouse 遥测）、Neo4j 图记忆装配、TCC 超期冻结对账、云桌面空闲自动休眠清理器（`IdleDesktopReaper`） |
-| `desktop-gateway` | `common` + Spring WebSocket + Redis 7 | 独立无状态云桌面热点转发网关（默认 `:8085`，**零 PG/jOOQ/domain 依赖**）：查 Redis Hash 校验短效 Ticket、订阅 `yuki:{env}:desktop:evict` 即时踢线、向沙箱 `sandbox/daemon` 透传 `/ws/rfb` 二进制帧与 `/ws/control` 控制帧 |
+| `api` | 聚合模块 + Spring Web + WebSocket | 独立持有 `error`/`exception`/`web`；认证安全（JWT/MFA/OAuth/Session/WS Ticket）、全部业务 REST API、增量同步接口、**用户级文本事件 WebSocket Hub（`/api/v1/ws`）**、浏览器沙箱控制面（`BrowserControlService`） |
+| `worker` | 聚合模块 + Temporal + Kafka | Temporal Workflows（`AssistantLoopWorkflow`、`SubAgentWorkflow`、`ScheduleTriggerWorkflow`）与 Activities、Kafka Consumers（助手事件派发、离线 Push、ClickHouse 遥测）、Neo4j 图记忆装配、TCC 超期冻结对账、浏览器沙箱空闲自动休眠清理器（`IdleBrowserReaper`） |
+| `browser-gateway` | `common` + Spring WebSocket + Redis 7 | 独立无状态浏览器画面热点转发网关（默认 `:8085`，**零 PG/jOOQ/domain 依赖**）：查 Redis Hash 校验短效 Ticket、订阅 `yuki:{env}:browser:evict` 即时踢线、向沙箱 `sandbox/daemon` 透传 `/ws/rfb` 二进制帧与 `/ws/control` 控制帧 |
 
 ### 跨语言侧边执行组件
 - `sandbox/js_runtime`（Rust + 官方 `deno_core` / V8，运行于 gVisor `runsc`）：无网无盘隔离 V8 沙箱，支持单次 V8 堆内存上限（`JS_RUNTIME_MAX_HEAP_MB`，默认 64 MiB + 近上限回调安全中止）、`v8::IsolateHandle::terminate_execution()` 超时/取消硬中止、并发信号量限流（`JS_RUNTIME_MAX_CONCURRENCY`，默认 16），通过 gRPC 双向流 `ExecuteProgram` 与 `execution` 协同完成 `async/await` 与 `Promise.all` 并发 PTC。
-- `sandbox/daemon`（Go，Phase 8 运行于云桌面内）：监听 `:6080`，提供 `/ws/rfb`（透传 `Xvnc :5900`）与 `/ws/control`（X11 中文 IME 注入与剪贴板同步）。
+- `sandbox/daemon`（Go，运行于 `sandbox/browser` 浏览器专属沙箱内）：监听 `:6080`，提供 `/ws/rfb`（透传最大化 Chromium 的 `Xvnc :5900` 画面）、`/ws/control`（X11 中文 IME 注入与剪贴板同步）、`/api/browser/*`（直连 Chromium CDP `127.0.0.1:9222` 的标签页/导航/交互元素快照与截图/点击输入/页面 JS 求值）、`/api/shell/exec`（`/workspace` 隔离 Shell 数据处理）与 `/api/files`（工作区文件同步）。
 
 ---
 
@@ -100,11 +100,11 @@ Yuki 是一个可自部署、长期在线的多助手（Multi-Assistant）个人
   - 任何需要人类确认的敏感操作（无论主助手还是子分身触发），均冻结 `arguments_sha256` 落库 `tool_approvals`、在聊天时间线插入 `approval_request` 气泡选项卡并挂起 Temporal Workflow，等待用户点击允许/拒绝（或超时自动 Fail-Closed 拒绝）；
 - 主 Assistant 取消时 Temporal 自动级联取消全部运行中的子分身；子分身产生的 Token 消耗与遥测 Span 统一通过 `root_run_id` 归因。
 
-### 4.3 沙箱工作区与云桌面热点网关解耦
+### 4.3 沙箱工作区与浏览器热点网关解耦
 - **持久化工作区与 PTC（Phase 4–6）**：每个助手拥有独立的持久化工作区（PG `workspace_nodes` + RustFS 对象存储 + ETag 乐观锁）与 PTC JS 沙箱，零冷启动提供文件读写与代码编排能力。
-- **云桌面与独立热点网关（Phase 8，按需开启）**：
-  - **控制面**位于 `execution` + `api` + `worker`：负责 E2B（或本地 `local` 模式）云桌面启停、每沙箱 AES-256 DEK 封装与 Restic 加密快照、与工作区双向增量同步、空闲超时自动休眠清理，并在 Redis Hash `yuki:{env}:desktop:ticket:{token}` 签发短效 `DesktopViewer` 票据、通过 `yuki:{env}:desktop:evict` 广播踢线。
-  - **数据面（热点接口）**独立部署无状态 **`desktop-gateway`**（零 PG 依赖，只连 Redis 验 Ticket 并透传 `/ws/rfb` 与 `/ws/control` 到 `sandbox/daemon :6080`），实现高带宽二进制画面流与业务 `api` 的物理隔离。
+- **浏览器专属沙箱、Shell 数据处理与独立热点网关（按需开启）**：
+  - **控制面与工具层**位于 `execution` + `api` + `worker`：负责 E2B（或本地/Docker `local` 模式）浏览器沙箱启停、每沙箱 AES-256 DEK 封装与 Restic 加密快照（备份 `/workspace` 与 `/home/user/.chrome-profile`）、与工作区双向增量同步、空闲超时自动休眠清理；Agent 通过 `BrowserDaemonClient` 统一调用 CDP 浏览器控制工具（`browser_open` / `browser_navigate` / `browser_snapshot` / `browser_act` / `browser_eval`）及数据处理 Shell（`sandbox_shell` / `sandbox_sync`），并在 Redis Hash `yuki:{env}:browser:ticket:{token}` 签发短效 `BrowserViewer` 票据、通过 `yuki:{env}:browser:evict` 广播踢线。
+  - **数据面（热点接口）**独立部署无状态 **`browser-gateway`**（零 PG 依赖，只连 Redis 验 Ticket 并透传 `/ws/rfb` 与 `/ws/control` 到 `sandbox/daemon :6080`），实现高带宽浏览器实时画面流与业务 `api` 的物理隔离。
 
 ---
 
@@ -112,14 +112,14 @@ Yuki 是一个可自部署、长期在线的多助手（Multi-Assistant）个人
 
 ```text
 [ frontend/app (Expo RN + Native VNC) ]  &  [ frontend/web ]
-        │ HTTPS REST + WSS /api/v1/ws              │ (Phase 8) WSS RFB/Control
+        │ HTTPS REST + WSS /api/v1/ws              │ WSS RFB/Control
         ▼                                          ▼
-   [ yuki-api ]                            [ desktop-gateway (Phase 8 独立) ]
+   [ yuki-api ]                            [ browser-gateway (独立无状态) ]
         │                                          │
-        ├──► PostgreSQL 17 (OLTP + logical WAL + TCC + context_items pg_trgm 零分词回表) └──► Cloud Desktop sandbox/daemon (:6080)
+        ├──► PostgreSQL 17 (OLTP + logical WAL + TCC + context_items pg_trgm 零分词回表) └──► Browser Sandbox sandbox/daemon (:6080: RFB + CDP + Shell)
         │       └──► Debezium Connect (Outbox EventRouter + Heartbeat)
         │               └──► Apache Kafka KRaft (assistant.dispatch / push.outbound)
-        ├──► Redis 7 (WS Ticket & Pub/Sub / 限流 / 策略热同步 / Embedding 缓存 / 桌面 Ticket)
+        ├──► Redis 7 (WS Ticket & Pub/Sub / 限流 / 策略热同步 / Embedding 缓存 / 浏览器 Ticket)
         ├──► RustFS (工作区文件 / 媒体资产 / 原始冷归档)
         │
    [ yuki-worker ]

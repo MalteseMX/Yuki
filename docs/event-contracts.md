@@ -103,5 +103,5 @@ WSS /api/v1/ws?ticket=<one_time_ticket>
 | Pub/Sub | `yuki:{env}:cache:invalidate` | — | 广播模型路由、定价变更，清理各节点 Caffeine 本地缓存 |
 | String/Lua | `yuki:{env}:rl:rpm:{scope}:{id}` / `yuki:{env}:rl:tpm:{scope}:{id}` | 60s | RPM + TPM 双层分布式限流（预扣 + 实耗回调修正） |
 | String | `yuki:{env}:embed:cache:{sha256}` | 24h | Embedding 向量缓存，避免重复计费 |
-| Hash | `yuki:{env}:desktop:ticket:{token}` | 10m | （Phase 8 云桌面）短效查看票据，供独立 `desktop-gateway` 零 DB 校验 |
-| Pub/Sub | `yuki:{env}:desktop:evict` | — | （Phase 8 云桌面）沙箱 Pause/禁用时通知 `desktop-gateway` 立即踢断连接 |
+| Hash | `yuki:{env}:browser:ticket:{token}` | 10m | （浏览器沙箱）短效查看票据，供独立 `browser-gateway` 零 DB 校验 |
+| Pub/Sub | `yuki:{env}:browser:evict` | — | （浏览器沙箱）沙箱 Pause/销毁时通知 `browser-gateway` 立即踢断连接 |

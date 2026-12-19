@@ -15,7 +15,7 @@
   </p>
 </div>
 
-**Yuki** is an open-source, self-hostable **Muse / Grok Bot**. Rather than another request-and-reply chat window like ChatGPT, each assistant runs as a persistent personal agent: it can execute code, manage a persistent workspace, drive a cloud desktop, and call custom MCP tools to finish complex tasks; it continuously remembers your preferences, ongoing projects, and context across four memory tiers; and with Temporal schedules and inbound webhooks, it can proactively reach out to chat, share updates, and follow up when it matters.
+**Yuki** is an open-source, self-hostable **Muse / Grok Bot**. Rather than another request-and-reply chat window like ChatGPT, each assistant runs as a persistent personal agent: it can execute code, manage a persistent workspace, control a browser-only sandbox with shell data processing, and call custom MCP tools to finish complex tasks; it continuously remembers your preferences, ongoing projects, and context via Memory V2 (Neo4j temporal knowledge graph + PostgreSQL context recall); and with Temporal schedules and inbound webhooks, it can proactively reach out to chat, share updates, and follow up when it matters.
 
 > [!NOTE]
 > The project is currently in an early stage of development and may contain a number of bugs. If you encounter any issues, please report them in issues, and I will do my best to fix them.
@@ -44,7 +44,7 @@
     </td>
     <td align="center" valign="top" width="20%">
       <img src="assets/browser_sandbox.jpg" alt="Product availability checked in a browser" width="200" />
-      <br /><sub>Cloud desktop</sub>
+      <br /><sub>Browser sandbox</sub>
     </td>
   </tr>
 </table>
@@ -74,19 +74,19 @@
 - **Memory V2 (L0–L2 + Context History Recall)**: Active epoch context with 80% synchronous compaction (`L0`), incremental `Core Memory` delta injection (`L1`), an agent-driven **Neo4j 5.x** dual-layer temporal knowledge graph (`Entity` + bitemporal `RELATES_TO` + timeline `Episode` with native HNSW vector search, `L2`), and zero-tokenizer PostgreSQL context history recall (`context_history_fetch`, `context_item_read`, multi-pattern `context_grep` via `pg_trgm`).
 - **Ephemeral Sub-Agents & Three-Tier Safety Gate**: Main assistants can spawn isolated depth-1 Temporal child workflows (`spawn_subagent`) with scoped permissions. Every tool call passes through an in-memory static AVC policy cache, an isolated fail-closed LLM reviewer, and in-chat user approval cards for sensitive actions.
 - **Production-Grade Backbone**: Java 21 virtual threads + Spring Boot 4.1 + jOOQ, PostgreSQL 17 logical WAL + Debezium CDC Outbox → Apache Kafka, Temporal workflows, Redis 7 rate limiting & Pub/Sub, TCC micro-USD credit ledger, RustFS S3 storage, ClickHouse 25.8 analytics & audit logs, and OpenTelemetry tracing.
-- **Optional Sandboxes**: Rust gRPC JavaScript sandbox (`sandbox/js_runtime`) for Programmatic Tool Calling (`run_code`), plus E2B cloud desktop VMs with DEK-encrypted Restic backups and a stateless zero-DB WebSocket relay (`backend/desktop-gateway`).
+- **Optional Sandboxes**: Rust `deno_core` (V8) gRPC JavaScript sandbox (`sandbox/js_runtime`) for Programmatic Tool Calling (`run_code`), plus a browser-only Chromium + shell sandbox (`sandbox/browser` + Go CDP/shell `sandbox/daemon`, supporting E2B and local/Docker modes) with DEK-encrypted Restic backups and a stateless zero-DB WebSocket relay (`backend/browser-gateway`).
 
 ---
 
 ## Self-Hosting Guide
 
-Yuki has three deployment tiers. The core deployment needs no sandbox infrastructure; the JS PTC sandbox and cloud desktop are optional.
+Yuki has three deployment tiers. The core deployment needs no sandbox infrastructure; the JS PTC sandbox and browser sandbox are optional.
 
 | Mode | What you get | Extra requirements |
 | :--- | :--- | :--- |
 | **Core** | Endless multi-assistant chat, Memory V2 (Neo4j temporal graph + PG recall), sub-agents, persistent workspaces, schedules, webhooks, web search, personal MCP tools | Docker infrastructure (`docker-compose.yaml`) + Java 21 |
 | **Core + JS PTC sandbox** | Everything above, plus isolated JavaScript execution and programmatic tool orchestration (`run_code`) | Rust toolchain (`sandbox/js_runtime`) |
-| **Core + cloud desktop** | Everything above, plus per-assistant E2B desktop VMs, native VNC/control streaming, workspace sync, and encrypted Restic snapshots | An E2B API key, `yuki-desktop-v1` template, and `backend/desktop-gateway` |
+| **Core + browser sandbox** | Everything above, plus per-assistant browser-only Chromium automation (CDP), live browser viewer streaming, `/workspace` shell data processing, workspace sync, and encrypted Restic snapshots | E2B API key (`yuki-browser-v1`) or local Docker (`sandbox/browser`), plus `backend/browser-gateway` |
 
 ### 1. Configure Environment
 
@@ -96,7 +96,7 @@ cp .env.example .env
 
 Before exposing Yuki beyond localhost, update these values in `.env`:
 - `YUKI_JWT_SECRET` (strong random secret, at least 64 hex characters)
-- `YUKI_CREDENTIAL_KEY` (Base64-encoded 32-byte AES-GCM master key shared by `api` and `worker` for wrapping provider API keys and desktop DEKs; keep it stable)
+- `YUKI_CREDENTIAL_KEY` (Base64-encoded 32-byte AES-GCM master key shared by `api` and `worker` for wrapping provider API keys and browser sandbox DEKs; keep it stable)
 - `YUKI_BOOTSTRAP_ADMIN_EMAIL` and `YUKI_BOOTSTRAP_ADMIN_PASSWORD`
 - `RUSTFS_PUBLIC_ENDPOINT` (publicly reachable S3 endpoint for presigned media URLs)
 - `YUKI_CORS_ALLOWED_ORIGINS` (your Admin Console / Web origins)
@@ -150,7 +150,7 @@ pnpm --dir frontend/app install
 pnpm --dir frontend/app android
 ```
 
-When debugging on a USB/ADB-connected Android device against localhost, forward the API and desktop gateway ports:
+When debugging on a USB/ADB-connected Android device against localhost, forward the API and browser gateway ports:
 
 ```bash
 adb reverse tcp:8080 tcp:8080
@@ -173,35 +173,41 @@ YUKI_PTC_ENABLED=true
 YUKI_JS_RUNTIME_ADDRESS=localhost:50055
 ```
 
-### 7. Optional: Cloud Desktop & Stateless Gateway
+### 7. Optional: Browser-Only Sandbox & Stateless Gateway
 
-Skip this section for a core-only deployment. While `YUKI_DESKTOP_ENABLED=false`, `/api/v1/assistants/{id}/desktop*` returns `501 desktop_disabled` and assistants still chat, remember, manage workspace files, schedule tasks, search the web, and call MCP tools.
+Skip this section for a core-only deployment. While `YUKI_BROWSER_ENABLED=false`, `/api/v1/assistants/{id}/browser*` returns `501 browser_disabled` and assistants still chat, remember, manage workspace files, schedule tasks, search the web, and call MCP tools.
 
-#### 7.1 Build the E2B Desktop Image (if not already built)
+#### 7.1 Build the Browser Sandbox Image (E2B or Local Docker)
 
-The desktop image (`sandbox/e2b/e2b.Dockerfile`) bundles XFCE, Xvnc, Chromium/tools, Restic, and the zero-dependency Go daemon (`sandbox/daemon`, listening on `:6080` for `/ws/rfb` and `/ws/control` UTF-8/clipboard sync). Build and publish it to your E2B account as `yuki-desktop-v1`.
+The browser-only sandbox image (`sandbox/browser/Dockerfile`, built with context `sandbox/`) runs a single maximized Chromium instance over `Xvnc` (no desktop WM/shell apps), Restic, data-processing CLI tools (`python3`, `jq`, `curl`), and the zero-dependency Go daemon (`sandbox/daemon`, listening on `:6080` for `/ws/rfb`, `/ws/control`, Chromium CDP `/api/browser/*`, workspace shell `/api/shell/exec`, and `/api/files`):
 
-#### 7.2 Configure & Start `desktop-gateway`
+```bash
+# Build locally for local/Docker mode (or publish to E2B as yuki-browser-v1)
+docker build -f sandbox/browser/Dockerfile -t yuki-browser:local sandbox/
+```
+
+#### 7.2 Configure & Start `browser-gateway`
 
 Update `.env`:
 
 ```env
-YUKI_DESKTOP_ENABLED=true
-YUKI_DESKTOP_MODE=e2b
-YUKI_DESKTOP_GATEWAY_PORT=8085
-YUKI_DESKTOP_GATEWAY_BASE_URL=ws://127.0.0.1:8085
-YUKI_DESKTOP_E2B_API_KEY=<your-e2b-api-key>
-YUKI_DESKTOP_E2B_TEMPLATE_ID=yuki-desktop-v1
-# Optional: enable DEK-encrypted Restic snapshots to RustFS
-YUKI_DESKTOP_RESTIC_ENABLED=true
+YUKI_BROWSER_ENABLED=true
+# Use "e2b" (cloud Firecracker microVM) or "local" (local Docker container on :6080)
+YUKI_BROWSER_MODE=e2b
+YUKI_BROWSER_GATEWAY_PORT=8085
+YUKI_BROWSER_GATEWAY_BASE_URL=ws://127.0.0.1:8085
+YUKI_BROWSER_E2B_API_KEY=<your-e2b-api-key>
+YUKI_BROWSER_E2B_TEMPLATE_ID=yuki-browser-v1
+# Optional: enable DEK-encrypted Restic snapshots (/workspace + Chromium profile) to RustFS
+YUKI_BROWSER_RESTIC_ENABLED=true
 ```
 
-Restart `api` and `worker`, then start the independent stateless WebSocket relay (`backend/desktop-gateway`, zero database dependencies—validates short-lived tickets and eviction broadcasts via Redis 7 only):
+Restart `api` and `worker`, then start the independent stateless WebSocket relay (`backend/browser-gateway`, zero database dependencies—validates short-lived tickets and eviction broadcasts via Redis 7 only):
 
 ```bash
 set -a && source .env && set +a
 cd backend
-./mvnw -B -pl desktop-gateway spring-boot:run   # RFB & Control WS gateway (:8085)
+./mvnw -B -pl browser-gateway spring-boot:run   # RFB & Control WS gateway (:8085)
 ```
 
 ---
