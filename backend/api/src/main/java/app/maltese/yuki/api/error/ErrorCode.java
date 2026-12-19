@@ -12,7 +12,7 @@ public enum ErrorCode {
     RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "rate_limited"),
     INSUFFICIENT_CREDITS(HttpStatus.PAYMENT_REQUIRED, "insufficient_credits"),
     CREDIT_ACCOUNT_FROZEN(HttpStatus.FORBIDDEN, "credit_account_frozen"),
-    DESKTOP_DISABLED(HttpStatus.NOT_IMPLEMENTED, "desktop_disabled"),
+    BROWSER_DISABLED(HttpStatus.NOT_IMPLEMENTED, "browser_disabled"),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "internal_error");
 
     private final HttpStatus status;

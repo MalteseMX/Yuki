@@ -111,28 +111,28 @@ yuki:
     access-key: ${RUSTFS_ACCESS_KEY:rustfsadmin}
     secret-key: ${RUSTFS_SECRET_KEY:rustfsadmin}
     bucket: ${RUSTFS_BUCKET:yuki-data}
-  desktop:
-    enabled: ${YUKI_DESKTOP_ENABLED:false}
-    mode: ${YUKI_DESKTOP_MODE:e2b}
-    gateway-base-url: ${YUKI_DESKTOP_GATEWAY_BASE_URL:ws://127.0.0.1:8085}
-    sandbox-timeout-seconds: ${YUKI_DESKTOP_SANDBOX_TIMEOUT_SECONDS:900}
-    ticket-ttl-seconds: ${YUKI_DESKTOP_TICKET_TTL_SECONDS:600}
-    reaper-interval-ms: ${YUKI_DESKTOP_REAPER_INTERVAL_MS:60000}
-    reaper-batch-limit: ${YUKI_DESKTOP_REAPER_BATCH_LIMIT:50}
-    proxy-url: ${YUKI_DESKTOP_PROXY_URL:}
+  browser:
+    enabled: ${YUKI_BROWSER_ENABLED:false}
+    mode: ${YUKI_BROWSER_MODE:e2b}
+    gateway-base-url: ${YUKI_BROWSER_GATEWAY_BASE_URL:ws://127.0.0.1:8085}
+    sandbox-timeout-seconds: ${YUKI_BROWSER_SANDBOX_TIMEOUT_SECONDS:900}
+    ticket-ttl-seconds: ${YUKI_BROWSER_TICKET_TTL_SECONDS:600}
+    reaper-interval-ms: ${YUKI_BROWSER_REAPER_INTERVAL_MS:60000}
+    reaper-batch-limit: ${YUKI_BROWSER_REAPER_BATCH_LIMIT:50}
+    proxy-url: ${YUKI_BROWSER_PROXY_URL:}
     e2b:
-      api-base-url: ${YUKI_DESKTOP_E2B_API_BASE_URL:https://api.e2b.app}
-      api-key: ${YUKI_DESKTOP_E2B_API_KEY:}
-      template-id: ${YUKI_DESKTOP_E2B_TEMPLATE_ID:yuki-desktop-v1}
-      sandbox-domain: ${YUKI_DESKTOP_E2B_SANDBOX_DOMAIN:e2b.app}
+      api-base-url: ${YUKI_BROWSER_E2B_API_BASE_URL:https://api.e2b.app}
+      api-key: ${YUKI_BROWSER_E2B_API_KEY:}
+      template-id: ${YUKI_BROWSER_E2B_TEMPLATE_ID:yuki-browser-v1}
+      sandbox-domain: ${YUKI_BROWSER_E2B_SANDBOX_DOMAIN:e2b.app}
     local:
-      daemon-base-url: ${YUKI_DESKTOP_LOCAL_DAEMON_BASE_URL:http://127.0.0.1:6080}
-      traffic-token: ${YUKI_DESKTOP_LOCAL_TRAFFIC_TOKEN:}
-      vnc-password: ${YUKI_DESKTOP_LOCAL_VNC_PASSWORD:yukivnc8}
+      daemon-base-url: ${YUKI_BROWSER_LOCAL_DAEMON_BASE_URL:http://127.0.0.1:6080}
+      traffic-token: ${YUKI_BROWSER_LOCAL_TRAFFIC_TOKEN:}
+      vnc-password: ${YUKI_BROWSER_LOCAL_VNC_PASSWORD:yukivnc8}
     restic:
-      enabled: ${YUKI_DESKTOP_RESTIC_ENABLED:false}
-      s3-endpoint: ${YUKI_DESKTOP_RESTIC_S3_ENDPOINT:${RUSTFS_ENDPOINT:http://localhost:9000}}
-      bucket: ${YUKI_DESKTOP_RESTIC_BUCKET:${RUSTFS_BUCKET:yuki-data}}
-      access-key: ${YUKI_DESKTOP_RESTIC_ACCESS_KEY:${RUSTFS_ACCESS_KEY:rustfsadmin}}
-      secret-key: ${YUKI_DESKTOP_RESTIC_SECRET_KEY:${RUSTFS_SECRET_KEY:rustfsadmin}}
-      key-prefix: ${YUKI_DESKTOP_RESTIC_KEY_PREFIX:desktop-backups}
+      enabled: ${YUKI_BROWSER_RESTIC_ENABLED:false}
+      s3-endpoint: ${YUKI_BROWSER_RESTIC_S3_ENDPOINT:${RUSTFS_ENDPOINT:http://localhost:9000}}
+      bucket: ${YUKI_BROWSER_RESTIC_BUCKET:${RUSTFS_BUCKET:yuki-data}}
+      access-key: ${YUKI_BROWSER_RESTIC_ACCESS_KEY:${RUSTFS_ACCESS_KEY:rustfsadmin}}
+      secret-key: ${YUKI_BROWSER_RESTIC_SECRET_KEY:${RUSTFS_SECRET_KEY:rustfsadmin}}
+      key-prefix: ${YUKI_BROWSER_RESTIC_KEY_PREFIX:browser-backups}

@@ -1,7 +1,7 @@
-package app.maltese.yuki.api.desktop;
+package app.maltese.yuki.worker.browser;
 
 import app.maltese.yuki.common.redis.RedisKeys;
-import app.maltese.yuki.domain.desktop.DesktopTicketStore;
+import app.maltese.yuki.domain.browser.BrowserTicketStore;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,20 +18,19 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Redis-backed {@link DesktopTicketStore} shared with the stateless {@code desktop-gateway}:
- * writes ticket hashes to {@code yuki:{env}:desktop:ticket:{token}} with TTL and publishes
- * eviction messages to {@code yuki:{env}:desktop:evict}.
+ * Worker-side Redis {@link BrowserTicketStore} matching the exact hash and Pub/Sub schema
+ * consumed by the stateless {@code browser-gateway}.
  */
-public final class RedisDesktopTicketStore implements DesktopTicketStore {
+public final class RedisBrowserTicketStore implements BrowserTicketStore {
 
-    private static final Logger log = LoggerFactory.getLogger(RedisDesktopTicketStore.class);
+    private static final Logger log = LoggerFactory.getLogger(RedisBrowserTicketStore.class);
 
     private final StringRedisTemplate redis;
     private final RedisKeys keys;
     private final ObjectMapper mapper;
     private final Clock clock;
 
-    public RedisDesktopTicketStore(
+    public RedisBrowserTicketStore(
             StringRedisTemplate redis,
             RedisKeys keys,
             ObjectMapper mapper,
@@ -49,7 +48,7 @@ public final class RedisDesktopTicketStore implements DesktopTicketStore {
                 ? Duration.ofMinutes(10)
                 : ttl;
 
-        String ticketKey = keys.desktopTicket(ticket.token());
+        String ticketKey = keys.browserTicket(ticket.token());
         Map<String, String> hash = new LinkedHashMap<>();
         hash.put("token", ticket.token());
         hash.put("userId", ticket.userId().toString());
@@ -63,7 +62,7 @@ public final class RedisDesktopTicketStore implements DesktopTicketStore {
         redis.opsForHash().putAll(ticketKey, hash);
         redis.expire(ticketKey, effectiveTtl);
 
-        String assistantIndexKey = keys.desktopAssistantTickets(ticket.assistantId());
+        String assistantIndexKey = keys.browserAssistantTickets(ticket.assistantId());
         redis.opsForSet().add(assistantIndexKey, ticket.token());
         redis.expire(assistantIndexKey, effectiveTtl);
     }
@@ -75,7 +74,7 @@ public final class RedisDesktopTicketStore implements DesktopTicketStore {
         }
         String ticketKey;
         try {
-            ticketKey = keys.desktopTicket(token);
+            ticketKey = keys.browserTicket(token);
         } catch (IllegalArgumentException ex) {
             return Optional.empty();
         }
@@ -99,7 +98,7 @@ public final class RedisDesktopTicketStore implements DesktopTicketStore {
                     str(entries.get("trafficToken")),
                     expiresAt));
         } catch (RuntimeException ex) {
-            log.warn("Malformed Redis desktop ticket {}: {}", ticketKey, ex.getMessage());
+            log.warn("Malformed Redis browser ticket {}: {}", ticketKey, ex.getMessage());
             return Optional.empty();
         }
     }
@@ -107,12 +106,12 @@ public final class RedisDesktopTicketStore implements DesktopTicketStore {
     @Override
     public void revokeAndEvict(UUID userId, UUID assistantId, String reason) {
         DomainPreconditions.requireNonNull(assistantId, "assistantId");
-        String assistantIndexKey = keys.desktopAssistantTickets(assistantId);
+        String assistantIndexKey = keys.browserAssistantTickets(assistantId);
         Set<String> tokens = redis.opsForSet().members(assistantIndexKey);
         if (tokens != null && !tokens.isEmpty()) {
             for (String token : tokens) {
                 try {
-                    redis.delete(keys.desktopTicket(token));
+                    redis.delete(keys.browserTicket(token));
                 } catch (RuntimeException ignored) {
                 }
             }
@@ -124,9 +123,9 @@ public final class RedisDesktopTicketStore implements DesktopTicketStore {
             payload.put("userId", userId.toString());
         }
         payload.put("assistantId", assistantId.toString());
-        payload.put("reason", (reason == null || reason.isBlank()) ? "desktop_evicted" : reason.trim());
+        payload.put("reason", (reason == null || reason.isBlank()) ? "browser_evicted" : reason.trim());
         String json = mapper.writeValueAsString(payload);
-        redis.convertAndSend(keys.desktopEvictChannel(), json);
+        redis.convertAndSend(keys.browserEvictChannel(), json);
     }
 
     private static String str(Object value) {

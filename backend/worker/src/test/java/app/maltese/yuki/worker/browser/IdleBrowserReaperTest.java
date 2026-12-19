@@ -1,9 +1,9 @@
-package app.maltese.yuki.worker.desktop;
+package app.maltese.yuki.worker.browser;
 
-import app.maltese.yuki.domain.desktop.DesktopProvider;
-import app.maltese.yuki.domain.desktop.DesktopSandbox;
-import app.maltese.yuki.domain.desktop.DesktopSandboxRepository;
-import app.maltese.yuki.domain.desktop.DesktopStatus;
+import app.maltese.yuki.domain.browser.BrowserProvider;
+import app.maltese.yuki.domain.browser.BrowserSandbox;
+import app.maltese.yuki.domain.browser.BrowserSandboxRepository;
+import app.maltese.yuki.domain.browser.BrowserStatus;
 import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
@@ -18,27 +18,27 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-class IdleDesktopReaperTest {
+class IdleBrowserReaperTest {
 
     @Test
-    void reapsExpiredDesktopsAndIsolatesPerSandboxErrors() {
-        Instant now = Instant.parse("2026-12-17T09:00:00Z");
+    void reapsExpiredBrowsersAndIsolatesPerSandboxErrors() {
+        Instant now = Instant.parse("2026-12-23T09:00:00Z");
         Clock clock = Clock.fixed(now, ZoneOffset.UTC);
-        DesktopSandboxRepository repo = mock(DesktopSandboxRepository.class);
-        DesktopProvider provider = mock(DesktopProvider.class);
+        BrowserSandboxRepository repo = mock(BrowserSandboxRepository.class);
+        BrowserProvider provider = mock(BrowserProvider.class);
 
         UUID u1 = UUID.randomUUID();
         UUID a1 = UUID.randomUUID();
         UUID u2 = UUID.randomUUID();
         UUID a2 = UUID.randomUUID();
 
-        DesktopSandbox s1 = new DesktopSandbox(
-                UUID.randomUUID(), u1, a1, "sbx-1", "yuki-desktop-v1",
-                DesktopStatus.RUNNING, "", "", "", "",
+        BrowserSandbox s1 = new BrowserSandbox(
+                UUID.randomUUID(), u1, a1, "sbx-1", "yuki-browser-v1",
+                BrowserStatus.RUNNING, "", "", "", "",
                 now.minus(Duration.ofMinutes(20)), null, null, now.minus(Duration.ofMinutes(20)), now);
-        DesktopSandbox s2 = new DesktopSandbox(
-                UUID.randomUUID(), u2, a2, "sbx-2", "yuki-desktop-v1",
-                DesktopStatus.RUNNING, "", "", "", "",
+        BrowserSandbox s2 = new BrowserSandbox(
+                UUID.randomUUID(), u2, a2, "sbx-2", "yuki-browser-v1",
+                BrowserStatus.RUNNING, "", "", "", "",
                 now.minus(Duration.ofMinutes(25)), null, null, now.minus(Duration.ofMinutes(25)), now);
 
         when(provider.isEnabled()).thenReturn(true);
@@ -46,8 +46,8 @@ class IdleDesktopReaperTest {
                 .thenReturn(List.of(s1, s2));
         doThrow(new RuntimeException("transient E2B error")).when(provider).pauseAndBackup(u1, a1);
 
-        IdleDesktopReaper reaper = new IdleDesktopReaper(repo, provider, Duration.ofMinutes(15), 50, clock);
-        reaper.reapExpiredDesktops();
+        IdleBrowserReaper reaper = new IdleBrowserReaper(repo, provider, Duration.ofMinutes(15), 50, clock);
+        reaper.reapExpiredBrowsers();
 
         verify(provider).pauseAndBackup(u1, a1);
         verify(provider).pauseAndBackup(u2, a2);

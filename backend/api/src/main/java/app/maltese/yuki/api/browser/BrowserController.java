@@ -1,4 +1,4 @@
-package app.maltese.yuki.api.desktop;
+package app.maltese.yuki.api.browser;
 
 import app.maltese.yuki.api.auth.AuthPrincipal;
 import app.maltese.yuki.api.auth.AuthService;
@@ -13,50 +13,50 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.UUID;
 
 /**
- * Phase 8 per-assistant cloud desktop control-plane endpoints.
- * Returns {@code 501 desktop_disabled} while {@code yuki.desktop.enabled=false}.
+ * Per-assistant browser-only sandbox control-plane endpoints.
+ * Returns {@code 501 browser_disabled} while {@code yuki.browser.enabled=false}.
  */
 @RestController
-@RequestMapping("/api/v1/assistants/{assistantId}/desktop")
-public final class DesktopController {
+@RequestMapping("/api/v1/assistants/{assistantId}/browser")
+public final class BrowserController {
 
     private final AuthService authService;
-    private final DesktopControlService desktopControlService;
+    private final BrowserControlService browserControlService;
 
-    public DesktopController(AuthService authService, DesktopControlService desktopControlService) {
+    public BrowserController(AuthService authService, BrowserControlService browserControlService) {
         this.authService = authService;
-        this.desktopControlService = desktopControlService;
+        this.browserControlService = browserControlService;
     }
 
     @GetMapping
-    public DesktopControlService.DesktopSandboxView getDesktop(
+    public BrowserControlService.BrowserSandboxView getBrowser(
             @RequestHeader(value = "Authorization", required = false) String authHeader,
             @PathVariable UUID assistantId) {
         AuthPrincipal principal = authService.authenticateBearer(authHeader);
-        return desktopControlService.getDesktop(principal.subjectId(), assistantId);
+        return browserControlService.getBrowser(principal.subjectId(), assistantId);
     }
 
     @PostMapping("/start")
-    public DesktopControlService.DesktopStartResultView startDesktop(
+    public BrowserControlService.BrowserStartResultView startBrowser(
             @RequestHeader(value = "Authorization", required = false) String authHeader,
             @PathVariable UUID assistantId) {
         AuthPrincipal principal = authService.authenticateBearer(authHeader);
-        return desktopControlService.startDesktop(principal.subjectId(), assistantId);
+        return browserControlService.startBrowser(principal.subjectId(), assistantId);
     }
 
     @PostMapping("/pause")
-    public DesktopControlService.DesktopSandboxView pauseDesktop(
+    public BrowserControlService.BrowserSandboxView pauseBrowser(
             @RequestHeader(value = "Authorization", required = false) String authHeader,
             @PathVariable UUID assistantId) {
         AuthPrincipal principal = authService.authenticateBearer(authHeader);
-        return desktopControlService.pauseDesktop(principal.subjectId(), assistantId);
+        return browserControlService.pauseBrowser(principal.subjectId(), assistantId);
     }
 
     @DeleteMapping
-    public DesktopControlService.DesktopSandboxView destroyDesktop(
+    public BrowserControlService.BrowserSandboxView destroyBrowser(
             @RequestHeader(value = "Authorization", required = false) String authHeader,
             @PathVariable UUID assistantId) {
         AuthPrincipal principal = authService.authenticateBearer(authHeader);
-        return desktopControlService.destroyDesktop(principal.subjectId(), assistantId);
+        return browserControlService.destroyBrowser(principal.subjectId(), assistantId);
     }
 }

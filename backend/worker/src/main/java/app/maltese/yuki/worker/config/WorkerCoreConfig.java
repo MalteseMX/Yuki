@@ -35,9 +35,9 @@ import app.maltese.yuki.domain.billing.CreditRepository;
 import app.maltese.yuki.domain.catalog.ModelCatalogRepository;
 import app.maltese.yuki.domain.catalog.ModelProvider;
 import app.maltese.yuki.domain.catalog.ProviderModel;
-import app.maltese.yuki.domain.desktop.DesktopProvider;
-import app.maltese.yuki.domain.desktop.DesktopSandboxRepository;
-import app.maltese.yuki.domain.desktop.DesktopTicketStore;
+import app.maltese.yuki.domain.browser.BrowserProvider;
+import app.maltese.yuki.domain.browser.BrowserSandboxRepository;
+import app.maltese.yuki.domain.browser.BrowserTicketStore;
 import app.maltese.yuki.domain.llm.LlmClient;
 import app.maltese.yuki.domain.llm.RateLimitPort;
 import app.maltese.yuki.domain.mcp.McpServerRepository;
@@ -62,12 +62,13 @@ import app.maltese.yuki.domain.tool.ToolReviewer;
 import app.maltese.yuki.domain.workspace.ObjectStoragePort;
 import app.maltese.yuki.domain.workspace.WorkspaceFileSystem;
 import app.maltese.yuki.domain.workspace.WorkspaceNodeRepository;
-import app.maltese.yuki.execution.desktop.DesktopConfig;
-import app.maltese.yuki.execution.desktop.DesktopTools;
-import app.maltese.yuki.execution.desktop.DesktopWorkspaceSyncService;
-import app.maltese.yuki.execution.desktop.DisabledDesktopProvider;
-import app.maltese.yuki.execution.desktop.E2bDesktopProvider;
-import app.maltese.yuki.execution.desktop.E2bHttpClient;
+import app.maltese.yuki.execution.browser.BrowserConfig;
+import app.maltese.yuki.execution.browser.BrowserDaemonClient;
+import app.maltese.yuki.execution.browser.BrowserTools;
+import app.maltese.yuki.execution.browser.BrowserWorkspaceSyncService;
+import app.maltese.yuki.execution.browser.DisabledBrowserProvider;
+import app.maltese.yuki.execution.browser.E2bBrowserProvider;
+import app.maltese.yuki.execution.browser.E2bHttpClient;
 import app.maltese.yuki.execution.mcp.HttpMcpClient;
 import app.maltese.yuki.execution.media.InMemoryMediaStorage;
 import app.maltese.yuki.execution.media.S3MediaStorage;
@@ -96,7 +97,7 @@ import app.maltese.yuki.persistence.JooqAuditEventRepository;
 import app.maltese.yuki.persistence.JooqContextRepository;
 import app.maltese.yuki.persistence.JooqCoreMemoryRepository;
 import app.maltese.yuki.persistence.JooqCreditRepository;
-import app.maltese.yuki.persistence.JooqDesktopSandboxRepository;
+import app.maltese.yuki.persistence.JooqBrowserSandboxRepository;
 import app.maltese.yuki.persistence.JooqMcpServerRepository;
 import app.maltese.yuki.persistence.JooqMediaAssetRepository;
 import app.maltese.yuki.persistence.JooqModelCatalogRepository;
@@ -111,8 +112,8 @@ import app.maltese.yuki.persistence.JooqUserDeviceRepository;
 import app.maltese.yuki.persistence.JooqWorkspaceNodeRepository;
 import app.maltese.yuki.worker.cache.WorkerCachedModelCatalogRepository;
 import app.maltese.yuki.worker.cache.WorkerCachedSystemSettingsRepository;
-import app.maltese.yuki.worker.desktop.IdleDesktopReaper;
-import app.maltese.yuki.worker.desktop.RedisDesktopTicketStore;
+import app.maltese.yuki.worker.browser.IdleBrowserReaper;
+import app.maltese.yuki.worker.browser.RedisBrowserTicketStore;
 import app.maltese.yuki.worker.memory.RedisEmbeddingCache;
 import app.maltese.yuki.worker.observability.OtelTemporalContextPropagator;
 import app.maltese.yuki.worker.observability.YukiMetrics;
@@ -624,41 +625,41 @@ public class WorkerCoreConfig {
     }
 
     @Bean
-    public DesktopSandboxRepository workerDesktopSandboxRepository(DSLContext dsl) {
-        return new JooqDesktopSandboxRepository(dsl);
+    public BrowserSandboxRepository workerBrowserSandboxRepository(DSLContext dsl) {
+        return new JooqBrowserSandboxRepository(dsl);
     }
 
     @Bean
-    public DesktopTicketStore workerDesktopTicketStore(
+    public BrowserTicketStore workerBrowserTicketStore(
             StringRedisTemplate redis,
             RedisKeys keys,
             ObjectMapper mapper,
             Clock clock) {
-        return new RedisDesktopTicketStore(redis, keys, mapper, clock);
+        return new RedisBrowserTicketStore(redis, keys, mapper, clock);
     }
 
     @Bean
-    public DesktopConfig workerDesktopConfig(
-            @Value("${yuki.desktop.enabled:false}") boolean enabled,
-            @Value("${yuki.desktop.mode:e2b}") String mode,
-            @Value("${yuki.desktop.gateway-base-url:ws://127.0.0.1:8085}") String gatewayBaseUrl,
-            @Value("${yuki.desktop.e2b.api-base-url:https://api.e2b.app}") String e2bApiBaseUrl,
-            @Value("${yuki.desktop.e2b.api-key:}") String e2bApiKey,
-            @Value("${yuki.desktop.e2b.template-id:yuki-desktop-v1}") String e2bTemplateId,
-            @Value("${yuki.desktop.e2b.sandbox-domain:e2b.app}") String e2bSandboxDomain,
-            @Value("${yuki.desktop.local.daemon-base-url:http://127.0.0.1:6080}") String localDaemonBaseUrl,
-            @Value("${yuki.desktop.local.traffic-token:}") String localTrafficToken,
-            @Value("${yuki.desktop.local.vnc-password:yukivnc8}") String localVncPassword,
-            @Value("${yuki.desktop.sandbox-timeout-seconds:900}") long sandboxTimeoutSeconds,
-            @Value("${yuki.desktop.ticket-ttl-seconds:600}") long ticketTtlSeconds,
-            @Value("${yuki.desktop.proxy-url:}") String proxyUrl,
-            @Value("${yuki.desktop.restic.enabled:false}") boolean resticEnabled,
-            @Value("${yuki.desktop.restic.s3-endpoint:${yuki.s3.endpoint:http://localhost:9000}}") String resticEndpoint,
-            @Value("${yuki.desktop.restic.bucket:${yuki.s3.bucket:yuki-data}}") String resticBucket,
-            @Value("${yuki.desktop.restic.access-key:${yuki.s3.access-key:rustfsadmin}}") String resticAccessKey,
-            @Value("${yuki.desktop.restic.secret-key:${yuki.s3.secret-key:rustfsadmin}}") String resticSecretKey,
-            @Value("${yuki.desktop.restic.key-prefix:desktop-backups}") String resticKeyPrefix) {
-        return new DesktopConfig(
+    public BrowserConfig workerBrowserConfig(
+            @Value("${yuki.browser.enabled:false}") boolean enabled,
+            @Value("${yuki.browser.mode:e2b}") String mode,
+            @Value("${yuki.browser.gateway-base-url:ws://127.0.0.1:8085}") String gatewayBaseUrl,
+            @Value("${yuki.browser.e2b.api-base-url:https://api.e2b.app}") String e2bApiBaseUrl,
+            @Value("${yuki.browser.e2b.api-key:}") String e2bApiKey,
+            @Value("${yuki.browser.e2b.template-id:yuki-browser-v1}") String e2bTemplateId,
+            @Value("${yuki.browser.e2b.sandbox-domain:e2b.app}") String e2bSandboxDomain,
+            @Value("${yuki.browser.local.daemon-base-url:http://127.0.0.1:6080}") String localDaemonBaseUrl,
+            @Value("${yuki.browser.local.traffic-token:}") String localTrafficToken,
+            @Value("${yuki.browser.local.vnc-password:yukivnc8}") String localVncPassword,
+            @Value("${yuki.browser.sandbox-timeout-seconds:900}") long sandboxTimeoutSeconds,
+            @Value("${yuki.browser.ticket-ttl-seconds:600}") long ticketTtlSeconds,
+            @Value("${yuki.browser.proxy-url:}") String proxyUrl,
+            @Value("${yuki.browser.restic.enabled:false}") boolean resticEnabled,
+            @Value("${yuki.browser.restic.s3-endpoint:${yuki.s3.endpoint:http://localhost:9000}}") String resticEndpoint,
+            @Value("${yuki.browser.restic.bucket:${yuki.s3.bucket:yuki-data}}") String resticBucket,
+            @Value("${yuki.browser.restic.access-key:${yuki.s3.access-key:rustfsadmin}}") String resticAccessKey,
+            @Value("${yuki.browser.restic.secret-key:${yuki.s3.secret-key:rustfsadmin}}") String resticSecretKey,
+            @Value("${yuki.browser.restic.key-prefix:browser-backups}") String resticKeyPrefix) {
+        return new BrowserConfig(
                 enabled,
                 mode,
                 gatewayBaseUrl,
@@ -672,7 +673,7 @@ public class WorkerCoreConfig {
                 Duration.ofSeconds(sandboxTimeoutSeconds),
                 Duration.ofSeconds(ticketTtlSeconds),
                 proxyUrl,
-                new DesktopConfig.ResticConfig(
+                new BrowserConfig.ResticConfig(
                         resticEnabled,
                         resticEndpoint,
                         resticBucket,
@@ -682,35 +683,35 @@ public class WorkerCoreConfig {
     }
 
     @Bean
-    public DesktopProvider workerDesktopProvider(
-            DesktopConfig config,
-            DesktopSandboxRepository sandboxRepository,
-            DesktopTicketStore ticketStore,
+    public BrowserProvider workerBrowserProvider(
+            BrowserConfig config,
+            BrowserSandboxRepository sandboxRepository,
+            BrowserTicketStore ticketStore,
             CredentialCipher cipher,
             WorkspaceFileSystem workspaceFileSystem,
             ObjectMapper mapper,
             Clock clock) {
         if (!config.enabled()) {
-            return new DisabledDesktopProvider();
+            return new DisabledBrowserProvider();
         }
+        BrowserDaemonClient daemonClient = new BrowserDaemonClient(null, mapper);
         E2bHttpClient e2bClient = config.isLocalMode()
                 ? null
                 : new E2bHttpClient(config.e2bApiBaseUrl(), config.e2bApiKey(), config.e2bSandboxDomain(), null, mapper);
-        DesktopWorkspaceSyncService syncService = e2bClient == null
-                ? null
-                : new DesktopWorkspaceSyncService(workspaceFileSystem, e2bClient);
-        return new E2bDesktopProvider(config, sandboxRepository, ticketStore, cipher, e2bClient, syncService, clock);
+        BrowserWorkspaceSyncService syncService = new BrowserWorkspaceSyncService(workspaceFileSystem, daemonClient);
+        return new E2bBrowserProvider(
+                config, sandboxRepository, ticketStore, cipher, e2bClient, daemonClient, syncService, clock);
     }
 
     @Bean
-    @ConditionalOnProperty(name = "yuki.desktop.enabled", havingValue = "true")
-    public IdleDesktopReaper idleDesktopReaper(
-            DesktopSandboxRepository sandboxRepository,
-            DesktopProvider desktopProvider,
-            DesktopConfig config,
-            @Value("${yuki.desktop.reaper-batch-limit:50}") int batchLimit,
+    @ConditionalOnProperty(name = "yuki.browser.enabled", havingValue = "true")
+    public IdleBrowserReaper idleBrowserReaper(
+            BrowserSandboxRepository sandboxRepository,
+            BrowserProvider browserProvider,
+            BrowserConfig config,
+            @Value("${yuki.browser.reaper-batch-limit:50}") int batchLimit,
             Clock clock) {
-        return new IdleDesktopReaper(sandboxRepository, desktopProvider, config.sandboxTimeout(), batchLimit, clock);
+        return new IdleBrowserReaper(sandboxRepository, browserProvider, config.sandboxTimeout(), batchLimit, clock);
     }
 
     @Bean
@@ -724,7 +725,7 @@ public class WorkerCoreConfig {
             WorkspaceFileSystem workspaceFileSystem,
             ModelCatalogRepository catalog,
             CredentialCipher cipher,
-            DesktopProvider desktopProvider,
+            BrowserProvider browserProvider,
             @Value("${yuki.tavily.api-key:}") String fallbackTavilyKey,
             @Value("${yuki.tavily.endpoint:https://api.tavily.com/search}") String fallbackTavilyEndpoint,
             ObjectMapper mapper) {
@@ -733,8 +734,8 @@ public class WorkerCoreConfig {
         WorkspaceTools.registerAll(registry, workspaceFileSystem, mapper);
         MemoryTools.registerAll(registry, coreMemoryRepository, memoryGraphPort, contextRepository, mapper);
         registry.register(new SpawnSubagentTool(mapper));
-        if (desktopProvider != null && desktopProvider.isEnabled()) {
-            DesktopTools.createAll(desktopProvider, workspaceFileSystem, mapper).forEach(registry::register);
+        if (browserProvider != null && browserProvider.isEnabled()) {
+            BrowserTools.createAll(browserProvider, workspaceFileSystem, mapper).forEach(registry::register);
         }
         registry.register(new TavilySearchTool(() -> {
             ModelProvider search = catalog.findDefaultEnabledProvider("search").orElse(null);

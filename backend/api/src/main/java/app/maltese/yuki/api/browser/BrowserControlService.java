@@ -1,23 +1,23 @@
-package app.maltese.yuki.api.desktop;
+package app.maltese.yuki.api.browser;
 
 import app.maltese.yuki.api.error.ApiException;
 import app.maltese.yuki.api.error.ErrorCode;
 import app.maltese.yuki.domain.assistant.AssistantRepository;
-import app.maltese.yuki.domain.desktop.DesktopProvider;
-import app.maltese.yuki.domain.desktop.DesktopSandbox;
+import app.maltese.yuki.domain.browser.BrowserProvider;
+import app.maltese.yuki.domain.browser.BrowserSandbox;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 
 import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Control-plane service for per-assistant cloud desktop lifecycle and short-lived viewer ticket issuance.
+ * Control-plane service for per-assistant browser sandbox lifecycle and short-lived viewer ticket issuance.
  * Secret fields ({@code dekWrapped}, {@code envdTokenEnc}, {@code trafficTokenEnc}) are never serialized
  * to API responses.
  */
-public final class DesktopControlService {
+public final class BrowserControlService {
 
-    public record DesktopSandboxView(
+    public record BrowserSandboxView(
             UUID id,
             UUID userId,
             UUID assistantId,
@@ -31,8 +31,8 @@ public final class DesktopControlService {
             Instant createdAt,
             Instant updatedAt
     ) {
-        public static DesktopSandboxView from(DesktopSandbox sandbox) {
-            return new DesktopSandboxView(
+        public static BrowserSandboxView from(BrowserSandbox sandbox) {
+            return new BrowserSandboxView(
                     sandbox.id(),
                     sandbox.userId(),
                     sandbox.assistantId(),
@@ -48,15 +48,15 @@ public final class DesktopControlService {
         }
     }
 
-    public record DesktopViewerView(
+    public record BrowserViewerView(
             String rfbWsUrl,
             String controlWsUrl,
             String vncPassword,
             Instant expiresAt,
             long runtimeRemainingSec
     ) {
-        public static DesktopViewerView from(DesktopProvider.ViewerTicket ticket) {
-            return new DesktopViewerView(
+        public static BrowserViewerView from(BrowserProvider.ViewerTicket ticket) {
+            return new BrowserViewerView(
                     ticket.rfbWsUrl(),
                     ticket.controlWsUrl(),
                     ticket.vncPassword(),
@@ -65,52 +65,52 @@ public final class DesktopControlService {
         }
     }
 
-    public record DesktopStartResultView(
-            DesktopSandboxView desktop,
-            DesktopViewerView viewer
+    public record BrowserStartResultView(
+            BrowserSandboxView browser,
+            BrowserViewerView viewer
     ) {
     }
 
     private final AssistantRepository assistantRepository;
-    private final DesktopProvider desktopProvider;
+    private final BrowserProvider browserProvider;
 
-    public DesktopControlService(
+    public BrowserControlService(
             AssistantRepository assistantRepository,
-            DesktopProvider desktopProvider) {
+            BrowserProvider browserProvider) {
         this.assistantRepository = assistantRepository;
-        this.desktopProvider = DomainPreconditions.requireNonNull(desktopProvider, "desktopProvider");
+        this.browserProvider = DomainPreconditions.requireNonNull(browserProvider, "browserProvider");
     }
 
-    public DesktopSandboxView getDesktop(UUID userId, UUID assistantId) {
+    public BrowserSandboxView getBrowser(UUID userId, UUID assistantId) {
         requireEnabled();
         requireOwnedAssistant(userId, assistantId);
-        return DesktopSandboxView.from(desktopProvider.getStatus(userId, assistantId));
+        return BrowserSandboxView.from(browserProvider.getStatus(userId, assistantId));
     }
 
-    public DesktopStartResultView startDesktop(UUID userId, UUID assistantId) {
+    public BrowserStartResultView startBrowser(UUID userId, UUID assistantId) {
         requireEnabled();
         requireOwnedAssistant(userId, assistantId);
-        DesktopProvider.StartResult started = desktopProvider.startOrResume(userId, assistantId);
-        return new DesktopStartResultView(
-                DesktopSandboxView.from(started.desktop()),
-                DesktopViewerView.from(started.viewer()));
+        BrowserProvider.StartResult started = browserProvider.startOrResume(userId, assistantId);
+        return new BrowserStartResultView(
+                BrowserSandboxView.from(started.browser()),
+                BrowserViewerView.from(started.viewer()));
     }
 
-    public DesktopSandboxView pauseDesktop(UUID userId, UUID assistantId) {
+    public BrowserSandboxView pauseBrowser(UUID userId, UUID assistantId) {
         requireEnabled();
         requireOwnedAssistant(userId, assistantId);
-        return DesktopSandboxView.from(desktopProvider.pauseAndBackup(userId, assistantId));
+        return BrowserSandboxView.from(browserProvider.pauseAndBackup(userId, assistantId));
     }
 
-    public DesktopSandboxView destroyDesktop(UUID userId, UUID assistantId) {
+    public BrowserSandboxView destroyBrowser(UUID userId, UUID assistantId) {
         requireEnabled();
         requireOwnedAssistant(userId, assistantId);
-        return DesktopSandboxView.from(desktopProvider.destroy(userId, assistantId));
+        return BrowserSandboxView.from(browserProvider.destroy(userId, assistantId));
     }
 
     private void requireEnabled() {
-        if (!desktopProvider.isEnabled()) {
-            throw new ApiException(ErrorCode.DESKTOP_DISABLED, "Cloud desktop is currently disabled");
+        if (!browserProvider.isEnabled()) {
+            throw new ApiException(ErrorCode.BROWSER_DISABLED, "Browser sandbox is currently disabled");
         }
     }
 
