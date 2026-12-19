@@ -21,7 +21,7 @@ import app.maltese.yuki.domain.tool.ToolResult;
 import app.maltese.yuki.domain.tool.ToolReviewer;
 import app.maltese.yuki.domain.tool.ToolRisk;
 import app.maltese.yuki.domain.tool.ToolSpec;
-import app.maltese.yuki.execution.desktop.DisabledDesktopProvider;
+import app.maltese.yuki.execution.browser.DisabledBrowserProvider;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.ObjectMapper;
@@ -118,10 +118,10 @@ class DefaultToolDispatcherTest {
         verify(repo).complete(eq(ctx.toolCallId()), eq(ToolCallStatus.BLOCKED_BY_REVIEWER),
                 eq(ReviewDecisionType.DENY), anyString(), anyString(), anyInt());
 
-        // 4. DisabledDesktopProvider placeholder
-        DisabledDesktopProvider desktop = new DisabledDesktopProvider();
-        assertThat(desktop.isEnabled()).isFalse();
-        assertThatThrownBy(() -> desktop.issueViewerTicket(UUID.randomUUID(), UUID.randomUUID()))
+        // 4. DisabledBrowserProvider placeholder
+        DisabledBrowserProvider browser = new DisabledBrowserProvider();
+        assertThat(browser.isEnabled()).isFalse();
+        assertThatThrownBy(() -> browser.issueViewerTicket(UUID.randomUUID(), UUID.randomUUID()))
                 .isInstanceOf(UnsupportedOperationException.class);
     }
 

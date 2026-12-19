@@ -1,7 +1,7 @@
-package app.maltese.yuki.execution.desktop;
+package app.maltese.yuki.execution.browser;
 
 import app.maltese.yuki.common.crypto.PathNormalizer;
-import app.maltese.yuki.domain.desktop.DesktopProvider;
+import app.maltese.yuki.domain.browser.BrowserProvider;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 import app.maltese.yuki.domain.workspace.WorkspaceFileContent;
 import app.maltese.yuki.domain.workspace.WorkspaceFileSystem;
@@ -20,44 +20,44 @@ import java.util.UUID;
 
 /**
  * Bidirectional incremental workspace synchronizer between {@link WorkspaceFileSystem} (PG + RustFS)
- * and {@code /workspace} inside an assistant's cloud desktop sandbox.
+ * and {@code /workspace} inside an assistant's browser sandbox, routed uniformly through
+ * {@link BrowserDaemonClient} so both E2B and local/Docker modes work identically.
  */
-public final class DesktopWorkspaceSyncService {
+public final class BrowserWorkspaceSyncService {
 
     public static final String REMOTE_WORKSPACE_ROOT = "/workspace";
     private static final int MAX_SYNC_FILE_BYTES = 10 * 1024 * 1024;
     private static final int MAX_TREE_DEPTH = 16;
 
     private final WorkspaceFileSystem workspaceFileSystem;
-    private final E2bHttpClient e2bClient;
+    private final BrowserDaemonClient daemonClient;
 
-    public DesktopWorkspaceSyncService(WorkspaceFileSystem workspaceFileSystem, E2bHttpClient e2bClient) {
+    public BrowserWorkspaceSyncService(WorkspaceFileSystem workspaceFileSystem, BrowserDaemonClient daemonClient) {
         this.workspaceFileSystem = DomainPreconditions.requireNonNull(workspaceFileSystem, "workspaceFileSystem");
-        this.e2bClient = DomainPreconditions.requireNonNull(e2bClient, "e2bClient");
+        this.daemonClient = DomainPreconditions.requireNonNull(daemonClient, "daemonClient");
     }
 
-    public DesktopProvider.SyncStats syncToDesktop(
+    public BrowserProvider.SyncStats syncToSandbox(
             UUID userId,
             UUID assistantId,
-            String sandboxId,
-            String envdToken) {
-        e2bClient.execCommand(sandboxId, envdToken, "mkdir -p " + REMOTE_WORKSPACE_ROOT, Map.of(), 15);
-        Map<String, String> remoteHashes = listRemoteHashes(sandboxId, envdToken);
+            String daemonBaseUrl,
+            String trafficToken) {
+        Map<String, String> remoteHashes = listRemoteHashes(daemonBaseUrl, trafficToken);
         List<WorkspaceTreeNode> tree = workspaceFileSystem.listTree(userId, assistantId, "", MAX_TREE_DEPTH);
 
         int[] counters = new int[2]; // [0] = uploaded, [1] = skipped
-        uploadTree(userId, assistantId, sandboxId, envdToken, tree, remoteHashes, counters);
-        return new DesktopProvider.SyncStats(counters[0], 0, counters[1]);
+        uploadTree(userId, assistantId, daemonBaseUrl, trafficToken, tree, remoteHashes, counters);
+        return new BrowserProvider.SyncStats(counters[0], 0, counters[1]);
     }
 
-    public DesktopProvider.SyncStats syncFromDesktop(
+    public BrowserProvider.SyncStats syncFromSandbox(
             UUID userId,
             UUID assistantId,
-            String sandboxId,
-            String envdToken) {
-        Map<String, String> remoteHashes = listRemoteHashes(sandboxId, envdToken);
+            String daemonBaseUrl,
+            String trafficToken) {
+        Map<String, String> remoteHashes = listRemoteHashes(daemonBaseUrl, trafficToken);
         if (remoteHashes.isEmpty()) {
-            return new DesktopProvider.SyncStats(0, 0, 0);
+            return new BrowserProvider.SyncStats(0, 0, 0);
         }
         int downloaded = 0;
         int skipped = 0;
@@ -78,7 +78,7 @@ public final class DesktopWorkspaceSyncService {
                 skipped++;
                 continue;
             }
-            byte[] remoteBytes = e2bClient.readFile(sandboxId, envdToken, REMOTE_WORKSPACE_ROOT + "/" + relPath);
+            byte[] remoteBytes = daemonClient.readFile(daemonBaseUrl, trafficToken, relPath);
             if (remoteBytes.length > MAX_SYNC_FILE_BYTES) {
                 skipped++;
                 continue;
@@ -93,20 +93,20 @@ public final class DesktopWorkspaceSyncService {
             }
             downloaded++;
         }
-        return new DesktopProvider.SyncStats(0, downloaded, skipped);
+        return new BrowserProvider.SyncStats(0, downloaded, skipped);
     }
 
     private void uploadTree(
             UUID userId,
             UUID assistantId,
-            String sandboxId,
-            String envdToken,
+            String daemonBaseUrl,
+            String trafficToken,
             List<WorkspaceTreeNode> nodes,
             Map<String, String> remoteHashes,
             int[] counters) {
         for (WorkspaceTreeNode treeNode : nodes) {
             if (treeNode.nodeType() == WorkspaceNodeType.DIRECTORY) {
-                uploadTree(userId, assistantId, sandboxId, envdToken, treeNode.children(), remoteHashes, counters);
+                uploadTree(userId, assistantId, daemonBaseUrl, trafficToken, treeNode.children(), remoteHashes, counters);
                 continue;
             }
             String relPath;
@@ -131,17 +131,17 @@ public final class DesktopWorkspaceSyncService {
                 counters[1]++;
                 continue;
             }
-            e2bClient.writeFile(sandboxId, envdToken, REMOTE_WORKSPACE_ROOT + "/" + relPath, bytes);
+            daemonClient.writeFile(daemonBaseUrl, trafficToken, relPath, bytes);
             counters[0]++;
         }
     }
 
-    private Map<String, String> listRemoteHashes(String sandboxId, String envdToken) {
-        DesktopProvider.ExecResult res = e2bClient.execCommand(
-                sandboxId,
-                envdToken,
-                "if [ -d /workspace ]; then find /workspace -maxdepth 16 -type f -size -10M -exec sha256sum {} + 2>/dev/null; fi",
-                Map.of(),
+    private Map<String, String> listRemoteHashes(String daemonBaseUrl, String trafficToken) {
+        BrowserProvider.ShellResult res = daemonClient.execShell(
+                daemonBaseUrl,
+                trafficToken,
+                "find . -maxdepth 16 -type f -size -10M -exec sha256sum {} + 2>/dev/null || true",
+                "",
                 30);
         Map<String, String> hashes = new HashMap<>();
         if (res.exitCode() != 0 || res.stdout().isBlank()) {
@@ -157,12 +157,14 @@ public final class DesktopWorkspaceSyncService {
                 continue;
             }
             String hash = trimmed.substring(0, sep).trim();
-            String fullPath = trimmed.substring(sep).trim();
-            if (fullPath.startsWith(REMOTE_WORKSPACE_ROOT + "/")) {
-                String rel = fullPath.substring((REMOTE_WORKSPACE_ROOT + "/").length());
-                if (!rel.isBlank() && !rel.startsWith(".git/")) {
-                    hashes.put(rel, hash);
-                }
+            String path = trimmed.substring(sep).trim();
+            if (path.startsWith("./")) {
+                path = path.substring(2);
+            } else if (path.startsWith(REMOTE_WORKSPACE_ROOT + "/")) {
+                path = path.substring((REMOTE_WORKSPACE_ROOT + "/").length());
+            }
+            if (!path.isBlank() && !path.startsWith(".git/")) {
+                hashes.put(path, hash);
             }
         }
         return hashes;

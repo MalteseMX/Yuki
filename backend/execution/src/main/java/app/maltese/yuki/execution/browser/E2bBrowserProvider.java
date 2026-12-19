@@ -1,13 +1,13 @@
-package app.maltese.yuki.execution.desktop;
+package app.maltese.yuki.execution.browser;
 
 import app.maltese.yuki.common.crypto.CredentialCipher;
 import app.maltese.yuki.common.crypto.EncryptedSecret;
-import app.maltese.yuki.domain.desktop.DesktopProvider;
-import app.maltese.yuki.domain.desktop.DesktopSandbox;
-import app.maltese.yuki.domain.desktop.DesktopSandboxRepository;
-import app.maltese.yuki.domain.desktop.DesktopStatus;
-import app.maltese.yuki.domain.desktop.DesktopTicketStore;
-import app.maltese.yuki.domain.desktop.ViewerProtocol;
+import app.maltese.yuki.domain.browser.BrowserProvider;
+import app.maltese.yuki.domain.browser.BrowserSandbox;
+import app.maltese.yuki.domain.browser.BrowserSandboxRepository;
+import app.maltese.yuki.domain.browser.BrowserStatus;
+import app.maltese.yuki.domain.browser.BrowserTicketStore;
+import app.maltese.yuki.domain.browser.ViewerProtocol;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,50 +24,72 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 
 /**
- * Phase 8 cloud desktop control-plane provider supporting:
+ * Unified browser-only sandbox control-plane provider supporting both E2B and local/Docker modes:
  * <ul>
- *   <li>E2B Sandbox lifecycle ({@code create}, {@code resume}, {@code pause}, {@code destroy})</li>
+ *   <li>E2B Sandbox lifecycle ({@code create}, {@code resume}, {@code pause}, {@code destroy}) or local daemon mode</li>
+ *   <li>All CDP browser controls, workspace shell execution, and workspace file sync routed through {@link BrowserDaemonClient}</li>
  *   <li>Per-sandbox AES-256 DEK envelope encryption wrapped by platform KEK ({@link CredentialCipher})</li>
- *   <li>Restic encrypted snapshot backup/restore to RustFS/S3 using DEK-derived repository passwords</li>
- *   <li>Bidirectional incremental workspace sync ({@link DesktopWorkspaceSyncService})</li>
- *   <li>Short-lived Redis viewer ticket issuance &amp; Pub/Sub eviction for stateless {@code desktop-gateway}</li>
- *   <li>Optional {@code local} daemon mode for local development without an E2B API key</li>
+ *   <li>Restic encrypted snapshot backup/restore of {@code /workspace} and {@code /home/user/.chrome-profile}</li>
+ *   <li>Short-lived Redis viewer ticket issuance &amp; Pub/Sub eviction for stateless {@code browser-gateway}</li>
  * </ul>
  */
-public final class E2bDesktopProvider implements DesktopProvider {
+public final class E2bBrowserProvider implements BrowserProvider {
 
-    private static final Logger log = LoggerFactory.getLogger(E2bDesktopProvider.class);
+    private static final Logger log = LoggerFactory.getLogger(E2bBrowserProvider.class);
     private static final String VNC_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
     private static final int VNC_PASSWORD_LEN = 8;
     private static final SecureRandom RNG = new SecureRandom();
 
-    private final DesktopConfig config;
-    private final DesktopSandboxRepository sandboxRepository;
-    private final DesktopTicketStore ticketStore;
+    private final BrowserConfig config;
+    private final BrowserSandboxRepository sandboxRepository;
+    private final BrowserTicketStore ticketStore;
     private final CredentialCipher cipher;
     private final E2bHttpClient e2bClient;
-    private final DesktopWorkspaceSyncService syncService;
+    private final BrowserDaemonClient daemonClient;
+    private final BrowserWorkspaceSyncService syncService;
+    private final Function<String, String> daemonBaseUrlResolver;
     private final Clock clock;
 
-    public E2bDesktopProvider(
-            DesktopConfig config,
-            DesktopSandboxRepository sandboxRepository,
-            DesktopTicketStore ticketStore,
+    public E2bBrowserProvider(
+            BrowserConfig config,
+            BrowserSandboxRepository sandboxRepository,
+            BrowserTicketStore ticketStore,
             CredentialCipher cipher,
             E2bHttpClient e2bClient,
-            DesktopWorkspaceSyncService syncService,
+            BrowserDaemonClient daemonClient,
+            BrowserWorkspaceSyncService syncService,
+            Clock clock) {
+        this(config, sandboxRepository, ticketStore, cipher, e2bClient, daemonClient, syncService,
+                config::daemonUpstreamBaseUrl, clock);
+    }
+
+    public E2bBrowserProvider(
+            BrowserConfig config,
+            BrowserSandboxRepository sandboxRepository,
+            BrowserTicketStore ticketStore,
+            CredentialCipher cipher,
+            E2bHttpClient e2bClient,
+            BrowserDaemonClient daemonClient,
+            BrowserWorkspaceSyncService syncService,
+            Function<String, String> daemonBaseUrlResolver,
             Clock clock) {
         this.config = DomainPreconditions.requireNonNull(config, "config");
         this.sandboxRepository = DomainPreconditions.requireNonNull(sandboxRepository, "sandboxRepository");
-        this.ticketStore = ticketStore == null ? DesktopTicketStore.noop() : ticketStore;
+        this.ticketStore = ticketStore == null ? BrowserTicketStore.noop() : ticketStore;
         this.cipher = DomainPreconditions.requireNonNull(cipher, "cipher");
         this.e2bClient = e2bClient;
+        this.daemonClient = DomainPreconditions.requireNonNull(daemonClient, "daemonClient");
         this.syncService = syncService;
+        this.daemonBaseUrlResolver = daemonBaseUrlResolver == null
+                ? config::daemonUpstreamBaseUrl
+                : daemonBaseUrlResolver;
         this.clock = clock == null ? Clock.systemUTC() : clock;
     }
 
@@ -77,18 +99,18 @@ public final class E2bDesktopProvider implements DesktopProvider {
     }
 
     @Override
-    public DesktopSandbox getStatus(UUID userId, UUID assistantId) {
+    public BrowserSandbox getStatus(UUID userId, UUID assistantId) {
         ensureEnabled();
         return sandboxRepository.findByAssistantId(userId, assistantId)
-                .orElseGet(() -> DesktopSandbox.cold(userId, assistantId, config.e2bTemplateId(), clock.instant()));
+                .orElseGet(() -> BrowserSandbox.cold(userId, assistantId, config.e2bTemplateId(), clock.instant()));
     }
 
     @Override
     public StartResult startOrResume(UUID userId, UUID assistantId) {
         ensureEnabled();
         Instant now = clock.instant();
-        DesktopSandbox current = sandboxRepository.findByAssistantId(userId, assistantId)
-                .orElseGet(() -> DesktopSandbox.cold(userId, assistantId, config.e2bTemplateId(), now));
+        BrowserSandbox current = sandboxRepository.findByAssistantId(userId, assistantId)
+                .orElseGet(() -> BrowserSandbox.cold(userId, assistantId, config.e2bTemplateId(), now));
 
         if (config.isLocalMode()) {
             return startLocalMode(current, now);
@@ -115,13 +137,13 @@ public final class E2bDesktopProvider implements DesktopProvider {
         int timeoutSec = (int) config.sandboxTimeout().toSeconds();
 
         try {
-            if (current.status() == DesktopStatus.RUNNING && !current.externalId().isBlank()) {
+            if (current.status() == BrowserStatus.RUNNING && !current.externalId().isBlank()) {
                 e2bClient.extendTimeout(current.externalId(), timeoutSec);
                 String envdToken = decryptTokenOrEmpty(current.envdTokenEnc());
                 configureVncPassword(current.externalId(), envdToken, vncPassword);
-                DesktopSandbox updated = sandboxRepository.upsert(new DesktopSandbox(
+                BrowserSandbox updated = sandboxRepository.upsert(new BrowserSandbox(
                         current.id(), userId, assistantId, current.externalId(), current.templateId(),
-                        DesktopStatus.RUNNING, "", dekWrapped, current.envdTokenEnc(), trafficTokenEnc,
+                        BrowserStatus.RUNNING, "", dekWrapped, current.envdTokenEnc(), trafficTokenEnc,
                         now, current.pausedAt(), current.lastBackupAt(), current.createdAt(), now));
                 ViewerTicket viewer = issueTicketInternal(updated, trafficToken, vncPassword, now);
                 return new StartResult(updated, viewer);
@@ -129,19 +151,19 @@ public final class E2bDesktopProvider implements DesktopProvider {
 
             E2bHttpClient.SandboxHandle handle = null;
             boolean restoredFromPause = false;
-            if (current.status() == DesktopStatus.PAUSED && !current.externalId().isBlank()) {
-                sandboxRepository.upsert(withStatus(current, DesktopStatus.RESUMING, "", now));
+            if (current.status() == BrowserStatus.PAUSED && !current.externalId().isBlank()) {
+                sandboxRepository.upsert(withStatus(current, BrowserStatus.RESUMING, "", now));
                 try {
                     handle = e2bClient.resumeSandbox(current.externalId(), timeoutSec);
                     restoredFromPause = true;
                 } catch (RuntimeException ex) {
-                    log.warn("Failed to resume E2B sandbox {} for assistant {}, recreating fresh VM: {}",
+                    log.warn("Failed to resume E2B browser sandbox {} for assistant {}, recreating fresh VM: {}",
                             current.externalId(), assistantId, ex.getMessage());
                 }
             }
 
             if (handle == null) {
-                sandboxRepository.upsert(withStatus(current, DesktopStatus.CREATING, "", now));
+                sandboxRepository.upsert(withStatus(current, BrowserStatus.CREATING, "", now));
                 Map<String, String> envVars = new LinkedHashMap<>();
                 envVars.put("YUKI_TRAFFIC_TOKEN", trafficToken);
                 envVars.put("YUKI_VNC_PASSWORD", vncPassword);
@@ -164,10 +186,10 @@ public final class E2bDesktopProvider implements DesktopProvider {
                 trafficTokenEnc = cipher.encrypt(trafficToken).ciphertext();
             }
 
-            DesktopSandbox initializing = sandboxRepository.upsert(new DesktopSandbox(
+            BrowserSandbox initializing = sandboxRepository.upsert(new BrowserSandbox(
                     current.id(), userId, assistantId, handle.sandboxId(),
                     handle.templateId().isBlank() ? config.e2bTemplateId() : handle.templateId(),
-                    DesktopStatus.INITIALIZING, "", dekWrapped, envdTokenEnc, trafficTokenEnc,
+                    BrowserStatus.INITIALIZING, "", dekWrapped, envdTokenEnc, trafficTokenEnc,
                     now, current.pausedAt(), current.lastBackupAt(), current.createdAt(), now));
 
             if (!restoredFromPause && current.lastBackupAt() != null && config.restic().enabled()) {
@@ -175,42 +197,51 @@ public final class E2bDesktopProvider implements DesktopProvider {
             }
             configureVncPassword(handle.sandboxId(), envdToken, vncPassword);
             if (syncService != null) {
-                syncService.syncToDesktop(userId, assistantId, handle.sandboxId(), envdToken);
+                syncService.syncToSandbox(userId, assistantId, daemonBaseUrl(handle.sandboxId()), trafficToken);
             }
 
-            DesktopSandbox running = sandboxRepository.upsert(new DesktopSandbox(
+            BrowserSandbox running = sandboxRepository.upsert(new BrowserSandbox(
                     initializing.id(), userId, assistantId, handle.sandboxId(), initializing.templateId(),
-                    DesktopStatus.RUNNING, "", dekWrapped, envdTokenEnc, trafficTokenEnc,
+                    BrowserStatus.RUNNING, "", dekWrapped, envdTokenEnc, trafficTokenEnc,
                     now, current.pausedAt(), current.lastBackupAt(), current.createdAt(), clock.instant()));
             ViewerTicket viewer = issueTicketInternal(running, trafficToken, vncPassword, clock.instant());
             return new StartResult(running, viewer);
         } catch (RuntimeException ex) {
-            sandboxRepository.upsert(withStatus(current, DesktopStatus.FAILED, truncate(ex.getMessage(), 500), clock.instant()));
+            sandboxRepository.upsert(withStatus(current, BrowserStatus.FAILED, truncate(ex.getMessage(), 500), clock.instant()));
             throw ex;
         }
     }
 
     @Override
-    public DesktopSandbox pauseAndBackup(UUID userId, UUID assistantId) {
+    public BrowserSandbox pauseAndBackup(UUID userId, UUID assistantId) {
         ensureEnabled();
         Instant now = clock.instant();
-        DesktopSandbox current = sandboxRepository.findByAssistantId(userId, assistantId)
-                .orElseGet(() -> DesktopSandbox.cold(userId, assistantId, config.e2bTemplateId(), now));
+        BrowserSandbox current = sandboxRepository.findByAssistantId(userId, assistantId)
+                .orElseGet(() -> BrowserSandbox.cold(userId, assistantId, config.e2bTemplateId(), now));
 
-        ticketStore.revokeAndEvict(userId, assistantId, "desktop_paused");
+        ticketStore.revokeAndEvict(userId, assistantId, "browser_paused");
 
         if (config.isLocalMode() || current.externalId().isBlank()) {
-            return sandboxRepository.upsert(new DesktopSandbox(
+            if (config.isLocalMode() && syncService != null && current.status() == BrowserStatus.RUNNING) {
+                try {
+                    syncService.syncFromSandbox(
+                            userId, assistantId, daemonBaseUrl(current.externalId()), resolveTrafficToken(current));
+                } catch (RuntimeException ex) {
+                    log.warn("Local sandbox sync before pause failed for assistant {}: {}", assistantId, ex.getMessage());
+                }
+            }
+            return sandboxRepository.upsert(new BrowserSandbox(
                     current.id(), userId, assistantId, current.externalId(), current.templateId(),
-                    DesktopStatus.PAUSED, "", current.dekWrapped(), current.envdTokenEnc(), current.trafficTokenEnc(),
+                    BrowserStatus.PAUSED, "", current.dekWrapped(), current.envdTokenEnc(), current.trafficTokenEnc(),
                     current.lastStartedAt(), now, current.lastBackupAt(), current.createdAt(), now));
         }
 
-        sandboxRepository.updateLifecycle(assistantId, DesktopStatus.PAUSING, "", null, null, null);
+        sandboxRepository.updateLifecycle(assistantId, BrowserStatus.PAUSING, "", null, null, null);
         try {
             String envdToken = decryptTokenOrEmpty(current.envdTokenEnc());
+            String trafficToken = resolveTrafficToken(current);
             if (syncService != null) {
-                syncService.syncFromDesktop(userId, assistantId, current.externalId(), envdToken);
+                syncService.syncFromSandbox(userId, assistantId, daemonBaseUrl(current.externalId()), trafficToken);
             }
             Instant backupTime = current.lastBackupAt();
             if (config.restic().enabled() && !current.dekWrapped().isBlank()) {
@@ -220,92 +251,31 @@ public final class E2bDesktopProvider implements DesktopProvider {
             }
             e2bClient.pauseSandbox(current.externalId());
             return sandboxRepository.updateLifecycle(
-                            assistantId, DesktopStatus.PAUSED, "", null, clock.instant(), backupTime)
+                            assistantId, BrowserStatus.PAUSED, "", null, clock.instant(), backupTime)
                     .orElse(current);
         } catch (RuntimeException ex) {
             sandboxRepository.updateLifecycle(
-                    assistantId, DesktopStatus.FAILED, truncate(ex.getMessage(), 500), null, null, null);
+                    assistantId, BrowserStatus.FAILED, truncate(ex.getMessage(), 500), null, null, null);
             throw ex;
         }
     }
 
     @Override
-    public DesktopSandbox destroy(UUID userId, UUID assistantId) {
+    public BrowserSandbox destroy(UUID userId, UUID assistantId) {
         ensureEnabled();
         Instant now = clock.instant();
-        DesktopSandbox current = sandboxRepository.findByAssistantId(userId, assistantId)
-                .orElseGet(() -> DesktopSandbox.cold(userId, assistantId, config.e2bTemplateId(), now));
+        BrowserSandbox current = sandboxRepository.findByAssistantId(userId, assistantId)
+                .orElseGet(() -> BrowserSandbox.cold(userId, assistantId, config.e2bTemplateId(), now));
 
-        ticketStore.revokeAndEvict(userId, assistantId, "desktop_destroyed");
+        ticketStore.revokeAndEvict(userId, assistantId, "browser_destroyed");
         if (!config.isLocalMode() && !current.externalId().isBlank() && e2bClient != null) {
-            sandboxRepository.updateLifecycle(assistantId, DesktopStatus.DESTROYING, "", null, null, null);
+            sandboxRepository.updateLifecycle(assistantId, BrowserStatus.DESTROYING, "", null, null, null);
             e2bClient.destroySandbox(current.externalId());
         }
-        return sandboxRepository.upsert(new DesktopSandbox(
+        return sandboxRepository.upsert(new BrowserSandbox(
                 current.id(), userId, assistantId, "", current.templateId(),
-                DesktopStatus.DESTROYED, "", current.dekWrapped(), "", "",
+                BrowserStatus.DESTROYED, "", current.dekWrapped(), "", "",
                 current.lastStartedAt(), current.pausedAt(), current.lastBackupAt(), current.createdAt(), clock.instant()));
-    }
-
-    @Override
-    public ExecResult execCommand(UUID userId, UUID assistantId, String command, int timeoutSeconds) {
-        ensureEnabled();
-        DomainPreconditions.requireNonBlank(command, "command");
-        DesktopSandbox running = ensureRunningSandbox(userId, assistantId);
-        if (config.isLocalMode()) {
-            throw new UnsupportedOperationException("desktop_exec requires E2B mode (local mode only proxies VNC/control)");
-        }
-        String envdToken = decryptTokenOrEmpty(running.envdTokenEnc());
-        return e2bClient.execCommand(running.externalId(), envdToken, command, Map.of(), timeoutSeconds);
-    }
-
-    @Override
-    public byte[] captureScreenshot(UUID userId, UUID assistantId) {
-        ensureEnabled();
-        DesktopSandbox running = ensureRunningSandbox(userId, assistantId);
-        if (config.isLocalMode()) {
-            throw new UnsupportedOperationException("desktop_screenshot requires E2B mode");
-        }
-        String envdToken = decryptTokenOrEmpty(running.envdTokenEnc());
-        String remoteFile = "/tmp/yuki-shot-" + UUID.randomUUID() + ".png";
-        ExecResult res = e2bClient.execCommand(
-                running.externalId(),
-                envdToken,
-                "DISPLAY=:0 scrot -o " + remoteFile + " || DISPLAY=:0 import -window root " + remoteFile
-                        + " || DISPLAY=:99 scrot -o " + remoteFile,
-                Map.of(),
-                20);
-        if (res.exitCode() != 0) {
-            throw new IllegalStateException("Failed to capture desktop screenshot: " + res.stderr());
-        }
-        try {
-            return e2bClient.readFile(running.externalId(), envdToken, remoteFile);
-        } finally {
-            try {
-                e2bClient.execCommand(running.externalId(), envdToken, "rm -f " + remoteFile, Map.of(), 5);
-            } catch (RuntimeException ignored) {
-            }
-        }
-    }
-
-    @Override
-    public SyncStats syncWorkspaceToDesktop(UUID userId, UUID assistantId) {
-        ensureEnabled();
-        if (syncService == null || config.isLocalMode()) {
-            return new SyncStats(0, 0, 0);
-        }
-        DesktopSandbox running = ensureRunningSandbox(userId, assistantId);
-        return syncService.syncToDesktop(userId, assistantId, running.externalId(), decryptTokenOrEmpty(running.envdTokenEnc()));
-    }
-
-    @Override
-    public SyncStats syncDesktopToWorkspace(UUID userId, UUID assistantId) {
-        ensureEnabled();
-        if (syncService == null || config.isLocalMode()) {
-            return new SyncStats(0, 0, 0);
-        }
-        DesktopSandbox running = ensureRunningSandbox(userId, assistantId);
-        return syncService.syncFromDesktop(userId, assistantId, running.externalId(), decryptTokenOrEmpty(running.envdTokenEnc()));
     }
 
     @Override
@@ -313,39 +283,129 @@ public final class E2bDesktopProvider implements DesktopProvider {
         return startOrResume(userId, assistantId).viewer();
     }
 
-    private StartResult startLocalMode(DesktopSandbox current, Instant now) {
+    @Override
+    public List<BrowserTab> listTabs(UUID userId, UUID assistantId) {
+        ensureEnabled();
+        BrowserSandbox running = ensureRunningSandbox(userId, assistantId);
+        return daemonClient.listTabs(daemonBaseUrl(running.externalId()), resolveTrafficToken(running));
+    }
+
+    @Override
+    public NavigateResult navigate(UUID userId, UUID assistantId, NavigateRequest request) {
+        ensureEnabled();
+        BrowserSandbox running = ensureRunningSandbox(userId, assistantId);
+        return daemonClient.navigate(daemonBaseUrl(running.externalId()), resolveTrafficToken(running), request);
+    }
+
+    @Override
+    public SnapshotResult snapshot(UUID userId, UUID assistantId, SnapshotOptions options) {
+        ensureEnabled();
+        BrowserSandbox running = ensureRunningSandbox(userId, assistantId);
+        return daemonClient.snapshot(daemonBaseUrl(running.externalId()), resolveTrafficToken(running), options);
+    }
+
+    @Override
+    public ActResult act(UUID userId, UUID assistantId, ActRequest request) {
+        ensureEnabled();
+        BrowserSandbox running = ensureRunningSandbox(userId, assistantId);
+        return daemonClient.act(daemonBaseUrl(running.externalId()), resolveTrafficToken(running), request);
+    }
+
+    @Override
+    public EvalResult evalJs(UUID userId, UUID assistantId, String expression) {
+        ensureEnabled();
+        BrowserSandbox running = ensureRunningSandbox(userId, assistantId);
+        return daemonClient.evalJs(daemonBaseUrl(running.externalId()), resolveTrafficToken(running), expression);
+    }
+
+    @Override
+    public ShellResult execShell(UUID userId, UUID assistantId, String command, String workdir, int timeoutSeconds) {
+        ensureEnabled();
+        DomainPreconditions.requireNonBlank(command, "command");
+        BrowserSandbox running = ensureRunningSandbox(userId, assistantId);
+        return daemonClient.execShell(
+                daemonBaseUrl(running.externalId()),
+                resolveTrafficToken(running),
+                command,
+                workdir,
+                timeoutSeconds);
+    }
+
+    @Override
+    public SyncStats syncWorkspaceToSandbox(UUID userId, UUID assistantId) {
+        ensureEnabled();
+        if (syncService == null) {
+            return new SyncStats(0, 0, 0);
+        }
+        BrowserSandbox running = ensureRunningSandbox(userId, assistantId);
+        return syncService.syncToSandbox(
+                userId, assistantId, daemonBaseUrl(running.externalId()), resolveTrafficToken(running));
+    }
+
+    @Override
+    public SyncStats syncSandboxToWorkspace(UUID userId, UUID assistantId) {
+        ensureEnabled();
+        if (syncService == null) {
+            return new SyncStats(0, 0, 0);
+        }
+        BrowserSandbox running = ensureRunningSandbox(userId, assistantId);
+        return syncService.syncFromSandbox(
+                userId, assistantId, daemonBaseUrl(running.externalId()), resolveTrafficToken(running));
+    }
+
+    private StartResult startLocalMode(BrowserSandbox current, Instant now) {
         String trafficToken = !config.localTrafficToken().isBlank()
                 ? config.localTrafficToken()
                 : (!current.trafficTokenEnc().isBlank() ? decryptToken(current.trafficTokenEnc()) : randomToken(24));
         String trafficTokenEnc = cipher.encrypt(trafficToken).ciphertext();
         String externalId = current.externalId().isBlank() ? "local-daemon" : current.externalId();
-        DesktopSandbox running = sandboxRepository.upsert(new DesktopSandbox(
+        BrowserSandbox running = sandboxRepository.upsert(new BrowserSandbox(
                 current.id(), current.userId(), current.assistantId(), externalId, "local",
-                DesktopStatus.RUNNING, "", current.dekWrapped(), "", trafficTokenEnc,
+                BrowserStatus.RUNNING, "", current.dekWrapped(), "", trafficTokenEnc,
                 now, current.pausedAt(), current.lastBackupAt(), current.createdAt(), now));
+        if (syncService != null && current.status() != BrowserStatus.RUNNING) {
+            try {
+                syncService.syncToSandbox(
+                        current.userId(), current.assistantId(), daemonBaseUrl(externalId), trafficToken);
+            } catch (RuntimeException ex) {
+                log.warn("Local sandbox initial sync skipped for assistant {}: {}",
+                        current.assistantId(), ex.getMessage());
+            }
+        }
         ViewerTicket viewer = issueTicketInternal(running, trafficToken, config.localVncPassword(), now);
         return new StartResult(running, viewer);
     }
 
-    private DesktopSandbox ensureRunningSandbox(UUID userId, UUID assistantId) {
-        Optional<DesktopSandbox> existing = sandboxRepository.findByAssistantId(userId, assistantId);
-        if (existing.isPresent() && existing.get().status() == DesktopStatus.RUNNING && !existing.get().externalId().isBlank()) {
+    private BrowserSandbox ensureRunningSandbox(UUID userId, UUID assistantId) {
+        Optional<BrowserSandbox> existing = sandboxRepository.findByAssistantId(userId, assistantId);
+        if (existing.isPresent() && existing.get().status() == BrowserStatus.RUNNING && !existing.get().externalId().isBlank()) {
             return existing.get();
         }
-        return startOrResume(userId, assistantId).desktop();
+        return startOrResume(userId, assistantId).browser();
+    }
+
+    private String daemonBaseUrl(String externalId) {
+        return daemonBaseUrlResolver.apply(externalId);
+    }
+
+    private String resolveTrafficToken(BrowserSandbox sandbox) {
+        if (config.isLocalMode() && !config.localTrafficToken().isBlank()) {
+            return config.localTrafficToken();
+        }
+        return decryptTokenOrEmpty(sandbox.trafficTokenEnc());
     }
 
     private ViewerTicket issueTicketInternal(
-            DesktopSandbox sandbox,
+            BrowserSandbox sandbox,
             String trafficToken,
             String vncPassword,
             Instant now) {
         String token = randomToken(32);
         Duration ttl = config.ticketTtl();
         Instant expiresAt = now.plus(ttl);
-        String upstreamBase = config.daemonUpstreamBaseUrl(sandbox.externalId());
+        String upstreamBase = daemonBaseUrl(sandbox.externalId());
 
-        ticketStore.saveTicket(new DesktopTicketStore.TicketRecord(
+        ticketStore.saveTicket(new BrowserTicketStore.TicketRecord(
                 token,
                 sandbox.userId(),
                 sandbox.assistantId(),
@@ -378,7 +438,7 @@ public final class E2bDesktopProvider implements DesktopProvider {
 
     private void configureVncPassword(String sandboxId, String envdToken, String vncPassword) {
         String cmd = "mkdir -p /home/user/.vnc && printf '%s\\n' \"$YUKI_VNC_PASSWORD\" | vncpasswd -f > /home/user/.vnc/passwd && chmod 600 /home/user/.vnc/passwd";
-        ExecResult res = e2bClient.execCommand(sandboxId, envdToken, cmd, Map.of("YUKI_VNC_PASSWORD", vncPassword), 15);
+        ShellResult res = e2bClient.execCommand(sandboxId, envdToken, cmd, Map.of("YUKI_VNC_PASSWORD", vncPassword), 15);
         if (res.exitCode() != 0) {
             log.warn("VNC password update returned exitCode={} stderr={}", res.exitCode(), res.stderr());
         }
@@ -392,8 +452,8 @@ public final class E2bDesktopProvider implements DesktopProvider {
             byte[] dekBytes) {
         Map<String, String> env = resticEnv(userId, assistantId, dekBytes);
         String cmd = "(restic snapshots >/dev/null 2>&1 || restic init) && "
-                + "restic backup --exclude='*.tmp' --exclude='.cache' /workspace /home/user/Desktop 2>&1";
-        ExecResult res = e2bClient.execCommand(sandboxId, envdToken, cmd, env, 180);
+                + "restic backup --exclude='*.tmp' --exclude='.cache' --exclude='Cache*' /workspace /home/user/.chrome-profile 2>&1";
+        ShellResult res = e2bClient.execCommand(sandboxId, envdToken, cmd, env, 180);
         if (res.exitCode() != 0) {
             throw new IllegalStateException("Restic backup failed (exit=" + res.exitCode() + "): " + res.stderr());
         }
@@ -407,7 +467,7 @@ public final class E2bDesktopProvider implements DesktopProvider {
             byte[] dekBytes) {
         Map<String, String> env = resticEnv(userId, assistantId, dekBytes);
         String cmd = "if restic snapshots --latest 1 >/dev/null 2>&1; then restic restore latest --target /; fi";
-        ExecResult res = e2bClient.execCommand(sandboxId, envdToken, cmd, env, 180);
+        ShellResult res = e2bClient.execCommand(sandboxId, envdToken, cmd, env, 180);
         if (res.exitCode() != 0) {
             log.warn("Restic restore returned exit={} for assistant {}: {}", res.exitCode(), assistantId, res.stderr());
         }
@@ -444,8 +504,8 @@ public final class E2bDesktopProvider implements DesktopProvider {
         return decryptToken(ciphertext);
     }
 
-    private DesktopSandbox withStatus(DesktopSandbox src, DesktopStatus status, String errorMessage, Instant now) {
-        return new DesktopSandbox(
+    private BrowserSandbox withStatus(BrowserSandbox src, BrowserStatus status, String errorMessage, Instant now) {
+        return new BrowserSandbox(
                 src.id(), src.userId(), src.assistantId(), src.externalId(), src.templateId(),
                 status, errorMessage, src.dekWrapped(), src.envdTokenEnc(), src.trafficTokenEnc(),
                 src.lastStartedAt(), src.pausedAt(), src.lastBackupAt(), src.createdAt(), now);
@@ -453,7 +513,7 @@ public final class E2bDesktopProvider implements DesktopProvider {
 
     private void ensureEnabled() {
         if (!config.enabled()) {
-            throw new UnsupportedOperationException("Cloud desktop is disabled (yuki.desktop.enabled=false)");
+            throw new UnsupportedOperationException("Browser sandbox is disabled (yuki.browser.enabled=false)");
         }
     }
 

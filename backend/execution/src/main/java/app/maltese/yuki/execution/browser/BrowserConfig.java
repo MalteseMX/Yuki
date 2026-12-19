@@ -1,12 +1,12 @@
-package app.maltese.yuki.execution.desktop;
+package app.maltese.yuki.execution.browser;
 
 import java.time.Duration;
 
 /**
- * Runtime configuration for Phase 8 cloud desktop execution (E2B or local daemon mode)
+ * Runtime configuration for the browser-only sandbox (unified E2B + local/Docker daemon mode)
  * and DEK-encrypted Restic backup to RustFS/S3.
  */
-public record DesktopConfig(
+public record BrowserConfig(
         boolean enabled,
         String mode,
         String gatewayBaseUrl,
@@ -31,14 +31,14 @@ public record DesktopConfig(
             String secretKey,
             String keyPrefix
     ) {
-        public static final ResticConfig DISABLED = new ResticConfig(false, "", "", "", "", "desktop-backups");
+        public static final ResticConfig DISABLED = new ResticConfig(false, "", "", "", "", "browser-backups");
 
         public ResticConfig {
             s3Endpoint = s3Endpoint == null ? "" : s3Endpoint.trim();
             bucket = bucket == null ? "" : bucket.trim();
             accessKey = accessKey == null ? "" : accessKey.trim();
             secretKey = secretKey == null ? "" : secretKey.trim();
-            keyPrefix = (keyPrefix == null || keyPrefix.isBlank()) ? "desktop-backups" : keyPrefix.trim();
+            keyPrefix = (keyPrefix == null || keyPrefix.isBlank()) ? "browser-backups" : keyPrefix.trim();
         }
 
         public String repoUri(String userId, String assistantId) {
@@ -47,7 +47,7 @@ public record DesktopConfig(
         }
     }
 
-    public DesktopConfig {
+    public BrowserConfig {
         mode = (mode == null || mode.isBlank()) ? "e2b" : mode.trim().toLowerCase();
         gatewayBaseUrl = (gatewayBaseUrl == null || gatewayBaseUrl.isBlank())
                 ? "ws://127.0.0.1:8085"
@@ -57,7 +57,7 @@ public record DesktopConfig(
                 : stripTrailingSlash(e2bApiBaseUrl.trim());
         e2bApiKey = e2bApiKey == null ? "" : e2bApiKey.trim();
         e2bTemplateId = (e2bTemplateId == null || e2bTemplateId.isBlank())
-                ? "yuki-desktop-v1"
+                ? "yuki-browser-v1"
                 : e2bTemplateId.trim();
         e2bSandboxDomain = (e2bSandboxDomain == null || e2bSandboxDomain.isBlank())
                 ? "e2b.app"

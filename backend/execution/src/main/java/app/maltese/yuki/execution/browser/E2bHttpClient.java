@@ -1,11 +1,10 @@
-package app.maltese.yuki.execution.desktop;
+package app.maltese.yuki.execution.browser;
 
-import app.maltese.yuki.domain.desktop.DesktopProvider;
+import app.maltese.yuki.domain.browser.BrowserProvider;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -19,12 +18,11 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.function.Function;
 
 /**
  * Pure JDK {@link HttpClient} adapter for the E2B Sandbox Control Plane REST API and per-sandbox
- * {@code envd} API (ConnectRPC {@code /process.Process/Start} and multipart {@code /files}).
+ * {@code envd} ConnectRPC API (used for lifecycle, VNC password setup, and Restic backup/restore).
  */
 public final class E2bHttpClient {
 
@@ -119,10 +117,10 @@ public final class E2bHttpClient {
     }
 
     /**
-     * Executes a shell command inside the sandbox via E2B {@code envd} ConnectRPC
-     * {@code POST /process.Process/Start} (5-byte Connect envelope framing).
+     * Executes an administrative command inside the E2B VM via {@code envd} ConnectRPC
+     * {@code POST /process.Process/Start} (used for VNC password setup &amp; Restic backup/restore).
      */
-    public DesktopProvider.ExecResult execCommand(
+    public BrowserProvider.ShellResult execCommand(
             String sandboxId,
             String envdToken,
             String command,
@@ -157,56 +155,9 @@ public final class E2bHttpClient {
         return parseConnectProcessStream(resp.body());
     }
 
-    /**
-     * Uploads a file into the sandbox via E2B {@code envd} multipart {@code POST /files?path=...&username=user}.
-     */
-    public void writeFile(String sandboxId, String envdToken, String remotePath, byte[] bytes) {
-        String envdBase = stripTrailingSlash(envdBaseUrlResolver.apply(sandboxId));
-        String encodedPath = URLEncoder.encode(remotePath, StandardCharsets.UTF_8);
-        String filename = remotePath.contains("/")
-                ? remotePath.substring(remotePath.lastIndexOf('/') + 1)
-                : remotePath;
-        if (filename.isBlank()) {
-            filename = "file";
-        }
-        String boundary = "----YukiE2bBoundary" + UUID.randomUUID().toString().replace("-", "");
-        byte[] multipartBody = buildMultipartFile(boundary, filename, bytes == null ? new byte[0] : bytes);
-
-        HttpRequest.Builder req = HttpRequest.newBuilder()
-                .uri(URI.create(envdBase + "/files?path=" + encodedPath + "&username=" + ENVD_USER))
-                .timeout(Duration.ofSeconds(30))
-                .header("Content-Type", "multipart/form-data; boundary=" + boundary)
-                .POST(HttpRequest.BodyPublishers.ofByteArray(multipartBody));
-        applyEnvdAuth(req, envdToken);
-
-        HttpResponse<String> resp = send(req.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-        if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
-            throw new IllegalStateException("E2B envd writeFile failed HTTP " + resp.statusCode() + ": " + resp.body());
-        }
-    }
-
-    /**
-     * Downloads a file from the sandbox via E2B {@code envd} {@code GET /files?path=...&username=user}.
-     */
-    public byte[] readFile(String sandboxId, String envdToken, String remotePath) {
-        String envdBase = stripTrailingSlash(envdBaseUrlResolver.apply(sandboxId));
-        String encodedPath = URLEncoder.encode(remotePath, StandardCharsets.UTF_8);
-        HttpRequest.Builder req = HttpRequest.newBuilder()
-                .uri(URI.create(envdBase + "/files?path=" + encodedPath + "&username=" + ENVD_USER))
-                .timeout(Duration.ofSeconds(30))
-                .GET();
-        applyEnvdAuth(req, envdToken);
-
-        HttpResponse<byte[]> resp = send(req.build(), HttpResponse.BodyHandlers.ofByteArray());
-        if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
-            throw new IllegalStateException("E2B envd readFile failed HTTP " + resp.statusCode());
-        }
-        return resp.body();
-    }
-
-    private DesktopProvider.ExecResult parseConnectProcessStream(byte[] raw) {
+    private BrowserProvider.ShellResult parseConnectProcessStream(byte[] raw) {
         if (raw == null || raw.length == 0) {
-            return new DesktopProvider.ExecResult(0, "", "");
+            return new BrowserProvider.ShellResult(0, "", "");
         }
         StringBuilder stdout = new StringBuilder();
         StringBuilder stderr = new StringBuilder();
@@ -257,7 +208,7 @@ public final class E2bHttpClient {
                 }
             }
         }
-        return new DesktopProvider.ExecResult(exitCode, stdout.toString(), stderr.toString());
+        return new BrowserProvider.ShellResult(exitCode, stdout.toString(), stderr.toString());
     }
 
     static byte[] encodeConnectEnvelope(byte flags, byte[] payload) {
@@ -266,19 +217,6 @@ public final class E2bHttpClient {
         buf.putInt(payload.length);
         buf.put(payload);
         return buf.array();
-    }
-
-    private static byte[] buildMultipartFile(String boundary, String filename, byte[] content) {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        String safeName = filename.replace("\"", "_").replace("\r", "").replace("\n", "");
-        String header = "--" + boundary + "\r\n"
-                + "Content-Disposition: form-data; name=\"file\"; filename=\"" + safeName + "\"\r\n"
-                + "Content-Type: application/octet-stream\r\n\r\n";
-        String footer = "\r\n--" + boundary + "--\r\n";
-        out.writeBytes(header.getBytes(StandardCharsets.UTF_8));
-        out.writeBytes(content);
-        out.writeBytes(footer.getBytes(StandardCharsets.UTF_8));
-        return out.toByteArray();
     }
 
     private static String decodeBase64Utf8(String b64) {
