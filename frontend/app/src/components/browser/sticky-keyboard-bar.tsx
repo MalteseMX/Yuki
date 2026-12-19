@@ -267,12 +267,12 @@ export function StickyKeyboardBar({
               compact
               onPress={handlePasteClipboard}
               accessibilityRole="button"
-              accessibilityLabel={t('desktop.pasteClipboard')}
+              accessibilityLabel={t('browser.pasteClipboard')}
               style={[styles.keyChip, styles.modChip, { backgroundColor: HUD.accentSoft }]}
             >
               <AppIcon name="copy" size={13} color={HUD.accent} />
               <Text style={[styles.keyText, { color: HUD.accent }]}>
-                {t('desktop.paste')}
+                {t('browser.paste')}
               </Text>
             </JellyPressable>
             {FN_ROW_KEYS.map((item) => renderActionChip(item.id, item.label, item.keysym))}
@@ -305,7 +305,7 @@ export function StickyKeyboardBar({
               setExtraRowOpen((prev) => !prev);
             }}
             accessibilityRole="button"
-            accessibilityLabel={t('desktop.moreKeys')}
+            accessibilityLabel={t('browser.moreKeys')}
             style={[
               styles.keyChip,
               { backgroundColor: showFnRow ? HUD.accentSoft : HUD.fillSubtle },
@@ -333,7 +333,7 @@ export function StickyKeyboardBar({
               }
             }}
             accessibilityRole="button"
-            accessibilityLabel={t('desktop.toggleIme')}
+            accessibilityLabel={t('browser.toggleIme')}
             style={[
               styles.keyChip,
               styles.modChip,

@@ -224,6 +224,13 @@ export const BUILTIN_TOOL_LABELS: Record<string, string> = {
   workspace_move: '移动或重命名文件',
   workspace_delete: '删除工作文件',
   workspace_search: '搜索工作文件',
+  browser_open: '打开浏览器视图',
+  browser_navigate: '浏览器页面导航',
+  browser_snapshot: '读取网页结构与截图',
+  browser_act: '浏览器页面交互',
+  browser_eval: '浏览器脚本求值',
+  sandbox_shell: '沙箱 Shell 数据处理',
+  sandbox_sync: '同步工作区文件',
 }
 
 export const REASONING_EFFORT_OPTIONS: Array<{ value: string; label: string }> = [
@@ -248,6 +255,8 @@ export const TOOL_PATTERN_PRESETS: Array<{ value: string; label: string }> = [
   { value: 'web_search', label: '联网检索' },
   { value: 'workspace_delete', label: '删除工作文件' },
   { value: 'workspace_write', label: '写入工作文件' },
+  { value: 'browser_.*', label: '所有浏览器控制工具' },
+  { value: 'sandbox_shell', label: '沙箱 Shell 数据处理' },
   { value: 'mcp_.*', label: '所有外部扩展工具' },
 ]
 

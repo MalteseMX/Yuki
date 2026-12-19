@@ -8,8 +8,8 @@ import { uploadMedia } from '@/lib/api/media-upload';
 import type {
   Assistant,
   AssistantDelta,
-  DesktopSandbox,
-  DesktopStartResult,
+  BrowserSandbox,
+  BrowserStartResult,
   AssistantSchedule,
   AssistantTemplate,
   AssistantWebhook,
@@ -268,16 +268,16 @@ export const yukiApi = {
 
   deleteAssistant: (id: string) => apiRequest<void>(`/assistants/${id}`, { method: 'DELETE' }),
 
-  getDesktop: (assistantId: string) =>
-    apiRequest<DesktopSandbox>(`/assistants/${assistantId}/desktop`),
+  getBrowser: (assistantId: string) =>
+    apiRequest<BrowserSandbox>(`/assistants/${assistantId}/browser`),
 
-  startDesktop: (assistantId: string) =>
-    apiRequest<DesktopStartResult>(`/assistants/${assistantId}/desktop/start`, {
+  startBrowser: (assistantId: string) =>
+    apiRequest<BrowserStartResult>(`/assistants/${assistantId}/browser/start`, {
       method: 'POST',
     }),
 
-  pauseDesktop: (assistantId: string) =>
-    apiRequest<DesktopSandbox>(`/assistants/${assistantId}/desktop/pause`, {
+  pauseBrowser: (assistantId: string) =>
+    apiRequest<BrowserSandbox>(`/assistants/${assistantId}/browser/pause`, {
       method: 'POST',
     }),
 

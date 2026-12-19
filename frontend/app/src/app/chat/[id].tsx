@@ -1036,11 +1036,11 @@ export default function ChatScreen() {
                   onQuickReply={(msg) => handleSetReplyTarget(msg)}
                   onJumpToQuote={handleJumpToQuote}
                   onOpenActions={(msg) => setActionTarget(msg)}
-                  onOpenDesktop={(targetAssistantId) => {
+                  onOpenBrowser={(targetAssistantId) => {
                     const idToOpen = targetAssistantId || assistantId;
                     if (idToOpen) {
                       router.push({
-                        pathname: '/assistant/[id]/desktop',
+                        pathname: '/assistant/[id]/browser',
                         params: { id: idToOpen },
                       });
                     }

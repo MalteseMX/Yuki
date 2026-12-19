@@ -18,8 +18,8 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { StickyKeyboardBar } from '@/components/desktop/sticky-keyboard-bar';
-import type { KeyEventStep } from '@/components/desktop/keysym';
+import { StickyKeyboardBar } from '@/components/browser/sticky-keyboard-bar';
+import type { KeyEventStep } from '@/components/browser/keysym';
 import { GlassConfirmModal } from '@/components/glass/glass-modal';
 import { JellyPressable } from '@/components/glass/jelly-pressable';
 import { LiquidGlassSurface } from '@/components/glass/liquid-glass-surface';
@@ -30,7 +30,7 @@ import { ApiError } from '@/lib/api/client';
 import { yukiApi } from '@/lib/api/yuki';
 import { hapticConfirm, hapticLongPress, hapticTap, hapticToggle } from '@/lib/haptics';
 import { useAppTranslation } from '@/lib/i18n/provider';
-import type { DesktopViewer } from '@/lib/types/api';
+import type { BrowserViewer } from '@/lib/types/api';
 import {
   YukiVncView,
   type YukiVncConnectedEvent,
@@ -57,7 +57,7 @@ const TOUCHPAD_SENSITIVITY = 1.35;
  * Imperative VNC pointer/keyboard bridge held outside React render state so
  * 120fps gesture callbacks can dispatch RFB commands without React re-renders.
  */
-class DesktopVncBridge {
+class BrowserVncBridge {
   private view: YukiVncViewRef | null = null;
   fbWidth = 1440;
   fbHeight = 900;
@@ -198,7 +198,7 @@ function formatCountdown(seconds: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
-export default function AssistantDesktopScreen() {
+export default function AssistantBrowserScreen() {
   const { t } = useAppTranslation();
   const { id } = useLocalSearchParams<{ id: string }>();
   const assistantId = Array.isArray(id) ? id[0] : id;
@@ -209,12 +209,12 @@ export default function AssistantDesktopScreen() {
   const { assistants } = useChat();
   const assistant = assistants.find((a) => a.id === assistantId);
 
-  const [bridge] = useState(() => new DesktopVncBridge());
+  const [bridge] = useState(() => new BrowserVncBridge());
   const controlWsRef = useRef<WebSocket | null>(null);
 
   const [phase, setPhase] = useState<ConnectionPhase>('starting');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [viewer, setViewer] = useState<DesktopViewer | null>(null);
+  const [viewer, setViewer] = useState<BrowserViewer | null>(null);
   const [fbSize, setFbSize] = useState({ width: 1440, height: 900 });
   const [remainingSec, setRemainingSec] = useState<number>(900);
   const [pointerMode, setPointerMode] = useState<PointerMode>('touchpad');
@@ -299,13 +299,13 @@ export default function AssistantDesktopScreen() {
     setZoomLabel(null);
   }, [reducedMotion, savedScale, savedTranslateX, savedTranslateY, scale, translateX, translateY]);
 
-  // Start / resume E2B desktop and obtain short-lived native RFB + control credentials
+  // Start / resume browser sandbox and obtain short-lived native RFB + control credentials
   useEffect(() => {
     if (!assistantId) return;
     let active = true;
 
     yukiApi
-      .startDesktop(assistantId)
+      .startBrowser(assistantId)
       .then((res) => {
         if (!active) return;
         setViewer(res.viewer);
@@ -315,7 +315,7 @@ export default function AssistantDesktopScreen() {
       })
       .catch((err) => {
         if (!active) return;
-        const msg = err instanceof ApiError ? err.message : t('assistant.desktopFailed');
+        const msg = err instanceof ApiError ? err.message : t('assistant.browserFailed');
         setErrorMsg(msg);
         setPhase('error');
       });
@@ -353,7 +353,7 @@ export default function AssistantDesktopScreen() {
         const msg = JSON.parse(event.data) as { type?: string; text?: string };
         if (msg.type === 'clipboard_changed' && typeof msg.text === 'string' && msg.text.length > 0) {
           void Clipboard.setStringAsync(msg.text).catch(() => undefined);
-          showAppToast(t('desktop.clipboardSynced'), 'default', 1800);
+          showAppToast(t('browser.clipboardSynced'), 'default', 1800);
         }
       } catch {
         // ignore malformed control payloads
@@ -416,7 +416,7 @@ export default function AssistantDesktopScreen() {
   const handleVncDisconnected = useCallback(
     (evt: { nativeEvent: YukiVncDisconnectedEvent }) => {
       if (pausing) return;
-      const reason = evt.nativeEvent.reason || t('desktop.disconnected');
+      const reason = evt.nativeEvent.reason || t('browser.disconnected');
       setPhase((cur) => (cur === 'error' ? cur : 'error'));
       setErrorMsg(reason);
     },
@@ -425,7 +425,7 @@ export default function AssistantDesktopScreen() {
 
   const handleVncError = useCallback(
     (evt: { nativeEvent: YukiVncErrorEvent }) => {
-      setErrorMsg(evt.nativeEvent.message || t('assistant.desktopFailed'));
+      setErrorMsg(evt.nativeEvent.message || t('assistant.browserFailed'));
       setPhase('error');
     },
     [t],
@@ -444,7 +444,7 @@ export default function AssistantDesktopScreen() {
       if (ws && ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ type: 'inject_text', text }));
       } else {
-        showAppToast(t('desktop.controlUnavailable'), 'error', 2000);
+        showAppToast(t('browser.controlUnavailable'), 'error', 2000);
       }
     },
     [t],
@@ -706,24 +706,24 @@ export default function AssistantDesktopScreen() {
     const nextH = isLandscape ? 1440 : 900;
     bridge.requestDesktopSize(nextW, nextH);
     showAppToast(
-      isLandscape ? t('desktop.resizePortrait') : t('desktop.resizeLandscape'),
+      isLandscape ? t('browser.resizePortrait') : t('browser.resizeLandscape'),
       'default',
       1600,
     );
   }, [bridge, fbSize.height, fbSize.width, t]);
 
-  const handlePauseDesktop = useCallback(async () => {
+  const handlePauseBrowser = useCallback(async () => {
     if (!assistantId || pausing) return;
     hapticConfirm();
     setPausing(true);
     try {
       await bridge.disconnect();
-      await yukiApi.pauseDesktop(assistantId);
+      await yukiApi.pauseBrowser(assistantId);
       setPauseModalOpen(false);
-      showAppToast(t('desktop.pausedSaved'), 'success', 2400);
+      showAppToast(t('browser.pausedSaved'), 'success', 2400);
       router.back();
     } catch (err) {
-      showAppToast(err instanceof ApiError ? err.message : t('desktop.pauseFailed'), 'error');
+      showAppToast(err instanceof ApiError ? err.message : t('browser.pauseFailed'), 'error');
     } finally {
       setPausing(false);
     }
@@ -795,13 +795,13 @@ export default function AssistantDesktopScreen() {
             {phase === 'error' ? (
               <>
                 <View style={[styles.statusIconBadge, { backgroundColor: HUD.dangerSoft }]}>
-                  <AppIcon name="desktop" size={26} color={HUD.danger} />
+                  <AppIcon name="browser" size={26} color={HUD.danger} />
                 </View>
                 <Text style={[styles.statusTitle, { color: HUD.text }]}>
-                  {t('desktop.connectionError')}
+                  {t('browser.connectionError')}
                 </Text>
                 <Text style={[styles.statusSubtitle, { color: HUD.textSecondary }]}>
-                  {errorMsg ?? t('assistant.desktopFailed')}
+                  {errorMsg ?? t('assistant.browserFailed')}
                 </Text>
                 <View style={styles.statusActions}>
                   <JellyPressable
@@ -829,10 +829,10 @@ export default function AssistantDesktopScreen() {
                   <ActivityIndicator size="small" color={HUD.accent} />
                 </View>
                 <Text style={[styles.statusTitle, { color: HUD.text }]}>
-                  {phase === 'starting' ? t('desktop.startingVm') : t('desktop.connectingRfb')}
+                  {phase === 'starting' ? t('browser.startingVm') : t('browser.connectingRfb')}
                 </Text>
                 <Text style={[styles.statusSubtitle, { color: HUD.textSecondary }]}>
-                  {assistant?.name ?? t('assistant.desktop')}
+                  {assistant?.name ?? t('assistant.browser')}
                 </Text>
               </>
             )}
@@ -859,7 +859,7 @@ export default function AssistantDesktopScreen() {
                 setIslandCollapsed(false);
               }}
               accessibilityRole="button"
-              accessibilityLabel={t('desktop.expandToolbar')}
+              accessibilityLabel={t('browser.expandToolbar')}
               style={styles.collapsedBtn}
             >
               <View
@@ -934,7 +934,7 @@ export default function AssistantDesktopScreen() {
                 compact
                 onPress={resetZoom}
                 accessibilityRole="button"
-                accessibilityLabel={t('desktop.resetZoom')}
+                accessibilityLabel={t('browser.resetZoom')}
                 style={[styles.modePill, { backgroundColor: HUD.accentSoft }]}
               >
                 <Text style={[styles.modeText, { color: HUD.accent }]}>{zoomLabel}</Text>
@@ -951,13 +951,13 @@ export default function AssistantDesktopScreen() {
                 hapticToggle(next === 'direct');
                 setPointerMode(next);
                 showAppToast(
-                  next === 'touchpad' ? t('desktop.modeTouchpad') : t('desktop.modeDirect'),
+                  next === 'touchpad' ? t('browser.modeTouchpad') : t('browser.modeDirect'),
                   'default',
                   1500,
                 );
               }}
               accessibilityRole="button"
-              accessibilityLabel={t('desktop.togglePointerMode')}
+              accessibilityLabel={t('browser.togglePointerMode')}
               style={[
                 styles.islandIconBtn,
                 pointerMode === 'direct' && { backgroundColor: HUD.accentSoft },
@@ -975,7 +975,7 @@ export default function AssistantDesktopScreen() {
               compact
               onPress={handleToggleResolution}
               accessibilityRole="button"
-              accessibilityLabel={t('desktop.toggleResolution')}
+              accessibilityLabel={t('browser.toggleResolution')}
               style={styles.islandIconBtn}
             >
               <AppIcon name="rotate" size={18} color={HUD.text} />
@@ -991,7 +991,7 @@ export default function AssistantDesktopScreen() {
                 if (!next) setImeFocused(false);
               }}
               accessibilityRole="button"
-              accessibilityLabel={t('desktop.toggleKeyboard')}
+              accessibilityLabel={t('browser.toggleKeyboard')}
               style={[
                 styles.islandIconBtn,
                 keyboardBarOpen && { backgroundColor: HUD.accentSoft },
@@ -1012,7 +1012,7 @@ export default function AssistantDesktopScreen() {
                 setPauseModalOpen(true);
               }}
               accessibilityRole="button"
-              accessibilityLabel={t('desktop.pauseSave')}
+              accessibilityLabel={t('browser.pauseSave')}
               style={styles.islandIconBtn}
             >
               <AppIcon name="pause" size={18} color={HUD.warning} />
@@ -1026,7 +1026,7 @@ export default function AssistantDesktopScreen() {
                 setIslandCollapsed(true);
               }}
               accessibilityRole="button"
-              accessibilityLabel={t('desktop.collapseToolbar')}
+              accessibilityLabel={t('browser.collapseToolbar')}
               style={styles.islandIconBtn}
             >
               <AppIcon name="chevron-up" size={18} color={HUD.textSecondary} />
@@ -1047,14 +1047,14 @@ export default function AssistantDesktopScreen() {
       {/* Pause & Save Confirmation */}
       <GlassConfirmModal
         visible={pauseModalOpen}
-        title={t('desktop.pauseConfirmTitle')}
-        message={t('desktop.pauseConfirmBody')}
-        confirmText={t('desktop.pauseSave')}
+        title={t('browser.pauseConfirmTitle')}
+        message={t('browser.pauseConfirmBody')}
+        confirmText={t('browser.pauseSave')}
         cancelText={t('common.cancel')}
         danger={false}
         loading={pausing}
         onCancel={() => setPauseModalOpen(false)}
-        onConfirm={handlePauseDesktop}
+        onConfirm={handlePauseBrowser}
       />
     </View>
   );

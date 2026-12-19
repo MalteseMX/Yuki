@@ -145,9 +145,9 @@ export default function AssistantDetailScreen() {
     }
   };
 
-  const handleOpenDesktop = () => {
+  const handleOpenBrowser = () => {
     if (!assistantId) return;
-    router.push({ pathname: '/assistant/[id]/desktop', params: { id: assistantId } });
+    router.push({ pathname: '/assistant/[id]/browser', params: { id: assistantId } });
   };
 
   const boundMcpIds = assistant?.toolConfig?.mcpIds ?? [];
@@ -393,7 +393,7 @@ export default function AssistantDetailScreen() {
             </View>
           </View>
 
-          {/* Bento 第三行：入站 Webhook + 云桌面 */}
+          {/* Bento 第三行：入站 Webhook + 浏览器沙箱 */}
           <View style={styles.bentoRow}>
             <View style={styles.bentoHalf}>
               <BentoCard
@@ -421,15 +421,15 @@ export default function AssistantDetailScreen() {
             <View style={styles.bentoHalf}>
               <BentoCard
                 padding={CARD_PAD}
-                onPress={handleOpenDesktop}
+                onPress={handleOpenBrowser}
                 contentStyle={styles.squareTile}
               >
                 <View style={[styles.tileIconBox, { backgroundColor: palette.accentSoft }]}>
-                  <AppIcon name="desktop" size={20} color={palette.accent} />
+                  <AppIcon name="browser" size={20} color={palette.accent} />
                 </View>
                 <View style={styles.memoryFooter}>
                   <Text style={[styles.tileTitleStrong, { color: palette.text }]}>
-                    {t('assistant.desktop')}
+                    {t('assistant.browser')}
                   </Text>
                   <AppIcon name="chevron-right" size={16} color={palette.textTertiary} />
                 </View>
@@ -633,14 +633,14 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '700',
   },
-  desktopTile: {
+  browserTile: {
     justifyContent: 'center',
   },
-  desktopText: {
+  browserText: {
     flex: 1,
     gap: 2,
   },
-  desktopHint: {
+  browserHint: {
     fontSize: 12.5,
     fontWeight: '500',
   },

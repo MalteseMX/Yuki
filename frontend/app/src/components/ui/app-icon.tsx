@@ -56,7 +56,7 @@ export type AppIconName =
   | 'game'
   | 'film'
   | 'planet'
-  | 'desktop'
+  | 'browser'
   | 'cafe'
   | 'wallet'
   | 'eye'
@@ -127,7 +127,7 @@ const ICON_MAP: Record<AppIconName, IconEntry> = {
   game: { mci: 'gamepad-variant-outline', sf: 'gamecontroller' },
   film: { mci: 'filmstrip', sf: 'film' },
   planet: { mci: 'earth', sf: 'globe.asia.australia' },
-  desktop: { mci: 'monitor', sf: 'display' },
+  browser: { mci: 'web', sf: 'safari' },
   cafe: { mci: 'coffee-outline', sf: 'cup.and.saucer' },
   wallet: { mci: 'wallet-outline', sf: 'creditcard' },
   eye: { mci: 'eye-outline', sf: 'eye' },

@@ -449,7 +449,7 @@ interface WebSourceItem {
   url?: string;
 }
 
-interface DesktopEntryItem {
+interface BrowserEntryItem {
   label?: string;
 }
 
@@ -458,8 +458,8 @@ function parseWebSources(part: MessagePart): WebSourceItem[] {
   return (part.data as WebSourceItem[]).filter((s) => Boolean(s?.url));
 }
 
-function parseDesktopEntry(parts: MessagePart[] | undefined): DesktopEntryItem | null {
-  const part = (parts ?? []).find((p) => p.type === 'desktop_entry');
+function parseBrowserEntry(parts: MessagePart[] | undefined): BrowserEntryItem | null {
+  const part = (parts ?? []).find((p) => p.type === 'browser_entry');
   if (!part) return null;
   if (part.data && typeof part.data === 'object' && !Array.isArray(part.data)) {
     const rawLabel = (part.data as { label?: unknown }).label;
@@ -483,7 +483,7 @@ interface MessageBubbleProps {
   onQuickReply?: (message: Message) => void;
   onJumpToQuote?: (seq: number) => void;
   onOpenActions?: (message: Message) => void;
-  onOpenDesktop?: (assistantId: string) => void;
+  onOpenBrowser?: (assistantId: string) => void;
   onNotify?: (msg: string) => void;
 }
 
@@ -501,7 +501,7 @@ export const MessageBubble = memo(function MessageBubble({
   onQuickReply,
   onJumpToQuote,
   onOpenActions,
-  onOpenDesktop,
+  onOpenBrowser,
   onNotify,
 }: MessageBubbleProps) {
   const { t } = useAppTranslation();
@@ -588,7 +588,7 @@ export const MessageBubble = memo(function MessageBubble({
   const webSources = (message.parts ?? [])
     .filter((p) => p.type === 'web_sources')
     .flatMap(parseWebSources);
-  const desktopEntry = !isMine ? parseDesktopEntry(message.parts) : null;
+  const browserEntry = !isMine ? parseBrowserEntry(message.parts) : null;
 
   const textBody = message.contentText?.trim() ?? '';
   const hasImages = imageParts.length > 0;
@@ -807,31 +807,31 @@ export const MessageBubble = memo(function MessageBubble({
               </JellyPressable>
             </View>
 
-            {desktopEntry || webSources.length > 0 ? (
+            {browserEntry || webSources.length > 0 ? (
               <View style={styles.sourcesWrap}>
-                {desktopEntry && onOpenDesktop ? (
+                {browserEntry && onOpenBrowser ? (
                   <JellyPressable
-                    onPress={() => onOpenDesktop(message.assistantId)}
+                    onPress={() => onOpenBrowser(message.assistantId)}
                     accessibilityRole="button"
-                    accessibilityLabel={desktopEntry.label || t('chat.openDesktop')}
+                    accessibilityLabel={browserEntry.label || t('chat.openBrowser')}
                   >
                     <View
                       style={[
                         styles.sourceChip,
-                        styles.desktopChip,
+                        styles.browserChip,
                         { backgroundColor: palette.accentSoft },
                       ]}
                     >
-                      <AppIcon name="desktop" size={13} color={palette.accent} />
+                      <AppIcon name="browser" size={13} color={palette.accent} />
                       <Text
                         numberOfLines={1}
                         style={[
                           styles.sourceText,
-                          styles.desktopChipText,
+                          styles.browserChipText,
                           { color: palette.accent },
                         ]}
                       >
-                        {desktopEntry.label || t('chat.openDesktop')}
+                        {browserEntry.label || t('chat.openBrowser')}
                       </Text>
                       <AppIcon name="chevron-right" size={12} color={palette.accent} />
                     </View>
@@ -1032,11 +1032,11 @@ const styles = StyleSheet.create({
     fontSize: 12,
     flexShrink: 1,
   },
-  desktopChip: {
+  browserChip: {
     gap: 5,
     paddingHorizontal: 11,
   },
-  desktopChipText: {
+  browserChipText: {
     fontWeight: '600',
   },
   boundaryRow: {

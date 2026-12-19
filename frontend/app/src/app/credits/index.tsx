@@ -397,7 +397,7 @@ export default function CreditsLedgerScreen() {
         case 'llm':
           return { title: t('credits.kindUsageLlm'), icon: 'chat', color: palette.accent };
         case 'sandbox':
-          return { title: t('credits.kindUsageSandbox'), icon: 'desktop', color: palette.success };
+          return { title: t('credits.kindUsageSandbox'), icon: 'browser', color: palette.success };
         case 'search':
           return { title: t('credits.kindUsageSearch'), icon: 'globe', color: palette.purple };
         default:

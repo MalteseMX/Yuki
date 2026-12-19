@@ -8,7 +8,7 @@ import {
   resolveCommittedText,
   tapStickyModifier,
   XK,
-} from '../src/components/desktop/keysym.ts';
+} from '../src/components/browser/keysym.ts';
 
 test('Termux 3-state sticky modifier transitions: off -> latched -> locked -> off', () => {
   let state = INITIAL_MODIFIER_STATES;

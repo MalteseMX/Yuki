@@ -155,7 +155,7 @@ export interface ToolConfig {
 }
 
 export interface MessagePart {
-  type: 'text' | 'image' | 'file' | 'audio' | 'web_sources' | 'desktop_entry' | 'context_boundary';
+  type: 'text' | 'image' | 'file' | 'audio' | 'web_sources' | 'browser_entry' | 'context_boundary';
   text?: string;
   assetId?: string;
   mimeType?: string;
@@ -209,7 +209,7 @@ export interface Assistant {
   updatedAt: string;
 }
 
-export interface DesktopSandbox {
+export interface BrowserSandbox {
   id: string;
   userId: string;
   assistantId: string;
@@ -224,7 +224,7 @@ export interface DesktopSandbox {
   updatedAt: string;
 }
 
-export interface DesktopViewer {
+export interface BrowserViewer {
   rfbWsUrl: string;
   controlWsUrl: string;
   vncPassword: string;
@@ -232,9 +232,9 @@ export interface DesktopViewer {
   runtimeRemainingSec: number;
 }
 
-export interface DesktopStartResult {
-  desktop: DesktopSandbox;
-  viewer: DesktopViewer;
+export interface BrowserStartResult {
+  browser: BrowserSandbox;
+  viewer: BrowserViewer;
 }
 
 export interface AssistantTemplate {
