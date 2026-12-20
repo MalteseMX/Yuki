@@ -39,6 +39,7 @@ jobs:
       js_runtime: ${{ steps.detect.outputs.js_runtime }}
       browser_gateway: ${{ steps.detect.outputs.browser_gateway }}
       sandbox_daemon: ${{ steps.detect.outputs.sandbox_daemon }}
+      postgres_image: ${{ steps.detect.outputs.postgres_image }}
       need_js_binary: ${{ steps.detect.outputs.need_js_binary }}
     steps:
       - name: Checkout repository
@@ -60,6 +61,7 @@ jobs:
               echo "js_runtime=true"
               echo "browser_gateway=true"
               echo "sandbox_daemon=true"
+              echo "postgres_image=true"
               echo "need_js_binary=true"
             } >> "$GITHUB_OUTPUT"
             exit 0
@@ -80,14 +82,16 @@ jobs:
           JS=false
           GW=false
           SBX=false
+          PG=false
 
           if [ "$WORKFLOW_CHANGED" = "true" ]; then
-            JAVA=true; JS=true; GW=true; SBX=true
+            JAVA=true; JS=true; GW=true; SBX=true; PG=true
           else
             echo "$CHANGED" | grep -v '^backend/browser-gateway/' | grep -Eq '^(backend/|infra/postgres/|proto/|sandbox/js_runtime/)' && JAVA=true || true
             has_match '^(sandbox/js_runtime/|proto/)' && JS=true || true
             has_match '^backend/browser-gateway/' && GW=true || true
             has_match '^sandbox/daemon/' && SBX=true || true
+            has_match '^infra/postgres/' && PG=true || true
           fi
 
           NEED_JS=false
@@ -100,6 +104,7 @@ jobs:
             echo "js_runtime=${JS}"
             echo "browser_gateway=${GW}"
             echo "sandbox_daemon=${SBX}"
+            echo "postgres_image=${PG}"
             echo "need_js_binary=${NEED_JS}"
           } >> "$GITHUB_OUTPUT"
 
@@ -222,7 +227,31 @@ jobs:
       - name: Setup Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Build cached PostgreSQL 17 + pg_bigm test image
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Resolve PostgreSQL 17 + pg_bigm test image (pull from GHCR unless changed)
+        id: pg_image
+        env:
+          POSTGRES_CHANGED: ${{ needs.changes.outputs.postgres_image }}
+        run: |
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          GHCR_PG="ghcr.io/${OWNER}/yuki-postgres:17-bigm"
+          if [ "$POSTGRES_CHANGED" != "true" ] && docker pull "$GHCR_PG"; then
+            echo "image=${GHCR_PG}" >> "$GITHUB_OUTPUT"
+            echo "need_build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "image=yuki-postgres-17-bigm:ci" >> "$GITHUB_OUTPUT"
+            echo "need_build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build PostgreSQL 17 + pg_bigm test image (fallback or Dockerfile changed)
+        if: steps.pg_image.outputs.need_build == 'true'
         uses: docker/build-push-action@v6
         with:
           context: infra/postgres
@@ -236,7 +265,7 @@ jobs:
       - name: Test & package Maven reactor (with parallel build)
         working-directory: backend
         env:
-          YUKI_TEST_POSTGRES_IMAGE: yuki-postgres-17-bigm:ci
+          YUKI_TEST_POSTGRES_IMAGE: ${{ steps.pg_image.outputs.image }}
         run: |
           mvn -version
           mvn -B -T 1C install
@@ -255,14 +284,6 @@ jobs:
             cp "$JAR_FILE" "${STAGE_DIR}/yuki-${svc}.jar"
           done
           echo "OWNER=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
-
-      - name: Log in to GHCR
-        if: github.event_name != 'pull_request'
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Extract image metadata
         id: meta
@@ -411,3 +432,61 @@ jobs:
           go vet ./...
           go test -race -count=1 ./...
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o /tmp/yuki-daemon .
+
+  postgres-image:
+    name: PostgreSQL 17 + pg_bigm image (publish to GHCR on change)
+    needs:
+      - changes
+      - java-backend
+    if: >-
+      always() &&
+      !cancelled() &&
+      needs.changes.result == 'success' &&
+      needs.changes.outputs.postgres_image == 'true' &&
+      (needs.java-backend.result == 'success' || needs.java-backend.result == 'skipped')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve image name
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/yuki-postgres" >> "$GITHUB_ENV"
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract image metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,value=17-bigm,enable={{is_default_branch}}
+            type=ref,event=branch,prefix=17-bigm-
+            type=sha,prefix=17-bigm-,format=short
+            type=semver,pattern={{version}}
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build and push yuki-postgres image
+        uses: docker/build-push-action@v6
+        with:
+          context: infra/postgres
+          file: infra/postgres/Dockerfile
+          platforms: linux/amd64
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=postgres-bigm
+          cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max,scope=postgres-bigm' || '' }}

@@ -5,7 +5,7 @@ services:
     build:
       context: ./infra/postgres
       dockerfile: Dockerfile
-    image: ${POSTGRES_IMAGE:-yuki-postgres:17-bigm}
+    image: ${POSTGRES_IMAGE:-ghcr.io/maltesemx/yuki-postgres:17-bigm}
     container_name: yuki-postgres
     restart: unless-stopped
     command:
