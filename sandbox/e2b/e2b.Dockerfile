@@ -1,10 +1,10 @@
-FROM ubuntu:24.04 AS daemon-builder
+FROM ubuntu:26.04 AS daemon-builder
 RUN apt-get update && apt-get install -y --no-install-recommends golang-go ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /src/daemon
 COPY daemon/go.mod daemon/*.go ./
 RUN CGO_ENABLED=0 go build -o /out/yuki-daemon .
 
-FROM ubuntu:24.04
+FROM ubuntu:26.04
 ENV DEBIAN_FRONTEND=noninteractive
 ENV DISPLAY=:99
 
