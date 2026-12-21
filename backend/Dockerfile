@@ -20,7 +20,7 @@ RUN --mount=type=cache,target=/root/.m2 \
 # ---------------------------------------------------------------------------
 # Stage 2: Hardened non-root JRE runtime base shared by both `build` and `prebuilt`.
 # ---------------------------------------------------------------------------
-FROM eclipse-temurin:21-jre-alpine AS runtime-base
+FROM eclipse-temurin:25-jre-alpine AS runtime-base
 RUN apk add --no-cache curl tzdata && \
     addgroup -S yuki && adduser -S -G yuki yuki
 WORKDIR /app
