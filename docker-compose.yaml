@@ -81,7 +81,7 @@ services:
       start_period: 20s
 
   debezium:
-    image: quay.io/debezium/connect:3.0
+    image: quay.io/debezium/connect:3.8
     container_name: yuki-debezium
     restart: unless-stopped
     depends_on:
