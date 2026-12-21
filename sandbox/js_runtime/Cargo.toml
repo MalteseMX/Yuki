@@ -5,7 +5,7 @@ edition = "2024"
 
 [dependencies]
 boa_engine = "0.20"
-prost = "0.13"
+prost = "0.14"
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "signal"] }
 tokio-stream = "0.1"
