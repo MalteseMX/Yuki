@@ -152,7 +152,7 @@ jobs:
           PYTHON
 
       - name: Build and push backend images
-        uses: docker/bake-action@v6
+        uses: docker/bake-action@v7
         with:
           source: .
           files: .backend-build/docker-bake.json
