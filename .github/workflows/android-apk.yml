@@ -55,7 +55,7 @@ jobs:
         working-directory: frontend/app
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Select Android ABIs and read app version
         id: inputs
@@ -95,7 +95,7 @@ jobs:
         working-directory: frontend/app
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -131,7 +131,7 @@ jobs:
         working-directory: frontend/app
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
