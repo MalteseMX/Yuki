@@ -7,7 +7,9 @@ use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use deno_core::{Extension, JsRuntime, OpDecl, OpState, PollEventLoopOptions, RuntimeOptions, op2, v8};
+use deno_core::{
+    Extension, JsRuntime, OpDecl, OpState, PollEventLoopOptions, RuntimeOptions, op2, v8,
+};
 use deno_error::JsErrorBox;
 use tokio::sync::{mpsc as tokio_mpsc, oneshot};
 
@@ -149,7 +151,9 @@ async fn op_yuki_call_tool(
             if let Ok(mut pending) = bridge.pending_calls.lock() {
                 pending.remove(&call_index);
             }
-            return Err(JsErrorBox::generic("Timed out waiting for host tool response"));
+            return Err(JsErrorBox::generic(
+                "Timed out waiting for host tool response",
+            ));
         }
     };
 
@@ -261,7 +265,9 @@ pub fn execute_js_blocking(
             // Keep heap_guard alive until after js_runtime drops.
             drop(js_runtime);
             drop(heap_guard);
-            return Err(format!("Failed to initialize Deno/V8 sandbox bindings: {err}"));
+            return Err(format!(
+                "Failed to initialize Deno/V8 sandbox bindings: {err}"
+            ));
         }
 
         let program_script = wrap_async_program(&spec.code);
@@ -276,9 +282,7 @@ pub fn execute_js_blocking(
                 .await
                 .map_err(|e| format_js_error(e, &flags))?;
 
-            let resolved = resolve_fut
-                .await
-                .map_err(|e| format_js_error(e, &flags))?;
+            let resolved = resolve_fut.await.map_err(|e| format_js_error(e, &flags))?;
 
             Ok(format_v8_value(&mut js_runtime, resolved))
         }

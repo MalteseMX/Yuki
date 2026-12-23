@@ -141,7 +141,11 @@ mod tests {
                     // Wait until BOTH concurrent Promise.all requests arrive, then reply out-of-order!
                     if buffered_requests.len() == 2 {
                         for r in buffered_requests.drain(..).rev() {
-                            let price = if r.arguments_json.contains("BTC") { 100 } else { 50 };
+                            let price = if r.arguments_json.contains("BTC") {
+                                100
+                            } else {
+                                50
+                            };
                             tx.send(HostMessage {
                                 payload: Some(host_message::Payload::ToolResponse(
                                     ToolCallResponse {
@@ -205,7 +209,11 @@ mod tests {
             }
         };
         assert!(!fin1.success);
-        assert!(fin1.error.contains("timeout"), "unexpected error: {}", fin1.error);
+        assert!(
+            fin1.error.contains("timeout"),
+            "unexpected error: {}",
+            fin1.error
+        );
 
         // 2. Host CancelProgram hard-terminates a spinning script immediately.
         let (tx2, rx2) = tokio::sync::mpsc::channel(4);
@@ -241,7 +249,11 @@ mod tests {
             }
         };
         assert!(!fin2.success);
-        assert!(fin2.error.contains("user cancelled"), "unexpected error: {}", fin2.error);
+        assert!(
+            fin2.error.contains("user cancelled"),
+            "unexpected error: {}",
+            fin2.error
+        );
 
         // 3. Memory bomb hits V8 near-heap-limit callback and terminates cleanly without crashing server.
         let (tx3, rx3) = tokio::sync::mpsc::channel(4);

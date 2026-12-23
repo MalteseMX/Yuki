@@ -19,14 +19,14 @@ import (
 )
 
 type Config struct {
-	Port               string
-	AppEnv             string
-	RedisHost          string
-	RedisPort          string
-	RedisPassword      string
-	RedisDB            int
-	RedisTLS           bool
-	RedisEvictEnabled  bool
+	Port              string
+	AppEnv            string
+	RedisHost         string
+	RedisPort         string
+	RedisPassword     string
+	RedisDB           int
+	RedisTLS          bool
+	RedisEvictEnabled bool
 }
 
 func LoadConfigFromEnv() Config {
