@@ -1,0 +1,387 @@
+name: PR Gate
+
+on:
+  pull_request:
+    branches:
+      - main
+
+concurrency:
+  group: pr-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  changes:
+    name: Detect changed components
+    runs-on: ubuntu-24.04
+    outputs:
+      java_modules: ${{ steps.detect.outputs.java_modules }}
+      run_java: ${{ steps.detect.outputs.run_java }}
+      need_pg_bigm: ${{ steps.detect.outputs.need_pg_bigm }}
+      need_js_binary: ${{ steps.detect.outputs.need_js_binary }}
+      run_rust: ${{ steps.detect.outputs.run_rust }}
+      run_gateway: ${{ steps.detect.outputs.run_gateway }}
+      run_daemon: ${{ steps.detect.outputs.run_daemon }}
+      run_admin: ${{ steps.detect.outputs.run_admin }}
+      run_app: ${{ steps.detect.outputs.run_app }}
+      run_pg_dockerfile: ${{ steps.detect.outputs.run_pg_dockerfile }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compute affected PR checks & Maven DAG slice
+        id: detect
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          python3 - <<'PYTHON'
+          import os
+          import subprocess
+
+          base_sha = os.environ["BASE_SHA"]
+          head_sha = os.environ["HEAD_SHA"]
+          out = subprocess.check_output(
+              ["git", "diff", "--name-only", base_sha, head_sha], text=True
+          )
+          files = [line.strip() for line in out.splitlines() if line.strip()]
+          print("Changed files:")
+          for f in files:
+              print(" -", f)
+
+          # Downstream dependency map aligned with docs/architecture.md (10-module DAG)
+          downstream = {
+              "common": ["common", "domain", "persistence", "memory", "audit", "execution", "agent", "api", "worker"],
+              "migrations": ["migrations", "persistence", "api", "worker"],
+              "domain": ["domain", "persistence", "memory", "audit", "execution", "agent", "api", "worker"],
+              "persistence": ["persistence", "api", "worker"],
+              "memory": ["memory", "api", "worker"],
+              "audit": ["audit", "api", "worker"],
+              "execution": ["execution", "api", "worker"],
+              "agent": ["agent", "api", "worker"],
+              "api": ["api"],
+              "worker": ["worker"],
+          }
+          all_modules = [
+              "common", "migrations", "domain", "persistence",
+              "memory", "audit", "execution", "agent", "api", "worker"
+          ]
+
+          java_mods = set()
+          run_rust = False
+          run_gateway = False
+          run_daemon = False
+          run_admin = False
+          run_app = False
+          run_pg_dockerfile = False
+
+          for f in files:
+              if f == ".github/workflows/pr-gate.yml":
+                  java_mods.update(all_modules)
+                  run_rust = run_gateway = run_daemon = run_admin = run_app = True
+                  continue
+              if f.startswith("backend/browser-gateway/"):
+                  run_gateway = True
+                  continue
+              if f.startswith("backend/"):
+                  parts = f.split("/")
+                  if len(parts) >= 2 and parts[1] in downstream:
+                      java_mods.update(downstream[parts[1]])
+                  else:
+                      # backend/pom.xml or shared Maven wrapper config
+                      java_mods.update(all_modules)
+                  continue
+              if f.startswith("proto/"):
+                  java_mods.update(downstream["execution"])
+                  run_rust = True
+                  continue
+              if f.startswith("sandbox/js_runtime/"):
+                  java_mods.update(downstream["execution"])
+                  run_rust = True
+                  continue
+              if f.startswith("sandbox/daemon/"):
+                  run_daemon = True
+                  continue
+              if f.startswith("infra/postgres/"):
+                  java_mods.add("persistence")
+                  run_pg_dockerfile = True
+                  continue
+              if f.startswith("frontend/admin/"):
+                  run_admin = True
+                  continue
+              if f.startswith("frontend/app/"):
+                  run_app = True
+                  continue
+
+          ordered_mods = [m for m in all_modules if m in java_mods]
+          need_pg_bigm = "persistence" in java_mods
+          need_js_binary = "execution" in java_mods
+
+          # If execution tests need js_runtime binary, ensure rust debug build runs
+          if need_js_binary:
+              run_rust = True
+
+          outputs = {
+              "java_modules": ",".join(ordered_mods),
+              "run_java": "true" if ordered_mods else "false",
+              "need_pg_bigm": "true" if need_pg_bigm else "false",
+              "need_js_binary": "true" if need_js_binary else "false",
+              "run_rust": "true" if run_rust else "false",
+              "run_gateway": "true" if run_gateway else "false",
+              "run_daemon": "true" if run_daemon else "false",
+              "run_admin": "true" if run_admin else "false",
+              "run_app": "true" if run_app else "false",
+              "run_pg_dockerfile": "true" if run_pg_dockerfile else "false",
+          }
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              for k, v in outputs.items():
+                  print(f"{k}={v}")
+                  fh.write(f"{k}={v}\n")
+          PYTHON
+
+  rust-gate:
+    name: Rust js_runtime (check & debug test)
+    needs: changes
+    if: needs.changes.outputs.run_rust == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry & debug target
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: sandbox/js_runtime
+          shared-key: js-runtime-debug-v1
+
+      - name: Run cargo test (debug)
+        working-directory: sandbox/js_runtime
+        run: cargo test --locked
+
+      - name: Build debug binary for Java execution tests
+        if: needs.changes.outputs.need_js_binary == 'true'
+        working-directory: sandbox/js_runtime
+        run: cargo build --locked
+
+      - name: Upload debug js_runtime binary for Java execution tests
+        if: needs.changes.outputs.need_js_binary == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: js-runtime-pr-debug
+          path: sandbox/js_runtime/target/debug/js_runtime
+          retention-days: 1
+
+  java-gate:
+    name: Java incremental test (${{ needs.changes.outputs.java_modules }})
+    needs:
+      - changes
+      - rust-gate
+    if: >-
+      always() &&
+      !cancelled() &&
+      needs.changes.result == 'success' &&
+      needs.changes.outputs.run_java == 'true' &&
+      (needs.rust-gate.result == 'success' || needs.rust-gate.result == 'skipped')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 21 with Maven repository cache
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+          cache: "maven"
+          cache-dependency-path: backend/**/pom.xml
+
+      - name: Download debug js_runtime binary (only when execution is affected)
+        if: needs.changes.outputs.need_js_binary == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: js-runtime-pr-debug
+          path: sandbox/js_runtime/target/debug
+
+      - name: Mark js_runtime executable
+        if: needs.changes.outputs.need_js_binary == 'true'
+        run: chmod 0755 sandbox/js_runtime/target/debug/js_runtime
+
+      - name: Log in to GHCR to pull cached postgres image (same-repo PR)
+        if: >-
+          needs.changes.outputs.need_pg_bigm == 'true' &&
+          needs.changes.outputs.run_pg_dockerfile != 'true' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Resolve PostgreSQL 17 + pg_bigm test image (only when persistence is affected)
+        if: needs.changes.outputs.need_pg_bigm == 'true'
+        id: pg_image
+        env:
+          PG_DOCKERFILE_CHANGED: ${{ needs.changes.outputs.run_pg_dockerfile }}
+        run: |
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          GHCR_PG="ghcr.io/${OWNER}/yuki-postgres:17-bigm"
+          if [ "$PG_DOCKERFILE_CHANGED" != "true" ] && docker pull "$GHCR_PG"; then
+            echo "image=${GHCR_PG}" >> "$GITHUB_OUTPUT"
+            echo "need_build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "image=yuki-postgres-17-bigm:pr" >> "$GITHUB_OUTPUT"
+            echo "need_build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Docker Buildx (fallback when postgres image needs local build)
+        if: needs.changes.outputs.need_pg_bigm == 'true' && steps.pg_image.outputs.need_build == 'true'
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build PostgreSQL 17 + pg_bigm test image
+        if: needs.changes.outputs.need_pg_bigm == 'true' && steps.pg_image.outputs.need_build == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: infra/postgres
+          file: infra/postgres/Dockerfile
+          platforms: linux/amd64
+          load: true
+          tags: yuki-postgres-17-bigm:pr
+          cache-from: type=gha,scope=postgres-bigm
+
+      - name: Compile affected slice (skip unrelated tests & fat JAR repackage)
+        working-directory: backend
+        env:
+          MODULES: ${{ needs.changes.outputs.java_modules }}
+        run: |
+          mvn -B -T 1C -pl "$MODULES" -am install -DskipTests -Dspring-boot.repackage.skip=true
+
+      - name: Test only affected modules
+        working-directory: backend
+        env:
+          MODULES: ${{ needs.changes.outputs.java_modules }}
+          YUKI_TEST_POSTGRES_IMAGE: ${{ steps.pg_image.outputs.image || '' }}
+        run: |
+          mvn -B -T 1C -pl "$MODULES" test
+
+  go-gateway-gate:
+    name: Go browser-gateway (vet & test)
+    needs: changes
+    if: needs.changes.outputs.run_gateway == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go with cache
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/browser-gateway/go.mod
+          cache: true
+          cache-dependency-path: backend/browser-gateway/go.sum
+
+      - name: Vet & test
+        working-directory: backend/browser-gateway
+        run: |
+          go vet ./...
+          go test -race -count=1 ./...
+
+  go-daemon-gate:
+    name: Go sandbox/daemon (vet & test)
+    needs: changes
+    if: needs.changes.outputs.run_daemon == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go with cache
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: sandbox/daemon/go.mod
+          cache: true
+          cache-dependency-path: sandbox/daemon/go.mod
+
+      - name: Vet & test
+        working-directory: sandbox/daemon
+        run: |
+          go vet ./...
+          go test -race -count=1 ./...
+
+  admin-gate:
+    name: Frontend Admin (lint & typecheck)
+    needs: changes
+    if: needs.changes.outputs.run_admin == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend/admin
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Setup Node.js with pnpm cache
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+          cache-dependency-path: frontend/admin/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --prefer-offline
+
+      - name: Lint & TypeScript check
+        run: |
+          pnpm run lint
+          pnpm exec tsc -b
+
+  app-gate:
+    name: Frontend App (typecheck, lint & unit tests)
+    needs: changes
+    if: needs.changes.outputs.run_app == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend/app
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Setup Node.js with pnpm cache
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+          cache-dependency-path: frontend/app/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --prefer-offline
+
+      - name: TypeScript, ESLint & unit tests (no APK build on PR)
+        run: |
+          pnpm exec tsc --noEmit
+          pnpm exec eslint src
+          node --test tests/*.test.mjs
