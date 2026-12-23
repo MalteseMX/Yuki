@@ -1,12 +1,16 @@
-name: PR Gate
+name: CI (Test, Format & Lint)
 
 on:
+  push:
+    branches:
+      - main
   pull_request:
     branches:
       - main
+  workflow_dispatch:
 
 concurrency:
-  group: pr-gate-${{ github.ref }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -15,7 +19,7 @@ permissions:
 
 jobs:
   changes:
-    name: Detect changed components
+    name: Detect changed components & whitespace check
     runs-on: ubuntu-24.04
     outputs:
       java_modules: ${{ steps.detect.outputs.java_modules }}
@@ -34,27 +38,25 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Compute affected PR checks & Maven DAG slice
+      - name: Compute affected checks & verify git diff whitespace
         id: detect
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.sha }}
         run: |
           python3 - <<'PYTHON'
           import os
           import subprocess
 
-          base_sha = os.environ["BASE_SHA"]
-          head_sha = os.environ["HEAD_SHA"]
-          out = subprocess.check_output(
-              ["git", "diff", "--name-only", base_sha, head_sha], text=True
-          )
-          files = [line.strip() for line in out.splitlines() if line.strip()]
-          print("Changed files:")
-          for f in files:
-              print(" -", f)
+          event_name = os.environ["EVENT_NAME"]
+          base_sha = (os.environ.get("BASE_SHA") or "").strip()
+          head_sha = os.environ["HEAD_SHA"].strip()
 
-          # Downstream dependency map aligned with docs/architecture.md (10-module DAG)
+          all_modules = [
+              "common", "migrations", "domain", "persistence",
+              "memory", "audit", "execution", "agent", "api", "worker"
+          ]
           downstream = {
               "common": ["common", "domain", "persistence", "memory", "audit", "execution", "agent", "api", "worker"],
               "migrations": ["migrations", "persistence", "api", "worker"],
@@ -67,10 +69,28 @@ jobs:
               "api": ["api"],
               "worker": ["worker"],
           }
-          all_modules = [
-              "common", "migrations", "domain", "persistence",
-              "memory", "audit", "execution", "agent", "api", "worker"
-          ]
+
+          full_check = (
+              event_name == "workflow_dispatch"
+              or not base_sha
+              or base_sha == "0000000000000000000000000000000000000000"
+          )
+
+          files = []
+          if not full_check:
+              # Verify base_sha exists in history (handles force-push cleanly)
+              rc = subprocess.run(["git", "cat-file", "-e", f"{base_sha}^{{commit}}"]).returncode
+              if rc != 0:
+                  full_check = True
+              else:
+                  subprocess.check_call(["git", "diff", "--check", base_sha, head_sha])
+                  out = subprocess.check_output(
+                      ["git", "diff", "--name-only", base_sha, head_sha], text=True
+                  )
+                  files = [line.strip() for line in out.splitlines() if line.strip()]
+                  print("Changed files:")
+                  for f in files:
+                      print(" -", f)
 
           java_mods = set()
           run_rust = False
@@ -80,49 +100,46 @@ jobs:
           run_app = False
           run_pg_dockerfile = False
 
-          for f in files:
-              if f == ".github/workflows/pr-gate.yml":
-                  java_mods.update(all_modules)
-                  run_rust = run_gateway = run_daemon = run_admin = run_app = True
-                  continue
-              if f.startswith("backend/browser-gateway/"):
-                  run_gateway = True
-                  continue
-              if f.startswith("backend/"):
-                  parts = f.split("/")
-                  if len(parts) >= 2 and parts[1] in downstream:
-                      java_mods.update(downstream[parts[1]])
-                  else:
-                      # backend/pom.xml or shared Maven wrapper config
+          if full_check:
+              java_mods.update(all_modules)
+              run_rust = run_gateway = run_daemon = run_admin = run_app = True
+          else:
+              for f in files:
+                  if f == ".github/workflows/ci.yml":
                       java_mods.update(all_modules)
-                  continue
-              if f.startswith("proto/"):
-                  java_mods.update(downstream["execution"])
-                  run_rust = True
-                  continue
-              if f.startswith("sandbox/js_runtime/"):
-                  java_mods.update(downstream["execution"])
-                  run_rust = True
-                  continue
-              if f.startswith("sandbox/daemon/"):
-                  run_daemon = True
-                  continue
-              if f.startswith("infra/postgres/"):
-                  java_mods.add("persistence")
-                  run_pg_dockerfile = True
-                  continue
-              if f.startswith("frontend/admin/"):
-                  run_admin = True
-                  continue
-              if f.startswith("frontend/app/"):
-                  run_app = True
-                  continue
+                      run_rust = run_gateway = run_daemon = run_admin = run_app = True
+                      continue
+                  if f.startswith("backend/browser-gateway/"):
+                      run_gateway = True
+                      continue
+                  if f.startswith("backend/"):
+                      parts = f.split("/")
+                      if len(parts) >= 2 and parts[1] in downstream:
+                          java_mods.update(downstream[parts[1]])
+                      else:
+                          java_mods.update(all_modules)
+                      continue
+                  if f.startswith("proto/") or f.startswith("sandbox/js_runtime/"):
+                      java_mods.update(downstream["execution"])
+                      run_rust = True
+                      continue
+                  if f.startswith("sandbox/daemon/"):
+                      run_daemon = True
+                      continue
+                  if f.startswith("infra/postgres/"):
+                      java_mods.add("persistence")
+                      run_pg_dockerfile = True
+                      continue
+                  if f.startswith("frontend/admin/"):
+                      run_admin = True
+                      continue
+                  if f.startswith("frontend/app/"):
+                      run_app = True
+                      continue
 
           ordered_mods = [m for m in all_modules if m in java_mods]
           need_pg_bigm = "persistence" in java_mods
           need_js_binary = "execution" in java_mods
-
-          # If execution tests need js_runtime binary, ensure rust debug build runs
           if need_js_binary:
               run_rust = True
 
@@ -144,8 +161,8 @@ jobs:
                   fh.write(f"{k}={v}\n")
           PYTHON
 
-  rust-gate:
-    name: Rust js_runtime (check & debug test)
+  rust-ci:
+    name: Rust js_runtime (fmt & debug test)
     needs: changes
     if: needs.changes.outputs.run_rust == 'true'
     runs-on: ubuntu-24.04
@@ -154,8 +171,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Rust toolchain
+      - name: Setup Rust toolchain (with rustfmt)
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
 
       - name: Cache Cargo registry & debug target
         uses: Swatinem/rust-cache@v2
@@ -163,34 +182,36 @@ jobs:
           workspaces: sandbox/js_runtime
           shared-key: js-runtime-debug-v1
 
-      - name: Run cargo test (debug)
+      - name: Format check & cargo test
         working-directory: sandbox/js_runtime
-        run: cargo test --locked
+        run: |
+          cargo fmt -- --check
+          cargo test --locked
 
       - name: Build debug binary for Java execution tests
         if: needs.changes.outputs.need_js_binary == 'true'
         working-directory: sandbox/js_runtime
         run: cargo build --locked
 
-      - name: Upload debug js_runtime binary for Java execution tests
+      - name: Upload debug js_runtime binary
         if: needs.changes.outputs.need_js_binary == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: js-runtime-pr-debug
+          name: js-runtime-ci-debug
           path: sandbox/js_runtime/target/debug/js_runtime
           retention-days: 1
 
-  java-gate:
+  java-ci:
     name: Java incremental test (${{ needs.changes.outputs.java_modules }})
     needs:
       - changes
-      - rust-gate
+      - rust-ci
     if: >-
       always() &&
       !cancelled() &&
       needs.changes.result == 'success' &&
       needs.changes.outputs.run_java == 'true' &&
-      (needs.rust-gate.result == 'success' || needs.rust-gate.result == 'skipped')
+      (needs.rust-ci.result == 'success' || needs.rust-ci.result == 'skipped')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -205,29 +226,29 @@ jobs:
           cache: "maven"
           cache-dependency-path: backend/**/pom.xml
 
-      - name: Download debug js_runtime binary (only when execution is affected)
+      - name: Download debug js_runtime binary (when execution is affected)
         if: needs.changes.outputs.need_js_binary == 'true'
         uses: actions/download-artifact@v4
         with:
-          name: js-runtime-pr-debug
+          name: js-runtime-ci-debug
           path: sandbox/js_runtime/target/debug
 
       - name: Mark js_runtime executable
         if: needs.changes.outputs.need_js_binary == 'true'
         run: chmod 0755 sandbox/js_runtime/target/debug/js_runtime
 
-      - name: Log in to GHCR to pull cached postgres image (same-repo PR)
+      - name: Log in to GHCR to pull cached postgres image
         if: >-
           needs.changes.outputs.need_pg_bigm == 'true' &&
           needs.changes.outputs.run_pg_dockerfile != 'true' &&
-          github.event.pull_request.head.repo.full_name == github.repository
+          (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Resolve PostgreSQL 17 + pg_bigm test image (only when persistence is affected)
+      - name: Resolve PostgreSQL 17 + pg_bigm test image (when persistence is affected)
         if: needs.changes.outputs.need_pg_bigm == 'true'
         id: pg_image
         env:
@@ -239,7 +260,7 @@ jobs:
             echo "image=${GHCR_PG}" >> "$GITHUB_OUTPUT"
             echo "need_build=false" >> "$GITHUB_OUTPUT"
           else
-            echo "image=yuki-postgres-17-bigm:pr" >> "$GITHUB_OUTPUT"
+            echo "image=yuki-postgres-17-bigm:ci" >> "$GITHUB_OUTPUT"
             echo "need_build=true" >> "$GITHUB_OUTPUT"
           fi
 
@@ -255,8 +276,9 @@ jobs:
           file: infra/postgres/Dockerfile
           platforms: linux/amd64
           load: true
-          tags: yuki-postgres-17-bigm:pr
+          tags: yuki-postgres-17-bigm:ci
           cache-from: type=gha,scope=postgres-bigm
+          cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max,scope=postgres-bigm' || '' }}
 
       - name: Compile affected slice (skip unrelated tests & fat JAR repackage)
         working-directory: backend
@@ -265,7 +287,7 @@ jobs:
         run: |
           mvn -B -T 1C -pl "$MODULES" -am install -DskipTests -Dspring-boot.repackage.skip=true
 
-      - name: Test only affected modules
+      - name: Run tests for affected modules only
         working-directory: backend
         env:
           MODULES: ${{ needs.changes.outputs.java_modules }}
@@ -273,8 +295,8 @@ jobs:
         run: |
           mvn -B -T 1C -pl "$MODULES" test
 
-  go-gateway-gate:
-    name: Go browser-gateway (vet & test)
+  go-gateway-ci:
+    name: Go browser-gateway (fmt, vet & test)
     needs: changes
     if: needs.changes.outputs.run_gateway == 'true'
     runs-on: ubuntu-24.04
@@ -290,14 +312,20 @@ jobs:
           cache: true
           cache-dependency-path: backend/browser-gateway/go.sum
 
-      - name: Vet & test
+      - name: Format check, vet & test
         working-directory: backend/browser-gateway
         run: |
+          UNFMT="$(gofmt -l .)"
+          if [ -n "$UNFMT" ]; then
+            echo "Unformatted Go files:" >&2
+            echo "$UNFMT" >&2
+            exit 1
+          fi
           go vet ./...
           go test -race -count=1 ./...
 
-  go-daemon-gate:
-    name: Go sandbox/daemon (vet & test)
+  go-daemon-ci:
+    name: Go sandbox/daemon (fmt, vet & test)
     needs: changes
     if: needs.changes.outputs.run_daemon == 'true'
     runs-on: ubuntu-24.04
@@ -313,13 +341,19 @@ jobs:
           cache: true
           cache-dependency-path: sandbox/daemon/go.mod
 
-      - name: Vet & test
+      - name: Format check, vet & test
         working-directory: sandbox/daemon
         run: |
+          UNFMT="$(gofmt -l .)"
+          if [ -n "$UNFMT" ]; then
+            echo "Unformatted Go files:" >&2
+            echo "$UNFMT" >&2
+            exit 1
+          fi
           go vet ./...
           go test -race -count=1 ./...
 
-  admin-gate:
+  admin-ci:
     name: Frontend Admin (lint & typecheck)
     needs: changes
     if: needs.changes.outputs.run_admin == 'true'
@@ -352,7 +386,7 @@ jobs:
           pnpm run lint
           pnpm exec tsc -b
 
-  app-gate:
+  app-ci:
     name: Frontend App (typecheck, lint & unit tests)
     needs: changes
     if: needs.changes.outputs.run_app == 'true'
@@ -380,7 +414,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --prefer-offline
 
-      - name: TypeScript, ESLint & unit tests (no APK build on PR)
+      - name: TypeScript, ESLint & unit tests
         run: |
           pnpm exec tsc --noEmit
           pnpm exec eslint src
