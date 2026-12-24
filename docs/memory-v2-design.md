@@ -1,6 +1,7 @@
 # Yuki 记忆架构 V2 重构设计文档
 
-> **状态**：实施中（Memory V2）  
+> **状态**：实施中（Memory V2）
+>
 > **范围**：本次仅重构**记忆与历史上下文检索体系**——**退役 Elasticsearch 与旧 L2/L3 管线**，转向 **Agent 工具自主驱动的 Neo4j 双层时序知识图谱（`Entity` + `RELATES_TO` + `Episode`）+ PostgreSQL 零分词区间回表与 `grep`**。
 
 ---
