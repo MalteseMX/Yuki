@@ -45,7 +45,7 @@
         <aws-sdk.version>2.31.18</aws-sdk.version>
         <temporal-sdk.version>1.28.0</temporal-sdk.version>
         <resilience4j.version>2.3.0</resilience4j.version>
-        <openai-sdk.version>4.31.0</openai-sdk.version>
+        <openai-sdk.version>5.10.0</openai-sdk.version>
         <grpc.version>1.83.1</grpc.version>
         <protobuf.version>4.35.1</protobuf.version>
         <clickhouse-client.version>0.9.9</clickhouse-client.version>
