@@ -16,7 +16,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 
 # ubuntu:24.04 (glibc 2.39) matches ubuntu-24.04 CI runners for `prebuilt`
 # and is backwards-compatible with rust:1-bookworm (glibc 2.36) for `build`.
-FROM ubuntu:24.04 AS runtime-base
+FROM ubuntu:26.04 AS runtime-base
 RUN apt-get update && \
     apt-get install -y --no-install-recommends ca-certificates && \
     rm -rf /var/lib/apt/lists/* && \
