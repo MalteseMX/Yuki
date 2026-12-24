@@ -7,7 +7,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.1.1</version>
+        <version>4.2.1</version>
         <relativePath/>
     </parent>
 
@@ -40,15 +40,15 @@
         <netty.version>4.2.18.Final</netty.version>
         <jackson-bom.version>3.1.8</jackson-bom.version>
         <jackson-2-bom.version>2.21.8</jackson-2-bom.version>
-        <postgresql.version>42.7.14</postgresql.version>
-        <jooq.version>3.21.5</jooq.version>
-        <aws-sdk.version>2.31.18</aws-sdk.version>
-        <temporal-sdk.version>1.28.0</temporal-sdk.version>
-        <resilience4j.version>2.3.0</resilience4j.version>
+        <postgresql.version>42.7.15</postgresql.version>
+        <jooq.version>3.21.10</jooq.version>
+        <aws-sdk.version>2.61.4</aws-sdk.version>
+        <temporal-sdk.version>1.42.0</temporal-sdk.version>
+        <resilience4j.version>2.4.0</resilience4j.version>
         <openai-sdk.version>4.31.0</openai-sdk.version>
-        <grpc.version>1.83.1</grpc.version>
-        <protobuf.version>4.35.1</protobuf.version>
-        <clickhouse-client.version>0.9.9</clickhouse-client.version>
+        <grpc.version>1.86.0</grpc.version>
+        <protobuf.version>4.37.1</protobuf.version>
+        <clickhouse-client.version>0.11.3</clickhouse-client.version>
     </properties>
 
     <dependencyManagement>
