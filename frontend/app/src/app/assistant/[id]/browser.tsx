@@ -35,7 +35,7 @@ import { ApiError } from '@/lib/api/client';
 import { yukiApi } from '@/lib/api/yuki';
 import { hapticConfirm, hapticTap, hapticToggle } from '@/lib/haptics';
 import { useAppTranslation } from '@/lib/i18n/provider';
-import type { BrowserViewer } from '@/lib/types/api';
+import type { BrowserTakeover, BrowserViewer } from '@/lib/types/api';
 import {
   YukiVncView,
   type YukiVncConnectedEvent,
@@ -73,6 +73,9 @@ export default function AssistantBrowserScreen() {
   const [phase, setPhase] = useState<ConnectionPhase>('starting');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [viewer, setViewer] = useState<BrowserViewer | null>(null);
+  const [pendingTakeover, setPendingTakeover] = useState<BrowserTakeover | null>(null);
+  const [resolvingTakeover, setResolvingTakeover] = useState(false);
+  const renewingRef = useRef(false);
   const [fbSize, setFbSize] = useState({ width: 1440, height: 900 });
   const [remainingSec, setRemainingSec] = useState<number>(900);
   const [pointerMode, setPointerMode] = useState<PointerMode>('touchpad');
@@ -168,6 +171,7 @@ export default function AssistantBrowserScreen() {
         if (!active) return;
         setViewer(res.viewer);
         setRemainingSec(res.viewer.runtimeRemainingSec || 900);
+        setPendingTakeover(res.pendingTakeover ?? null);
         setPhase('connecting');
         setErrorMsg(null);
       })
@@ -183,7 +187,7 @@ export default function AssistantBrowserScreen() {
     };
   }, [assistantId, connectAttempt, t]);
 
-  // Runtime remaining countdown (15m E2B auto-pause awareness)
+  // Runtime remaining countdown + auto-renew lease when <60s while actively connected
   useEffect(() => {
     if (phase !== 'connected' && phase !== 'connecting') return;
     const timer = setInterval(() => {
@@ -191,6 +195,52 @@ export default function AssistantBrowserScreen() {
     }, 1000);
     return () => clearInterval(timer);
   }, [phase]);
+
+  useEffect(() => {
+    if (!assistantId || phase !== 'connected' || remainingSec > 60 || renewingRef.current) return;
+    renewingRef.current = true;
+    yukiApi
+      .startBrowser(assistantId)
+      .then((res) => {
+        setRemainingSec(res.viewer.runtimeRemainingSec || 900);
+        if (res.pendingTakeover !== undefined) {
+          setPendingTakeover(res.pendingTakeover ?? null);
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        renewingRef.current = false;
+      });
+  }, [assistantId, phase, remainingSec]);
+
+  const handleResolveTakeover = useCallback(
+    async (action: 'completed' | 'cancelled') => {
+      if (!assistantId || !pendingTakeover || resolvingTakeover) return;
+      setResolvingTakeover(true);
+      try {
+        hapticConfirm();
+        await yukiApi.resolveBrowserTakeover(assistantId, pendingTakeover.id, action);
+        setPendingTakeover(null);
+        showAppToast(
+          action === 'completed' ? t('browser.takeoverCompleted') : t('browser.takeoverCancelled'),
+          'default',
+          1800,
+        );
+        if (action === 'completed') {
+          router.back();
+        }
+      } catch (err) {
+        showAppToast(
+          err instanceof ApiError ? err.message : t('common.actionFailed'),
+          'error',
+          2200,
+        );
+      } finally {
+        setResolvingTakeover(false);
+      }
+    },
+    [assistantId, pendingTakeover, resolvingTakeover, router, t],
+  );
 
   // Open /ws/control WebSocket for UTF-8/Chinese text injection & bidirectional clipboard sync
   useEffect(() => {
@@ -893,6 +943,46 @@ export default function AssistantBrowserScreen() {
         )}
       </View>
 
+      {/* Pending Human Takeover Banner */}
+      {pendingTakeover ? (
+        <View
+          style={[styles.takeoverBarWrap, { top: Math.max(insets.top, 12) + 64 }]}
+          pointerEvents="box-none"
+        >
+          <LiquidGlassSurface
+            variant="island"
+            tone="dark"
+            floating
+            radius={Radii.island}
+            style={styles.takeoverBarOuter}
+            contentStyle={styles.takeoverBarContent}
+          >
+            <View style={styles.takeoverBarTextCol}>
+              <Text numberOfLines={1} style={[styles.takeoverBarTitle, { color: HUD.text }]}>
+                {pendingTakeover.reason || t('browser.takeoverTitle')}
+              </Text>
+              {pendingTakeover.instructions ? (
+                <Text
+                  numberOfLines={1}
+                  style={[styles.takeoverBarSub, { color: HUD.textSecondary }]}
+                >
+                  {pendingTakeover.instructions}
+                </Text>
+              ) : null}
+            </View>
+            <JellyPressable
+              compact
+              disabled={resolvingTakeover}
+              onPress={() => void handleResolveTakeover('completed')}
+            >
+              <View style={[styles.takeoverBarBtn, { backgroundColor: HUD.success }]}>
+                <Text style={styles.takeoverBarBtnText}>{t('browser.takeoverComplete')}</Text>
+              </View>
+            </JellyPressable>
+          </LiquidGlassSurface>
+        </View>
+      ) : null}
+
       {/* Termux-style Sticky-Key Floating Bar */}
       <StickyKeyboardBar
         visible={keyboardBarOpen && phase === 'connected'}
@@ -1072,5 +1162,44 @@ const styles = StyleSheet.create({
   },
   islandSpacer: {
     flex: 1,
+  },
+  takeoverBarWrap: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    alignItems: 'center',
+    zIndex: 18,
+  },
+  takeoverBarOuter: {
+    width: '100%',
+    maxWidth: 520,
+  },
+  takeoverBarContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  takeoverBarTextCol: {
+    flex: 1,
+    gap: 2,
+  },
+  takeoverBarTitle: {
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  takeoverBarSub: {
+    fontSize: 11.5,
+  },
+  takeoverBarBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: Radii.pill,
+  },
+  takeoverBarBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#000000',
   },
 });

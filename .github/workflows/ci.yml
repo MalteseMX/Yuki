@@ -145,6 +145,7 @@ jobs:
                       continue
                   if f.startswith("frontend/shared/") or f in ("frontend/pnpm-workspace.yaml", "frontend/pnpm-lock.yaml"):
                       run_shared = True
+                      run_app = True
                       run_web = True
                       run_desktop = True
                       continue

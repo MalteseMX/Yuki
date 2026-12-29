@@ -557,5 +557,16 @@
   "common.reject": "拒絕",
   "common.done": "完成",
   "auth.showPassword": "顯示密碼",
-  "auth.hidePassword": "隱藏密碼"
+  "auth.hidePassword": "隱藏密碼",
+  "browser.takeoverTitle": "需要你接管瀏覽器",
+  "browser.takeoverComplete": "我已完成，繼續",
+  "browser.takeoverCancel": "取消",
+  "browser.takeoverCompleted": "已將瀏覽器控制權交還助手",
+  "browser.takeoverCancelled": "已取消瀏覽器接管",
+  "browser.takeoverOpen": "開啟瀏覽器",
+  "browser.navBack": "上一頁",
+  "browser.navForward": "下一頁",
+  "browser.navReload": "重新整理",
+  "browser.reconnecting": "正在重新連線瀏覽器…",
+  "browser.urlCopied": "網址已複製"
 }

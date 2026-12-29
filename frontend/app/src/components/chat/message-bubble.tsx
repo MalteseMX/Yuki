@@ -1,5 +1,5 @@
 import * as WebBrowser from 'expo-web-browser';
-import { memo, useCallback, useMemo } from 'react';
+import { memo, useCallback, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -18,6 +18,7 @@ import { JellyPressable } from '@/components/glass/jelly-pressable';
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText as Text } from '@/components/ui/app-text';
 import { formatMessagePreview } from '@/lib/formatters/chat';
+import { yukiApi } from '@/lib/api/yuki';
 import { hapticSegment } from '@/lib/haptics';
 import type { Message, MessagePart } from '@/lib/types/api';
 import { SPRING_JELLY_PRESS } from '@/theme/motion';
@@ -45,6 +46,9 @@ function parseWebSources(part: MessagePart): WebSourceItem[] {
 function parseBrowserEntry(parts: MessagePart[] | undefined): BrowserEntryItem | null {
   const part = (parts ?? []).find((p) => p.type === 'browser_entry');
   if (!part) return null;
+  if (typeof part.label === 'string' && part.label.trim()) {
+    return { label: part.label.trim() };
+  }
   if (part.data && typeof part.data === 'object' && !Array.isArray(part.data)) {
     const rawLabel = (part.data as { label?: unknown }).label;
     const label = typeof rawLabel === 'string' ? rawLabel.trim() : '';
@@ -151,6 +155,13 @@ export const MessageBubble = memo(function MessageBubble({
     transform: [{ scale: 0.7 + Math.min(0.3, (swipeX.value / 36) * 0.3) }],
   }));
 
+  const isMine = message.role === 'user';
+  const browserTakeover = !isMine
+    ? (message.parts ?? []).find((p) => p.type === 'browser_takeover' && p.takeoverId)
+    : undefined;
+  const [takeoverStatus, setTakeoverStatus] = useState<string>(browserTakeover?.status || 'pending');
+  const [takeoverBusy, setTakeoverBusy] = useState(false);
+
   // 无限单流聊天：静默隐藏历史上下文边界项，仅展示真实系统提示文本
   if (message.parts?.some((p) => p.type === 'context_boundary')) {
     return null;
@@ -166,7 +177,6 @@ export const MessageBubble = memo(function MessageBubble({
     );
   }
 
-  const isMine = message.role === 'user';
   const imageParts = (message.parts ?? []).filter((p) => p.type === 'image' && p.assetId);
   const fileParts = (message.parts ?? []).filter((p) => p.type === 'file');
   const webSources = (message.parts ?? [])
@@ -391,6 +401,99 @@ export const MessageBubble = memo(function MessageBubble({
               </JellyPressable>
             </View>
 
+            {browserTakeover?.takeoverId ? (
+              <View style={[styles.takeoverCard, { backgroundColor: palette.fillSecondary }]}>
+                <View style={styles.takeoverHeader}>
+                  <AppIcon name="browser" size={14} color={palette.accent} />
+                  <Text
+                    numberOfLines={2}
+                    style={[styles.takeoverTitle, { color: palette.text }]}
+                  >
+                    {browserTakeover.reason || t('browser.takeoverTitle')}
+                  </Text>
+                </View>
+                {browserTakeover.instructions ? (
+                  <Text style={[styles.takeoverSub, { color: palette.textSecondary }]}>
+                    {browserTakeover.instructions}
+                  </Text>
+                ) : null}
+                {takeoverStatus === 'pending' ? (
+                  <View style={styles.takeoverActions}>
+                    {onOpenBrowser ? (
+                      <JellyPressable
+                        compact
+                        onPress={() => onOpenBrowser(message.assistantId)}
+                      >
+                        <View style={[styles.takeoverBtn, { backgroundColor: palette.accentSoft }]}>
+                          <Text style={[styles.takeoverBtnText, { color: palette.accent }]}>
+                            {t('browser.takeoverOpen')}
+                          </Text>
+                        </View>
+                      </JellyPressable>
+                    ) : null}
+                    <JellyPressable
+                      compact
+                      disabled={takeoverBusy}
+                      onPress={() => {
+                        if (!browserTakeover.takeoverId || takeoverBusy) return;
+                        setTakeoverBusy(true);
+                        void yukiApi
+                          .resolveBrowserTakeover(
+                            message.assistantId,
+                            browserTakeover.takeoverId,
+                            'completed',
+                          )
+                          .then(() => {
+                            setTakeoverStatus('completed');
+                            onNotify?.(t('browser.takeoverCompleted'));
+                          })
+                          .catch(() => onNotify?.(t('common.actionFailed')))
+                          .finally(() => setTakeoverBusy(false));
+                      }}
+                    >
+                      <View style={[styles.takeoverBtn, { backgroundColor: palette.accent }]}>
+                        <Text style={[styles.takeoverBtnText, { color: '#FFFFFF' }]}>
+                          {t('browser.takeoverComplete')}
+                        </Text>
+                      </View>
+                    </JellyPressable>
+                    <JellyPressable
+                      compact
+                      disabled={takeoverBusy}
+                      onPress={() => {
+                        if (!browserTakeover.takeoverId || takeoverBusy) return;
+                        setTakeoverBusy(true);
+                        void yukiApi
+                          .resolveBrowserTakeover(
+                            message.assistantId,
+                            browserTakeover.takeoverId,
+                            'cancelled',
+                          )
+                          .then(() => {
+                            setTakeoverStatus('cancelled');
+                            onNotify?.(t('browser.takeoverCancelled'));
+                          })
+                          .catch(() => onNotify?.(t('common.actionFailed')))
+                          .finally(() => setTakeoverBusy(false));
+                      }}
+                    >
+                      <View style={[styles.takeoverBtn, { backgroundColor: palette.fillSubtle }]}>
+                        <Text style={[styles.takeoverBtnText, { color: palette.textSecondary }]}>
+                          {t('browser.takeoverCancel')}
+                        </Text>
+                      </View>
+                    </JellyPressable>
+                  </View>
+                ) : (
+                  <Text style={[styles.takeoverDone, { color: palette.textTertiary }]}>
+                    {takeoverStatus === 'completed'
+                      ? t('browser.takeoverCompleted')
+                      : t('browser.takeoverCancelled')}
+                  </Text>
+                )}
+              </View>
+            ) : null}
+
             {browserEntry || webSources.length > 0 ? (
               <View style={styles.sourcesWrap}>
                 {browserEntry && onOpenBrowser ? (
@@ -582,6 +685,46 @@ const styles = StyleSheet.create({
   },
   browserChipText: {
     fontWeight: '600',
+  },
+  takeoverCard: {
+    marginTop: 6,
+    borderRadius: Radii.control,
+    padding: 11,
+    gap: 6,
+    maxWidth: 300,
+  },
+  takeoverHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  takeoverTitle: {
+    fontSize: 13,
+    fontWeight: '600',
+    flex: 1,
+  },
+  takeoverSub: {
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  takeoverActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 2,
+  },
+  takeoverBtn: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: Radii.pill,
+  },
+  takeoverBtnText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  takeoverDone: {
+    fontSize: 11.5,
+    fontWeight: '500',
   },
   boundaryRow: {
     alignItems: 'center',

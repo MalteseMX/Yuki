@@ -557,5 +557,16 @@
   "common.reject": "Deny",
   "common.done": "Done",
   "auth.showPassword": "Show Password",
-  "auth.hidePassword": "Hide Password"
+  "auth.hidePassword": "Hide Password",
+  "browser.takeoverTitle": "Manual browser takeover needed",
+  "browser.takeoverComplete": "I'm done, continue",
+  "browser.takeoverCancel": "Cancel",
+  "browser.takeoverCompleted": "Handed control back to assistant",
+  "browser.takeoverCancelled": "Browser takeover cancelled",
+  "browser.takeoverOpen": "Open browser",
+  "browser.navBack": "Back",
+  "browser.navForward": "Forward",
+  "browser.navReload": "Reload",
+  "browser.reconnecting": "Reconnecting browser…",
+  "browser.urlCopied": "URL copied"
 }

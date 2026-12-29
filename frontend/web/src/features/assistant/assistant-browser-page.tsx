@@ -1,5 +1,11 @@
 import RFB from '@novnc/novnc';
-import { ApiError, Radii, type BrowserViewer } from '@yuki/core';
+import {
+  ApiError,
+  Radii,
+  type BrowserControlTab,
+  type BrowserTakeover,
+  type BrowserViewer,
+} from '@yuki/core';
 import { Loader2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router';
@@ -16,7 +22,9 @@ import { cn } from '@/lib/cn.ts';
 import { useChatAssistants } from '@/stores/chat-context.tsx';
 import { useAppTranslation } from '@/stores/i18n-context.tsx';
 
-type ConnectionPhase = 'starting' | 'connecting' | 'connected' | 'error';
+type ConnectionPhase = 'starting' | 'connecting' | 'reconnecting' | 'connected' | 'error';
+
+const MAX_AUTO_RECONNECTS = 4;
 
 function formatCountdown(seconds: number): string {
   const safe = Math.max(0, Math.floor(seconds));
@@ -36,11 +44,18 @@ export default function AssistantBrowserPage() {
   const stageRef = useRef<HTMLDivElement>(null);
   const rfbRef = useRef<RFB | null>(null);
   const controlWsRef = useRef<WebSocket | null>(null);
+  const reconnectCountRef = useRef(0);
+  const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const renewingRef = useRef(false);
 
   const [phase, setPhase] = useState<ConnectionPhase>('starting');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [viewer, setViewer] = useState<BrowserViewer | null>(null);
   const [remainingSec, setRemainingSec] = useState(900);
+  const [pendingTakeover, setPendingTakeover] = useState<BrowserTakeover | null>(null);
+  const [resolvingTakeover, setResolvingTakeover] = useState(false);
+  const [activeUrl, setActiveUrl] = useState('');
+  const [tabs, setTabs] = useState<BrowserControlTab[]>([]);
   const [fullscreen, setFullscreen] = useState(false);
   const [textBarOpen, setTextBarOpen] = useState(false);
   const [injectInput, setInjectInput] = useState('');
@@ -57,6 +72,7 @@ export default function AssistantBrowserPage() {
         if (!active) return;
         setViewer(res.viewer);
         setRemainingSec(res.viewer.runtimeRemainingSec || 900);
+        setPendingTakeover(res.pendingTakeover ?? null);
         setPhase('connecting');
         setErrorMsg(null);
       })
@@ -71,12 +87,30 @@ export default function AssistantBrowserPage() {
   }, [assistantId, attempt, t]);
 
   useEffect(() => {
-    if (phase !== 'connected' && phase !== 'connecting') return;
+    if (phase !== 'connected' && phase !== 'connecting' && phase !== 'reconnecting') return;
     const timer = setInterval(() => {
       setRemainingSec((prev) => (prev > 0 ? prev - 1 : 0));
     }, 1000);
     return () => clearInterval(timer);
   }, [phase]);
+
+  // Auto-renew browser lease/ticket when remaining runtime drops below 60s while actively connected.
+  useEffect(() => {
+    if (!assistantId || phase !== 'connected' || remainingSec > 60 || renewingRef.current) return;
+    renewingRef.current = true;
+    yukiApi
+      .startBrowser(assistantId)
+      .then((res) => {
+        setRemainingSec(res.viewer.runtimeRemainingSec || 900);
+        if (res.pendingTakeover !== undefined) {
+          setPendingTakeover(res.pendingTakeover ?? null);
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        renewingRef.current = false;
+      });
+  }, [assistantId, phase, remainingSec]);
 
   useEffect(() => {
     const container = stageRef.current;
@@ -89,13 +123,14 @@ export default function AssistantBrowserPage() {
         credentials: { password: viewer.vncPassword },
       });
       rfb.scaleViewport = true;
-      rfb.resizeSession = false;
+      rfb.resizeSession = true;
       rfb.focusOnClick = true;
       rfb.background = '#09090b';
       rfbRef.current = rfb;
 
       const onConnect = () => {
         if (!disposed) {
+          reconnectCountRef.current = 0;
           setPhase('connected');
           setErrorMsg(null);
         }
@@ -104,8 +139,20 @@ export default function AssistantBrowserPage() {
         if (disposed) return;
         const clean = (evt as CustomEvent<{ clean?: boolean }>).detail?.clean;
         if (!clean) {
-          setErrorMsg(t('assistant.browserFailed'));
-          setPhase('error');
+          if (reconnectCountRef.current < MAX_AUTO_RECONNECTS) {
+            reconnectCountRef.current += 1;
+            const delayMs = Math.min(8000, 1000 * 2 ** (reconnectCountRef.current - 1));
+            setPhase('reconnecting');
+            setErrorMsg(null);
+            reconnectTimerRef.current = setTimeout(() => {
+              if (!disposed) {
+                setAttempt((n) => n + 1);
+              }
+            }, delayMs);
+          } else {
+            setErrorMsg(t('assistant.browserFailed'));
+            setPhase('error');
+          }
         }
       };
       const onSecurityFail = () => {
@@ -121,6 +168,10 @@ export default function AssistantBrowserPage() {
 
       return () => {
         disposed = true;
+        if (reconnectTimerRef.current) {
+          clearTimeout(reconnectTimerRef.current);
+          reconnectTimerRef.current = null;
+        }
         rfb?.removeEventListener('connect', onConnect);
         rfb?.removeEventListener('disconnect', onDisconnect);
         rfb?.removeEventListener('securityfailure', onSecurityFail);
@@ -142,6 +193,12 @@ export default function AssistantBrowserPage() {
     const ws = new WebSocket(resolveGatewayWsUrl(viewer.controlWsUrl));
     controlWsRef.current = ws;
 
+    ws.onopen = () => {
+      if (!closed) {
+        ws.send(JSON.stringify({ type: 'get_state' }));
+      }
+    };
+
     const pingTimer = setInterval(() => {
       if (ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ type: 'ping' }));
@@ -151,10 +208,18 @@ export default function AssistantBrowserPage() {
     ws.onmessage = (event) => {
       if (closed || typeof event.data !== 'string') return;
       try {
-        const msg = JSON.parse(event.data) as { type?: string; text?: string };
+        const msg = JSON.parse(event.data) as {
+          type?: string;
+          text?: string;
+          url?: string;
+          tabs?: BrowserControlTab[];
+        };
         if (msg.type === 'clipboard_changed' && msg.text) {
           void navigator.clipboard?.writeText(msg.text).catch(() => undefined);
           toast(t('browser.clipboardSynced'));
+        } else if (msg.type === 'browser_state') {
+          if (typeof msg.url === 'string') setActiveUrl(msg.url);
+          if (Array.isArray(msg.tabs)) setTabs(msg.tabs);
         }
       } catch {
         // ignore
@@ -191,6 +256,12 @@ export default function AssistantBrowserPage() {
     ws.send(JSON.stringify({ type: 'inject_text', text: rawText }));
   }, []);
 
+  const sendNavAction = useCallback((action: 'back' | 'forward' | 'reload' | 'switch_tab', targetId?: string) => {
+    const ws = controlWsRef.current;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    ws.send(JSON.stringify({ type: 'nav', action, ...(targetId ? { targetId } : {}) }));
+  }, []);
+
   const handleInjectSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!injectInput) return;
@@ -210,6 +281,32 @@ export default function AssistantBrowserPage() {
     }
   };
 
+  const handleCopyUrl = () => {
+    if (!activeUrl) return;
+    void navigator.clipboard?.writeText(activeUrl).then(() => {
+      toast(t('browser.urlCopied'));
+    });
+  };
+
+  const handleResolveTakeover = async (action: 'completed' | 'cancelled') => {
+    if (!assistantId || !pendingTakeover || resolvingTakeover) return;
+    setResolvingTakeover(true);
+    try {
+      await yukiApi.resolveBrowserTakeover(assistantId, pendingTakeover.id, action);
+      setPendingTakeover(null);
+      toast(
+        action === 'completed' ? t('browser.takeoverCompleted') : t('browser.takeoverCancelled'),
+      );
+      if (action === 'completed') {
+        navigate(-1);
+      }
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t('common.actionFailed'));
+    } finally {
+      setResolvingTakeover(false);
+    }
+  };
+
   const handlePauseSandbox = async () => {
     if (!assistantId || pausing) return;
     setPausing(true);
@@ -225,6 +322,10 @@ export default function AssistantBrowserPage() {
     }
   };
 
+  const displayHost = activeUrl
+    ? activeUrl.replace(/^https?:\/\//i, '').replace(/\/$/, '')
+    : assistant?.name || t('assistant.browser');
+
   return (
     <div
       className={cn(
@@ -232,7 +333,7 @@ export default function AssistantBrowserPage() {
         fullscreen ? 'fixed inset-0 z-50' : 'h-full w-full',
       )}
     >
-      {/* Floating Dark Liquid Glass HUD Overlay matching App's dark HUD — fluid down to 320px */}
+      {/* Floating Dark Liquid Glass HUD Overlay */}
       <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-2 pt-[max(12px,env(safe-area-inset-top,12px))] pr-[max(14px,env(safe-area-inset-right,14px))] pl-[max(14px,env(safe-area-inset-left,14px))]">
         <div className="pointer-events-auto flex min-w-0 flex-1 items-center gap-2">
           {splitShell?.isRegular && !fullscreen ? (
@@ -264,11 +365,11 @@ export default function AssistantBrowserPage() {
             tone="dark"
             radius={Radii.pill}
             floating
-            className="flex h-[44px] min-w-0 max-w-[220px] items-center gap-2 px-3.5"
+            className="flex h-[44px] min-w-0 max-w-[340px] items-center gap-1.5 px-2.5"
           >
             <span
               className={cn(
-                'size-2 shrink-0 rounded-full',
+                'ml-1 size-2 shrink-0 rounded-full',
                 phase === 'connected'
                   ? 'bg-[#30D158]'
                   : phase === 'error'
@@ -276,10 +377,36 @@ export default function AssistantBrowserPage() {
                     : 'yuki-live-dot bg-[#FFB340]',
               )}
             />
-            <h1 className="m-0 min-w-0 flex-1 truncate text-[13px] font-semibold text-white">
-              {assistant?.name || t('assistant.browser')}
-            </h1>
-            <span className="tabular-nums hidden shrink-0 text-[11.5px] font-medium text-white/70 sm:inline">
+            <button
+              type="button"
+              onClick={() => sendNavAction('back')}
+              aria-label={t('browser.navBack')}
+              className="yuki-pressable hidden size-7 shrink-0 items-center justify-center rounded-full border-0 bg-transparent text-white/80 hover:bg-white/10 sm:flex"
+            >
+              <AppIcon name="back" size={14} color="currentColor" />
+            </button>
+            <button
+              type="button"
+              onClick={() => sendNavAction('reload')}
+              aria-label={t('browser.navReload')}
+              className="yuki-pressable hidden size-7 shrink-0 items-center justify-center rounded-full border-0 bg-transparent text-white/80 hover:bg-white/10 sm:flex"
+            >
+              <AppIcon name="refresh" size={13} color="currentColor" />
+            </button>
+            <button
+              type="button"
+              onClick={handleCopyUrl}
+              title={activeUrl || displayHost}
+              className="min-w-0 flex-1 truncate border-0 bg-transparent px-1 text-left text-[12.5px] font-medium text-white"
+            >
+              {displayHost}
+            </button>
+            {tabs.length > 1 ? (
+              <span className="hidden shrink-0 rounded-full bg-white/12 px-1.5 py-0.5 text-[10.5px] font-semibold text-white/80 sm:inline">
+                {tabs.length}
+              </span>
+            ) : null}
+            <span className="tabular-nums hidden shrink-0 pr-1 text-[11.5px] font-medium text-white/65 md:inline">
               {formatCountdown(remainingSec)}
             </span>
           </LiquidGlassSurface>
@@ -332,6 +459,48 @@ export default function AssistantBrowserPage() {
         </LiquidGlassSurface>
       </div>
 
+      {/* Pending Human Takeover Banner */}
+      {pendingTakeover ? (
+        <div className="pointer-events-none absolute inset-x-4 top-[max(66px,calc(env(safe-area-inset-top,12px)+56px))] z-20 mx-auto max-w-[600px]">
+          <LiquidGlassSurface
+            variant="island"
+            tone="dark"
+            radius={Radii.island}
+            floating
+            className="pointer-events-auto flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5"
+          >
+            <div className="min-w-0 flex-1">
+              <p className="m-0 truncate text-[12.5px] font-semibold text-white">
+                {pendingTakeover.reason || t('browser.takeoverTitle')}
+              </p>
+              {pendingTakeover.instructions ? (
+                <p className="m-0 mt-0.5 truncate text-[11.5px] text-white/70">
+                  {pendingTakeover.instructions}
+                </p>
+              ) : null}
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                disabled={resolvingTakeover}
+                onClick={() => void handleResolveTakeover('cancelled')}
+                className="yuki-pressable h-8 rounded-full border-0 bg-white/12 px-3 text-[12px] font-medium text-white/85 disabled:opacity-50"
+              >
+                {t('browser.takeoverCancel')}
+              </button>
+              <button
+                type="button"
+                disabled={resolvingTakeover}
+                onClick={() => void handleResolveTakeover('completed')}
+                className="yuki-pressable h-8 rounded-full border-0 bg-[#30D158] px-3.5 text-[12px] font-semibold text-black disabled:opacity-50"
+              >
+                {t('browser.takeoverComplete')}
+              </button>
+            </div>
+          </LiquidGlassSurface>
+        </div>
+      ) : null}
+
       {/* RFB Canvas Stage */}
       <div className="relative min-h-0 flex-1 bg-[#09090b]">
         <div ref={stageRef} className="size-full" />
@@ -346,6 +515,7 @@ export default function AssistantBrowserPage() {
                 <button
                   type="button"
                   onClick={() => {
+                    reconnectCountRef.current = 0;
                     setPhase('starting');
                     setErrorMsg(null);
                     setAttempt((n) => n + 1);
@@ -361,7 +531,11 @@ export default function AssistantBrowserPage() {
               <>
                 <Loader2 className="size-6 animate-spin text-[#409CFF]" aria-hidden="true" />
                 <p className="text-[13px] text-white/75">
-                  {phase === 'starting' ? t('browser.startingSandbox') : t('browser.connectingRfb')}
+                  {phase === 'starting'
+                    ? t('browser.startingSandbox')
+                    : phase === 'reconnecting'
+                      ? t('browser.reconnecting')
+                      : t('browser.connectingRfb')}
                 </p>
               </>
             )}

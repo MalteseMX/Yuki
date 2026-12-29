@@ -557,5 +557,16 @@
   "common.reject": "拒绝",
   "common.done": "完成",
   "auth.showPassword": "显示密码",
-  "auth.hidePassword": "隐藏密码"
+  "auth.hidePassword": "隐藏密码",
+  "browser.takeoverTitle": "需要你接管浏览器",
+  "browser.takeoverComplete": "我已完成，继续",
+  "browser.takeoverCancel": "取消",
+  "browser.takeoverCompleted": "已将浏览器控制权交还助手",
+  "browser.takeoverCancelled": "已取消浏览器接管",
+  "browser.takeoverOpen": "打开浏览器",
+  "browser.navBack": "后退",
+  "browser.navForward": "前进",
+  "browser.navReload": "刷新",
+  "browser.reconnecting": "正在重连浏览器…",
+  "browser.urlCopied": "网址已复制"
 }

@@ -10,6 +10,7 @@ import type {
   AssistantDelta,
   BrowserSandbox,
   BrowserStartResult,
+  BrowserTakeover,
   AssistantSchedule,
   AssistantTemplate,
   AssistantWebhook,
@@ -204,6 +205,25 @@ export const yukiApi = {
     apiRequest<BrowserSandbox>(`/assistants/${assistantId}/browser/pause`, {
       method: 'POST',
     }),
+
+  getPendingBrowserTakeover: (assistantId: string) =>
+    apiRequest<{ takeover: BrowserTakeover | null }>(
+      `/assistants/${assistantId}/browser/takeover/pending`,
+    ),
+
+  resolveBrowserTakeover: (
+    assistantId: string,
+    takeoverId: string,
+    action: 'completed' | 'cancelled',
+    note?: string,
+  ) =>
+    apiRequest<BrowserTakeover>(
+      `/assistants/${assistantId}/browser/takeover/${encodeURIComponent(takeoverId)}/resolve`,
+      {
+        method: 'POST',
+        body: { action, note },
+      },
+    ),
 
   listMessages: (id: string, params?: { beforeSeq?: number; afterSeq?: number; limit?: number }) =>
     apiRequest<{ items: Message[] }>(`/assistants/${id}/messages`, { query: params }),

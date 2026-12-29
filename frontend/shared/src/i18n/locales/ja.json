@@ -557,5 +557,16 @@
   "common.reject": "拒否",
   "common.done": "完了",
   "auth.showPassword": "パスワードを表示",
-  "auth.hidePassword": "パスワードを隠す"
+  "auth.hidePassword": "パスワードを隠す",
+  "browser.takeoverTitle": "ブラウザの手動操作が必要です",
+  "browser.takeoverComplete": "完了して続行",
+  "browser.takeoverCancel": "キャンセル",
+  "browser.takeoverCompleted": "アシスタントに操作を戻しました",
+  "browser.takeoverCancelled": "ブラウザ操作をキャンセルしました",
+  "browser.takeoverOpen": "ブラウザを開く",
+  "browser.navBack": "戻る",
+  "browser.navForward": "進む",
+  "browser.navReload": "再読み込み",
+  "browser.reconnecting": "ブラウザに再接続中…",
+  "browser.urlCopied": "URLをコピーしました"
 }

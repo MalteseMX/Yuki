@@ -557,5 +557,16 @@
   "common.reject": "거부",
   "common.done": "완료",
   "auth.showPassword": "비밀번호 표시",
-  "auth.hidePassword": "비밀번호 숨기기"
+  "auth.hidePassword": "비밀번호 숨기기",
+  "browser.takeoverTitle": "브라우저 수동 조작 필요",
+  "browser.takeoverComplete": "완료, 계속하기",
+  "browser.takeoverCancel": "취소",
+  "browser.takeoverCompleted": "어시스턴트에게 제어권을 넘겼습니다",
+  "browser.takeoverCancelled": "브라우저 인계가 취소되었습니다",
+  "browser.takeoverOpen": "브라우저 열기",
+  "browser.navBack": "뒤로",
+  "browser.navForward": "앞으로",
+  "browser.navReload": "새로고침",
+  "browser.reconnecting": "브라우저 재연결 중…",
+  "browser.urlCopied": "URL이 복사되었습니다"
 }

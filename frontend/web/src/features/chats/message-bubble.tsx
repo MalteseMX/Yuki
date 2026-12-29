@@ -13,6 +13,7 @@ import {
   fetchSignedMediaUrl,
   getCachedSignedMediaUrl,
   invalidateSignedMediaUrl,
+  yukiApi,
 } from '@/adapters/api.ts';
 import { AppIcon } from '@/components/ui/app-icon.tsx';
 import { MarkdownContent } from '@/features/chats/markdown-content.tsx';
@@ -219,6 +220,9 @@ export const MessageBubble = memo(function MessageBubble({
 }: MessageBubbleProps) {
   const { t } = useAppTranslation();
   const isMine = message.role === 'user';
+  const browserTakeover = (message.parts ?? []).find((p) => p.type === 'browser_takeover');
+  const [takeoverStatus, setTakeoverStatus] = useState<string>(browserTakeover?.status || 'pending');
+  const [takeoverBusy, setTakeoverBusy] = useState(false);
 
   // Match App 1:1: hide internal context boundary markers, only render real system notices
   if (message.parts?.some((p) => p.type === 'context_boundary')) {
@@ -402,7 +406,7 @@ export const MessageBubble = memo(function MessageBubble({
                 className="flex-1 text-[12.5px] font-semibold"
                 style={{ color: isMine ? '#FFFFFF' : 'var(--accent)' }}
               >
-                {t('assistant.browser')}
+                {browserEntry.label || t('assistant.browser')}
               </span>
               <AppIcon
                 name="chevron-right"
@@ -410,6 +414,89 @@ export const MessageBubble = memo(function MessageBubble({
                 color={isMine ? '#FFFFFF' : 'var(--accent)'}
               />
             </button>
+          ) : null}
+
+          {/* Browser Takeover interactive card */}
+          {browserTakeover?.takeoverId ? (
+            <div
+              className="mt-2 rounded-[14px] p-3"
+              style={{ backgroundColor: 'var(--fill-secondary)' }}
+            >
+              <div className="flex items-center gap-2">
+                <AppIcon name="browser" size={16} color="var(--accent)" />
+                <span className="text-[12.5px] font-semibold text-[var(--text-primary)]">
+                  {browserTakeover.reason || t('browser.takeoverTitle')}
+                </span>
+              </div>
+              {browserTakeover.instructions ? (
+                <p className="mt-1 mb-0 text-[12px] text-[var(--text-secondary)]">
+                  {browserTakeover.instructions}
+                </p>
+              ) : null}
+              {takeoverStatus === 'pending' ? (
+                <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onOpenBrowser?.(message.assistantId)}
+                    className="yuki-pressable h-8 rounded-full border-0 bg-[var(--accent-soft)] px-3 text-[12px] font-semibold text-[var(--accent)]"
+                  >
+                    {t('browser.takeoverOpen')}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={takeoverBusy}
+                    onClick={() => {
+                      if (!browserTakeover.takeoverId || takeoverBusy) return;
+                      setTakeoverBusy(true);
+                      void yukiApi
+                        .resolveBrowserTakeover(
+                          message.assistantId,
+                          browserTakeover.takeoverId,
+                          'completed',
+                        )
+                        .then(() => {
+                          setTakeoverStatus('completed');
+                          onNotify?.(t('browser.takeoverCompleted'));
+                        })
+                        .catch(() => onNotify?.(t('common.actionFailed')))
+                        .finally(() => setTakeoverBusy(false));
+                    }}
+                    className="yuki-pressable h-8 rounded-full border-0 bg-[var(--accent-fill)] px-3 text-[12px] font-semibold text-white disabled:opacity-50"
+                  >
+                    {t('browser.takeoverComplete')}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={takeoverBusy}
+                    onClick={() => {
+                      if (!browserTakeover.takeoverId || takeoverBusy) return;
+                      setTakeoverBusy(true);
+                      void yukiApi
+                        .resolveBrowserTakeover(
+                          message.assistantId,
+                          browserTakeover.takeoverId,
+                          'cancelled',
+                        )
+                        .then(() => {
+                          setTakeoverStatus('cancelled');
+                          onNotify?.(t('browser.takeoverCancelled'));
+                        })
+                        .catch(() => onNotify?.(t('common.actionFailed')))
+                        .finally(() => setTakeoverBusy(false));
+                    }}
+                    className="yuki-pressable h-8 rounded-full border-0 bg-transparent px-2.5 text-[12px] font-medium text-[var(--text-tertiary)] disabled:opacity-50"
+                  >
+                    {t('browser.takeoverCancel')}
+                  </button>
+                </div>
+              ) : (
+                <p className="mt-2 mb-0 text-[11.5px] font-medium text-[var(--text-tertiary)]">
+                  {takeoverStatus === 'completed'
+                    ? t('browser.takeoverCompleted')
+                    : t('browser.takeoverCancelled')}
+                </p>
+              )}
+            </div>
           ) : null}
 
           {/* Web sources */}

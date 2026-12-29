@@ -565,5 +565,16 @@
   "common.reject": "Отклонить",
   "common.done": "Готово",
   "auth.showPassword": "Показать пароль",
-  "auth.hidePassword": "Скрыть пароль"
+  "auth.hidePassword": "Скрыть пароль",
+  "browser.takeoverTitle": "Требуется ручное управление браузером",
+  "browser.takeoverComplete": "Готово, продолжить",
+  "browser.takeoverCancel": "Отмена",
+  "browser.takeoverCompleted": "Управление возвращено ассистенту",
+  "browser.takeoverCancelled": "Перехват браузера отменён",
+  "browser.takeoverOpen": "Открыть браузер",
+  "browser.navBack": "Назад",
+  "browser.navForward": "Вперёд",
+  "browser.navReload": "Обновить",
+  "browser.reconnecting": "Переподключение браузера…",
+  "browser.urlCopied": "URL скопирован"
 }

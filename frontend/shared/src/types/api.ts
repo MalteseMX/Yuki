@@ -228,6 +228,7 @@ export interface MessagePart {
     | 'audio'
     | 'web_sources'
     | 'browser_entry'
+    | 'browser_takeover'
     | 'context_boundary'
     | 'approval_request';
   text?: string;
@@ -236,6 +237,13 @@ export interface MessagePart {
   filename?: string;
   width?: number;
   height?: number;
+  label?: string;
+  assistantId?: string;
+  takeoverId?: string;
+  reason?: string;
+  instructions?: string;
+  status?: string;
+  expiresAt?: string;
   data?: unknown;
 }
 
@@ -301,6 +309,7 @@ export interface BrowserSandbox {
     | 'failed';
   errorMessage?: string;
   lastStartedAt?: string | null;
+  lastActiveAt?: string | null;
   pausedAt?: string | null;
   lastBackupAt?: string | null;
   createdAt: string;
@@ -315,9 +324,30 @@ export interface BrowserViewer {
   runtimeRemainingSec: number;
 }
 
+export interface BrowserTakeover {
+  id: string;
+  assistantId: string;
+  runId: string;
+  reason: string;
+  instructions: string;
+  status: 'pending' | 'completed' | 'cancelled' | 'expired';
+  resolutionNote?: string;
+  expiresAt: string;
+  resolvedAt?: string | null;
+  createdAt: string;
+}
+
+export interface BrowserControlTab {
+  targetId: string;
+  title: string;
+  url: string;
+  active: boolean;
+}
+
 export interface BrowserStartResult {
   browser: BrowserSandbox;
   viewer: BrowserViewer;
+  pendingTakeover?: BrowserTakeover | null;
 }
 
 export interface AssistantTemplate {

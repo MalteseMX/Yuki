@@ -557,5 +557,16 @@
   "common.reject": "Refuser",
   "common.done": "Terminé",
   "auth.showPassword": "Afficher le mot de passe",
-  "auth.hidePassword": "Masquer le mot de passe"
+  "auth.hidePassword": "Masquer le mot de passe",
+  "browser.takeoverTitle": "Prise en main du navigateur requise",
+  "browser.takeoverComplete": "Terminé, continuer",
+  "browser.takeoverCancel": "Annuler",
+  "browser.takeoverCompleted": "Contrôle rendu à l’assistant",
+  "browser.takeoverCancelled": "Prise en main annulée",
+  "browser.takeoverOpen": "Ouvrir le navigateur",
+  "browser.navBack": "Précédent",
+  "browser.navForward": "Suivant",
+  "browser.navReload": "Actualiser",
+  "browser.reconnecting": "Reconnexion du navigateur…",
+  "browser.urlCopied": "URL copiée"
 }

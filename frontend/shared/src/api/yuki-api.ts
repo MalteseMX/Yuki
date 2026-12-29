@@ -8,6 +8,7 @@ import type {
   BootstrapPayload,
   BrowserSandbox,
   BrowserStartResult,
+  BrowserTakeover,
   CoreMemoryTree,
   CreditAccount,
   CreditLedgerCategory,
@@ -195,6 +196,25 @@ export function createYukiApi(client: YukiHttpClient, device: DeviceInfoProvider
       client.request<BrowserSandbox>(`/assistants/${assistantId}/browser/pause`, {
         method: 'POST',
       }),
+
+    getPendingBrowserTakeover: (assistantId: string) =>
+      client.request<{ takeover: BrowserTakeover | null }>(
+        `/assistants/${assistantId}/browser/takeover/pending`,
+      ),
+
+    resolveBrowserTakeover: (
+      assistantId: string,
+      takeoverId: string,
+      action: 'completed' | 'cancelled',
+      note?: string,
+    ) =>
+      client.request<BrowserTakeover>(
+        `/assistants/${assistantId}/browser/takeover/${encodeURIComponent(takeoverId)}/resolve`,
+        {
+          method: 'POST',
+          body: { action, note },
+        },
+      ),
 
     listMessages: (id: string, params?: { beforeSeq?: number; afterSeq?: number; limit?: number }) =>
       client.request<{ items: Message[] }>(`/assistants/${id}/messages`, { query: params }),
