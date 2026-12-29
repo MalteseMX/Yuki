@@ -64,7 +64,6 @@ jobs:
         with:
           workspaces: sandbox/js_runtime
           shared-key: js-runtime-release-v1
-          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Format check, clippy, test & build release binary
         working-directory: sandbox/js_runtime
@@ -88,7 +87,6 @@ jobs:
           cp sandbox/js_runtime/Dockerfile "${STAGE_DIR}/Dockerfile"
           cp sandbox/js_runtime/target/release/js_runtime "${STAGE_DIR}/js_runtime"
           chmod 0755 "${STAGE_DIR}/js_runtime"
-          echo "OWNER=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
           echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/yuki-js-runtime" >> "$GITHUB_ENV"
 
       - name: Setup Docker Buildx
@@ -122,8 +120,8 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=registry,ref=ghcr.io/${{ env.OWNER }}/yuki-buildcache:js-runtime
-          cache-to: type=registry,ref=ghcr.io/${{ env.OWNER }}/yuki-buildcache:js-runtime,mode=max
+          cache-from: type=gha,scope=js-runtime
+          cache-to: type=gha,mode=max,scope=js-runtime
 
   java-backend:
     name: Java api & worker (full test, cache & GHCR images)
@@ -152,10 +150,8 @@ jobs:
           name: js-runtime-linux-amd64
           path: sandbox/js_runtime/target/debug
 
-      - name: Mark js_runtime executable & resolve GHCR owner
-        run: |
-          chmod 0755 sandbox/js_runtime/target/debug/js_runtime
-          echo "OWNER=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+      - name: Mark js_runtime executable
+        run: chmod 0755 sandbox/js_runtime/target/debug/js_runtime
 
       - name: Setup Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -175,8 +171,8 @@ jobs:
           platforms: linux/amd64
           load: true
           tags: yuki-postgres-17-bigm:ci
-          cache-from: type=registry,ref=ghcr.io/${{ env.OWNER }}/yuki-buildcache:postgres-bigm
-          cache-to: type=registry,ref=ghcr.io/${{ env.OWNER }}/yuki-buildcache:postgres-bigm,mode=max
+          cache-from: type=gha,scope=postgres-bigm
+          cache-to: type=gha,mode=max,scope=postgres-bigm
 
       - name: Full Maven reactor test & package
         working-directory: backend
@@ -237,8 +233,8 @@ jobs:
                       for tag in meta.get("tags", [])
                   ],
                   "labels": meta.get("labels", {}),
-                  "cache-from": [f"type=registry,ref=ghcr.io/{os.environ['OWNER']}/yuki-buildcache:backend-runtime"],
-                  "cache-to": [f"type=registry,ref=ghcr.io/{os.environ['OWNER']}/yuki-buildcache:backend-runtime,mode=max"],
+                  "cache-from": ["type=gha,scope=backend-runtime"],
+                  "cache-to": ["type=gha,mode=max,scope=backend-runtime"],
                   "output": ["type=registry"],
               }
 
@@ -270,9 +266,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Resolve image name
-        run: |
-          echo "OWNER=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
-          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/yuki-postgres" >> "$GITHUB_ENV"
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/yuki-postgres" >> "$GITHUB_ENV"
 
       - name: Setup Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -295,7 +289,7 @@ jobs:
             type=semver,pattern={{version}}
             type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
 
-      - name: Build and push yuki-postgres image (reuses warm GHCR registry cache)
+      - name: Build and push yuki-postgres image (reuses warm GHA cache)
         uses: docker/build-push-action@v6
         with:
           context: infra/postgres
@@ -304,8 +298,8 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=registry,ref=ghcr.io/${{ env.OWNER }}/yuki-buildcache:postgres-bigm
-          cache-to: type=registry,ref=ghcr.io/${{ env.OWNER }}/yuki-buildcache:postgres-bigm,mode=max
+          cache-from: type=gha,scope=postgres-bigm
+          cache-to: type=gha,mode=max,scope=postgres-bigm
 
   browser-gateway:
     name: Go browser-gateway (fmt, test & GHCR image)
@@ -337,7 +331,6 @@ jobs:
       - name: Stage prebuilt image context
         run: |
           cp backend/browser-gateway/Dockerfile "${GITHUB_WORKSPACE}/.gateway-build/Dockerfile"
-          echo "OWNER=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
           echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/yuki-browser-gateway" >> "$GITHUB_ENV"
 
       - name: Setup Docker Buildx
@@ -371,8 +364,8 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=registry,ref=ghcr.io/${{ env.OWNER }}/yuki-buildcache:browser-gateway
-          cache-to: type=registry,ref=ghcr.io/${{ env.OWNER }}/yuki-buildcache:browser-gateway,mode=max
+          cache-from: type=gha,scope=browser-gateway
+          cache-to: type=gha,mode=max,scope=browser-gateway
 
   sandbox-daemon:
     name: Go sandbox/daemon (fmt, vet, test & build)
@@ -493,8 +486,8 @@ jobs:
                       for tag in meta.get("tags", [])
                   ],
                   "labels": meta.get("labels", {}),
-                  "cache-from": [f"type=registry,ref=ghcr.io/{os.environ['OWNER']}/yuki-buildcache:frontend-nginx"],
-                  "cache-to": [f"type=registry,ref=ghcr.io/{os.environ['OWNER']}/yuki-buildcache:frontend-nginx,mode=max"],
+                  "cache-from": ["type=gha,scope=frontend-nginx"],
+                  "cache-to": ["type=gha,mode=max,scope=frontend-nginx"],
                   "output": ["type=registry"],
               },
               "admin": {
@@ -507,8 +500,8 @@ jobs:
                       for tag in meta.get("tags", [])
                   ],
                   "labels": meta.get("labels", {}),
-                  "cache-from": [f"type=registry,ref=ghcr.io/{os.environ['OWNER']}/yuki-buildcache:frontend-nginx"],
-                  "cache-to": [f"type=registry,ref=ghcr.io/{os.environ['OWNER']}/yuki-buildcache:frontend-nginx,mode=max"],
+                  "cache-from": ["type=gha,scope=frontend-nginx"],
+                  "cache-to": ["type=gha,mode=max,scope=frontend-nginx"],
                   "output": ["type=registry"],
               },
           }
@@ -633,7 +626,6 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
         with:
           cache-cleanup: on-success
-          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
       - name: Install & wire ccache for CMake/NDK native builds
         run: |
@@ -647,7 +639,7 @@ jobs:
             echo "CCACHE_NOHASHDIR=true"
             echo "CCACHE_SLOPPINESS=pch_defines,time_macros"
             echo "CCACHE_COMPRESS=true"
-            echo "CCACHE_MAXSIZE=600M"
+            echo "CCACHE_MAXSIZE=2G"
             echo "CMAKE_C_COMPILER_LAUNCHER=ccache"
             echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
             echo "NDK_CCACHE=ccache"
@@ -661,9 +653,9 @@ jobs:
             ~/.cache/ccache
             frontend/app/.expo
             /tmp/metro-cache
-          key: android-native-v4-${{ runner.os }}-${{ runner.arch }}-${{ matrix.abi }}-${{ inputs.build_type || 'release' }}-${{ hashFiles('frontend/app/package.json', 'frontend/app/plugins/**', 'frontend/app/modules/**') }}
+          key: android-native-v3-${{ runner.os }}-${{ runner.arch }}-${{ matrix.abi }}-${{ inputs.build_type || 'release' }}-${{ hashFiles('frontend/pnpm-lock.yaml', 'frontend/app/app.json', 'frontend/app/plugins/**', 'frontend/app/modules/**') }}
           restore-keys: |
-            android-native-v4-${{ runner.os }}-${{ runner.arch }}-${{ matrix.abi }}-${{ inputs.build_type || 'release' }}-
+            android-native-v3-${{ runner.os }}-${{ runner.arch }}-${{ matrix.abi }}-${{ inputs.build_type || 'release' }}-
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --prefer-offline
@@ -761,7 +753,7 @@ jobs:
           echo "apk_path=${APK_DEST}" >> "$GITHUB_OUTPUT"
 
       - name: Save native ccache & Metro cache
-        if: github.ref == 'refs/heads/main' && steps.native-cache.outputs.cache-hit != 'true'
+        if: steps.native-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: |
@@ -851,7 +843,6 @@ jobs:
         with:
           workspaces: frontend/desktop/src-tauri
           shared-key: tauri-desktop-release-${{ matrix.platform }}-v1
-          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
