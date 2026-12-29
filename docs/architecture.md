@@ -37,7 +37,7 @@ Yuki 是一个可自部署、长期在线的多助手（Multi-Assistant）个人
 
 ## 3. 代码分层与模块化依赖拓扑
 
-后端核心采用 Java 21（虚拟线程）+ Spring Boot `4.1.1` + jOOQ `3.21.5` + Jackson 3，严格维护单向无环（DAG）的 10 核心业务模块六边形架构，并外挂 1 个独立的 Go 无状态热点转发网关（`backend/browser-gateway`，零数据库依赖，仅连 Redis 7）：
+后端核心采用 Java 21（虚拟线程）+ Spring Boot `4.2.1` + jOOQ `3.21.10` + Jackson 3，严格维护单向无环（DAG）的核心业务模块六边形架构（内核零框架 + 共享 `runtime` Spring 胶水层 + `api`/`worker` 双可执行应用），并外挂 1 个独立的 Go 无状态热点转发网关（`backend/browser-gateway`，零数据库依赖，仅连 Redis 7）：
 
 ```text
                        [ common ]  (仅 JDK 21 + slf4j，零业务/框架依赖)
@@ -50,6 +50,8 @@ Yuki 是一个可自部署、长期在线的多助手（Multi-Assistant）个人
       ▲            ▲       ▲       ▲            ▲
       └────────────┴───────┼───────┴────────────┘
                            │
+                      [ runtime ]  (共享 Spring Boot 自动配置 / Redis 适配器 / Properties)
+                           ▲
                ┌───────────┴───────────┐
                ▼                       ▼
             [ api ]                [ worker ]            ← 两个可执行 Spring Boot 应用
@@ -69,8 +71,9 @@ Yuki 是一个可自部署、长期在线的多助手（Multi-Assistant）个人
 | `audit` | `domain` + ClickHouse + S3 | 内存读写锁 `PolicyCache`（静态 AVC）+ Redis Pub/Sub 热同步、ClickHouse 批量写入、RustFS Gzip 原始归档 |
 | `execution` | `domain` + gRPC + S3 + MCP | **全部工具调度与执行**：`DefaultToolDispatcher`、Schema/AVC/Review 门控、内置 `send_message`、工作区文件工具、L1 `core_memory_*` 与 V2 图记忆/上下文回表工具（`memory_graph_*`、`memory_record_episode`、`context_history_fetch`、`context_item_read`、`context_grep`）、`spawn_subagent` 编排工具、PTC `ProgramJournal` + `sandbox/js_runtime` gRPC 双向流、MCP/Tavily、`BrowserDaemonClient` / `E2bBrowserProvider` / `DisabledBrowserProvider` 与 `BrowserTools`（`browser_*` + `sandbox_shell` + `sandbox_sync`） |
 | `agent` | `domain` + Resilience4j | **纯认知循环与 LLM 层**：6 步 `AgentLoopEngine`、`ContextAssembler`、`ReminderBuilder`、`ContextCompactor`、LLM Gateway（Responses SSE + 熔断/降级 + RPM/TPM 限流 + TCC 计费装饰器）、`LlmToolReviewer` |
-| `api` | 聚合模块 + Spring Web + WebSocket | 独立持有 `error`/`exception`/`web`；认证安全（JWT/MFA/OAuth/Session/WS Ticket）、全部业务 REST API、增量同步接口、**用户级文本事件 WebSocket Hub（`/api/v1/ws`）**、浏览器沙箱控制面（`BrowserControlService`） |
-| `worker` | 聚合模块 + Temporal + Kafka | Temporal Workflows（`AssistantLoopWorkflow`、`SubAgentWorkflow`、`ScheduleTriggerWorkflow`）与 Activities、Kafka Consumers（助手事件派发、离线 Push、ClickHouse 遥测）、Neo4j 图记忆装配、TCC 超期冻结对账、浏览器沙箱空闲自动休眠清理器（`IdleBrowserReaper`） |
+| `runtime` | 能力模块 + Spring Boot + Redis + Caffeine | `api` 与 `worker` 共享的 Spring 胶水与自动装配层：`Yuki*Properties` 强类型配置绑定、jOOQ Repository 与 L1 Caffeine 缓存装饰器、`RedisRpmTpmRateLimiter`、`RedisWsEventPublisher`、`RedisRunCancellationPort`、`RedisBrowserTicketStore`、`PolicyCache` 热同步与对象存储/浏览器控制面工厂 |
+| `api` | `runtime` + Spring Web + WebSocket | 独立持有 `error`/`exception`/`web`；认证安全（JWT/MFA/OAuth/Session/WS Ticket）、全部业务 REST API、增量同步接口、**用户级文本事件 WebSocket Hub（`/api/v1/ws`）**、浏览器沙箱控制面（`BrowserControlService`） |
+| `worker` | `runtime` + `memory` + Temporal + Kafka | Temporal Workflows（`AssistantLoopWorkflow`、`SubAgentWorkflow`、`ScheduleTriggerWorkflow`）与 Activities、Kafka Consumers（助手事件派发、离线 Push、ClickHouse 遥测）、Neo4j 图记忆装配、TCC 超期冻结对账、浏览器沙箱空闲自动休眠清理器（`IdleBrowserReaper`） |
 | `browser-gateway` | Go（`gorilla/websocket` + `go-redis/v9`） | 独立无状态浏览器画面热点转发网关（默认 `:8085`，**零数据库依赖**）：查 Redis Hash 校验短效 Ticket、订阅 `yuki:{env}:browser:evict` 即时踢线、以 32 KiB 池化流式管道向沙箱 `sandbox/daemon` 透传 `/ws/rfb` 二进制帧与 `/ws/control` 控制帧，并暴露 `/healthz` 与 `/metrics` |
 
 ### 跨语言侧边执行组件

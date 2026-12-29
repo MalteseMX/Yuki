@@ -55,17 +55,18 @@ jobs:
 
           all_modules = [
               "common", "migrations", "domain", "persistence",
-              "memory", "audit", "execution", "agent", "api", "worker"
+              "memory", "audit", "execution", "agent", "runtime", "api", "worker"
           ]
           downstream = {
-              "common": ["common", "domain", "persistence", "memory", "audit", "execution", "agent", "api", "worker"],
-              "migrations": ["migrations", "persistence", "api", "worker"],
-              "domain": ["domain", "persistence", "memory", "audit", "execution", "agent", "api", "worker"],
-              "persistence": ["persistence", "api", "worker"],
+              "common": ["common", "domain", "persistence", "memory", "audit", "execution", "agent", "runtime", "api", "worker"],
+              "migrations": ["migrations", "persistence", "runtime", "api", "worker"],
+              "domain": ["domain", "persistence", "memory", "audit", "execution", "agent", "runtime", "api", "worker"],
+              "persistence": ["persistence", "runtime", "api", "worker"],
               "memory": ["memory", "api", "worker"],
-              "audit": ["audit", "api", "worker"],
-              "execution": ["execution", "api", "worker"],
-              "agent": ["agent", "api", "worker"],
+              "audit": ["audit", "runtime", "api", "worker"],
+              "execution": ["execution", "runtime", "api", "worker"],
+              "agent": ["agent", "runtime", "api", "worker"],
+              "runtime": ["runtime", "api", "worker"],
               "api": ["api"],
               "worker": ["worker"],
           }
