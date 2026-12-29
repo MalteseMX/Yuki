@@ -1,0 +1,5 @@
+app.maltese.yuki.runtime.config.YukiCoreAutoConfiguration
+app.maltese.yuki.runtime.config.YukiPersistenceAutoConfiguration
+app.maltese.yuki.runtime.config.YukiRedisAutoConfiguration
+app.maltese.yuki.runtime.config.YukiStorageAutoConfiguration
+app.maltese.yuki.runtime.config.YukiBrowserAutoConfiguration

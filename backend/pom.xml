@@ -25,6 +25,7 @@
         <module>audit</module>
         <module>execution</module>
         <module>agent</module>
+        <module>runtime</module>
         <module>api</module>
         <module>worker</module>
     </modules>
@@ -89,6 +90,11 @@
             <dependency>
                 <groupId>app.maltese.yuki</groupId>
                 <artifactId>yuki-agent</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>app.maltese.yuki</groupId>
+                <artifactId>yuki-runtime</artifactId>
                 <version>${project.version}</version>
             </dependency>
 
