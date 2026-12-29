@@ -6,6 +6,7 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
@@ -29,13 +30,15 @@ import type { Assistant } from '@/lib/types/api';
 import type { MessageSearchHit } from '@/lib/storage/chat-db';
 import { useChat } from '@/stores/chat-store';
 import { useAppTheme } from '@/theme/theme-provider';
-import { Radii, Typography } from '@/theme/tokens';
+import { Radii, Typography, YUKI_LAYOUT } from '@/theme/tokens';
 import { useAppTranslation } from '@/lib/i18n/provider';
 
 export default function ChatsScreen() {
   const { t, locale } = useAppTranslation();
   const { palette } = useAppTheme();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const isRegular = width >= YUKI_LAYOUT.splitBreakpointPx;
   const router = useRouter();
   const {
     assistants,
@@ -416,9 +419,11 @@ export default function ChatsScreen() {
           ) : undefined
         }
         contentContainerStyle={{
-          paddingTop: insets.top + 12,
+          paddingTop: isRegular ? 12 : insets.top + 12,
           paddingHorizontal: 16,
-          paddingBottom: insets.bottom + DOCK_RESERVED_HEIGHT + 24,
+          paddingBottom: isRegular
+            ? Math.max(insets.bottom, 16) + 12
+            : insets.bottom + DOCK_RESERVED_HEIGHT + 24,
           flexGrow: 1,
         }}
         refreshControl={
@@ -557,9 +562,9 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   addBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -568,12 +573,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     paddingHorizontal: 12,
-    height: 40,
+    minHeight: 40,
+    paddingVertical: 6,
     borderRadius: Radii.control,
   },
   searchInput: {
     flex: 1,
-    height: 40,
+    minHeight: 28,
     fontSize: 15,
     paddingVertical: 0,
     paddingHorizontal: 0,

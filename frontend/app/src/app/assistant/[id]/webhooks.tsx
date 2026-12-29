@@ -259,7 +259,7 @@ export default function AssistantWebhooksScreen() {
             <Text style={[styles.emptyTitle, { color: palette.text }]}>{t('webhook.empty')}</Text>
 
             <JellyPressable onPress={openCreate} haptic="medium">
-              <View style={[styles.emptyBtn, { backgroundColor: palette.accent }]}>
+              <View style={[styles.emptyBtn, { backgroundColor: palette.accentFill }]}>
                 <AppIcon name="plus" size={16} color="#FFFFFF" />
                 <Text style={styles.emptyBtnText}>{t('webhook.addFirst')}</Text>
               </View>
@@ -276,7 +276,7 @@ export default function AssistantWebhooksScreen() {
                   renderRightActions={() => (
                     <Pressable
                       onPress={() => setDeleteTarget(wh)}
-                      style={[styles.swipeDelete, { backgroundColor: palette.danger }]}
+                      style={[styles.swipeDelete, { backgroundColor: palette.dangerFill }]}
                     >
                       <AppIcon name="trash" size={18} color="#FFFFFF" />
                       <Text style={styles.swipeDeleteText}>{t('common.delete')}</Text>
@@ -438,7 +438,7 @@ export default function AssistantWebhooksScreen() {
           ) : null}
 
           <JellyPressable onPress={() => void handleSave()} disabled={saving} haptic="medium">
-            <View style={[styles.saveBtn, { backgroundColor: palette.accent }]}>
+            <View style={[styles.saveBtn, { backgroundColor: palette.accentFill }]}>
               <Text style={styles.saveBtnText}>
                 {saving ? t('common.saving') : t('common.save')}
               </Text>

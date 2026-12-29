@@ -330,10 +330,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 0,
   },
   groupedInputSingle: {
-    height: 32,
+    minHeight: 32,
   },
   glassInputSingle: {
-    height: 46,
+    minHeight: 46,
   },
   inputMultiline: {
     minHeight: 84,
@@ -357,10 +357,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   segmentItem: {
-    height: SEGMENT_HEIGHT,
+    minHeight: SEGMENT_HEIGHT,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 4,
+    paddingVertical: 4,
   },
   segmentText: {
     fontSize: 12.5,

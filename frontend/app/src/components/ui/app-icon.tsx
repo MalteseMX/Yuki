@@ -1,74 +1,12 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import type { AppIconName } from '@yuki/core';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import type { ComponentProps } from 'react';
 import { Platform } from 'react-native';
 
-type MCIName = ComponentProps<typeof MaterialCommunityIcons>['name'];
+export type { AppIconName };
 
-export type AppIconName =
-  | 'chat'
-  | 'chat-filled'
-  | 'compass'
-  | 'compass-filled'
-  | 'person'
-  | 'person-filled'
-  | 'plus'
-  | 'search'
-  | 'back'
-  | 'chevron-right'
-  | 'send'
-  | 'attach'
-  | 'image'
-  | 'camera'
-  | 'document'
-  | 'pin'
-  | 'pin-filled'
-  | 'clock'
-  | 'clock-filled'
-  | 'sparkles'
-  | 'globe'
-  | 'extension'
-  | 'bell'
-  | 'sun'
-  | 'moon'
-  | 'contrast'
-  | 'trash'
-  | 'edit'
-  | 'check'
-  | 'close'
-  | 'stop'
-  | 'refresh'
-  | 'logout'
-  | 'lock'
-  | 'mail'
-  | 'key'
-  | 'brain'
-  | 'more'
-  | 'link'
-  | 'reply'
-  | 'copy'
-  | 'chevron-down'
-  | 'chevron-up'
-  | 'code'
-  | 'phone'
-  | 'trending'
-  | 'flame'
-  | 'game'
-  | 'film'
-  | 'planet'
-  | 'browser'
-  | 'cafe'
-  | 'wallet'
-  | 'eye'
-  | 'eye-off'
-  | 'share'
-  | 'keyboard'
-  | 'expand'
-  | 'contract'
-  | 'pause'
-  | 'hand'
-  | 'cursor'
-  | 'rotate';
+type MCIName = ComponentProps<typeof MaterialCommunityIcons>['name'];
 
 interface IconEntry {
   mci: MCIName;
@@ -140,6 +78,7 @@ const ICON_MAP: Record<AppIconName, IconEntry> = {
   hand: { mci: 'hand-back-left-outline', sf: 'hand.point.up.left' },
   cursor: { mci: 'cursor-default-outline', sf: 'cursorarrow' },
   rotate: { mci: 'screen-rotation', sf: 'rectangle.landscape.rotate' },
+  sidebar: { mci: 'dock-left', sf: 'sidebar.left' },
 };
 
 interface AppIconProps {

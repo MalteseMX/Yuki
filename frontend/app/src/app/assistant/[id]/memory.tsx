@@ -150,7 +150,7 @@ export default function AssistantMemoryScreen() {
             </View>
             <Text style={[styles.emptyTitle, { color: palette.text }]}>{t('error.requestFailed')}</Text>
             <JellyPressable onPress={() => { setLoading(true); void loadMemory(false); }}>
-              <View style={[styles.retryBtn, { backgroundColor: palette.accent }]}>
+              <View style={[styles.retryBtn, { backgroundColor: palette.accentFill }]}>
                 <Text style={styles.retryBtnText}>{t('error.reload')}</Text>
               </View>
             </JellyPressable>
@@ -178,7 +178,7 @@ export default function AssistantMemoryScreen() {
                             swipeable.close();
                             setDeleteTarget(entry);
                           }}
-                          style={[styles.swipeDelete, { backgroundColor: palette.danger }]}
+                          style={[styles.swipeDelete, { backgroundColor: palette.dangerFill }]}
                         >
                           <AppIcon name="trash" size={17} color="#FFFFFF" />
                           <Text style={styles.swipeDeleteText}>{t('memory.remove')}</Text>
@@ -189,7 +189,11 @@ export default function AssistantMemoryScreen() {
                         <Text style={[styles.entryText, { color: palette.text }]}>
                           {entry.content}
                         </Text>
-                        <JellyPressable compact onPress={() => setDeleteTarget(entry)}>
+                        <JellyPressable
+                          compact
+                          accessibilityLabel={t('memory.remove')}
+                          onPress={() => setDeleteTarget(entry)}
+                        >
                           <AppIcon name="trash" size={16} color={palette.textTertiary} />
                         </JellyPressable>
                       </View>

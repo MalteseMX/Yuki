@@ -42,6 +42,7 @@ interface GlassModalOverlayProps {
 }
 
 function GlassModalOverlay({ onClose, position, dismissible, children }: GlassModalOverlayProps) {
+  const { t } = useAppTranslation();
   const insets = useSafeAreaInsets();
   const { palette } = useAppTheme();
   const { height: keyboardHeight } = useIme();
@@ -128,7 +129,7 @@ function GlassModalOverlay({ onClose, position, dismissible, children }: GlassMo
       >
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Dismiss"
+          accessibilityLabel={t('common.close')}
           style={StyleSheet.absoluteFill}
           onPress={dismissible ? onClose : undefined}
         />

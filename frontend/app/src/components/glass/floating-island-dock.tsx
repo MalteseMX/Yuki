@@ -219,7 +219,7 @@ export function FloatingIslandDock({
                       size={20}
                       color={tint}
                     />
-                    {item.key === 'index' && totalUnread > 0 ? (
+                    {item.key === 'index' && totalUnread > 0 && placement === 'bottom' ? (
                       <View style={[styles.badge, { backgroundColor: palette.dangerFill }]}>
                         <Text maxFontSizeMultiplier={1.2} style={styles.badgeText}>
                           {totalUnread > 99 ? '99+' : totalUnread}
@@ -240,6 +240,13 @@ export function FloatingIslandDock({
                   >
                     {t(item.label)}
                   </Text>
+                  {item.key === 'index' && totalUnread > 0 && placement === 'top' ? (
+                    <View style={[styles.inlineBadge, { backgroundColor: palette.dangerFill }]}>
+                      <Text maxFontSizeMultiplier={1.2} style={styles.badgeText}>
+                        {totalUnread > 99 ? '99+' : totalUnread}
+                      </Text>
+                    </View>
+                  ) : null}
                 </Pressable>
               );
             })}
@@ -274,15 +281,15 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   tabItem: {
-    height: TAB_HEIGHT,
+    minHeight: TAB_HEIGHT,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
-    paddingHorizontal: 4,
+    paddingHorizontal: 6,
   },
   tabItemHorizontal: {
     flexDirection: 'row',
-    gap: 6,
+    gap: 7,
   },
   iconBox: {
     position: 'relative',
@@ -291,6 +298,14 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: -4,
     right: -12,
+    minWidth: 17,
+    height: 17,
+    borderRadius: 9,
+    paddingHorizontal: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  inlineBadge: {
     minWidth: 17,
     height: 17,
     borderRadius: 9,

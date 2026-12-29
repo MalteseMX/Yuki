@@ -313,7 +313,7 @@ export function GlassComposer({
           entering={
             reducedMotion
               ? FadeIn.duration(140)
-              : FadeInDown.springify().damping(16).stiffness(280)
+              : FadeInDown.springify().damping(26).stiffness(360)
           }
           exiting={reducedMotion ? FadeOut.duration(120) : FadeOutDown.duration(140)}
           style={styles.trayWrap}
@@ -409,7 +409,7 @@ export function GlassComposer({
           entering={
             reducedMotion
               ? FadeIn.duration(130)
-              : FadeInDown.springify().damping(18).stiffness(300)
+              : FadeInDown.springify().damping(26).stiffness(360)
           }
           exiting={reducedMotion ? FadeOut.duration(110) : FadeOutDown.duration(130)}
         >

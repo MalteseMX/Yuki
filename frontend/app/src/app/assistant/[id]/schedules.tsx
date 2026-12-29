@@ -209,7 +209,7 @@ export default function AssistantSchedulesScreen() {
             </View>
 
             <JellyPressable onPress={() => openCreate()}>
-              <View style={[styles.emptyBtn, { backgroundColor: palette.accent }]}>
+              <View style={[styles.emptyBtn, { backgroundColor: palette.accentFill }]}>
                 <Text style={styles.emptyBtnText}>{t('schedule.add')}</Text>
               </View>
             </JellyPressable>
@@ -232,7 +232,7 @@ export default function AssistantSchedulesScreen() {
                       {
                         backgroundColor: sched.enabled
                           ? palette.textTertiary
-                          : palette.success,
+                          : palette.successFill,
                       },
                     ]}
                   >
@@ -252,7 +252,7 @@ export default function AssistantSchedulesScreen() {
                       swipeable.close();
                       setDeleteTarget(sched);
                     }}
-                    style={[styles.swipeActionRight, { backgroundColor: palette.danger }]}
+                    style={[styles.swipeActionRight, { backgroundColor: palette.dangerFill }]}
                   >
                     <AppIcon name="trash" size={19} color="#FFFFFF" />
                     <Text style={styles.swipeActionText}>{t('common.delete')}</Text>

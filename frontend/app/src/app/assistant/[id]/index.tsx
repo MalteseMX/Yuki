@@ -212,7 +212,7 @@ export default function AssistantDetailScreen() {
               >
                 <View
                   style={{
-                    backgroundColor: palette.accent,
+                    backgroundColor: palette.accentFill,
                     paddingHorizontal: 22,
                     height: 44,
                     borderRadius: Radii.control,
@@ -469,7 +469,7 @@ export default function AssistantDetailScreen() {
                 }}
                 style={styles.fullWidth}
               >
-                <View style={[styles.goMcpBtn, { backgroundColor: palette.accent }]}>
+                <View style={[styles.goMcpBtn, { backgroundColor: palette.accentFill }]}>
                   <Text style={styles.goMcpText}>{t('mcp.goAdd')}</Text>
                 </View>
               </JellyPressable>

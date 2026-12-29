@@ -737,7 +737,7 @@ export const MessageBubble = memo(function MessageBubble({
           ? undefined
           : reducedMotion
             ? FadeIn.duration(140)
-            : FadeInDown.springify().damping(14).stiffness(280).mass(0.7)
+            : FadeInDown.springify().damping(26).stiffness(340).mass(0.75)
       }
       style={[
         styles.row,

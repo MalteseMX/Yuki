@@ -84,7 +84,7 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
       preference,
       mode,
       reduceTransparency,
-      palette: resolvePalette(mode, reduceTransparency),
+      palette: resolvePalette(mode, false),
       setPreference,
     }),
     [mode, preference, reduceTransparency, setPreference],

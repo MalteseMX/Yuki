@@ -249,7 +249,7 @@ export default function EditAssistantScreen() {
             haptic="medium"
             style={styles.submitWrap}
           >
-            <View style={[styles.submitBtn, { backgroundColor: palette.accent }]}>
+            <View style={[styles.submitBtn, { backgroundColor: palette.accentFill }]}>
               <Text style={styles.submitText}>{saving ? t('common.saving') : t('common.save')}</Text>
             </View>
           </JellyPressable>

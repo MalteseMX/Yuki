@@ -7,6 +7,7 @@ import {
   ScrollView,
   StyleSheet,
   Switch,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
@@ -35,7 +36,7 @@ import { hapticToggle } from '@/lib/haptics';
 import type { Assistant, AssistantSchedule } from '@/lib/types/api';
 import { useChat } from '@/stores/chat-store';
 import { useAppTheme } from '@/theme/theme-provider';
-import { concentric, Radii, Typography } from '@/theme/tokens';
+import { concentric, Radii, Typography, YUKI_LAYOUT } from '@/theme/tokens';
 import { useAppTranslation } from '@/lib/i18n/provider';
 
 type ScheduleViewMode = 'calendar' | 'list';
@@ -48,6 +49,8 @@ export default function GlobalSchedulesScreen() {
   ];
   const { palette } = useAppTheme();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const isRegular = width >= YUKI_LAYOUT.splitBreakpointPx;
   const router = useRouter();
   const { assistants } = useChat();
 
@@ -293,9 +296,11 @@ export default function GlobalSchedulesScreen() {
     <View style={styles.container}>
       <ScrollView
         contentContainerStyle={{
-          paddingTop: insets.top + 12,
+          paddingTop: isRegular ? 12 : insets.top + 12,
           paddingHorizontal: 16,
-          paddingBottom: insets.bottom + DOCK_RESERVED_HEIGHT + 24,
+          paddingBottom: isRegular
+            ? Math.max(insets.bottom, 16) + 12
+            : insets.bottom + DOCK_RESERVED_HEIGHT + 24,
           gap: 12,
           flexGrow: 1,
         }}
@@ -538,9 +543,9 @@ const styles = StyleSheet.create({
     ...Typography.tabular,
   },
   addBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -549,20 +554,22 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   filterChip: {
-    height: 34,
+    minHeight: 36,
     paddingHorizontal: 14,
+    paddingVertical: 6,
     borderRadius: Radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
   },
   filterAssistantChip: {
-    height: 34,
+    minHeight: 36,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     paddingLeft: 6,
     paddingRight: 12,
+    paddingVertical: 6,
     borderRadius: Radii.pill,
     overflow: 'hidden',
   },

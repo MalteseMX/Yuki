@@ -8,6 +8,7 @@ import {
   ScrollView,
   StyleSheet,
   Switch,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -40,7 +41,7 @@ import { useAuth } from '@/stores/auth-store';
 import type { CreditAccount, InterestTopic } from '@/lib/types/api';
 import { useChat } from '@/stores/chat-store';
 import { useAppTheme } from '@/theme/theme-provider';
-import { concentric, Radii, Typography, type ThemePreference } from '@/theme/tokens';
+import { concentric, Radii, Typography, YUKI_LAYOUT, type ThemePreference } from '@/theme/tokens';
 import { APP_LANGUAGES, type AppLanguage } from '@/lib/i18n';
 import {
   useAppTranslation,
@@ -97,6 +98,8 @@ export default function ProfileScreen() {
   const language = useLanguageSettings();
   const { palette, preference, setPreference } = useAppTheme();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const isRegular = width >= YUKI_LAYOUT.splitBreakpointPx;
   const router = useRouter();
   const { user, logout, updateProfile } = useAuth();
   const { assistants } = useChat();
@@ -359,9 +362,11 @@ export default function ProfileScreen() {
   return (
     <ScrollView
       contentContainerStyle={{
-        paddingTop: insets.top + 24,
+        paddingTop: isRegular ? 16 : insets.top + 24,
         paddingHorizontal: 16,
-        paddingBottom: insets.bottom + DOCK_RESERVED_HEIGHT + 28,
+        paddingBottom: isRegular
+          ? Math.max(insets.bottom, 16) + 16
+          : insets.bottom + DOCK_RESERVED_HEIGHT + 28,
         gap: 20,
       }}
     >

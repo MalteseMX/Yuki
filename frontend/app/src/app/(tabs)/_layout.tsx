@@ -1,5 +1,6 @@
 import { Tabs, usePathname, useRouter } from 'expo-router';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   FloatingIslandDock,
   type MainTabKey,
@@ -15,10 +16,12 @@ export default function TabsLayout() {
   const pathname = usePathname();
   const router = useRouter();
   const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
 
   // Size-class adaptation matching Web 1:1 (tab-bars.md › Tablet):
   // Regular (>= 840pt) places the Liquid Glass tab bar at the top and constrains readable column width.
   const isRegular = width >= YUKI_LAYOUT.splitBreakpointPx;
+  const topDockOffset = Math.max(insets.top, 8) + 74;
 
   const activeTab: MainTabKey = pathname.endsWith('/schedules')
     ? 'schedules'
@@ -50,7 +53,7 @@ export default function TabsLayout() {
       <View
         style={[
           styles.sceneWrap,
-          isRegular ? styles.sceneRegular : null,
+          isRegular ? [styles.sceneRegular, { paddingTop: topDockOffset }] : null,
         ]}
       >
         <Tabs
@@ -78,6 +81,5 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: YUKI_LAYOUT.detailMaxWidthPx,
     alignSelf: 'center',
-    paddingTop: 68,
   },
 });
