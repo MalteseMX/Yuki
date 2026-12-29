@@ -28,7 +28,111 @@ import java.util.Optional;
  */
 public final class WorkspaceTools {
 
+    private static final ToolSpec LIST_SPEC = new ToolSpec(
+            "workspace_list",
+            "List files and directories in the user's persistent workspace tree.",
+            new JsonObject("""
+                    {
+                      "type": "object",
+                      "properties": {
+                        "path": {"type": "string", "description": "Relative directory path (empty for root)."},
+                        "depth": {"type": "integer", "description": "Tree expansion depth (1-8, default 2)."}
+                      }
+                    }
+                    """),
+            ToolRisk.SAFE,
+            ProgramAccess.READ);
+
+    private static final ToolSpec READ_SPEC = new ToolSpec(
+            "workspace_read",
+            "Read a file from the user's workspace with optional line range and ETag.",
+            new JsonObject("""
+                    {
+                      "type": "object",
+                      "properties": {
+                        "path": {"type": "string", "description": "Normalized workspace file path."},
+                        "start_line": {"type": "integer", "description": "1-based start line (inclusive)."},
+                        "end_line": {"type": "integer", "description": "1-based end line (inclusive)."}
+                      },
+                      "required": ["path"]
+                    }
+                    """),
+            ToolRisk.SAFE,
+            ProgramAccess.READ);
+
+    private static final ToolSpec WRITE_SPEC = new ToolSpec(
+            "workspace_write",
+            "Create or overwrite a text file in the user's workspace (automatically creates parent directories and refreshes the UI file tree).",
+            new JsonObject("""
+                    {
+                      "type": "object",
+                      "properties": {
+                        "path": {"type": "string", "description": "Workspace file path (e.g. weekly-plan.md)."},
+                        "content": {"type": "string", "description": "Full UTF-8 file content."},
+                        "expected_etag": {"type": "string", "description": "Optional optimistic concurrency ETag."}
+                      },
+                      "required": ["path", "content"]
+                    }
+                    """),
+            ToolRisk.SAFE,
+            ProgramAccess.WRITE);
+
+    private static final ToolSpec EDIT_SPEC = new ToolSpec(
+            "workspace_edit",
+            "Replace exact text inside an existing workspace file safely using ETag optimistic locking.",
+            new JsonObject("""
+                    {
+                      "type": "object",
+                      "properties": {
+                        "path": {"type": "string"},
+                        "old_text": {"type": "string"},
+                        "new_text": {"type": "string"},
+                        "replace_all": {"type": "boolean"}
+                      },
+                      "required": ["path", "old_text", "new_text"]
+                    }
+                    """),
+            ToolRisk.SAFE,
+            ProgramAccess.WRITE);
+
+    private static final ToolSpec DELETE_SPEC = new ToolSpec(
+            "workspace_delete",
+            "Delete a file or directory from the user's workspace.",
+            new JsonObject("""
+                    {
+                      "type": "object",
+                      "properties": {
+                        "path": {"type": "string"},
+                        "recursive": {"type": "boolean"}
+                      },
+                      "required": ["path"]
+                    }
+                    """),
+            ToolRisk.SAFE,
+            ProgramAccess.WRITE);
+
+    private static final ToolSpec GREP_SPEC = new ToolSpec(
+            "workspace_grep",
+            "Search text files in the user's workspace by keyword or regular expression.",
+            new JsonObject("""
+                    {
+                      "type": "object",
+                      "properties": {
+                        "pattern": {"type": "string"},
+                        "path": {"type": "string", "description": "Optional directory prefix to scope search."},
+                        "max_matches": {"type": "integer"}
+                      },
+                      "required": ["pattern"]
+                    }
+                    """),
+            ToolRisk.SAFE,
+            ProgramAccess.READ);
+
     private WorkspaceTools() {
+    }
+
+    public static List<ToolSpec> allSpecs() {
+        return List.of(LIST_SPEC, READ_SPEC, WRITE_SPEC, EDIT_SPEC, DELETE_SPEC, GREP_SPEC);
     }
 
     public static void registerAll(ToolRegistry registry, WorkspaceFileSystem fs, ObjectMapper mapper) {
@@ -45,24 +149,10 @@ public final class WorkspaceTools {
     }
 
     private static ToolHandler listTool(WorkspaceFileSystem fs, ObjectMapper om) {
-        ToolSpec spec = new ToolSpec(
-                "workspace_list",
-                "List files and directories in the user's persistent workspace tree.",
-                new JsonObject("""
-                        {
-                          "type": "object",
-                          "properties": {
-                            "path": {"type": "string", "description": "Relative directory path (empty for root)."},
-                            "depth": {"type": "integer", "description": "Tree expansion depth (1-8, default 2)."}
-                          }
-                        }
-                        """),
-                ToolRisk.SAFE,
-                ProgramAccess.READ);
         return new ToolHandler() {
             @Override
             public ToolSpec spec() {
-                return spec;
+                return LIST_SPEC;
             }
 
             @Override
@@ -77,26 +167,10 @@ public final class WorkspaceTools {
     }
 
     private static ToolHandler readTool(WorkspaceFileSystem fs, ObjectMapper om) {
-        ToolSpec spec = new ToolSpec(
-                "workspace_read",
-                "Read a file from the user's workspace with optional line range and ETag.",
-                new JsonObject("""
-                        {
-                          "type": "object",
-                          "properties": {
-                            "path": {"type": "string", "description": "Normalized workspace file path."},
-                            "start_line": {"type": "integer", "description": "1-based start line (inclusive)."},
-                            "end_line": {"type": "integer", "description": "1-based end line (inclusive)."}
-                          },
-                          "required": ["path"]
-                        }
-                        """),
-                ToolRisk.SAFE,
-                ProgramAccess.READ);
         return new ToolHandler() {
             @Override
             public ToolSpec spec() {
-                return spec;
+                return READ_SPEC;
             }
 
             @Override
@@ -133,26 +207,10 @@ public final class WorkspaceTools {
     }
 
     private static ToolHandler writeTool(WorkspaceFileSystem fs, ObjectMapper om) {
-        ToolSpec spec = new ToolSpec(
-                "workspace_write",
-                "Create or overwrite a text file in the user's workspace (automatically creates parent directories and refreshes the UI file tree).",
-                new JsonObject("""
-                        {
-                          "type": "object",
-                          "properties": {
-                            "path": {"type": "string", "description": "Workspace file path (e.g. weekly-plan.md)."},
-                            "content": {"type": "string", "description": "Full UTF-8 file content."},
-                            "expected_etag": {"type": "string", "description": "Optional optimistic concurrency ETag."}
-                          },
-                          "required": ["path", "content"]
-                        }
-                        """),
-                ToolRisk.SAFE,
-                ProgramAccess.WRITE);
         return new ToolHandler() {
             @Override
             public ToolSpec spec() {
-                return spec;
+                return WRITE_SPEC;
             }
 
             @Override
@@ -173,27 +231,10 @@ public final class WorkspaceTools {
     }
 
     private static ToolHandler editTool(WorkspaceFileSystem fs, ObjectMapper om) {
-        ToolSpec spec = new ToolSpec(
-                "workspace_edit",
-                "Replace exact text inside an existing workspace file safely using ETag optimistic locking.",
-                new JsonObject("""
-                        {
-                          "type": "object",
-                          "properties": {
-                            "path": {"type": "string"},
-                            "old_text": {"type": "string"},
-                            "new_text": {"type": "string"},
-                            "replace_all": {"type": "boolean"}
-                          },
-                          "required": ["path", "old_text", "new_text"]
-                        }
-                        """),
-                ToolRisk.SAFE,
-                ProgramAccess.WRITE);
         return new ToolHandler() {
             @Override
             public ToolSpec spec() {
-                return spec;
+                return EDIT_SPEC;
             }
 
             @Override
@@ -228,25 +269,10 @@ public final class WorkspaceTools {
     }
 
     private static ToolHandler deleteTool(WorkspaceFileSystem fs, ObjectMapper om) {
-        ToolSpec spec = new ToolSpec(
-                "workspace_delete",
-                "Delete a file or directory from the user's workspace.",
-                new JsonObject("""
-                        {
-                          "type": "object",
-                          "properties": {
-                            "path": {"type": "string"},
-                            "recursive": {"type": "boolean"}
-                          },
-                          "required": ["path"]
-                        }
-                        """),
-                ToolRisk.SAFE,
-                ProgramAccess.WRITE);
         return new ToolHandler() {
             @Override
             public ToolSpec spec() {
-                return spec;
+                return DELETE_SPEC;
             }
 
             @Override
@@ -261,26 +287,10 @@ public final class WorkspaceTools {
     }
 
     private static ToolHandler grepTool(WorkspaceFileSystem fs, ObjectMapper om) {
-        ToolSpec spec = new ToolSpec(
-                "workspace_grep",
-                "Search text files in the user's workspace by keyword or regular expression.",
-                new JsonObject("""
-                        {
-                          "type": "object",
-                          "properties": {
-                            "pattern": {"type": "string"},
-                            "path": {"type": "string", "description": "Optional directory prefix to scope search."},
-                            "max_matches": {"type": "integer"}
-                          },
-                          "required": ["pattern"]
-                        }
-                        """),
-                ToolRisk.SAFE,
-                ProgramAccess.READ);
         return new ToolHandler() {
             @Override
             public ToolSpec spec() {
-                return spec;
+                return GREP_SPEC;
             }
 
             @Override

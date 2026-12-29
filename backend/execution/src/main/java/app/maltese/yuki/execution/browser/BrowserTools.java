@@ -33,6 +33,17 @@ public final class BrowserTools {
     private BrowserTools() {
     }
 
+    public static List<ToolSpec> allSpecs() {
+        return List.of(
+                BrowserOpenTool.SPEC,
+                BrowserNavigateTool.SPEC,
+                BrowserSnapshotTool.SPEC,
+                BrowserActTool.SPEC,
+                BrowserEvalTool.SPEC,
+                SandboxShellTool.SPEC,
+                SandboxSyncTool.SPEC);
+    }
+
     public static List<ToolHandler> createAll(
             BrowserProvider browserProvider,
             WorkspaceFileSystem workspaceFileSystem,

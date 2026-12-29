@@ -28,7 +28,7 @@ public final class RunCodeTool implements ToolHandler {
 
     public static final String TOOL_NAME = "run_code";
 
-    private static final ToolSpec SPEC = new ToolSpec(
+    public static final ToolSpec SPEC = new ToolSpec(
             TOOL_NAME,
             "Execute a sandboxed JavaScript program inside an isolated Deno/V8 runtime that orchestrates "
                     + "multiple allowed tools via `await tools.<name>(args)`, `await callTool(name, args)`, "

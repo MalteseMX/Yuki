@@ -67,6 +67,19 @@ public final class MemoryTools {
     private MemoryTools() {
     }
 
+    public static List<ToolSpec> allSpecs() {
+        return List.of(
+                CoreMemoryUpsertTool.SPEC,
+                CoreMemoryDeleteTool.SPEC,
+                MemoryGraphSearchTool.SPEC,
+                MemoryGraphUpsertTool.SPEC,
+                MemoryGraphInvalidateTool.SPEC,
+                MemoryRecordEpisodeTool.SPEC,
+                ContextHistoryFetchTool.SPEC,
+                ContextItemReadTool.SPEC,
+                ContextGrepTool.SPEC);
+    }
+
     /**
      * Registers L1 Core Memory + Memory V2 Graph & Progressive Context Recall tools.
      */

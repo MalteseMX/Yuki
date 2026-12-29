@@ -38,7 +38,7 @@ public final class SpawnSubagentTool implements ToolHandler {
             "memory_record_episode",
             TOOL_NAME);
 
-    private static final ToolSpec SPEC = new ToolSpec(
+    public static final ToolSpec SPEC = new ToolSpec(
             TOOL_NAME,
             "Delegate one or more focused subtasks to temporary depth=1 sub-agents running in parallel "
                     + "or sequentially. Sub-agents cannot message the user or mutate long-term memory.",

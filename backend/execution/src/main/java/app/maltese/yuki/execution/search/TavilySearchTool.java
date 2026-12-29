@@ -56,7 +56,7 @@ public final class TavilySearchTool implements ToolHandler {
     private record CachedSearch(String payloadJson, Instant expiresAt) {
     }
 
-    private static final ToolSpec SPEC = new ToolSpec(
+    public static final ToolSpec SPEC = new ToolSpec(
             TOOL_NAME,
             "Search the live web using Tavily for up-to-date facts, documentation, and news.",
             new JsonObject("""

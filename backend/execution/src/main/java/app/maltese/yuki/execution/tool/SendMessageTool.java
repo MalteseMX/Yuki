@@ -39,7 +39,7 @@ public final class SendMessageTool implements ToolHandler {
 
     public static final String TOOL_NAME = "send_message";
 
-    private static final ToolSpec SPEC = new ToolSpec(
+    public static final ToolSpec SPEC = new ToolSpec(
             TOOL_NAME,
             "Send a message bubble directly to the user in the current assistant chat.",
             new JsonObject("""
