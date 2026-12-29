@@ -1,8 +1,6 @@
-package app.maltese.yuki.api.workspace;
+package app.maltese.yuki.api.browser;
 
 import app.maltese.yuki.api.auth.AuthPrincipal;
-import app.maltese.yuki.api.browser.BrowserControlService;
-import app.maltese.yuki.api.browser.BrowserController;
 import app.maltese.yuki.api.error.ApiException;
 import app.maltese.yuki.api.error.ErrorCode;
 import app.maltese.yuki.domain.assistant.Assistant;
@@ -11,10 +9,6 @@ import app.maltese.yuki.domain.browser.BrowserProvider;
 import app.maltese.yuki.domain.browser.BrowserSandbox;
 import app.maltese.yuki.domain.browser.BrowserStatus;
 import app.maltese.yuki.domain.browser.ViewerProtocol;
-import app.maltese.yuki.domain.workspace.WorkspaceFileSystem;
-import app.maltese.yuki.domain.workspace.WorkspaceNode;
-import app.maltese.yuki.domain.workspace.WorkspaceNodeType;
-import app.maltese.yuki.domain.workspace.WorkspaceOperationException;
 import app.maltese.yuki.execution.browser.DisabledBrowserProvider;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
@@ -25,65 +19,36 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-class WorkspaceAndBrowserControllerTest {
+class BrowserControllerTest {
 
     @Test
-    void workspaceControllerTranslatesEtagConflictAndBrowserReturns501() {
+    void returnsBrowserDisabledWhenProviderIsDisabled() {
         UUID userId = UUID.randomUUID();
         UUID assistantId = UUID.randomUUID();
         AuthPrincipal principal = new AuthPrincipal(userId, UUID.randomUUID(), "u@yuki.dev", false, "user");
 
-        WorkspaceFileSystem fs = mock(WorkspaceFileSystem.class);
-        WorkspaceController ws = new WorkspaceController(fs);
-
-        WorkspaceNode node = new WorkspaceNode(
-                UUID.randomUUID(), userId, assistantId, "weekly-plan.md", "", "weekly-plan.md",
-                WorkspaceNodeType.FILE, "text/markdown", 12, "etag-2", 2, "k", "# Plan", Instant.now(), Instant.now());
-        when(fs.writeTextFile(eq(userId), eq(assistantId), eq("weekly-plan.md"), eq("# Plan"), eq("etag-1")))
-                .thenReturn(node);
-
-        WorkspaceNode saved = ws.writeFile(principal, "\"etag-1\"", assistantId,
-                new WorkspaceController.WriteFileRequest("weekly-plan.md", "# Plan"));
-        assertThat(saved.etag()).isEqualTo("etag-2");
-        assertThat(saved.assistantId()).isEqualTo(assistantId);
-
-        when(fs.writeTextFile(eq(userId), eq(assistantId), eq("weekly-plan.md"), eq("stale"), eq("bad-etag")))
-                .thenThrow(WorkspaceOperationException.conflict("etag mismatch"));
-        assertThatThrownBy(() -> ws.writeFile(principal, "bad-etag", assistantId,
-                new WorkspaceController.WriteFileRequest("weekly-plan.md", "stale")))
-                .isInstanceOf(ApiException.class)
-                .extracting(e -> ((ApiException) e).code())
-                .isEqualTo(ErrorCode.CONFLICT);
-
-        when(fs.delete(eq(userId), eq(assistantId), eq("missing.md"), eq(false)))
-                .thenThrow(WorkspaceOperationException.notFound("path not found: missing.md"));
-        assertThatThrownBy(() -> ws.deleteNode(principal, assistantId, "missing.md", false))
-                .isInstanceOf(ApiException.class)
-                .extracting(e -> ((ApiException) e).code())
-                .isEqualTo(ErrorCode.NOT_FOUND);
-
-        BrowserController browser = new BrowserController(
+        BrowserController controller = new BrowserController(
                 new BrowserControlService(null, new DisabledBrowserProvider()));
-        assertThatThrownBy(() -> browser.getBrowser(principal, assistantId))
+
+        assertThatThrownBy(() -> controller.getBrowser(principal, assistantId))
                 .isInstanceOf(ApiException.class)
-                .extracting(e -> ((ApiException) e).code())
+                .extracting(ex -> ((ApiException) ex).code())
                 .isEqualTo(ErrorCode.BROWSER_DISABLED);
-        assertThatThrownBy(() -> browser.startBrowser(principal, assistantId))
+        assertThatThrownBy(() -> controller.startBrowser(principal, assistantId))
                 .isInstanceOf(ApiException.class)
-                .extracting(e -> ((ApiException) e).code())
+                .extracting(ex -> ((ApiException) ex).code())
                 .isEqualTo(ErrorCode.BROWSER_DISABLED);
-        assertThatThrownBy(() -> browser.pauseBrowser(principal, assistantId))
+        assertThatThrownBy(() -> controller.pauseBrowser(principal, assistantId))
                 .isInstanceOf(ApiException.class)
-                .extracting(e -> ((ApiException) e).code())
+                .extracting(ex -> ((ApiException) ex).code())
                 .isEqualTo(ErrorCode.BROWSER_DISABLED);
     }
 
     @Test
-    void enabledBrowserControllerReturnsAppContractAndNeverLeaksSecrets() throws Exception {
+    void returnsViewerContractWithoutLeakingEncryptedSandboxSecrets() throws Exception {
         AssistantRepository assistants = mock(AssistantRepository.class);
         BrowserProvider provider = mock(BrowserProvider.class);
 
@@ -125,10 +90,10 @@ class WorkspaceAndBrowserControllerTest {
         assertThat(started.viewer().vncPassword()).isEqualTo("AbCd1234");
         assertThat(started.viewer().runtimeRemainingSec()).isEqualTo(900L);
 
-        String json = new ObjectMapper().writeValueAsString(started);
-        assertThat(json).doesNotContain("SECRET_DEK_CIPHER");
-        assertThat(json).doesNotContain("SECRET_ENVD_CIPHER");
-        assertThat(json).doesNotContain("SECRET_TRAFFIC_CIPHER");
+        String serialized = new ObjectMapper().writeValueAsString(started);
+        assertThat(serialized).doesNotContain("SECRET_DEK_CIPHER");
+        assertThat(serialized).doesNotContain("SECRET_ENVD_CIPHER");
+        assertThat(serialized).doesNotContain("SECRET_TRAFFIC_CIPHER");
 
         BrowserControlService.BrowserSandboxView pausedView = controller.pauseBrowser(principal, assistantId);
         assertThat(pausedView.status()).isEqualTo("paused");
