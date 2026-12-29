@@ -510,47 +510,15 @@ public final class AuthService {
     }
 
     public TotpSetupView setupAdminTotp(UUID adminId) {
-        AdminAccount admin = admins.findById(adminId)
-                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "admin account not found"));
-        if (admin.totpEnabled()) {
-            throw new ApiException(ErrorCode.CONFLICT, "totp is already enabled");
-        }
-        String secret = TotpCodec.generateSecretBase32();
-        admins.savePendingTotpSecret(adminId, encryptSecret(secret));
-        return new TotpSetupView(secret, TotpCodec.buildOtpAuthUri("Yuki Admin", admin.email(), secret));
+        return totpManager().setup(adminId);
     }
 
     public List<String> enableAdminTotp(UUID adminId, String code) {
-        AdminAccount admin = admins.findById(adminId)
-                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "admin account not found"));
-        if (admin.totpPendingSecretEnc() == null || admin.totpPendingSecretEnc().isBlank()) {
-            throw new ApiException(ErrorCode.VALIDATION_ERROR, "totp setup has not been initiated");
-        }
-        String secret = decryptSecret(admin.totpPendingSecretEnc());
-        if (!TotpCodec.verifyCode(secret, code, clock.instant())) {
-            throw new ApiException(ErrorCode.VALIDATION_ERROR, "invalid 6-digit verification code");
-        }
-        List<String> recoveryCodes = TotpCodec.generateRecoveryCodes(8);
-        List<String> hashes = recoveryCodes.stream()
-                .map(c -> jwtService.sha256Hex(TotpCodec.normalizeRecoveryCode(c)))
-                .toList();
-        admins.enableTotp(adminId, encryptSecret(secret), hashes);
-        return recoveryCodes;
+        return totpManager().enable(adminId, code);
     }
 
     public void disableAdminTotp(UUID adminId, String password, String code) {
-        AdminAccount admin = admins.findById(adminId)
-                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "admin account not found"));
-        if (!admin.totpEnabled()) {
-            throw new ApiException(ErrorCode.VALIDATION_ERROR, "totp is not enabled");
-        }
-        if (password == null || !passwordHasher.verify(password, admin.passwordHash())) {
-            throw new ApiException(ErrorCode.UNAUTHORIZED, "invalid password");
-        }
-        if (!verifyAdminTotpOrRecovery(admin, code)) {
-            throw new ApiException(ErrorCode.UNAUTHORIZED, "invalid verification code");
-        }
-        admins.disableTotp(adminId);
+        totpManager().disable(adminId, password, code);
     }
 
     public List<AdminSessionView> listAdminSessions(UUID adminId, UUID currentSessionId) {
@@ -630,39 +598,11 @@ public final class AuthService {
     }
 
     private boolean verifyAdminTotpOrRecovery(AdminAccount admin, String rawCode) {
-        if (rawCode == null || rawCode.isBlank()) {
-            return false;
-        }
-        if (admin.totpSecretEnc() != null && !admin.totpSecretEnc().isBlank()) {
-            String secret = decryptSecret(admin.totpSecretEnc());
-            if (TotpCodec.verifyCode(secret, rawCode, clock.instant())) {
-                return true;
-            }
-        }
-        String normalizedRecovery = TotpCodec.normalizeRecoveryCode(rawCode);
-        if (normalizedRecovery.length() == 8) {
-            return admins.consumeRecoveryCode(admin.id(), jwtService.sha256Hex(normalizedRecovery));
-        }
-        return false;
+        return totpManager().verifyTotpOrRecovery(admin, rawCode);
     }
 
-    private String encryptSecret(String raw) {
-        if (cipher == null) {
-            return raw;
-        }
-        EncryptedSecret enc = cipher.encrypt(raw);
-        return enc.keyVersion() + ":" + enc.ciphertext();
-    }
-
-    private String decryptSecret(String stored) {
-        if (stored == null || stored.isBlank() || cipher == null) {
-            return stored;
-        }
-        int sep = stored.indexOf(':');
-        if (sep > 0) {
-            return cipher.decrypt(new EncryptedSecret(stored.substring(sep + 1), stored.substring(0, sep)));
-        }
-        return cipher.decrypt(new EncryptedSecret(stored, "v1"));
+    private AdminTotpManager totpManager() {
+        return new AdminTotpManager(admins, passwordHasher, jwtService, cipher, clock);
     }
 
     private static AdminRole parseAdminRole(String raw) {
