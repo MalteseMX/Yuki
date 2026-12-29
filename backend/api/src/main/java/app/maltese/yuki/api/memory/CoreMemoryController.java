@@ -1,7 +1,8 @@
 package app.maltese.yuki.api.memory;
 
+import app.maltese.yuki.api.auth.AccessLevel;
 import app.maltese.yuki.api.auth.AuthPrincipal;
-import app.maltese.yuki.api.auth.AuthService;
+import app.maltese.yuki.api.auth.RequireAuth;
 import app.maltese.yuki.api.error.ApiException;
 import app.maltese.yuki.api.error.ErrorCode;
 import app.maltese.yuki.domain.assistant.AssistantRepository;
@@ -14,7 +15,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -25,17 +25,15 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/assistants/{assistantId}/core-memory")
+@RequireAuth(AccessLevel.USER)
 public final class CoreMemoryController {
 
-    private final AuthService authService;
     private final AssistantRepository assistants;
     private final CoreMemoryRepository coreMemory;
 
     public CoreMemoryController(
-            AuthService authService,
             AssistantRepository assistants,
             CoreMemoryRepository coreMemory) {
-        this.authService = authService;
         this.assistants = assistants;
         this.coreMemory = coreMemory;
     }
@@ -80,10 +78,7 @@ public final class CoreMemoryController {
     }
 
     @GetMapping
-    public CoreMemoryTreeView getCoreMemory(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
-            @PathVariable UUID assistantId) {
-        AuthPrincipal principal = authService.authenticateBearer(authHeader);
+    public CoreMemoryTreeView getCoreMemory(AuthPrincipal principal, @PathVariable UUID assistantId) {
         assistants.findById(principal.subjectId(), assistantId)
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "assistant not found"));
         return CoreMemoryTreeView.from(coreMemory.loadTree(principal.subjectId(), assistantId));
@@ -92,10 +87,9 @@ public final class CoreMemoryController {
     @DeleteMapping("/entries/{entryId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteEntry(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            AuthPrincipal principal,
             @PathVariable UUID assistantId,
             @PathVariable UUID entryId) {
-        AuthPrincipal principal = authService.authenticateBearer(authHeader);
         assistants.findById(principal.subjectId(), assistantId)
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "assistant not found"));
         coreMemory.deleteEntryById(principal.subjectId(), assistantId, entryId, CoreMemoryAuthor.USER)

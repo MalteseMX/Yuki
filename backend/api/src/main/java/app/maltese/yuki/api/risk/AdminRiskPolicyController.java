@@ -1,14 +1,14 @@
 package app.maltese.yuki.api.risk;
 
+import app.maltese.yuki.api.auth.AccessLevel;
 import app.maltese.yuki.api.auth.AuthPrincipal;
-import app.maltese.yuki.api.auth.AuthService;
+import app.maltese.yuki.api.auth.RequireAuth;
 import app.maltese.yuki.domain.admin.AdminConsoleRepository;
 import app.maltese.yuki.domain.telemetry.AuditLogQuery;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -21,17 +21,15 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/admin")
+@RequireAuth(AccessLevel.ADMIN_READ)
 public final class AdminRiskPolicyController {
 
-    private final AuthService authService;
     private final RiskPolicyService riskPolicyService;
     private final AdminConsoleRepository adminConsoleRepository;
 
     public AdminRiskPolicyController(
-            AuthService authService,
             RiskPolicyService riskPolicyService,
             ObjectProvider<AdminConsoleRepository> adminConsoleRepositoryProvider) {
-        this.authService = authService;
         this.riskPolicyService = riskPolicyService;
         this.adminConsoleRepository = adminConsoleRepositoryProvider == null
                 ? null
@@ -42,17 +40,13 @@ public final class AdminRiskPolicyController {
     }
 
     @GetMapping("/risk/policy")
-    public RiskPolicyService.RiskPolicyView getActivePolicy(
-            @RequestHeader(value = "Authorization", required = false) String authHeader) {
-        authService.requireAdmin(authHeader);
+    public RiskPolicyService.RiskPolicyView getActivePolicy() {
         return riskPolicyService.getActivePolicy();
     }
 
     @GetMapping("/risk/policy/history")
     public Map<String, List<RiskPolicyService.RiskPolicyView>> listPolicyHistory(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
             @RequestParam(value = "limit", defaultValue = "20") int limit) {
-        authService.requireAdmin(authHeader);
         if (adminConsoleRepository == null) {
             return Map.of("items", List.of(riskPolicyService.getActivePolicy()));
         }
@@ -62,17 +56,16 @@ public final class AdminRiskPolicyController {
     }
 
     @PutMapping("/risk/policy")
+    @RequireAuth(AccessLevel.ADMIN_WRITE)
     public RiskPolicyService.RiskPolicyView publishPolicy(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            AuthPrincipal admin,
             @RequestBody PublishPolicyRequest body) {
-        AuthPrincipal admin = authService.requireAdmin(authHeader);
         return riskPolicyService.publishPolicy(
                 admin.subjectId(), body == null ? null : body.spec(), body == null ? "" : body.note());
     }
 
     @GetMapping("/audit/logs")
     public Map<String, List<RiskPolicyService.AuditEventView>> listAuditLogs(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
             @RequestParam(value = "userId", required = false) UUID userId,
             @RequestParam(value = "category", required = false) String category,
             @RequestParam(value = "action", required = false) String action,
@@ -83,7 +76,6 @@ public final class AdminRiskPolicyController {
             @RequestParam(value = "to", required = false) Instant to,
             @RequestParam(value = "limit", defaultValue = "50") int limit,
             @RequestParam(value = "offset", defaultValue = "0") int offset) {
-        authService.requireAdmin(authHeader);
         AuditLogQuery query = new AuditLogQuery(
                 userId, category, action, severity, outcome, keyword, from, to, limit, offset);
         return Map.of("items", riskPolicyService.searchAuditLogs(query));

@@ -739,6 +739,14 @@ public final class AuthService {
         return principal;
     }
 
+    public AuthPrincipal requireAdminWrite(String authorizationHeader) {
+        AuthPrincipal principal = requireAdmin(authorizationHeader);
+        if (AdminRole.AUDITOR.wireValue().equals(principal.role())) {
+            throw new ApiException(ErrorCode.FORBIDDEN, "auditor role is read-only");
+        }
+        return principal;
+    }
+
     public AuthPrincipal requireSuperAdmin(String authorizationHeader) {
         AuthPrincipal principal = requireAdmin(authorizationHeader);
         if (!AdminRole.SUPER_ADMIN.wireValue().equals(principal.role())) {

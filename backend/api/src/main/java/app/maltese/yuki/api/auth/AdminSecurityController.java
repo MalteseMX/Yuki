@@ -11,7 +11,6 @@ import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -23,6 +22,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/admin")
+@RequireAuth(AccessLevel.ADMIN_READ)
 public final class AdminSecurityController {
 
     private final AuthService authService;
@@ -62,87 +62,71 @@ public final class AdminSecurityController {
     }
 
     @GetMapping("/me")
-    public Map<String, AuthService.AdminAccountView> me(
-            @RequestHeader(value = "Authorization", required = false) String authHeader) {
-        AuthPrincipal admin = authService.requireAdmin(authHeader);
+    public Map<String, AuthService.AdminAccountView> me(AuthPrincipal admin) {
         return Map.of("admin", authService.getAdminProfile(admin.subjectId()));
     }
 
     @PostMapping("/me/password")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void changePassword(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            AuthPrincipal admin,
             @Valid @RequestBody ChangeAdminPasswordRequest body) {
-        AuthPrincipal admin = authService.requireAdmin(authHeader);
         authService.changeAdminPassword(
                 admin.subjectId(), admin.sessionId(), body.currentPassword(), body.newPassword());
     }
 
     @PostMapping("/me/totp/setup")
-    public AuthService.TotpSetupView setupTotp(
-            @RequestHeader(value = "Authorization", required = false) String authHeader) {
-        AuthPrincipal admin = authService.requireAdmin(authHeader);
+    public AuthService.TotpSetupView setupTotp(AuthPrincipal admin) {
         return authService.setupAdminTotp(admin.subjectId());
     }
 
     @PostMapping("/me/totp/enable")
     public Map<String, List<String>> enableTotp(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            AuthPrincipal admin,
             @Valid @RequestBody VerifyTotpCodeRequest body) {
-        AuthPrincipal admin = authService.requireAdmin(authHeader);
         return Map.of("recoveryCodes", authService.enableAdminTotp(admin.subjectId(), body.code()));
     }
 
     @PostMapping("/me/totp/disable")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void disableTotp(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            AuthPrincipal admin,
             @Valid @RequestBody DisableTotpRequest body) {
-        AuthPrincipal admin = authService.requireAdmin(authHeader);
         authService.disableAdminTotp(admin.subjectId(), body.password(), body.code());
     }
 
     @GetMapping("/me/sessions")
-    public Map<String, List<AuthService.AdminSessionView>> listMySessions(
-            @RequestHeader(value = "Authorization", required = false) String authHeader) {
-        AuthPrincipal admin = authService.requireAdmin(authHeader);
+    public Map<String, List<AuthService.AdminSessionView>> listMySessions(AuthPrincipal admin) {
         return Map.of("items", authService.listAdminSessions(admin.subjectId(), admin.sessionId()));
     }
 
     @DeleteMapping("/me/sessions/{sessionId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void revokeMySession(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
-            @PathVariable UUID sessionId) {
-        AuthPrincipal admin = authService.requireAdmin(authHeader);
+    public void revokeMySession(AuthPrincipal admin, @PathVariable UUID sessionId) {
         authService.revokeAdminSession(admin.subjectId(), sessionId);
     }
 
     @GetMapping("/admins")
     public Map<String, List<AuthService.AdminAccountView>> listAdmins(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
             @RequestParam(value = "q", required = false) String q,
             @RequestParam(value = "limit", defaultValue = "50") int limit,
             @RequestParam(value = "offset", defaultValue = "0") int offset) {
-        authService.requireAdmin(authHeader);
         return Map.of("items", authService.listAdmins(q, limit, offset));
     }
 
     @PostMapping("/admins")
     @ResponseStatus(HttpStatus.CREATED)
-    public AuthService.AdminAccountView createAdmin(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
-            @Valid @RequestBody CreateAdminRequest body) {
-        authService.requireSuperAdmin(authHeader);
+    @RequireAuth(AccessLevel.SUPER_ADMIN)
+    public AuthService.AdminAccountView createAdmin(@Valid @RequestBody CreateAdminRequest body) {
         return authService.createAdminAccount(body.email(), body.password(), body.displayName(), body.role());
     }
 
     @PatchMapping("/admins/{adminId}")
+    @RequireAuth(AccessLevel.SUPER_ADMIN)
     public AuthService.AdminAccountView updateAdmin(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            AuthPrincipal actor,
             @PathVariable UUID adminId,
             @RequestBody UpdateAdminRequest body) {
-        AuthPrincipal actor = authService.requireSuperAdmin(authHeader);
         return authService.updateAdminAccount(
                 actor.subjectId(),
                 adminId,

@@ -1,8 +1,9 @@
 package app.maltese.yuki.api.billing;
 
 import app.maltese.yuki.agent.billing.CreditService;
+import app.maltese.yuki.api.auth.AccessLevel;
 import app.maltese.yuki.api.auth.AuthPrincipal;
-import app.maltese.yuki.api.auth.AuthService;
+import app.maltese.yuki.api.auth.RequireAuth;
 import app.maltese.yuki.domain.billing.CreditAccount;
 import app.maltese.yuki.domain.billing.CreditLedgerEntry;
 import app.maltese.yuki.domain.billing.CreditLedgerKind;
@@ -15,7 +16,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -37,17 +37,14 @@ import java.util.UUID;
 @RequestMapping("/api/v1")
 public final class CreditController {
 
-    private final AuthService authService;
     private final CreditService creditService;
     private final CreditRepository creditRepository;
     private final ObjectMapper mapper;
 
     public CreditController(
-            AuthService authService,
             CreditService creditService,
             CreditRepository creditRepository,
             ObjectMapper mapper) {
-        this.authService = authService;
         this.creditService = creditService;
         this.creditRepository = creditRepository;
         this.mapper = mapper == null ? new ObjectMapper() : mapper;
@@ -156,20 +153,19 @@ public final class CreditController {
     }
 
     @GetMapping("/credits/account")
-    public CreditAccountView getMyAccount(
-            @RequestHeader(value = "Authorization", required = false) String authHeader) {
-        AuthPrincipal principal = authService.authenticateBearer(authHeader);
+    @RequireAuth(AccessLevel.USER)
+    public CreditAccountView getMyAccount(AuthPrincipal principal) {
         CreditAccount account = creditService.getOrCreateAccount(principal.subjectId());
         return CreditAccountView.from(account);
     }
 
     @GetMapping("/credits/ledger")
+    @RequireAuth(AccessLevel.USER)
     public Map<String, List<CreditLedgerEntryView>> listLedger(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            AuthPrincipal principal,
             @RequestParam(value = "category", required = false) String category,
             @RequestParam(value = "beforeId", required = false) Long beforeId,
             @RequestParam(value = "limit", defaultValue = "30") int limit) {
-        AuthPrincipal principal = authService.authenticateBearer(authHeader);
         CreditSourceType sourceFilter = parseSourceFilter(category);
         int boundedLimit = Math.max(1, Math.min(200, limit));
         List<CreditLedgerEntryView> items = creditRepository
@@ -181,11 +177,11 @@ public final class CreditController {
     }
 
     @GetMapping("/credits/summary")
+    @RequireAuth(AccessLevel.USER)
     public CreditMonthlySummaryView getSummary(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            AuthPrincipal principal,
             @RequestParam(value = "month", required = false) String monthRaw,
             @RequestParam(value = "tzOffset", defaultValue = "0") int tzOffsetMinutes) {
-        AuthPrincipal principal = authService.authenticateBearer(authHeader);
         ZoneOffset offset = ZoneOffset.ofTotalSeconds(Math.max(-14 * 3600, Math.min(14 * 3600, tzOffsetMinutes * 60)));
         YearMonth ym = (monthRaw == null || monthRaw.isBlank())
                 ? YearMonth.now(offset)
@@ -269,11 +265,11 @@ public final class CreditController {
     }
 
     @PostMapping("/admin/credits/{userId}/adjust")
+    @RequireAuth(AccessLevel.ADMIN_WRITE)
     public CreditAccountView adminAdjust(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            AuthPrincipal admin,
             @PathVariable UUID userId,
             @Valid @RequestBody AdjustCreditRequest body) {
-        AuthPrincipal admin = authService.requireAdmin(authHeader);
         String reason = (body.reason() == null || body.reason().isBlank())
                 ? "admin adjustment by " + admin.subjectId()
                 : body.reason().trim();

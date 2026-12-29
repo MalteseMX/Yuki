@@ -13,7 +13,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -103,6 +102,7 @@ public final class AuthController {
             new InterestTopic("finance", "Personal Finance", "Budgets, tracking, and market briefs", "chart"));
 
     @PostMapping("/auth/register")
+    @RequireAuth(AccessLevel.PUBLIC)
     public AuthService.AuthTokensView register(@Valid @RequestBody RegisterRequest body) {
         return authService.register(
                 body.email(),
@@ -116,6 +116,7 @@ public final class AuthController {
     }
 
     @PostMapping("/auth/login")
+    @RequireAuth(AccessLevel.PUBLIC)
     public AuthService.AuthTokensView login(@Valid @RequestBody LoginRequest body) {
         return authService.login(
                 body.effectiveIdentifier(),
@@ -126,31 +127,32 @@ public final class AuthController {
     }
 
     @PostMapping("/auth/refresh")
+    @RequireAuth(AccessLevel.PUBLIC)
     public AuthService.AuthTokensView refresh(@Valid @RequestBody RefreshRequest body) {
         return authService.refresh(body.refreshToken(), body.deviceId(), body.deviceName(), body.platform());
     }
 
     @PostMapping("/auth/logout")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void logout(@RequestHeader(value = "Authorization", required = false) String authHeader) {
-        AuthPrincipal principal = authService.authenticateBearer(authHeader);
+    @RequireAuth(AccessLevel.USER)
+    public void logout(AuthPrincipal principal) {
         authService.logout(principal);
     }
 
     @GetMapping("/auth/local-key")
-    public Map<String, String> localKey(@RequestHeader(value = "Authorization", required = false) String authHeader) {
-        AuthPrincipal principal = authService.authenticateBearer(authHeader);
+    @RequireAuth(AccessLevel.USER)
+    public Map<String, String> localKey(AuthPrincipal principal) {
         return Map.of("localDbKey", authService.getLocalDbKey(principal.subjectId()));
     }
 
     @PostMapping("/auth/ws-ticket")
-    public AuthService.WsTicketView wsTicket(
-            @RequestHeader(value = "Authorization", required = false) String authHeader) {
-        AuthPrincipal principal = authService.authenticateBearer(authHeader);
+    @RequireAuth(AccessLevel.USER)
+    public AuthService.WsTicketView wsTicket(AuthPrincipal principal) {
         return authService.issueWsTicket(principal.subjectId());
     }
 
     @GetMapping("/auth/oauth/providers")
+    @RequireAuth(AccessLevel.PUBLIC)
     public Map<String, List<String>> oauthProviders() {
         return Map.of("providers", List.of());
     }
@@ -162,6 +164,7 @@ public final class AuthController {
     }
 
     @PostMapping("/admin/auth/login")
+    @RequireAuth(AccessLevel.PUBLIC)
     public AuthService.AdminLoginResult adminLogin(
             @Valid @RequestBody LoginRequest body,
             HttpServletRequest request) {
@@ -176,6 +179,7 @@ public final class AuthController {
     }
 
     @PostMapping("/admin/auth/mfa")
+    @RequireAuth(AccessLevel.PUBLIC)
     public AuthService.AdminLoginResult adminVerifyMfa(
             @Valid @RequestBody AdminMfaRequest body,
             HttpServletRequest request) {
@@ -185,72 +189,63 @@ public final class AuthController {
     }
 
     @GetMapping("/me")
-    public AuthService.UserView me(@RequestHeader(value = "Authorization", required = false) String authHeader) {
-        AuthPrincipal principal = authService.authenticateBearer(authHeader);
+    @RequireAuth(AccessLevel.USER)
+    public AuthService.UserView me(AuthPrincipal principal) {
         return authService.getUserView(principal.subjectId());
     }
 
     @PatchMapping("/me")
-    public AuthService.UserView updateMe(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
-            @RequestBody UpdateMeRequest body) {
-        AuthPrincipal principal = authService.authenticateBearer(authHeader);
+    @RequireAuth(AccessLevel.USER)
+    public AuthService.UserView updateMe(AuthPrincipal principal, @RequestBody UpdateMeRequest body) {
         return authService.updateMe(principal.subjectId(), body.displayName(), body.avatarAssetId(), body.settings());
     }
 
     @DeleteMapping("/me")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deleteMe(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
-            @Valid @RequestBody DeleteAccountRequest body) {
-        AuthPrincipal principal = authService.authenticateBearer(authHeader);
+    @RequireAuth(AccessLevel.USER)
+    public void deleteMe(AuthPrincipal principal, @Valid @RequestBody DeleteAccountRequest body) {
         authService.deleteAccount(principal.subjectId(), body.password(), body.confirmation());
     }
 
     @PostMapping("/me/password")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void changePassword(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
-            @Valid @RequestBody ChangePasswordRequest body) {
-        AuthPrincipal principal = authService.authenticateBearer(authHeader);
+    @RequireAuth(AccessLevel.USER)
+    public void changePassword(AuthPrincipal principal, @Valid @RequestBody ChangePasswordRequest body) {
         authService.changePassword(principal.subjectId(), body.currentPassword(), body.newPassword());
     }
 
     @GetMapping("/me/sessions")
-    public Map<String, List<AuthService.UserSessionView>> listSessions(
-            @RequestHeader(value = "Authorization", required = false) String authHeader) {
-        AuthPrincipal principal = authService.authenticateBearer(authHeader);
+    @RequireAuth(AccessLevel.USER)
+    public Map<String, List<AuthService.UserSessionView>> listSessions(AuthPrincipal principal) {
         return Map.of("items", authService.listSessions(principal.subjectId(), principal.sessionId()));
     }
 
     @DeleteMapping("/me/sessions/{sessionId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void revokeSession(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
-            @PathVariable UUID sessionId) {
-        AuthPrincipal principal = authService.authenticateBearer(authHeader);
+    @RequireAuth(AccessLevel.USER)
+    public void revokeSession(AuthPrincipal principal, @PathVariable UUID sessionId) {
         authService.revokeSession(principal.subjectId(), sessionId);
     }
 
     @PostMapping("/me/sessions/revoke-others")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void revokeOtherSessions(
-            @RequestHeader(value = "Authorization", required = false) String authHeader) {
-        AuthPrincipal principal = authService.authenticateBearer(authHeader);
+    @RequireAuth(AccessLevel.USER)
+    public void revokeOtherSessions(AuthPrincipal principal) {
         authService.revokeOtherSessions(principal.subjectId(), principal.sessionId());
     }
 
     @PutMapping("/devices/{deviceId}/push-token")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @RequireAuth(AccessLevel.USER)
     public void upsertPushToken(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            AuthPrincipal principal,
             @PathVariable String deviceId,
             @Valid @RequestBody PushTokenRequest body) {
-        AuthPrincipal principal = authService.authenticateBearer(authHeader);
         authService.upsertPushToken(principal.subjectId(), deviceId, body.platform(), body.pushToken());
     }
 
     @GetMapping("/interests")
+    @RequireAuth(AccessLevel.PUBLIC)
     public Map<String, List<InterestTopic>> listInterests() {
         return Map.of("items", DEFAULT_INTERESTS);
     }

@@ -1,7 +1,8 @@
 package app.maltese.yuki.api.assistant;
 
+import app.maltese.yuki.api.auth.AccessLevel;
 import app.maltese.yuki.api.auth.AuthPrincipal;
-import app.maltese.yuki.api.auth.AuthService;
+import app.maltese.yuki.api.auth.RequireAuth;
 import app.maltese.yuki.execution.browser.BrowserConfig;
 import app.maltese.yuki.execution.mcp.HttpMcpClient;
 import app.maltese.yuki.execution.tool.BuiltinToolCatalog;
@@ -17,7 +18,6 @@ import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -31,21 +31,19 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1")
+@RequireAuth(AccessLevel.USER)
 public final class AssistantController {
 
-    private final AuthService authService;
     private final AssistantService assistantService;
     private final boolean browserEnabled;
     private final boolean ptcEnabled;
     private final HttpMcpClient mcpClient;
 
     public AssistantController(
-            AuthService authService,
             AssistantService assistantService,
             ObjectProvider<BrowserConfig> browserConfigProvider,
             @Value("${yuki.ptc.enabled:false}") boolean ptcEnabled,
             ObjectProvider<HttpMcpClient> mcpClientProvider) {
-        this.authService = authService;
         this.assistantService = assistantService;
         BrowserConfig browserConfig = browserConfigProvider == null ? null : browserConfigProvider.getIfAvailable();
         this.browserEnabled = browserConfig != null && browserConfig.enabled();
@@ -103,50 +101,42 @@ public final class AssistantController {
     }
 
     @GetMapping("/sync/bootstrap")
-    public AssistantService.BootstrapView bootstrap(
-            @RequestHeader(value = "Authorization", required = false) String authHeader) {
-        AuthPrincipal principal = authService.authenticateBearer(authHeader);
+    public AssistantService.BootstrapView bootstrap(AuthPrincipal principal) {
         return assistantService.syncBootstrap(principal.subjectId());
     }
 
     @GetMapping("/sync/delta")
     public Map<String, List<AssistantService.AssistantDeltaView>> delta(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            AuthPrincipal principal,
             @RequestParam(value = "cursors", required = false) String cursors,
             @RequestParam(value = "limit", defaultValue = "100") int limit) {
-        AuthPrincipal principal = authService.authenticateBearer(authHeader);
         return Map.of("deltas", assistantService.syncDelta(principal.subjectId(), cursors, limit));
     }
 
     @GetMapping("/assistant-templates")
-    public Map<String, List<AssistantService.AssistantTemplateView>> listTemplates(
-            @RequestHeader(value = "Authorization", required = false) String authHeader) {
-        authService.authenticateBearer(authHeader);
+    public Map<String, List<AssistantService.AssistantTemplateView>> listTemplates() {
         return Map.of("items", assistantService.listTemplates());
     }
 
     @GetMapping("/assistants")
     public Map<String, List<AssistantService.AssistantView>> listAssistants(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            AuthPrincipal principal,
             @RequestParam(value = "includeArchived", defaultValue = "false") boolean includeArchived) {
-        AuthPrincipal principal = authService.authenticateBearer(authHeader);
         return Map.of("items", assistantService.listAssistants(principal.subjectId(), includeArchived));
     }
 
     @GetMapping("/assistants/{assistantId}")
     public AssistantService.AssistantView getAssistant(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            AuthPrincipal principal,
             @PathVariable UUID assistantId) {
-        AuthPrincipal principal = authService.authenticateBearer(authHeader);
         return assistantService.getAssistant(principal.subjectId(), assistantId);
     }
 
     @PostMapping("/assistants")
     @ResponseStatus(HttpStatus.CREATED)
     public AssistantService.AssistantView createAssistant(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            AuthPrincipal principal,
             @RequestBody CreateAssistantRequest body) {
-        AuthPrincipal principal = authService.authenticateBearer(authHeader);
         return assistantService.createAssistant(
                 principal.subjectId(),
                 body.templateId(),
@@ -161,10 +151,9 @@ public final class AssistantController {
 
     @PatchMapping("/assistants/{assistantId}")
     public AssistantService.AssistantView updateAssistant(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            AuthPrincipal principal,
             @PathVariable UUID assistantId,
             @RequestBody UpdateAssistantRequest body) {
-        AuthPrincipal principal = authService.authenticateBearer(authHeader);
         return assistantService.updateAssistant(
                 principal.subjectId(),
                 assistantId,
@@ -181,31 +170,26 @@ public final class AssistantController {
 
     @DeleteMapping("/assistants/{assistantId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deleteAssistant(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
-            @PathVariable UUID assistantId) {
-        AuthPrincipal principal = authService.authenticateBearer(authHeader);
+    public void deleteAssistant(AuthPrincipal principal, @PathVariable UUID assistantId) {
         assistantService.deleteAssistant(principal.subjectId(), assistantId);
     }
 
     @GetMapping("/assistants/{assistantId}/messages")
     public Map<String, List<AssistantService.MessageView>> listMessages(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            AuthPrincipal principal,
             @PathVariable UUID assistantId,
             @RequestParam(value = "beforeSeq", required = false) Long beforeSeq,
             @RequestParam(value = "afterSeq", required = false) Long afterSeq,
             @RequestParam(value = "limit", defaultValue = "50") int limit) {
-        AuthPrincipal principal = authService.authenticateBearer(authHeader);
         return Map.of("items", assistantService.listMessages(
                 principal.subjectId(), assistantId, beforeSeq, afterSeq, limit));
     }
 
     @PostMapping("/assistants/{assistantId}/messages")
     public AssistantService.MessageView sendMessage(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            AuthPrincipal principal,
             @PathVariable UUID assistantId,
             @RequestBody SendMessageRequest body) {
-        AuthPrincipal principal = authService.authenticateBearer(authHeader);
         return assistantService.sendMessage(
                 principal.subjectId(),
                 assistantId,
@@ -217,45 +201,37 @@ public final class AssistantController {
 
     @PostMapping("/assistants/{assistantId}/read")
     public AssistantService.MarkReadView markRead(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            AuthPrincipal principal,
             @PathVariable UUID assistantId,
             @Valid @RequestBody MarkReadRequest body) {
-        AuthPrincipal principal = authService.authenticateBearer(authHeader);
         return assistantService.markRead(principal.subjectId(), assistantId, body.lastReadSeq());
     }
 
     @PostMapping("/runs/{runId}/cancel")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void cancelRun(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
-            @PathVariable UUID runId) {
-        AuthPrincipal principal = authService.authenticateBearer(authHeader);
+    public void cancelRun(AuthPrincipal principal, @PathVariable UUID runId) {
         assistantService.cancelRun(principal.subjectId(), runId);
     }
 
     @GetMapping("/assistants/{assistantId}/approvals")
     public Map<String, List<AssistantService.ToolApprovalView>> listApprovals(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            AuthPrincipal principal,
             @PathVariable UUID assistantId,
             @RequestParam(value = "status", required = false) String status) {
-        AuthPrincipal principal = authService.authenticateBearer(authHeader);
         return Map.of("items", assistantService.listApprovals(principal.subjectId(), assistantId, status));
     }
 
     @PostMapping("/approvals/{approvalId}/decide")
     public AssistantService.ToolApprovalView decideApproval(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            AuthPrincipal principal,
             @PathVariable UUID approvalId,
             @Valid @RequestBody DecideApprovalRequest body) {
-        AuthPrincipal principal = authService.authenticateBearer(authHeader);
         return assistantService.decideApproval(
                 principal.subjectId(), approvalId, body.decision(), body.effectiveNote());
     }
 
     @GetMapping("/tools")
-    public Map<String, List<ToolSpecView>> listTools(
-            @RequestHeader(value = "Authorization", required = false) String authHeader) {
-        AuthPrincipal principal = authService.authenticateBearer(authHeader);
+    public Map<String, List<ToolSpecView>> listTools(AuthPrincipal principal) {
         List<ToolSpecView> items = new ArrayList<>();
         BuiltinToolCatalog.listSpecs(browserEnabled, ptcEnabled).stream()
                 .map(s -> new ToolSpecView(s.name(), s.description(), s.risk().wireValue(), "builtin"))

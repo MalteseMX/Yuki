@@ -1,7 +1,8 @@
 package app.maltese.yuki.api.workspace;
 
+import app.maltese.yuki.api.auth.AccessLevel;
 import app.maltese.yuki.api.auth.AuthPrincipal;
-import app.maltese.yuki.api.auth.AuthService;
+import app.maltese.yuki.api.auth.RequireAuth;
 import app.maltese.yuki.api.error.ApiException;
 import app.maltese.yuki.api.error.ErrorCode;
 import app.maltese.yuki.domain.workspace.WorkspaceFileContent;
@@ -38,13 +39,12 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/assistants/{assistantId}/workspace")
+@RequireAuth(AccessLevel.USER)
 public final class WorkspaceController {
 
-    private final AuthService authService;
     private final WorkspaceFileSystem fileSystem;
 
-    public WorkspaceController(AuthService authService, WorkspaceFileSystem fileSystem) {
-        this.authService = authService;
+    public WorkspaceController(WorkspaceFileSystem fileSystem) {
         this.fileSystem = fileSystem;
     }
 
@@ -85,20 +85,18 @@ public final class WorkspaceController {
 
     @GetMapping("/tree")
     public Map<String, List<WorkspaceTreeNode>> listTree(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            AuthPrincipal principal,
             @PathVariable UUID assistantId,
             @RequestParam(value = "path", defaultValue = "") String path,
             @RequestParam(value = "depth", defaultValue = "2") int depth) {
-        AuthPrincipal principal = authService.authenticateBearer(authHeader);
         return Map.of("items", fileSystem.listTree(principal.subjectId(), assistantId, path, depth));
     }
 
     @GetMapping("/file")
     public FileView readFile(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            AuthPrincipal principal,
             @PathVariable UUID assistantId,
             @RequestParam("path") String path) {
-        AuthPrincipal principal = authService.authenticateBearer(authHeader);
         WorkspaceFileContent content = translate(() -> fileSystem.readFile(principal.subjectId(), assistantId, path))
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "file not found: " + path));
         return FileView.from(content);
@@ -106,11 +104,10 @@ public final class WorkspaceController {
 
     @PutMapping("/file")
     public WorkspaceNode writeFile(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            AuthPrincipal principal,
             @RequestHeader(value = "If-Match", required = false) String ifMatch,
             @PathVariable UUID assistantId,
             @Valid @RequestBody WriteFileRequest body) {
-        AuthPrincipal principal = authService.authenticateBearer(authHeader);
         String expectedEtag = cleanEtag(ifMatch);
         return translate(() -> fileSystem.writeTextFile(
                 principal.subjectId(), assistantId, body.path(),
@@ -119,50 +116,45 @@ public final class WorkspaceController {
 
     @PostMapping("/mkdir")
     public WorkspaceNode mkdir(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            AuthPrincipal principal,
             @PathVariable UUID assistantId,
             @Valid @RequestBody MkdirRequest body) {
-        AuthPrincipal principal = authService.authenticateBearer(authHeader);
         return translate(() -> fileSystem.mkdir(principal.subjectId(), assistantId, body.path()));
     }
 
     @PostMapping("/move")
     public WorkspaceNode move(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            AuthPrincipal principal,
             @PathVariable UUID assistantId,
             @Valid @RequestBody MoveRequest body) {
-        AuthPrincipal principal = authService.authenticateBearer(authHeader);
         return translate(() -> fileSystem.move(principal.subjectId(), assistantId, body.fromPath(), body.toPath()));
     }
 
     @DeleteMapping("/node")
     public Map<String, Object> deleteNode(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            AuthPrincipal principal,
             @PathVariable UUID assistantId,
             @RequestParam("path") String path,
             @RequestParam(value = "recursive", defaultValue = "false") boolean recursive) {
-        AuthPrincipal principal = authService.authenticateBearer(authHeader);
         int deleted = translate(() -> fileSystem.delete(principal.subjectId(), assistantId, path, recursive));
         return Map.of("path", path, "deletedCount", deleted);
     }
 
     @GetMapping("/search")
     public Map<String, List<WorkspaceSearchHit>> search(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            AuthPrincipal principal,
             @PathVariable UUID assistantId,
             @RequestParam("q") String query,
             @RequestParam(value = "limit", defaultValue = "30") int limit) {
-        AuthPrincipal principal = authService.authenticateBearer(authHeader);
         return Map.of("items", fileSystem.search(principal.subjectId(), assistantId, query, limit));
     }
 
     @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public WorkspaceNode upload(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            AuthPrincipal principal,
             @PathVariable UUID assistantId,
             @RequestParam("path") String path,
             @RequestParam("file") MultipartFile file) {
-        AuthPrincipal principal = authService.authenticateBearer(authHeader);
         if (file == null || file.isEmpty()) {
             throw new ApiException(ErrorCode.VALIDATION_ERROR, "uploaded file must not be empty");
         }
@@ -178,10 +170,9 @@ public final class WorkspaceController {
 
     @GetMapping("/download")
     public ResponseEntity<byte[]> download(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            AuthPrincipal principal,
             @PathVariable UUID assistantId,
             @RequestParam("path") String path) {
-        AuthPrincipal principal = authService.authenticateBearer(authHeader);
         WorkspaceFileContent content = translate(() -> fileSystem.readFile(principal.subjectId(), assistantId, path))
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "file not found: " + path));
         MediaType mediaType;

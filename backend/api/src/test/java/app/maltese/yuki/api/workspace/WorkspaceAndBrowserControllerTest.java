@@ -1,7 +1,6 @@
 package app.maltese.yuki.api.workspace;
 
 import app.maltese.yuki.api.auth.AuthPrincipal;
-import app.maltese.yuki.api.auth.AuthService;
 import app.maltese.yuki.api.browser.BrowserControlService;
 import app.maltese.yuki.api.browser.BrowserController;
 import app.maltese.yuki.api.error.ApiException;
@@ -33,14 +32,12 @@ class WorkspaceAndBrowserControllerTest {
 
     @Test
     void workspaceControllerTranslatesEtagConflictAndBrowserReturns501() {
-        AuthService auth = mock(AuthService.class);
         UUID userId = UUID.randomUUID();
         UUID assistantId = UUID.randomUUID();
-        when(auth.authenticateBearer("Bearer tok"))
-                .thenReturn(new AuthPrincipal(userId, UUID.randomUUID(), "u@yuki.dev", false, "user"));
+        AuthPrincipal principal = new AuthPrincipal(userId, UUID.randomUUID(), "u@yuki.dev", false, "user");
 
         WorkspaceFileSystem fs = mock(WorkspaceFileSystem.class);
-        WorkspaceController ws = new WorkspaceController(auth, fs);
+        WorkspaceController ws = new WorkspaceController(fs);
 
         WorkspaceNode node = new WorkspaceNode(
                 UUID.randomUUID(), userId, assistantId, "weekly-plan.md", "", "weekly-plan.md",
@@ -48,30 +45,30 @@ class WorkspaceAndBrowserControllerTest {
         when(fs.writeTextFile(eq(userId), eq(assistantId), eq("weekly-plan.md"), eq("# Plan"), eq("etag-1")))
                 .thenReturn(node);
 
-        WorkspaceNode saved = ws.writeFile("Bearer tok", "\"etag-1\"", assistantId,
+        WorkspaceNode saved = ws.writeFile(principal, "\"etag-1\"", assistantId,
                 new WorkspaceController.WriteFileRequest("weekly-plan.md", "# Plan"));
         assertThat(saved.etag()).isEqualTo("etag-2");
         assertThat(saved.assistantId()).isEqualTo(assistantId);
 
         when(fs.writeTextFile(eq(userId), eq(assistantId), eq("weekly-plan.md"), eq("stale"), eq("bad-etag")))
                 .thenThrow(new IllegalStateException("etag mismatch"));
-        assertThatThrownBy(() -> ws.writeFile("Bearer tok", "bad-etag", assistantId,
+        assertThatThrownBy(() -> ws.writeFile(principal, "bad-etag", assistantId,
                 new WorkspaceController.WriteFileRequest("weekly-plan.md", "stale")))
                 .isInstanceOf(ApiException.class)
                 .extracting(e -> ((ApiException) e).code())
                 .isEqualTo(ErrorCode.CONFLICT);
 
         BrowserController browser = new BrowserController(
-                auth, new BrowserControlService(null, new DisabledBrowserProvider()));
-        assertThatThrownBy(() -> browser.getBrowser("Bearer tok", assistantId))
+                new BrowserControlService(null, new DisabledBrowserProvider()));
+        assertThatThrownBy(() -> browser.getBrowser(principal, assistantId))
                 .isInstanceOf(ApiException.class)
                 .extracting(e -> ((ApiException) e).code())
                 .isEqualTo(ErrorCode.BROWSER_DISABLED);
-        assertThatThrownBy(() -> browser.startBrowser("Bearer tok", assistantId))
+        assertThatThrownBy(() -> browser.startBrowser(principal, assistantId))
                 .isInstanceOf(ApiException.class)
                 .extracting(e -> ((ApiException) e).code())
                 .isEqualTo(ErrorCode.BROWSER_DISABLED);
-        assertThatThrownBy(() -> browser.pauseBrowser("Bearer tok", assistantId))
+        assertThatThrownBy(() -> browser.pauseBrowser(principal, assistantId))
                 .isInstanceOf(ApiException.class)
                 .extracting(e -> ((ApiException) e).code())
                 .isEqualTo(ErrorCode.BROWSER_DISABLED);
@@ -79,7 +76,6 @@ class WorkspaceAndBrowserControllerTest {
 
     @Test
     void enabledBrowserControllerReturnsAppContractAndNeverLeaksSecrets() throws Exception {
-        AuthService auth = mock(AuthService.class);
         AssistantRepository assistants = mock(AssistantRepository.class);
         BrowserProvider provider = mock(BrowserProvider.class);
 
@@ -87,9 +83,8 @@ class WorkspaceAndBrowserControllerTest {
         UUID assistantId = UUID.randomUUID();
         UUID sandboxId = UUID.randomUUID();
         Instant now = Instant.parse("2026-12-23T08:00:00Z");
+        AuthPrincipal principal = new AuthPrincipal(userId, UUID.randomUUID(), "u@yuki.dev", false, "user");
 
-        when(auth.authenticateBearer("Bearer tok"))
-                .thenReturn(new AuthPrincipal(userId, UUID.randomUUID(), "u@yuki.dev", false, "user"));
         when(assistants.findById(userId, assistantId)).thenReturn(Optional.of(mock(Assistant.class)));
         when(provider.isEnabled()).thenReturn(true);
 
@@ -113,8 +108,8 @@ class WorkspaceAndBrowserControllerTest {
                 now, now.plusSeconds(60), now.plusSeconds(55), now, now.plusSeconds(60));
         when(provider.pauseAndBackup(userId, assistantId)).thenReturn(paused);
 
-        BrowserController controller = new BrowserController(auth, new BrowserControlService(assistants, provider));
-        BrowserControlService.BrowserStartResultView started = controller.startBrowser("Bearer tok", assistantId);
+        BrowserController controller = new BrowserController(new BrowserControlService(assistants, provider));
+        BrowserControlService.BrowserStartResultView started = controller.startBrowser(principal, assistantId);
         assertThat(started.browser().status()).isEqualTo("running");
         assertThat(started.browser().externalId()).isEqualTo("e2b-sbx-42");
         assertThat(started.viewer().rfbWsUrl()).isEqualTo("ws://127.0.0.1:8085/ws/rfb?ticket=t1");
@@ -127,7 +122,7 @@ class WorkspaceAndBrowserControllerTest {
         assertThat(json).doesNotContain("SECRET_ENVD_CIPHER");
         assertThat(json).doesNotContain("SECRET_TRAFFIC_CIPHER");
 
-        BrowserControlService.BrowserSandboxView pausedView = controller.pauseBrowser("Bearer tok", assistantId);
+        BrowserControlService.BrowserSandboxView pausedView = controller.pauseBrowser(principal, assistantId);
         assertThat(pausedView.status()).isEqualTo("paused");
         assertThat(pausedView.lastBackupAt()).isEqualTo(now.plusSeconds(55));
     }

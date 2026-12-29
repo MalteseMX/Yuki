@@ -1,7 +1,6 @@
 package app.maltese.yuki.api.media;
 
 import app.maltese.yuki.api.auth.AuthPrincipal;
-import app.maltese.yuki.api.auth.AuthService;
 import app.maltese.yuki.api.error.ApiException;
 import app.maltese.yuki.api.error.ErrorCode;
 import app.maltese.yuki.domain.media.MediaAsset;
@@ -23,8 +22,6 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 class MediaServiceAndControllerTest {
 
@@ -41,15 +38,12 @@ class MediaServiceAndControllerTest {
         MediaService service = new MediaService(
                 repo, storage, 10, Duration.ofMinutes(10), Duration.ofMinutes(15), clock);
 
-        AuthService auth = mock(AuthService.class);
-        when(auth.authenticateBearer("Bearer u1"))
-                .thenReturn(new AuthPrincipal(userId, UUID.randomUUID(), "u1@yuki.dev", false, "user"));
-        when(auth.authenticateBearer("Bearer u2"))
-                .thenReturn(new AuthPrincipal(otherUser, UUID.randomUUID(), "u2@yuki.dev", false, "user"));
-        MediaController controller = new MediaController(auth, service);
+        AuthPrincipal u1 = new AuthPrincipal(userId, UUID.randomUUID(), "u1@yuki.dev", false, "user");
+        AuthPrincipal u2 = new AuthPrincipal(otherUser, UUID.randomUUID(), "u2@yuki.dev", false, "user");
+        MediaController controller = new MediaController(service);
 
         // 1. Oversized file (> 2 GiB) -> 413 PAYLOAD_TOO_LARGE
-        assertThatThrownBy(() -> controller.initUpload("Bearer u1",
+        assertThatThrownBy(() -> controller.initUpload(u1,
                 new MediaController.InitUploadRequest("huge.bin", "application/octet-stream", MediaService.MAX_UPLOAD_BYTES + 1)))
                 .isInstanceOf(ApiException.class)
                 .extracting(e -> ((ApiException) e).code())
@@ -58,27 +52,27 @@ class MediaServiceAndControllerTest {
         // 2. Init 16-byte upload -> 2 parts (10 + 6 bytes)
         byte[] p1 = "0123456789".getBytes(StandardCharsets.UTF_8);
         byte[] p2 = "abcdef".getBytes(StandardCharsets.UTF_8);
-        MediaService.UploadSessionView session = controller.initUpload("Bearer u1",
+        MediaService.UploadSessionView session = controller.initUpload(u1,
                 new MediaController.InitUploadRequest("avatar.png", "image/png", 16L));
         assertThat(session.partBytes()).isEqualTo(10);
         assertThat(session.asset().uploadStatus()).isEqualTo("pending");
         UUID assetId = session.asset().id();
 
         // Out-of-range part number -> 400 VALIDATION_ERROR
-        assertThatThrownBy(() -> controller.presignPart("Bearer u1", assetId, 3))
+        assertThatThrownBy(() -> controller.presignPart(u1, assetId, 3))
                 .isInstanceOf(ApiException.class)
                 .extracting(e -> ((ApiException) e).code())
                 .isEqualTo(ErrorCode.VALIDATION_ERROR);
 
         // Another user cannot presign or access -> 404 NOT_FOUND
-        assertThatThrownBy(() -> controller.presignPart("Bearer u2", assetId, 1))
+        assertThatThrownBy(() -> controller.presignPart(u2, assetId, 1))
                 .isInstanceOf(ApiException.class)
                 .extracting(e -> ((ApiException) e).code())
                 .isEqualTo(ErrorCode.NOT_FOUND);
 
         // Presign parts 1 and 2 and simulate client PUT to S3
-        MediaService.SignedPartView signed1 = controller.presignPart("Bearer u1", assetId, 1);
-        MediaService.SignedPartView signed2 = controller.presignPart("Bearer u1", assetId, 2);
+        MediaService.SignedPartView signed1 = controller.presignPart(u1, assetId, 1);
+        MediaService.SignedPartView signed2 = controller.presignPart(u1, assetId, 2);
         assertThat(signed1.url()).contains("partNumber=1");
         assertThat(signed2.url()).contains("partNumber=2");
 
@@ -86,36 +80,36 @@ class MediaServiceAndControllerTest {
         storage.putPartBytes(uploadId, 1, p1);
 
         // Completing with missing part 2 -> 400 VALIDATION_ERROR
-        assertThatThrownBy(() -> controller.completeUpload("Bearer u1", assetId))
+        assertThatThrownBy(() -> controller.completeUpload(u1, assetId))
                 .isInstanceOf(ApiException.class)
                 .extracting(e -> ((ApiException) e).code())
                 .isEqualTo(ErrorCode.VALIDATION_ERROR);
 
         // Downloading before completion -> 409 CONFLICT
-        assertThatThrownBy(() -> controller.getDownloadUrl("Bearer u1", assetId))
+        assertThatThrownBy(() -> controller.getDownloadUrl(u1, assetId))
                 .isInstanceOf(ApiException.class)
                 .extracting(e -> ((ApiException) e).code())
                 .isEqualTo(ErrorCode.CONFLICT);
 
         // Upload part 2 and complete
         storage.putPartBytes(uploadId, 2, p2);
-        MediaService.MediaAssetView completed = controller.completeUpload("Bearer u1", assetId);
+        MediaService.MediaAssetView completed = controller.completeUpload(u1, assetId);
         assertThat(completed.uploadStatus()).isEqualTo("uploaded");
         assertThat(completed.sizeBytes()).isEqualTo(16L);
 
         // Idempotent retry on complete returns same uploaded asset
-        assertThat(controller.completeUpload("Bearer u1", assetId).uploadStatus()).isEqualTo("uploaded");
+        assertThat(controller.completeUpload(u1, assetId).uploadStatus()).isEqualTo("uploaded");
 
         // Download presigned URL succeeds and carries 15-minute expiry
-        MediaService.MediaDownloadUrlsView dl = controller.getDownloadUrl("Bearer u1", assetId);
+        MediaService.MediaDownloadUrlsView dl = controller.getDownloadUrl(u1, assetId);
         assertThat(dl.assetId()).isEqualTo(assetId);
         assertThat(dl.url()).contains("X-Amz-Expires=900");
         assertThat(dl.expiresAt()).isEqualTo(fixedNow.plus(Duration.ofMinutes(15)));
 
         // Abort flow marks pending upload as failed
-        MediaService.UploadSessionView abortedSession = controller.initUpload("Bearer u1",
+        MediaService.UploadSessionView abortedSession = controller.initUpload(u1,
                 new MediaController.InitUploadRequest("cancel.txt", "text/plain", 5L));
-        controller.abortUpload("Bearer u1", abortedSession.asset().id());
+        controller.abortUpload(u1, abortedSession.asset().id());
         assertThat(repo.findById(userId, abortedSession.asset().id()).orElseThrow().uploadStatus())
                 .isEqualTo(MediaUploadStatus.FAILED);
     }

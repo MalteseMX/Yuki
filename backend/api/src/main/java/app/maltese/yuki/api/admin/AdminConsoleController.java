@@ -1,7 +1,8 @@
 package app.maltese.yuki.api.admin;
 
+import app.maltese.yuki.api.auth.AccessLevel;
 import app.maltese.yuki.api.auth.AuthPrincipal;
-import app.maltese.yuki.api.auth.AuthService;
+import app.maltese.yuki.api.auth.RequireAuth;
 import app.maltese.yuki.domain.admin.AdminApprovalSummary;
 import app.maltese.yuki.domain.admin.AdminCreditAccountSummary;
 import app.maltese.yuki.domain.admin.AdminRunSummary;
@@ -17,7 +18,6 @@ import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -30,13 +30,12 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/admin")
+@RequireAuth(AccessLevel.ADMIN_READ)
 public final class AdminConsoleController {
 
-    private final AuthService authService;
     private final AdminConsoleService adminService;
 
-    public AdminConsoleController(AuthService authService, AdminConsoleService adminService) {
-        this.authService = authService;
+    public AdminConsoleController(AdminConsoleService adminService) {
         this.adminService = adminService;
     }
 
@@ -64,21 +63,19 @@ public final class AdminConsoleController {
 
     @GetMapping("/users")
     public Map<String, List<AdminUserSummary>> listUsers(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
             @RequestParam(value = "q", required = false) String q,
             @RequestParam(value = "status", required = false) String status,
             @RequestParam(value = "limit", defaultValue = "50") int limit,
             @RequestParam(value = "offset", defaultValue = "0") int offset) {
-        authService.requireAdmin(authHeader);
         return Map.of("items", adminService.listUsers(q, status, limit, offset));
     }
 
     @PatchMapping("/users/{userId}")
+    @RequireAuth(AccessLevel.ADMIN_WRITE)
     public AdminUserSummary updateUser(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            AuthPrincipal admin,
             @PathVariable UUID userId,
             @RequestBody UpdateUserRequest body) {
-        AuthPrincipal admin = authService.requireAdmin(authHeader);
         return adminService.updateUser(
                 admin.subjectId(), userId,
                 body == null ? null : body.status(),
@@ -87,31 +84,27 @@ public final class AdminConsoleController {
 
     @GetMapping("/credits/accounts")
     public Map<String, List<AdminCreditAccountSummary>> listCreditAccounts(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
             @RequestParam(value = "q", required = false) String q,
             @RequestParam(value = "status", required = false) String status,
             @RequestParam(value = "limit", defaultValue = "50") int limit,
             @RequestParam(value = "offset", defaultValue = "0") int offset) {
-        authService.requireAdmin(authHeader);
         return Map.of("items", adminService.listCreditAccounts(q, status, limit, offset));
     }
 
     @GetMapping("/credits/accounts/{userId}/ledger")
     public Map<String, List<AdminConsoleService.CreditLedgerView>> listUserCreditLedger(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
             @PathVariable UUID userId,
             @RequestParam(value = "beforeId", required = false) Long beforeId,
             @RequestParam(value = "limit", defaultValue = "50") int limit) {
-        authService.requireAdmin(authHeader);
         return Map.of("items", adminService.listUserCreditLedger(userId, beforeId, limit));
     }
 
     @PatchMapping("/credits/accounts/{userId}/status")
+    @RequireAuth(AccessLevel.ADMIN_WRITE)
     public AdminCreditAccountSummary updateCreditStatus(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            AuthPrincipal admin,
             @PathVariable UUID userId,
             @RequestBody UpdateCreditStatusRequest body) {
-        AuthPrincipal admin = authService.requireAdmin(authHeader);
         return adminService.updateCreditAccountStatus(
                 admin.subjectId(), userId,
                 body == null ? null : body.status(),
@@ -119,18 +112,16 @@ public final class AdminConsoleController {
     }
 
     @GetMapping("/assistant-templates")
-    public Map<String, List<AdminConsoleService.TemplateView>> listTemplates(
-            @RequestHeader(value = "Authorization", required = false) String authHeader) {
-        authService.requireAdmin(authHeader);
+    public Map<String, List<AdminConsoleService.TemplateView>> listTemplates() {
         return Map.of("items", adminService.listAllTemplates());
     }
 
     @PostMapping("/assistant-templates")
     @ResponseStatus(HttpStatus.CREATED)
+    @RequireAuth(AccessLevel.ADMIN_WRITE)
     public AdminConsoleService.TemplateView createTemplate(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            AuthPrincipal admin,
             @RequestBody UpsertTemplateRequest body) {
-        AuthPrincipal admin = authService.requireAdmin(authHeader);
         return adminService.createTemplate(
                 admin.subjectId(),
                 body == null ? null : body.name(),
@@ -145,11 +136,11 @@ public final class AdminConsoleController {
     }
 
     @PatchMapping("/assistant-templates/{templateId}")
+    @RequireAuth(AccessLevel.ADMIN_WRITE)
     public AdminConsoleService.TemplateView updateTemplate(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            AuthPrincipal admin,
             @PathVariable UUID templateId,
             @RequestBody UpsertTemplateRequest body) {
-        AuthPrincipal admin = authService.requireAdmin(authHeader);
         return adminService.updateTemplate(
                 admin.subjectId(),
                 templateId,
@@ -166,86 +157,71 @@ public final class AdminConsoleController {
 
     @DeleteMapping("/assistant-templates/{templateId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deleteTemplate(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
-            @PathVariable UUID templateId) {
-        AuthPrincipal admin = authService.requireAdmin(authHeader);
+    @RequireAuth(AccessLevel.ADMIN_WRITE)
+    public void deleteTemplate(AuthPrincipal admin, @PathVariable UUID templateId) {
         adminService.deleteTemplate(admin.subjectId(), templateId);
     }
 
     @GetMapping("/runs")
     public Map<String, List<AdminRunSummary>> listRuns(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
             @RequestParam(value = "status", required = false) String status,
             @RequestParam(value = "minSteps", required = false) Integer minSteps,
             @RequestParam(value = "limit", defaultValue = "50") int limit,
             @RequestParam(value = "offset", defaultValue = "0") int offset) {
-        authService.requireAdmin(authHeader);
         return Map.of("items", adminService.listRuns(status, minSteps, limit, offset));
     }
 
     @GetMapping("/runs/{runId}/trace")
-    public AdminRunTrace getRunTrace(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
-            @PathVariable UUID runId) {
-        authService.requireAdmin(authHeader);
+    public AdminRunTrace getRunTrace(@PathVariable UUID runId) {
         return adminService.getRunTrace(runId);
     }
 
     @GetMapping("/tool-calls")
     public Map<String, List<AdminToolCallSummary>> listToolCalls(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
             @RequestParam(value = "status", required = false) String status,
             @RequestParam(value = "reviewDecision", required = false) String reviewDecision,
             @RequestParam(value = "toolName", required = false) String toolName,
             @RequestParam(value = "limit", defaultValue = "50") int limit,
             @RequestParam(value = "offset", defaultValue = "0") int offset) {
-        authService.requireAdmin(authHeader);
         return Map.of("items", adminService.listToolCalls(status, reviewDecision, toolName, limit, offset));
     }
 
     @GetMapping("/approvals")
     public Map<String, List<AdminApprovalSummary>> listApprovals(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
             @RequestParam(value = "status", required = false) String status,
             @RequestParam(value = "limit", defaultValue = "50") int limit,
             @RequestParam(value = "offset", defaultValue = "0") int offset) {
-        authService.requireAdmin(authHeader);
         return Map.of("items", adminService.listApprovals(status, limit, offset));
     }
 
     @GetMapping("/webhooks")
     public Map<String, List<AdminWebhookSummary>> listWebhooks(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
             @RequestParam(value = "q", required = false) String q,
             @RequestParam(value = "limit", defaultValue = "50") int limit,
             @RequestParam(value = "offset", defaultValue = "0") int offset) {
-        authService.requireAdmin(authHeader);
         return Map.of("items", adminService.listWebhooks(q, limit, offset));
     }
 
     @PatchMapping("/webhooks/{webhookId}")
+    @RequireAuth(AccessLevel.ADMIN_WRITE)
     public AdminWebhookSummary updateWebhook(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            AuthPrincipal admin,
             @PathVariable UUID webhookId,
             @RequestBody UpdateWebhookAdminRequest body) {
-        AuthPrincipal admin = authService.requireAdmin(authHeader);
         return adminService.updateWebhookAdminDisabled(
                 admin.subjectId(), webhookId, body != null && body.disabledByAdmin());
     }
 
     @GetMapping("/settings")
-    public Map<String, Object> getSystemSettings(
-            @RequestHeader(value = "Authorization", required = false) String authHeader) {
-        authService.requireAdmin(authHeader);
+    public Map<String, Object> getSystemSettings() {
         return Map.of("settings", adminService.getSystemSettings().toMap());
     }
 
     @PatchMapping("/settings")
+    @RequireAuth(AccessLevel.ADMIN_WRITE)
     public Map<String, Object> updateSystemSettings(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            AuthPrincipal admin,
             @RequestBody Map<String, Object> body) {
-        AuthPrincipal admin = authService.requireAdmin(authHeader);
         return Map.of("settings", adminService.updateSystemSettings(admin.subjectId(), body).toMap());
     }
 }
