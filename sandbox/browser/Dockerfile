@@ -2,7 +2,7 @@
 
 FROM golang:1-bookworm AS daemon-builder
 WORKDIR /src/daemon
-COPY daemon/go.mod daemon/*.go ./
+COPY daemon/go.mod daemon/go.sum daemon/*.go ./
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/yuki-daemon .
 
 FROM debian:bookworm-slim
@@ -10,6 +10,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 ENV DISPLAY=:99
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    tini \
     chromium \
     tigervnc-standalone-server \
     tigervnc-common \
@@ -37,4 +38,4 @@ RUN chmod +x /usr/local/bin/start-browser.sh
 USER user
 WORKDIR /workspace
 EXPOSE 6080
-ENTRYPOINT ["/usr/local/bin/start-browser.sh"]
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/start-browser.sh"]

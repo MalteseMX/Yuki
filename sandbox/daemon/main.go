@@ -15,11 +15,27 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
+
+	"github.com/gorilla/websocket"
 )
 
-const sandboxTokenHeader = "X-Yuki-Sandbox-Token"
+const (
+	sandboxTokenHeader = "X-Yuki-Sandbox-Token"
+	wsWriteTimeout     = 10 * time.Second
+	rfbMaxMessageBytes = 32 * 1024 * 1024
+	ctrlMaxMessageSize = 1 * 1024 * 1024
+)
+
+var wsUpgrader = websocket.Upgrader{
+	ReadBufferSize:  32 * 1024,
+	WriteBufferSize: 32 * 1024,
+	CheckOrigin: func(_ *http.Request) bool {
+		return true
+	},
+}
 
 // TextInjector injects UTF-8/CJK text into the active Chromium X11 window inside the browser sandbox.
 type TextInjector func(ctx context.Context, text string) error
@@ -28,15 +44,16 @@ type TextInjector func(ctx context.Context, text string) error
 type ClipboardReader func(ctx context.Context) (string, error)
 
 type DaemonConfig struct {
-	ListenAddr        string
-	VNCAddr           string
-	CDPURL            string
-	WorkspaceDir      string
-	TrafficToken      string
-	Display           string
-	ClipboardPollFreq time.Duration
-	InjectText        TextInjector
-	ReadClipboard     ClipboardReader
+	ListenAddr          string
+	VNCAddr             string
+	CDPURL              string
+	WorkspaceDir        string
+	TrafficToken        string
+	AllowInsecureNoAuth bool
+	Display             string
+	ClipboardPollFreq   time.Duration
+	InjectText          TextInjector
+	ReadClipboard       ClipboardReader
 }
 
 type controlMessage struct {
@@ -45,6 +62,11 @@ type controlMessage struct {
 }
 
 func newDaemonMux(cfg DaemonConfig) http.Handler {
+	handler, _ := newDaemonHandler(cfg)
+	return handler
+}
+
+func newDaemonHandler(cfg DaemonConfig) (http.Handler, *CDPController) {
 	if cfg.VNCAddr == "" {
 		cfg.VNCAddr = "127.0.0.1:5900"
 	}
@@ -78,7 +100,7 @@ func newDaemonMux(cfg DaemonConfig) http.Handler {
 
 	// Visual browser stream (RFB VNC binary frames)
 	mux.HandleFunc("/ws/rfb", func(w http.ResponseWriter, r *http.Request) {
-		if !authorized(r, cfg.TrafficToken) {
+		if !authorized(r, cfg) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -87,7 +109,7 @@ func newDaemonMux(cfg DaemonConfig) http.Handler {
 
 	// UTF-8/CJK IME injection & clipboard sync channel
 	mux.HandleFunc("/ws/control", func(w http.ResponseWriter, r *http.Request) {
-		if !authorized(r, cfg.TrafficToken) {
+		if !authorized(r, cfg) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -96,7 +118,7 @@ func newDaemonMux(cfg DaemonConfig) http.Handler {
 
 	// Browser-only CDP control endpoints
 	mux.HandleFunc("/api/browser/tabs", func(w http.ResponseWriter, r *http.Request) {
-		if !authorized(r, cfg.TrafficToken) {
+		if !authorized(r, cfg) {
 			writeJSONError(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
@@ -113,7 +135,7 @@ func newDaemonMux(cfg DaemonConfig) http.Handler {
 	})
 
 	mux.HandleFunc("/api/browser/navigate", func(w http.ResponseWriter, r *http.Request) {
-		if !authorized(r, cfg.TrafficToken) {
+		if !authorized(r, cfg) {
 			writeJSONError(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
@@ -135,7 +157,7 @@ func newDaemonMux(cfg DaemonConfig) http.Handler {
 	})
 
 	mux.HandleFunc("/api/browser/snapshot", func(w http.ResponseWriter, r *http.Request) {
-		if !authorized(r, cfg.TrafficToken) {
+		if !authorized(r, cfg) {
 			writeJSONError(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
@@ -154,7 +176,7 @@ func newDaemonMux(cfg DaemonConfig) http.Handler {
 	})
 
 	mux.HandleFunc("/api/browser/act", func(w http.ResponseWriter, r *http.Request) {
-		if !authorized(r, cfg.TrafficToken) {
+		if !authorized(r, cfg) {
 			writeJSONError(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
@@ -176,7 +198,7 @@ func newDaemonMux(cfg DaemonConfig) http.Handler {
 	})
 
 	mux.HandleFunc("/api/browser/eval", func(w http.ResponseWriter, r *http.Request) {
-		if !authorized(r, cfg.TrafficToken) {
+		if !authorized(r, cfg) {
 			writeJSONError(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
@@ -199,7 +221,7 @@ func newDaemonMux(cfg DaemonConfig) http.Handler {
 
 	// Shell data-processing execution inside /workspace
 	mux.HandleFunc("/api/shell/exec", func(w http.ResponseWriter, r *http.Request) {
-		if !authorized(r, cfg.TrafficToken) {
+		if !authorized(r, cfg) {
 			writeJSONError(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
@@ -222,7 +244,7 @@ func newDaemonMux(cfg DaemonConfig) http.Handler {
 
 	// Workspace file read/write endpoint for unified E2B & local/Docker workspace sync
 	mux.HandleFunc("/api/files", func(w http.ResponseWriter, r *http.Request) {
-		if !authorized(r, cfg.TrafficToken) {
+		if !authorized(r, cfg) {
 			writeJSONError(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
@@ -269,7 +291,7 @@ func newDaemonMux(cfg DaemonConfig) http.Handler {
 		}
 	})
 
-	return mux
+	return mux, cdp
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {
@@ -282,9 +304,10 @@ func writeJSONError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]any{"error": msg})
 }
 
-func authorized(r *http.Request, expected string) bool {
+func authorized(r *http.Request, cfg DaemonConfig) bool {
+	expected := strings.TrimSpace(cfg.TrafficToken)
 	if expected == "" {
-		return true
+		return cfg.AllowInsecureNoAuth
 	}
 	got := strings.TrimSpace(r.Header.Get(sandboxTokenHeader))
 	if got == "" {
@@ -301,11 +324,12 @@ func handleRFB(w http.ResponseWriter, r *http.Request, vncAddr string) {
 	}
 	defer tcpConn.Close()
 
-	ws, err := upgradeWebSocket(w, r)
+	ws, err := wsUpgrader.Upgrade(w, r, nil)
 	if err != nil {
 		return
 	}
 	defer ws.Close()
+	ws.SetReadLimit(rfbMaxMessageBytes)
 
 	done := make(chan struct{}, 2)
 
@@ -316,7 +340,8 @@ func handleRFB(w http.ResponseWriter, r *http.Request, vncAddr string) {
 		for {
 			n, err := tcpConn.Read(buf)
 			if n > 0 {
-				if werr := ws.WriteFrame(opBinary, buf[:n]); werr != nil {
+				_ = ws.SetWriteDeadline(time.Now().Add(wsWriteTimeout))
+				if werr := ws.WriteMessage(websocket.BinaryMessage, buf[:n]); werr != nil {
 					return
 				}
 			}
@@ -330,11 +355,11 @@ func handleRFB(w http.ResponseWriter, r *http.Request, vncAddr string) {
 	go func() {
 		defer func() { done <- struct{}{} }()
 		for {
-			op, payload, err := ws.ReadMessage()
+			msgType, payload, err := ws.ReadMessage()
 			if err != nil {
 				return
 			}
-			if op == opBinary || op == opText {
+			if msgType == websocket.BinaryMessage || msgType == websocket.TextMessage {
 				if _, werr := tcpConn.Write(payload); werr != nil {
 					return
 				}
@@ -346,11 +371,20 @@ func handleRFB(w http.ResponseWriter, r *http.Request, vncAddr string) {
 }
 
 func handleControl(w http.ResponseWriter, r *http.Request, cfg DaemonConfig) {
-	ws, err := upgradeWebSocket(w, r)
+	ws, err := wsUpgrader.Upgrade(w, r, nil)
 	if err != nil {
 		return
 	}
 	defer ws.Close()
+	ws.SetReadLimit(ctrlMaxMessageSize)
+
+	var writeMu sync.Mutex
+	writeText := func(payload []byte) error {
+		writeMu.Lock()
+		defer writeMu.Unlock()
+		_ = ws.SetWriteDeadline(time.Now().Add(wsWriteTimeout))
+		return ws.WriteMessage(websocket.TextMessage, payload)
+	}
 
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
@@ -374,7 +408,7 @@ func handleControl(w http.ResponseWriter, r *http.Request, cfg DaemonConfig) {
 				if err != nil {
 					continue
 				}
-				if err := ws.WriteFrame(opText, encoded); err != nil {
+				if err := writeText(encoded); err != nil {
 					cancel()
 					return
 				}
@@ -383,14 +417,14 @@ func handleControl(w http.ResponseWriter, r *http.Request, cfg DaemonConfig) {
 	}()
 
 	for {
-		op, payload, err := ws.ReadMessage()
+		msgType, payload, err := ws.ReadMessage()
 		if err != nil {
-			if !errors.Is(err, io.EOF) {
+			if !websocket.IsCloseError(err, websocket.CloseNormalClosure, websocket.CloseGoingAway) && !errors.Is(err, io.EOF) {
 				log.Printf("control ws closed: %v", err)
 			}
 			return
 		}
-		if op != opText {
+		if msgType != websocket.TextMessage {
 			continue
 		}
 		var msg controlMessage
@@ -399,7 +433,7 @@ func handleControl(w http.ResponseWriter, r *http.Request, cfg DaemonConfig) {
 		}
 		switch msg.Type {
 		case "ping":
-			_ = ws.WriteFrame(opText, []byte(`{"type":"pong"}`))
+			_ = writeText([]byte(`{"type":"pong"}`))
 		case "inject_text":
 			if msg.Text != "" {
 				if err := cfg.InjectText(ctx, msg.Text); err != nil {
@@ -448,20 +482,31 @@ func main() {
 	cdpURL := flag.String("cdp", envOrDefault("YUKI_CDP_URL", "http://127.0.0.1:9222"), "Chromium CDP base URL")
 	workspaceDir := flag.String("workspace", envOrDefault("YUKI_WORKSPACE_DIR", "/workspace"), "Workspace directory for shell execution")
 	display := flag.String("display", envOrDefault("DISPLAY", ":99"), "X11 display")
+	allowInsecureNoAuth := flag.Bool("allow-insecure-no-auth", false, "Allow unauthenticated access when YUKI_TRAFFIC_TOKEN is unset (dev only)")
 	flag.Parse()
 
 	cfg := DaemonConfig{
-		ListenAddr:   *listenAddr,
-		VNCAddr:      *vncAddr,
-		CDPURL:       *cdpURL,
-		WorkspaceDir: *workspaceDir,
-		TrafficToken: os.Getenv("YUKI_TRAFFIC_TOKEN"),
-		Display:      *display,
+		ListenAddr:          *listenAddr,
+		VNCAddr:             *vncAddr,
+		CDPURL:              *cdpURL,
+		WorkspaceDir:        *workspaceDir,
+		TrafficToken:        os.Getenv("YUKI_TRAFFIC_TOKEN"),
+		AllowInsecureNoAuth: *allowInsecureNoAuth,
+		Display:             *display,
 	}
 
+	if strings.TrimSpace(cfg.TrafficToken) == "" {
+		if cfg.AllowInsecureNoAuth {
+			log.Printf("WARNING: YUKI_TRAFFIC_TOKEN is empty and --allow-insecure-no-auth is enabled; all endpoints are unauthenticated")
+		} else {
+			log.Printf("WARNING: YUKI_TRAFFIC_TOKEN is empty; daemon is running fail-closed (all endpoints except /healthz return 401)")
+		}
+	}
+
+	handler, cdp := newDaemonHandler(cfg)
 	server := &http.Server{
 		Addr:              cfg.ListenAddr,
-		Handler:           newDaemonMux(cfg),
+		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
@@ -477,6 +522,7 @@ func main() {
 	}()
 
 	<-stop
+	cdp.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	_ = server.Shutdown(ctx)

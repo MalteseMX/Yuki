@@ -2,7 +2,11 @@
 set -euo pipefail
 
 export DISPLAY="${DISPLAY:-:99}"
-VNC_PASS="${YUKI_VNC_PASSWORD:-yukivnc8}"
+if [[ -z "${YUKI_VNC_PASSWORD:-}" ]]; then
+  VNC_PASS="$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 8)"
+else
+  VNC_PASS="${YUKI_VNC_PASSWORD}"
+fi
 CDP_PORT="${YUKI_CDP_PORT:-9222}"
 SCREEN_W="${YUKI_SCREEN_WIDTH:-1440}"
 SCREEN_H="${YUKI_SCREEN_HEIGHT:-900}"

@@ -1,126 +1,24 @@
 package main
 
 import (
-	"bufio"
 	"bytes"
 	"context"
-	"crypto/rand"
 	"encoding/base64"
-	"encoding/binary"
 	"encoding/json"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/gorilla/websocket"
 )
-
-func dialTestWS(t *testing.T, rawURL string, headers http.Header) (net.Conn, *bufio.Reader) {
-	t.Helper()
-	addr := strings.TrimPrefix(rawURL, "http://")
-	slash := strings.IndexByte(addr, '/')
-	host := addr[:slash]
-	path := addr[slash:]
-
-	conn, err := net.DialTimeout("tcp", host, 3*time.Second)
-	if err != nil {
-		t.Fatalf("dial %s: %v", host, err)
-	}
-	var keyBytes [16]byte
-	_, _ = rand.Read(keyBytes[:])
-	wsKey := base64.StdEncoding.EncodeToString(keyBytes[:])
-
-	var req strings.Builder
-	req.WriteString("GET " + path + " HTTP/1.1\r\n")
-	req.WriteString("Host: " + host + "\r\n")
-	req.WriteString("Upgrade: websocket\r\n")
-	req.WriteString("Connection: Upgrade\r\n")
-	req.WriteString("Sec-WebSocket-Version: 13\r\n")
-	req.WriteString("Sec-WebSocket-Key: " + wsKey + "\r\n")
-	for k, vals := range headers {
-		for _, v := range vals {
-			req.WriteString(k + ": " + v + "\r\n")
-		}
-	}
-	req.WriteString("\r\n")
-	if _, err := conn.Write([]byte(req.String())); err != nil {
-		t.Fatalf("write handshake: %v", err)
-	}
-	br := bufio.NewReader(conn)
-	statusLine, err := br.ReadString('\n')
-	if err != nil {
-		t.Fatalf("read status line: %v", err)
-	}
-	if !strings.Contains(statusLine, "101") {
-		t.Fatalf("expected 101 Switching Protocols, got: %q", statusLine)
-	}
-	for {
-		line, err := br.ReadString('\n')
-		if err != nil {
-			t.Fatalf("read header: %v", err)
-		}
-		if line == "\r\n" {
-			break
-		}
-	}
-	return conn, br
-}
-
-func writeClientMaskedFrame(t *testing.T, conn net.Conn, op byte, payload []byte) {
-	t.Helper()
-	var hdr [14]byte
-	hdr[0] = 0x80 | op
-	n := len(payload)
-	offset := 2
-	switch {
-	case n <= 125:
-		hdr[1] = 0x80 | byte(n)
-	case n <= 65535:
-		hdr[1] = 0x80 | 126
-		binary.BigEndian.PutUint16(hdr[2:4], uint16(n))
-		offset = 4
-	default:
-		t.Fatalf("payload too big for test helper")
-	}
-	mask := [4]byte{0x12, 0x34, 0x56, 0x78}
-	copy(hdr[offset:offset+4], mask[:])
-	offset += 4
-	if _, err := conn.Write(hdr[:offset]); err != nil {
-		t.Fatalf("write frame header: %v", err)
-	}
-	masked := make([]byte, n)
-	for i := range payload {
-		masked[i] = payload[i] ^ mask[i%4]
-	}
-	if _, err := conn.Write(masked); err != nil {
-		t.Fatalf("write frame body: %v", err)
-	}
-}
-
-func readServerFrame(t *testing.T, br *bufio.Reader) (byte, []byte) {
-	t.Helper()
-	var hdr [2]byte
-	if _, err := io.ReadFull(br, hdr[:]); err != nil {
-		t.Fatalf("read server frame hdr: %v", err)
-	}
-	op := hdr[0] & 0x0F
-	length := int(hdr[1] & 0x7F)
-	if length == 126 {
-		var ext [2]byte
-		if _, err := io.ReadFull(br, ext[:]); err != nil {
-			t.Fatalf("read ext len: %v", err)
-		}
-		length = int(binary.BigEndian.Uint16(ext[:]))
-	}
-	body := make([]byte, length)
-	if _, err := io.ReadFull(br, body); err != nil {
-		t.Fatalf("read server frame body: %v", err)
-	}
-	return op, body
-}
 
 func TestDaemonHealthAuthRfbAndControl(t *testing.T) {
 	vncLn, err := net.Listen("tcp", "127.0.0.1:0")
@@ -175,33 +73,46 @@ func TestDaemonHealthAuthRfbAndControl(t *testing.T) {
 	}
 	_ = unauth.Body.Close()
 
+	wsBase := "ws" + strings.TrimPrefix(srv.URL, "http")
 	hdrs := http.Header{sandboxTokenHeader: []string{"secret-tok-123"}}
-	rfbConn, rfbBr := dialTestWS(t, srv.URL+"/ws/rfb", hdrs)
+	rfbConn, _, err := websocket.DefaultDialer.Dial(wsBase+"/ws/rfb", hdrs)
+	if err != nil {
+		t.Fatalf("dial /ws/rfb: %v", err)
+	}
 	defer rfbConn.Close()
 
-	op, banner := readServerFrame(t, rfbBr)
-	if op != opBinary || string(banner) != "RFB 003.008\n" {
-		t.Fatalf("unexpected RFB banner: op=%d data=%q", op, string(banner))
+	msgType, banner, err := rfbConn.ReadMessage()
+	if err != nil || msgType != websocket.BinaryMessage || string(banner) != "RFB 003.008\n" {
+		t.Fatalf("unexpected RFB banner: type=%d data=%q err=%v", msgType, string(banner), err)
 	}
-	writeClientMaskedFrame(t, rfbConn, opBinary, []byte("RFB 003.008\n"))
-	op, echoed := readServerFrame(t, rfbBr)
-	if op != opBinary || string(echoed) != "RFB 003.008\n" {
-		t.Fatalf("unexpected RFB echo: op=%d data=%q", op, string(echoed))
+	if err := rfbConn.WriteMessage(websocket.BinaryMessage, []byte("RFB 003.008\n")); err != nil {
+		t.Fatalf("write RFB echo: %v", err)
+	}
+	msgType, echoed, err := rfbConn.ReadMessage()
+	if err != nil || msgType != websocket.BinaryMessage || string(echoed) != "RFB 003.008\n" {
+		t.Fatalf("unexpected RFB echo: type=%d data=%q err=%v", msgType, string(echoed), err)
 	}
 
-	ctrlConn, ctrlBr := dialTestWS(t, srv.URL+"/ws/control", hdrs)
+	ctrlConn, _, err := websocket.DefaultDialer.Dial(wsBase+"/ws/control", hdrs)
+	if err != nil {
+		t.Fatalf("dial /ws/control: %v", err)
+	}
 	defer ctrlConn.Close()
 
-	writeClientMaskedFrame(t, ctrlConn, opText, []byte(`{"type":"ping"}`))
-	writeClientMaskedFrame(t, ctrlConn, opText, []byte(`{"type":"inject_text","text":"你好，浏览器"}`))
+	if err := ctrlConn.WriteMessage(websocket.TextMessage, []byte(`{"type":"ping"}`)); err != nil {
+		t.Fatalf("write ping: %v", err)
+	}
+	if err := ctrlConn.WriteMessage(websocket.TextMessage, []byte(`{"type":"inject_text","text":"你好，浏览器"}`)); err != nil {
+		t.Fatalf("write inject_text: %v", err)
+	}
 
 	gotPong := false
 	gotClip := false
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) && (!gotPong || !gotClip) {
 		_ = ctrlConn.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
-		op, body := readServerFrame(t, ctrlBr)
-		if op != opText {
+		mt, body, readErr := ctrlConn.ReadMessage()
+		if readErr != nil || mt != websocket.TextMessage {
 			continue
 		}
 		var msg controlMessage
@@ -225,10 +136,72 @@ func TestDaemonHealthAuthRfbAndControl(t *testing.T) {
 	}
 }
 
-func TestDaemonBrowserCdpAndShellEndpoints(t *testing.T) {
+func TestDaemonFailsClosedWhenTokenEmpty(t *testing.T) {
+	failClosedSrv := httptest.NewServer(newDaemonMux(DaemonConfig{
+		WorkspaceDir: t.TempDir(),
+	}))
+	defer failClosedSrv.Close()
+
+	shellResp, err := http.Post(
+		failClosedSrv.URL+"/api/shell/exec",
+		"application/json",
+		strings.NewReader(`{"command":"echo pwned"}`),
+	)
+	if err != nil {
+		t.Fatalf("POST /api/shell/exec: %v", err)
+	}
+	_ = shellResp.Body.Close()
+	if shellResp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected 401 when TrafficToken is empty, got %d", shellResp.StatusCode)
+	}
+}
+
+func TestDaemonBlocksSymlinkEscape(t *testing.T) {
+	outsideDir := t.TempDir()
+	secretFile := filepath.Join(outsideDir, "secret.txt")
+	if err := os.WriteFile(secretFile, []byte("top-secret"), 0o600); err != nil {
+		t.Fatalf("write secret: %v", err)
+	}
+	workDir := t.TempDir()
+	linkPath := filepath.Join(workDir, "escape-link")
+	if err := os.Symlink(outsideDir, linkPath); err != nil {
+		t.Skipf("symlinks unavailable on this OS/privilege level: %v", err)
+	}
+
+	srv := httptest.NewServer(newDaemonMux(DaemonConfig{
+		WorkspaceDir: workDir,
+		TrafficToken: "tok-sec",
+	}))
+	defer srv.Close()
+
+	readReq, _ := http.NewRequest(http.MethodGet, srv.URL+"/api/files?path=escape-link/secret.txt", nil)
+	readReq.Header.Set(sandboxTokenHeader, "tok-sec")
+	readResp, err := http.DefaultClient.Do(readReq)
+	if err != nil {
+		t.Fatalf("GET symlink file: %v", err)
+	}
+	_ = readResp.Body.Close()
+	if readResp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("expected 400 rejecting symlink read escape, got %d", readResp.StatusCode)
+	}
+
+	writeReq, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/files?path=escape-link/pwn.txt", strings.NewReader("bad"))
+	writeReq.Header.Set(sandboxTokenHeader, "tok-sec")
+	writeResp, err := http.DefaultClient.Do(writeReq)
+	if err != nil {
+		t.Fatalf("POST symlink file: %v", err)
+	}
+	_ = writeResp.Body.Close()
+	if writeResp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("expected 400 rejecting symlink write escape, got %d", writeResp.StatusCode)
+	}
+}
+
+func TestDaemonBrowserCdpReusesPersistentConnectionAndShellEndpoints(t *testing.T) {
 	var mu sync.Mutex
 	currentURL := "https://example.com"
 	var methodsSeen []string
+	var cdpDialCount atomic.Int32
 
 	var mockCdp *httptest.Server
 	mockCdp = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -244,58 +217,71 @@ func TestDaemonBrowserCdpAndShellEndpoints(t *testing.T) {
 				{"id": "tab-1", "type": "page", "title": "Example", "url": u, "webSocketDebuggerUrl": wsURL},
 			})
 		case "/devtools/page/tab-1":
-			ws, err := upgradeWebSocket(w, r)
+			ws, err := wsUpgrader.Upgrade(w, r, nil)
 			if err != nil {
 				return
 			}
 			defer ws.Close()
-			op, raw, err := ws.ReadMessage()
-			if err != nil || op != opText {
-				return
-			}
-			var cmd struct {
-				ID     int64          `json:"id"`
-				Method string         `json:"method"`
-				Params map[string]any `json:"params"`
-			}
-			_ = json.Unmarshal(raw, &cmd)
-			mu.Lock()
-			methodsSeen = append(methodsSeen, cmd.Method)
-			if cmd.Method == "Page.navigate" {
-				if u, ok := cmd.Params["url"].(string); ok {
-					currentURL = u
-				}
-			}
-			mu.Unlock()
+			cdpDialCount.Add(1)
 
-			var result any = map[string]any{}
-			switch cmd.Method {
-			case "Page.captureScreenshot":
-				result = map[string]any{"data": base64.StdEncoding.EncodeToString([]byte("PNGDATA"))}
-			case "Runtime.evaluate":
-				expr, _ := cmd.Params["expression"].(string)
-				if strings.Contains(expr, "data-yuki-ref") && strings.Contains(expr, "textSummary") {
-					result = map[string]any{
-						"result": map[string]any{
-							"type": "object",
-							"value": map[string]any{
-								"url":         "https://news.ycombinator.com",
-								"title":       "HN",
-								"textSummary": "Top stories",
-								"elements": []map[string]any{
-									{"ref": "e1", "role": "link", "tag": "a", "name": "Login", "x": 100, "y": 20, "width": 50, "height": 20},
+			// Keep serving multiple CDP commands on the SAME persistent WebSocket connection.
+			for {
+				msgType, raw, err := ws.ReadMessage()
+				if err != nil || msgType != websocket.TextMessage {
+					return
+				}
+				var cmd struct {
+					ID     int64          `json:"id"`
+					Method string         `json:"method"`
+					Params map[string]any `json:"params"`
+				}
+				_ = json.Unmarshal(raw, &cmd)
+				mu.Lock()
+				methodsSeen = append(methodsSeen, cmd.Method)
+				if cmd.Method == "Page.navigate" {
+					if u, ok := cmd.Params["url"].(string); ok {
+						currentURL = u
+					}
+				}
+				mu.Unlock()
+
+				var result any = map[string]any{}
+				switch cmd.Method {
+				case "Page.captureScreenshot":
+					result = map[string]any{"data": base64.StdEncoding.EncodeToString([]byte("PNGDATA"))}
+				case "Runtime.evaluate":
+					expr, _ := cmd.Params["expression"].(string)
+					if strings.Contains(expr, "data-yuki-ref") && strings.Contains(expr, "textSummary") {
+						result = map[string]any{
+							"result": map[string]any{
+								"type": "object",
+								"value": map[string]any{
+									"url":         "https://news.ycombinator.com",
+									"title":       "HN",
+									"textSummary": "Top stories",
+									"elements": []map[string]any{
+										{"ref": "e1", "role": "link", "tag": "a", "name": "Login", "x": 100, "y": 20, "width": 50, "height": 20},
+									},
 								},
 							},
-						},
+						}
+					} else if strings.Contains(expr, "getBoundingClientRect") {
+						result = map[string]any{"result": map[string]any{"type": "object", "value": map[string]any{"x": 100, "y": 20}}}
+					} else {
+						result = map[string]any{"result": map[string]any{"type": "object", "value": map[string]any{"url": currentURL, "title": "HN"}}}
 					}
-				} else if strings.Contains(expr, "getBoundingClientRect") {
-					result = map[string]any{"result": map[string]any{"type": "object", "value": map[string]any{"x": 100, "y": 20}}}
-				} else {
-					result = map[string]any{"result": map[string]any{"type": "object", "value": map[string]any{"url": currentURL, "title": "HN"}}}
+				}
+				respBytes, _ := json.Marshal(map[string]any{"id": cmd.ID, "result": result})
+				if err := ws.WriteMessage(websocket.TextMessage, respBytes); err != nil {
+					return
+				}
+				if cmd.Method == "Page.navigate" {
+					evtBytes, _ := json.Marshal(map[string]any{"method": "Page.loadEventFired", "params": map[string]any{}})
+					if err := ws.WriteMessage(websocket.TextMessage, evtBytes); err != nil {
+						return
+					}
 				}
 			}
-			respBytes, _ := json.Marshal(map[string]any{"id": cmd.ID, "result": result})
-			_ = ws.WriteFrame(opText, respBytes)
 		default:
 			http.NotFound(w, r)
 		}
@@ -303,11 +289,13 @@ func TestDaemonBrowserCdpAndShellEndpoints(t *testing.T) {
 	defer mockCdp.Close()
 
 	workDir := t.TempDir()
-	daemonSrv := httptest.NewServer(newDaemonMux(DaemonConfig{
+	handler, cdp := newDaemonHandler(DaemonConfig{
 		CDPURL:       mockCdp.URL,
 		WorkspaceDir: workDir,
 		TrafficToken: "tok-browser",
-	}))
+	})
+	defer cdp.Close()
+	daemonSrv := httptest.NewServer(handler)
 	defer daemonSrv.Close()
 
 	postJSON := func(path string, body any) *http.Response {
@@ -322,7 +310,7 @@ func TestDaemonBrowserCdpAndShellEndpoints(t *testing.T) {
 		return resp
 	}
 
-	// 1. Navigate
+	// 1. Navigate (must resolve immediately via Page.loadEventFired)
 	navResp := postJSON("/api/browser/navigate", BrowserNavigateRequest{Action: "goto", URL: "https://news.ycombinator.com"})
 	defer navResp.Body.Close()
 	if navResp.StatusCode != http.StatusOK {
@@ -351,6 +339,11 @@ func TestDaemonBrowserCdpAndShellEndpoints(t *testing.T) {
 	defer actResp.Body.Close()
 	if actResp.StatusCode != http.StatusOK {
 		t.Fatalf("act status=%d", actResp.StatusCode)
+	}
+
+	// Assert persistent CDP WebSocket connection was dialed ONLY ONCE across navigate + snapshot + click.
+	if got := cdpDialCount.Load(); got != 1 {
+		t.Fatalf("expected 1 persistent CDP WebSocket dial across all actions, got %d", got)
 	}
 
 	// 4. Shell data-processing execution inside workspace

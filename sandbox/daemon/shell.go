@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -86,39 +85,22 @@ func runShellCommand(ctx context.Context, workspaceRoot string, req ShellExecReq
 }
 
 func resolveSafeWorkspaceDir(workspaceRoot string, requested string) (string, error) {
-	root := strings.TrimSpace(workspaceRoot)
-	if root == "" {
-		root = "/workspace"
-	}
-	absRoot, err := filepath.Abs(root)
+	realRoot, err := canonicalWorkspaceRoot(workspaceRoot, true)
 	if err != nil {
 		return "", err
 	}
-	_ = os.MkdirAll(absRoot, 0o755)
 	if strings.TrimSpace(requested) == "" {
-		return absRoot, nil
+		return realRoot, nil
 	}
 	joined := requested
 	if !filepath.IsAbs(joined) {
-		joined = filepath.Join(absRoot, requested)
+		joined = filepath.Join(realRoot, requested)
 	}
-	cleanTarget, err := filepath.Abs(joined)
-	if err != nil {
-		return "", err
-	}
-	rel, err := filepath.Rel(absRoot, cleanTarget)
-	if err != nil || strings.HasPrefix(rel, "..") {
-		return "", fmt.Errorf("workdir must stay within %s", absRoot)
-	}
-	return cleanTarget, nil
+	return verifyPathWithinRoot(realRoot, joined, "workdir must stay within workspace root")
 }
 
 func resolveSafeWorkspaceFile(workspaceRoot string, relPath string) (string, error) {
-	root := strings.TrimSpace(workspaceRoot)
-	if root == "" {
-		root = "/workspace"
-	}
-	absRoot, err := filepath.Abs(root)
+	realRoot, err := canonicalWorkspaceRoot(workspaceRoot, true)
 	if err != nil {
 		return "", err
 	}
@@ -126,15 +108,99 @@ func resolveSafeWorkspaceFile(workspaceRoot string, relPath string) (string, err
 	if trimmed == "" {
 		return "", errors.New("path must not be blank")
 	}
-	cleanTarget, err := filepath.Abs(filepath.Join(absRoot, trimmed))
+	candidate := filepath.Join(realRoot, trimmed)
+	return verifyPathWithinRoot(realRoot, candidate, "path escapes workspace root")
+}
+
+func canonicalWorkspaceRoot(workspaceRoot string, createIfMissing bool) (string, error) {
+	root := strings.TrimSpace(workspaceRoot)
+	if root == "" {
+		root = "/workspace"
+	}
+	absRoot, err := filepath.Abs(root)
 	if err != nil {
 		return "", err
 	}
-	rel, err := filepath.Rel(absRoot, cleanTarget)
-	if err != nil || strings.HasPrefix(rel, "..") {
-		return "", fmt.Errorf("path escapes workspace root")
+	if createIfMissing {
+		if err := os.MkdirAll(absRoot, 0o755); err != nil {
+			return "", err
+		}
 	}
-	return cleanTarget, nil
+	realRoot, err := filepath.EvalSymlinks(absRoot)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return absRoot, nil
+		}
+		return "", err
+	}
+	return realRoot, nil
+}
+
+// verifyPathWithinRoot ensures both the lexical path and all resolved symlink components
+// stay strictly inside realRoot, preventing symlink-based directory escapes.
+func verifyPathWithinRoot(realRoot, candidate, escapeMsg string) (string, error) {
+	cleanTarget, err := filepath.Abs(candidate)
+	if err != nil {
+		return "", err
+	}
+	if !isWithinRoot(realRoot, cleanTarget) {
+		return "", errors.New(escapeMsg)
+	}
+
+	// Reject a target that is itself a symlink pointing outside (or anywhere via symlink write).
+	if linfo, err := os.Lstat(cleanTarget); err == nil {
+		if linfo.Mode()&os.ModeSymlink != 0 {
+			resolved, evalErr := filepath.EvalSymlinks(cleanTarget)
+			if evalErr != nil || !isWithinRoot(realRoot, resolved) {
+				return "", errors.New(escapeMsg)
+			}
+			return resolved, nil
+		}
+		resolved, evalErr := filepath.EvalSymlinks(cleanTarget)
+		if evalErr != nil || !isWithinRoot(realRoot, resolved) {
+			return "", errors.New(escapeMsg)
+		}
+		return resolved, nil
+	} else if !os.IsNotExist(err) {
+		return "", err
+	}
+
+	// Target does not exist yet: walk upward to the nearest existing ancestor and resolve symlinks.
+	ancestor := cleanTarget
+	var tail []string
+	for {
+		parent := filepath.Dir(ancestor)
+		if parent == ancestor {
+			return "", errors.New(escapeMsg)
+		}
+		tail = append([]string{filepath.Base(ancestor)}, tail...)
+		ancestor = parent
+
+		if _, err := os.Lstat(ancestor); err == nil {
+			resolvedAncestor, evalErr := filepath.EvalSymlinks(ancestor)
+			if evalErr != nil || !isWithinRoot(realRoot, resolvedAncestor) {
+				return "", errors.New(escapeMsg)
+			}
+			rebuilt := filepath.Join(append([]string{resolvedAncestor}, tail...)...)
+			if !isWithinRoot(realRoot, rebuilt) {
+				return "", errors.New(escapeMsg)
+			}
+			return rebuilt, nil
+		} else if !os.IsNotExist(err) {
+			return "", err
+		}
+	}
+}
+
+func isWithinRoot(root, target string) bool {
+	rel, err := filepath.Rel(root, target)
+	if err != nil {
+		return false
+	}
+	if rel == "." {
+		return true
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 type cappedBuffer struct {
