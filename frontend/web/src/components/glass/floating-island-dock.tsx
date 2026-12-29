@@ -50,12 +50,8 @@ export function FloatingIslandDock({
       <aside
         aria-label="Primary"
         className="yuki-desktop-rail flex h-full w-[56px] shrink-0 flex-col items-center bg-[var(--rail-surface)] select-none"
-        style={{ borderRight: '0.5px solid var(--split-divider)' }}
       >
-        <div
-          className="yuki-desktop-rail-head flex h-[48px] w-full shrink-0 items-center justify-center"
-          style={{ borderBottom: '0.5px solid var(--split-divider)' }}
-        >
+        <div className="yuki-desktop-rail-head flex h-[48px] w-full shrink-0 items-center justify-center">
           <img
             src="/icon.png"
             alt="Yuki"

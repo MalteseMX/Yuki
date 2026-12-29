@@ -71,10 +71,9 @@ export function AdaptiveSplitShell({ primaryPane, detailPane }: AdaptiveSplitShe
           {!sidebarHidden ? (
             <section
               aria-label="List"
-              className="relative flex h-full shrink-0 flex-col overflow-hidden bg-[var(--sidebar-surface)]"
+              className="yuki-desktop-list relative flex h-full shrink-0 flex-col overflow-hidden bg-[var(--sidebar-surface)]"
               style={{
                 width: 'clamp(244px, 27vw, 280px)',
-                borderRight: '0.5px solid var(--split-divider)',
               }}
             >
               {primaryPane}

@@ -22,11 +22,11 @@
     color-scheme: light;
   }
 
-  --canvas-base: light-dark(#F2F2F7, #000000);
-  --sidebar-surface: light-dark(#F7F7FA, #111113);
-  --rail-surface: light-dark(#EBEBF0, #0A0A0C);
-  --topbar-bg: light-dark(rgba(242, 242, 247, 0.86), rgba(0, 0, 0, 0.82));
-  --sidebar-topbar-bg: light-dark(rgba(247, 247, 250, 0.88), rgba(17, 17, 19, 0.88));
+  --canvas-base: light-dark(#EFEFF4, #000000);
+  --sidebar-surface: light-dark(#F7F7FA, #141416);
+  --rail-surface: light-dark(#E8E8EE, #0B0B0D);
+  --topbar-bg: light-dark(rgba(239, 239, 244, 0.84), rgba(0, 0, 0, 0.80));
+  --sidebar-topbar-bg: light-dark(rgba(247, 247, 250, 0.86), rgba(20, 20, 22, 0.86));
   --card-surface: light-dark(#FFFFFF, #1C1C1E);
   --fill-subtle: light-dark(rgba(118, 118, 128, 0.12), rgba(118, 118, 128, 0.24));
   --fill-secondary: light-dark(rgba(118, 118, 128, 0.08), rgba(118, 118, 128, 0.16));
@@ -290,26 +290,44 @@ html[data-keyboard-open="true"] .yuki-composer-pad {
   }
 }
 
-/* Unified translucent top bar & mobile bottom tab bar (identical visual language across wide & narrow) */
+/* Borderless translucent top bar & bottom bar separated by soft scroll-edge fade (toolbars.md / layout.md) */
 .yuki-topbar {
-  background-color: var(--topbar-bg);
-  border-bottom: 0.5px solid var(--split-divider);
-  backdrop-filter: blur(20px) saturate(160%);
-  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  background: linear-gradient(
+    to bottom,
+    var(--canvas-base) 0%,
+    var(--topbar-bg) 72%,
+    color-mix(in srgb, var(--canvas-base) 0%, transparent) 100%
+  );
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
 }
 
 .yuki-sidebar-topbar {
   background-color: var(--sidebar-topbar-bg);
-  border-bottom: 0.5px solid var(--split-divider);
-  backdrop-filter: blur(20px) saturate(160%);
-  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
 }
 
 .yuki-bottom-bar {
   background-color: var(--topbar-bg);
-  border-top: 0.5px solid var(--split-divider);
-  backdrop-filter: blur(20px) saturate(160%);
-  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+}
+
+@media (prefers-contrast: more) {
+  .yuki-topbar,
+  .yuki-sidebar-topbar {
+    border-bottom: 0.5px solid var(--split-divider);
+  }
+
+  .yuki-bottom-bar {
+    border-top: 0.5px solid var(--split-divider);
+  }
+
+  .yuki-desktop-rail,
+  .yuki-desktop-list {
+    border-right: 0.5px solid var(--split-divider);
+  }
 }
 
 /* Native Electron titlebar drag region & OS window-control clearance (zero effect in browser Web) */
