@@ -96,7 +96,10 @@ jobs:
           bash -n sandbox/browser/start-browser.sh
           bash -n scripts/init-env.sh
           bash -n scripts/bump-version.sh
+          bash -n scripts/package-server-bundle.sh
           python3 -m py_compile infra/debezium/init-connector.py
+          ./scripts/package-server-bundle.sh v0.0.0-ci "${RUNNER_TEMP}/yuki-bundle-ci"
+          rm -rf "${RUNNER_TEMP}/yuki-bundle-ci"
 
           python3 - <<'PYTHON'
           import json

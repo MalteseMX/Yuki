@@ -29,9 +29,9 @@ on:
         default: "https://yuki-api.maltese.app"
         type: string
       architectures:
-        description: "React Native Android ABIs (comma-separated)"
+        description: "64-bit React Native Android ABIs (comma-separated: arm64-v8a, x86_64)"
         required: false
-        default: "arm64-v8a"
+        default: "arm64-v8a,x86_64"
         type: string
 
 concurrency:
@@ -544,19 +544,19 @@ jobs:
           cache: "pnpm"
           cache-dependency-path: frontend/pnpm-lock.yaml
 
-      - name: Select Android ABIs and read app version
+      - name: Select 64-bit Android ABIs and read app version
         id: inputs
         env:
-          ANDROID_ABIS: ${{ inputs.architectures || 'arm64-v8a' }}
+          ANDROID_ABIS: ${{ inputs.architectures || 'arm64-v8a,x86_64' }}
         run: |
           python3 - <<'PYTHON'
           import json
           import os
 
-          supported = {"armeabi-v7a", "arm64-v8a", "x86", "x86_64"}
-          abis = list(dict.fromkeys(abi.strip() for abi in os.environ["ANDROID_ABIS"].split(",")))
-          if any(abi not in supported for abi in abis):
-              raise SystemExit("Expected a comma-separated list of supported Android ABIs.")
+          supported = {"arm64-v8a", "x86_64"}
+          abis = list(dict.fromkeys(abi.strip() for abi in os.environ["ANDROID_ABIS"].split(",") if abi.strip()))
+          if not abis or any(abi not in supported for abi in abis):
+              raise SystemExit("Expected a comma-separated list of supported 64-bit Android ABIs (arm64-v8a, x86_64).")
 
           with open("app.json", encoding="utf-8") as fh:
               app_cfg = json.load(fh)
@@ -739,12 +739,12 @@ jobs:
             exit 1
           fi
 
-          VERSION_SUFFIX="v${APP_VERSION}"
-          if [ -n "${VERSION_CODE}" ]; then
-            VERSION_SUFFIX="${VERSION_SUFFIX}+${VERSION_CODE}"
-          fi
           SAFE_REF="${GITHUB_REF_NAME//\//-}"
-          APK_NAME="yuki-android-${VERSION_SUFFIX}-${BUILD_TYPE}-${ANDROID_ABI}-${SAFE_REF}.apk"
+          if [ "$BUILD_TYPE" = "release" ]; then
+            APK_NAME="yuki-android-${SAFE_REF}-${ANDROID_ABI}.apk"
+          else
+            APK_NAME="yuki-android-${SAFE_REF}-${BUILD_TYPE}-${ANDROID_ABI}.apk"
+          fi
           APK_DEST="${RUNNER_TEMP}/${APK_NAME}"
           cp "$APK_SOURCE" "$APK_DEST"
 
@@ -872,20 +872,33 @@ jobs:
           fi
         shell: bash
 
-      - name: Stage flat desktop installers
+      - name: Stage normalized desktop installers (${{ matrix.platform }})
         shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
         run: |
           OUT_DIR="${RUNNER_TEMP}/desktop-assets"
           mkdir -p "$OUT_DIR"
+          SAFE_REF="${GITHUB_REF_NAME//\//-}"
           shopt -s nullglob globstar
-          for f in \
-            frontend/desktop/src-tauri/target/**/release/bundle/nsis/*.exe \
-            frontend/desktop/src-tauri/target/**/release/bundle/msi/*.msi \
-            frontend/desktop/src-tauri/target/**/release/bundle/dmg/*.dmg \
-            frontend/desktop/src-tauri/target/**/release/bundle/appimage/*.AppImage \
-            frontend/desktop/src-tauri/target/**/release/bundle/deb/*.deb; do
-            cp "$f" "$OUT_DIR/"
-          done
+          copy_ext() {
+            local pattern="$1"
+            local suffix="$2"
+            local idx=0
+            for f in $pattern; do
+              idx=$((idx + 1))
+              if [ "$idx" -eq 1 ]; then
+                cp "$f" "${OUT_DIR}/yuki-desktop-${PLATFORM}-${SAFE_REF}${suffix}"
+              else
+                cp "$f" "${OUT_DIR}/yuki-desktop-${PLATFORM}-${SAFE_REF}-${idx}${suffix}"
+              fi
+            done
+          }
+          copy_ext "frontend/desktop/src-tauri/target/**/release/bundle/nsis/*.exe" "-setup.exe"
+          copy_ext "frontend/desktop/src-tauri/target/**/release/bundle/msi/*.msi" ".msi"
+          copy_ext "frontend/desktop/src-tauri/target/**/release/bundle/dmg/*.dmg" ".dmg"
+          copy_ext "frontend/desktop/src-tauri/target/**/release/bundle/appimage/*.AppImage" ".AppImage"
+          copy_ext "frontend/desktop/src-tauri/target/**/release/bundle/deb/*.deb" ".deb"
           ls -lh "$OUT_DIR"
           if [ -z "$(ls -A "$OUT_DIR")" ]; then
             echo "No desktop installer artifacts found!" >&2
@@ -901,7 +914,7 @@ jobs:
           if-no-files-found: error
 
   publish-release:
-    name: Create or update GitHub Release with APKs & Desktop installers
+    name: Create or update GitHub Release (Server Bundle, APKs & Desktop Installers)
     if: startsWith(github.ref, 'refs/tags/v')
     needs:
       - js-runtime
@@ -916,7 +929,19 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Download built APKs
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Package pinned server deployment bundle (.tar.gz & .zip)
+        env:
+          TAG: ${{ github.ref_name }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          mkdir -p "${RUNNER_TEMP}/release-assets"
+          chmod +x scripts/package-server-bundle.sh
+          ./scripts/package-server-bundle.sh "$TAG" "${RUNNER_TEMP}/release-assets" "$OWNER"
+
+      - name: Download built 64-bit APKs
         uses: actions/download-artifact@v4
         with:
           pattern: yuki-android-*
@@ -930,18 +955,60 @@ jobs:
           path: ${{ runner.temp }}/release-assets
           merge-multiple: true
 
-      - name: List staged release assets
-        run: ls -lh "${{ runner.temp }}/release-assets"
+      - name: Generate SHA256SUMS.txt & structured Release notes
+        env:
+          TAG: ${{ github.ref_name }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          OWNER_LOWER="${OWNER,,}"
+          IMAGE_TAG="${TAG#v}"
+          cd "${RUNNER_TEMP}/release-assets"
+          sha256sum *.tar.gz *.zip *.apk *.exe *.msi *.dmg *.AppImage *.deb 2>/dev/null > SHA256SUMS.txt || true
+          ls -lh
+
+          cat > "${RUNNER_TEMP}/release-body.md" <<EOF
+          ## Server Deployment (Docker Compose Bundle)
+
+          Download \`yuki-server-${TAG}.tar.gz\` (or \`.zip\`), extract on your server, generate \`.env\`, and start the full stack with prebuilt GHCR images pinned to \`${IMAGE_TAG}\`:
+
+          \`\`\`bash
+          tar -xzf yuki-server-${TAG}.tar.gz && cd yuki-server-${TAG}
+          ./scripts/init-env.sh --domain yuki.example.com --admin-email admin@example.com
+          docker compose up -d
+          \`\`\`
+
+          ### Container Images (GHCR)
+          | Component | Image |
+          | :--- | :--- |
+          | API | \`ghcr.io/${OWNER_LOWER}/yuki-api:${IMAGE_TAG}\` |
+          | Worker | \`ghcr.io/${OWNER_LOWER}/yuki-worker:${IMAGE_TAG}\` |
+          | Web | \`ghcr.io/${OWNER_LOWER}/yuki-web:${IMAGE_TAG}\` |
+          | Admin | \`ghcr.io/${OWNER_LOWER}/yuki-admin:${IMAGE_TAG}\` |
+          | Browser Gateway | \`ghcr.io/${OWNER_LOWER}/yuki-browser-gateway:${IMAGE_TAG}\` |
+          | JS Sandbox | \`ghcr.io/${OWNER_LOWER}/yuki-js-runtime:${IMAGE_TAG}\` |
+          | PostgreSQL 17 (\`pg_bigm\`) | \`ghcr.io/${OWNER_LOWER}/yuki-postgres:${IMAGE_TAG}\` |
+
+          ## Client Installers (64-bit)
+          - **Android**: \`yuki-android-${TAG}-arm64-v8a.apk\` (phones/tablets) · \`yuki-android-${TAG}-x86_64.apk\` (emulators/x86_64)
+          - **Windows (x64)**: \`yuki-desktop-windows-x64-${TAG}-setup.exe\` · \`yuki-desktop-windows-x64-${TAG}.msi\`
+          - **macOS**: \`yuki-desktop-macos-arm64-${TAG}.dmg\` (Apple Silicon) · \`yuki-desktop-macos-x64-${TAG}.dmg\` (Intel)
+          - **Linux (x64)**: \`yuki-desktop-linux-x64-${TAG}.AppImage\` · \`yuki-desktop-linux-x64-${TAG}.deb\`
+          - Checksums: \`SHA256SUMS.txt\`
+          EOF
 
       - name: Attach release assets to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          body_path: ${{ runner.temp }}/release-body.md
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-') }}
           files: |
+            ${{ runner.temp }}/release-assets/*.tar.gz
+            ${{ runner.temp }}/release-assets/*.zip
             ${{ runner.temp }}/release-assets/*.apk
             ${{ runner.temp }}/release-assets/*.exe
             ${{ runner.temp }}/release-assets/*.msi
             ${{ runner.temp }}/release-assets/*.dmg
             ${{ runner.temp }}/release-assets/*.AppImage
             ${{ runner.temp }}/release-assets/*.deb
+            ${{ runner.temp }}/release-assets/SHA256SUMS.txt

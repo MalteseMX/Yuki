@@ -18,7 +18,7 @@ services:
     build:
       context: ./infra/postgres
       dockerfile: Dockerfile
-    image: ${POSTGRES_IMAGE:-ghcr.io/maltesemx/yuki-postgres:17-bigm}
+    image: ${POSTGRES_IMAGE:-ghcr.io/maltesemx/yuki-postgres:${YUKI_POSTGRES_TAG:-17-bigm}}
     restart: unless-stopped
     networks: [yuki-internal]
     mem_limit: 2g
@@ -264,7 +264,7 @@ services:
     build:
       context: .
       dockerfile: sandbox/js_runtime/Dockerfile
-    image: ${YUKI_JS_RUNTIME_IMAGE:-ghcr.io/maltesemx/yuki-js-runtime:latest}
+    image: ${YUKI_JS_RUNTIME_IMAGE:-ghcr.io/maltesemx/yuki-js-runtime:${YUKI_IMAGE_TAG:-latest}}
     restart: unless-stopped
     networks: [yuki-internal]
     mem_limit: 512m
@@ -282,7 +282,7 @@ services:
       dockerfile: backend/Dockerfile
       args:
         SERVICE: api
-    image: ${YUKI_API_IMAGE:-ghcr.io/maltesemx/yuki-api:latest}
+    image: ${YUKI_API_IMAGE:-ghcr.io/maltesemx/yuki-api:${YUKI_IMAGE_TAG:-latest}}
     restart: unless-stopped
     networks: [yuki-internal]
     mem_limit: 1536m
@@ -341,7 +341,7 @@ services:
       dockerfile: backend/Dockerfile
       args:
         SERVICE: worker
-    image: ${YUKI_WORKER_IMAGE:-ghcr.io/maltesemx/yuki-worker:latest}
+    image: ${YUKI_WORKER_IMAGE:-ghcr.io/maltesemx/yuki-worker:${YUKI_IMAGE_TAG:-latest}}
     restart: unless-stopped
     networks: [yuki-internal]
     mem_limit: 2g
@@ -403,7 +403,7 @@ services:
     build:
       context: ./backend/browser-gateway
       dockerfile: Dockerfile
-    image: ${YUKI_BROWSER_GATEWAY_IMAGE:-ghcr.io/maltesemx/yuki-browser-gateway:latest}
+    image: ${YUKI_BROWSER_GATEWAY_IMAGE:-ghcr.io/maltesemx/yuki-browser-gateway:${YUKI_IMAGE_TAG:-latest}}
     restart: unless-stopped
     networks: [yuki-internal]
     mem_limit: 256m
@@ -425,7 +425,7 @@ services:
     build:
       context: .
       dockerfile: frontend/web/Dockerfile
-    image: ${YUKI_WEB_IMAGE:-ghcr.io/maltesemx/yuki-web:latest}
+    image: ${YUKI_WEB_IMAGE:-ghcr.io/maltesemx/yuki-web:${YUKI_IMAGE_TAG:-latest}}
     restart: unless-stopped
     networks: [yuki-internal]
     mem_limit: 128m
@@ -439,7 +439,7 @@ services:
     build:
       context: .
       dockerfile: frontend/admin/Dockerfile
-    image: ${YUKI_ADMIN_IMAGE:-ghcr.io/maltesemx/yuki-admin:latest}
+    image: ${YUKI_ADMIN_IMAGE:-ghcr.io/maltesemx/yuki-admin:${YUKI_IMAGE_TAG:-latest}}
     restart: unless-stopped
     networks: [yuki-internal]
     mem_limit: 128m
