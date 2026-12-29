@@ -139,7 +139,7 @@
 采用 `ReplacingMergeTree` + `toYYYYMM` 按月分区 + `ZSTD(1)` 压缩，并通过 `archive_*` 指针关联 RustFS 脱敏归档：
 
 - **`yuki.llm_span_log`**：按 `(user_id, occurred_at, span_id)` 排序，记录 `assistant_id`、`root_run_id`、`run_id`、`parent_run_id`、`agent_role`、`step_no`、`source`、`provider_id`、`model`、`reasoning_effort`、`ttft_ms`、`duration_ms`、`input/cached/output/reasoning_tokens`、`cost_micros`、`billable` 及 `archive_bucket/key/offset/length`。
-  - 物化视图 **`yuki.usage_hourly_mv`**（`SummingMergeTree`）：按 `(user_id, assistant_id, toStartOfHour(occurred_at), model, source)` 预聚合请求量、Token 与成本，支撑月度消费热力图与管理后台总览。
+  - 逻辑聚合视图 **`yuki.usage_hourly`**（基于 `yuki.llm_span_log FINAL` 按 `span_id` 去重后的 SQL `VIEW`）：按 `(user_id, assistant_id, toStartOfHour(occurred_at), model, agent_role, source)` 聚合请求量、Token 与成本，在 Kafka 至少一次重放场景下严格幂等不重复累加，支撑月度消费热力图与管理后台总览。
 - **`yuki.tool_call_log`**：按 `(user_id, tool_name, occurred_at, tool_call_id)` 排序，记录工具名、是否 PTC 子调用、状态、审核结论、AVC 规则与耗时。
 - **`yuki.audit_log`**：按 `(category, occurred_at, event_id)` 排序 + `TTL occurred_at + INTERVAL 90 DAY`。
 

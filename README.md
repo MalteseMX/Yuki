@@ -110,6 +110,7 @@ cp .env.example .env
 
 ```bash
 docker compose up -d
+set -a && source .env && set +a
 ./infra/debezium/register-connector.sh
 ```
 

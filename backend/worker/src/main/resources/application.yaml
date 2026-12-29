@@ -1,3 +1,6 @@
+server:
+  port: ${YUKI_WORKER_PORT:8081}
+
 spring:
   application:
     name: yuki-worker

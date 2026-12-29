@@ -36,42 +36,22 @@ PARTITION BY toYYYYMM(occurred_at)
 ORDER BY (user_id, occurred_at, span_id)
 SETTINGS index_granularity = 8192;
 
-CREATE TABLE IF NOT EXISTS yuki.usage_hourly
-(
-    user_id          UUID,
-    assistant_id     UUID,
-    bucket_hour      DateTime('UTC'),
-    model            LowCardinality(String),
-    agent_role       LowCardinality(String),
-    source           LowCardinality(String),
-    request_count    UInt64,
-    input_tokens     UInt64,
-    cached_tokens    UInt64,
-    output_tokens    UInt64,
-    reasoning_tokens UInt64,
-    cost_micros      Int64
-)
-ENGINE = SummingMergeTree()
-PARTITION BY toYYYYMM(bucket_hour)
-ORDER BY (user_id, assistant_id, bucket_hour, model, agent_role, source)
-SETTINGS index_granularity = 8192;
-
-CREATE MATERIALIZED VIEW IF NOT EXISTS yuki.usage_hourly_mv
-TO yuki.usage_hourly
-AS SELECT
+CREATE VIEW IF NOT EXISTS yuki.usage_hourly AS
+SELECT
     user_id,
     assistant_id,
     toStartOfHour(occurred_at) AS bucket_hour,
     model,
     agent_role,
     source,
-    toUInt64(1) AS request_count,
-    input_tokens,
-    cached_tokens,
-    output_tokens,
-    reasoning_tokens,
-    cost_micros
-FROM yuki.llm_span_log;
+    count() AS request_count,
+    sum(input_tokens) AS input_tokens,
+    sum(cached_tokens) AS cached_tokens,
+    sum(output_tokens) AS output_tokens,
+    sum(reasoning_tokens) AS reasoning_tokens,
+    sum(cost_micros) AS cost_micros
+FROM yuki.llm_span_log FINAL
+GROUP BY user_id, assistant_id, bucket_hour, model, agent_role, source;
 
 CREATE TABLE IF NOT EXISTS yuki.tool_call_log
 (

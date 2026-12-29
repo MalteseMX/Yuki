@@ -151,13 +151,28 @@ class ClickHouseAnalyticsIntegrationTest {
         assertThat(overview.assistantBreakdowns().get(0).costMicros()).isEqualTo(6500L);
         assertThat(queryMs).isLessThan(2000L);
 
-        // Verify materialized view yuki.usage_hourly was populated automatically
-        var mvRecords = client.queryAll(
+        // Verify deduplicating view yuki.usage_hourly aggregates accurately
+        var viewRecords = client.queryAll(
                 "SELECT sum(request_count) AS cnt, sum(cost_micros) AS cost FROM yuki.usage_hourly WHERE user_id = '"
                         + userA + "'");
-        assertThat(mvRecords).hasSize(1);
-        assertThat(mvRecords.get(0).getLong("cnt")).isEqualTo(3L);
-        assertThat(mvRecords.get(0).getLong("cost")).isEqualTo(6500L);
+        assertThat(viewRecords).hasSize(1);
+        assertThat(viewRecords.get(0).getLong("cnt")).isEqualTo(3L);
+        assertThat(viewRecords.get(0).getLong("cost")).isEqualTo(6500L);
+
+        // Replay an existing span_id (Kafka at-least-once duplicate) and verify zero double-counting
+        writer.writeLlmSpans(List.of(span1));
+
+        PlatformOverviewMetrics overviewAfterReplay = analytics.queryOverview(
+                base.minusSeconds(60), base.plusSeconds(300), userA);
+        assertThat(overviewAfterReplay.totalRequests()).isEqualTo(3L);
+        assertThat(overviewAfterReplay.totalCostMicros()).isEqualTo(6500L);
+
+        var viewAfterReplay = client.queryAll(
+                "SELECT sum(request_count) AS cnt, sum(cost_micros) AS cost FROM yuki.usage_hourly WHERE user_id = '"
+                        + userA + "'");
+        assertThat(viewAfterReplay).hasSize(1);
+        assertThat(viewAfterReplay.get(0).getLong("cnt")).isEqualTo(3L);
+        assertThat(viewAfterReplay.get(0).getLong("cost")).isEqualTo(6500L);
 
         // Verify multi-dimensional audit search
         List<AuditLogRecord> blocked = analytics.searchAuditLogs(new AuditLogQuery(
