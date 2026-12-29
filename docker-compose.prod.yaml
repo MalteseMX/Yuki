@@ -1,0 +1,372 @@
+# Production Docker Compose template (designed to sit behind a host Nginx reverse proxy).
+# - All infrastructure middleware stays strictly inside the private `yuki-internal` network (zero host ports exposed).
+# - App entrypoints bind to 127.0.0.1 only so the front-facing Nginx reverse proxy owns public ingress & TLS.
+# - All required secrets must be provided via `.env` (missing values fail fast on startup).
+name: yuki-prod
+
+networks:
+  yuki-internal:
+    driver: bridge
+
+services:
+  postgres:
+    image: ${POSTGRES_IMAGE:-ghcr.io/maltesemx/yuki-postgres:17-bigm}
+    restart: unless-stopped
+    networks: [yuki-internal]
+    mem_limit: 2g
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=pg_bigm
+      - -c
+      - wal_level=logical
+      - -c
+      - max_wal_senders=6
+      - -c
+      - max_replication_slots=6
+      - -c
+      - max_slot_wal_keep_size=2048MB
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-yuki}
+      POSTGRES_USER: ${POSTGRES_USER:-yuki}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro,z
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    networks: [yuki-internal]
+    mem_limit: 768m
+    command:
+      - redis-server
+      - --requirepass
+      - ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --maxmemory
+      - 512mb
+      - --maxmemory-policy
+      - noeviction
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=$$REDIS_PASSWORD redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 15
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+
+  kafka:
+    image: apache/kafka:3.9.0
+    restart: unless-stopped
+    networks: [yuki-internal]
+    mem_limit: 1536m
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 10s
+      retries: 15
+      start_period: 25s
+
+  debezium:
+    image: quay.io/debezium/connect:3.8
+    restart: unless-stopped
+    networks: [yuki-internal]
+    mem_limit: 1g
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    environment:
+      BOOTSTRAP_SERVERS: kafka:9092
+      GROUP_ID: 1
+      CONFIG_STORAGE_TOPIC: yuki_connect_configs
+      OFFSET_STORAGE_TOPIC: yuki_connect_offsets
+      STATUS_STORAGE_TOPIC: yuki_connect_statuses
+      CONFIG_STORAGE_REPLICATION_FACTOR: 1
+      OFFSET_STORAGE_REPLICATION_FACTOR: 1
+      STATUS_STORAGE_REPLICATION_FACTOR: 1
+      KEY_CONVERTER: org.apache.kafka.connect.storage.StringConverter
+      VALUE_CONVERTER: org.apache.kafka.connect.storage.StringConverter
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8083/connectors >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 15
+      start_period: 25s
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.8
+    restart: unless-stopped
+    networks: [yuki-internal]
+    mem_limit: 2g
+    environment:
+      CLICKHOUSE_DB: ${CLICKHOUSE_DB:-yuki}
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-yuki}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?CLICKHOUSE_PASSWORD is required}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+    volumes:
+      - clickhouse_data:/var/lib/clickhouse
+      - ./infra/clickhouse/init.sql:/docker-entrypoint-initdb.d/init.sql:ro,z
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8123/ping | grep -q Ok"]
+      interval: 10s
+      timeout: 3s
+      retries: 15
+
+  rustfs:
+    image: ${RUSTFS_IMAGE:-rustfs/rustfs:1.0.0-alpha.85}
+    restart: unless-stopped
+    networks: [yuki-internal]
+    mem_limit: 1g
+    environment:
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?RUSTFS_ACCESS_KEY is required}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?RUSTFS_SECRET_KEY is required}
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ENABLE: "false"
+      RUSTFS_REGION: ${RUSTFS_REGION:-us-east-1}
+      RUSTFS_VOLUMES: /data
+    volumes:
+      - rustfs_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9000/health >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 15
+
+  temporal:
+    image: temporalio/auto-setup:1.27.2
+    restart: unless-stopped
+    networks: [yuki-internal]
+    mem_limit: 1536m
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB: postgres12
+      DB_PORT: "5432"
+      POSTGRES_USER: ${POSTGRES_USER:-yuki}
+      POSTGRES_PWD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_SEEDS: postgres
+
+  neo4j:
+    image: ${NEO4J_IMAGE:-neo4j:5.26-community}
+    restart: unless-stopped
+    networks: [yuki-internal]
+    mem_limit: 2g
+    environment:
+      NEO4J_AUTH: ${NEO4J_USER:-neo4j}/${NEO4J_PASSWORD:?NEO4J_PASSWORD is required}
+      NEO4J_server_memory_heap_initial__size: 512m
+      NEO4J_server_memory_heap_max__size: 1G
+      NEO4J_server_memory_pagecache_size: 512m
+    volumes:
+      - neo4j_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:7474 >/dev/null 2>&1 || curl -fsS http://localhost:7474 >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 5s
+      retries: 15
+      start_period: 25s
+
+  yuki-js-runtime:
+    image: ${YUKI_JS_RUNTIME_IMAGE:-ghcr.io/maltesemx/yuki-js-runtime:latest}
+    restart: unless-stopped
+    networks: [yuki-internal]
+    mem_limit: 512m
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      YUKI_JS_RUNTIME_ADDR: 0.0.0.0:50055
+      YUKI_JS_RUNTIME_MAX_CONCURRENCY: ${YUKI_JS_RUNTIME_MAX_CONCURRENCY:-16}
+      YUKI_JS_RUNTIME_MAX_HEAP_MB: ${YUKI_JS_RUNTIME_MAX_HEAP_MB:-64}
+
+  yuki-api:
+    image: ${YUKI_API_IMAGE:-ghcr.io/maltesemx/yuki-api:latest}
+    restart: unless-stopped
+    networks: [yuki-internal]
+    mem_limit: 1536m
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rustfs:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${YUKI_API_PORT:-8080}:8080"
+      - "127.0.0.1:${YUKI_API_MANAGEMENT_PORT:-9080}:9080"
+    environment:
+      YUKI_APP_ENV: production
+      YUKI_FLYWAY_ENABLED: "true"
+      YUKI_AUTH_REGISTRATION_ENABLED: ${YUKI_AUTH_REGISTRATION_ENABLED:-true}
+      YUKI_CORS_ALLOWED_ORIGINS: ${YUKI_CORS_ALLOWED_ORIGINS:?YUKI_CORS_ALLOWED_ORIGINS is required}
+      YUKI_JWT_SECRET: ${YUKI_JWT_SECRET:?YUKI_JWT_SECRET is required}
+      YUKI_CREDENTIAL_KEY: ${YUKI_CREDENTIAL_KEY:?YUKI_CREDENTIAL_KEY is required}
+      YUKI_BOOTSTRAP_ADMIN_EMAIL: ${YUKI_BOOTSTRAP_ADMIN_EMAIL:-}
+      YUKI_BOOTSTRAP_ADMIN_PASSWORD: ${YUKI_BOOTSTRAP_ADMIN_PASSWORD:-}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-yuki}
+      POSTGRES_USER: ${POSTGRES_USER:-yuki}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+      RUSTFS_ENDPOINT: http://rustfs:9000
+      RUSTFS_PUBLIC_ENDPOINT: ${RUSTFS_PUBLIC_ENDPOINT:?RUSTFS_PUBLIC_ENDPOINT is required}
+      RUSTFS_REGION: ${RUSTFS_REGION:-us-east-1}
+      RUSTFS_BUCKET: ${RUSTFS_BUCKET:-yuki-data}
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?RUSTFS_ACCESS_KEY is required}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?RUSTFS_SECRET_KEY is required}
+      YUKI_CLICKHOUSE_ENABLED: ${YUKI_CLICKHOUSE_ENABLED:-true}
+      CLICKHOUSE_ENDPOINT: http://clickhouse:8123
+      CLICKHOUSE_DB: ${CLICKHOUSE_DB:-yuki}
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-yuki}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?CLICKHOUSE_PASSWORD is required}
+      YUKI_BROWSER_ENABLED: ${YUKI_BROWSER_ENABLED:-false}
+      YUKI_BROWSER_MODE: ${YUKI_BROWSER_MODE:-e2b}
+      YUKI_BROWSER_GATEWAY_BASE_URL: ${YUKI_BROWSER_GATEWAY_BASE_URL:-}
+      YUKI_BROWSER_E2B_API_KEY: ${YUKI_BROWSER_E2B_API_KEY:-}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9080/actuator/health/readiness >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  yuki-worker:
+    image: ${YUKI_WORKER_IMAGE:-ghcr.io/maltesemx/yuki-worker:latest}
+    restart: unless-stopped
+    networks: [yuki-internal]
+    mem_limit: 2g
+    depends_on:
+      yuki-api:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      temporal:
+        condition: service_started
+      neo4j:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${YUKI_WORKER_MANAGEMENT_PORT:-9081}:9081"
+    environment:
+      YUKI_APP_ENV: production
+      YUKI_FLYWAY_ENABLED: "false"
+      YUKI_CREDENTIAL_KEY: ${YUKI_CREDENTIAL_KEY:?YUKI_CREDENTIAL_KEY is required}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-yuki}
+      POSTGRES_USER: ${POSTGRES_USER:-yuki}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      TEMPORAL_ADDRESS: temporal:7233
+      YUKI_NEO4J_ENABLED: ${YUKI_NEO4J_ENABLED:-true}
+      NEO4J_URI: bolt://neo4j:7687
+      NEO4J_USER: ${NEO4J_USER:-neo4j}
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:?NEO4J_PASSWORD is required}
+      RUSTFS_ENDPOINT: http://rustfs:9000
+      RUSTFS_PUBLIC_ENDPOINT: ${RUSTFS_PUBLIC_ENDPOINT:?RUSTFS_PUBLIC_ENDPOINT is required}
+      RUSTFS_REGION: ${RUSTFS_REGION:-us-east-1}
+      RUSTFS_BUCKET: ${RUSTFS_BUCKET:-yuki-data}
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?RUSTFS_ACCESS_KEY is required}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?RUSTFS_SECRET_KEY is required}
+      YUKI_CLICKHOUSE_ENABLED: ${YUKI_CLICKHOUSE_ENABLED:-true}
+      YUKI_KAFKA_TELEMETRY_ENABLED: ${YUKI_KAFKA_TELEMETRY_ENABLED:-true}
+      CLICKHOUSE_ENDPOINT: http://clickhouse:8123
+      CLICKHOUSE_DB: ${CLICKHOUSE_DB:-yuki}
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-yuki}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?CLICKHOUSE_PASSWORD is required}
+      YUKI_PTC_ENABLED: ${YUKI_PTC_ENABLED:-true}
+      YUKI_JS_RUNTIME_ADDRESS: yuki-js-runtime:50055
+      YUKI_BROWSER_ENABLED: ${YUKI_BROWSER_ENABLED:-false}
+      YUKI_BROWSER_MODE: ${YUKI_BROWSER_MODE:-e2b}
+      YUKI_BROWSER_GATEWAY_BASE_URL: ${YUKI_BROWSER_GATEWAY_BASE_URL:-}
+      YUKI_BROWSER_E2B_API_KEY: ${YUKI_BROWSER_E2B_API_KEY:-}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9081/actuator/health/readiness >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 35s
+
+  yuki-browser-gateway:
+    image: ${YUKI_BROWSER_GATEWAY_IMAGE:-ghcr.io/maltesemx/yuki-browser-gateway:latest}
+    restart: unless-stopped
+    networks: [yuki-internal]
+    mem_limit: 256m
+    depends_on:
+      redis:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${YUKI_BROWSER_GATEWAY_PORT:-8085}:8085"
+    environment:
+      YUKI_APP_ENV: production
+      YUKI_BROWSER_GATEWAY_PORT: "8085"
+      YUKI_CORS_ALLOWED_ORIGINS: ${YUKI_CORS_ALLOWED_ORIGINS:?YUKI_CORS_ALLOWED_ORIGINS is required}
+      YUKI_BROWSER_GATEWAY_MAX_SESSIONS_PER_ASSISTANT: ${YUKI_BROWSER_GATEWAY_MAX_SESSIONS_PER_ASSISTANT:-6}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+
+  yuki-web:
+    image: ${YUKI_WEB_IMAGE:-ghcr.io/maltesemx/yuki-web:latest}
+    restart: unless-stopped
+    networks: [yuki-internal]
+    mem_limit: 128m
+    depends_on:
+      yuki-api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${YUKI_WEB_PORT:-3000}:80"
+
+  yuki-admin:
+    image: ${YUKI_ADMIN_IMAGE:-ghcr.io/maltesemx/yuki-admin:latest}
+    restart: unless-stopped
+    networks: [yuki-internal]
+    mem_limit: 128m
+    depends_on:
+      yuki-api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${YUKI_ADMIN_PORT:-3001}:80"
+
+volumes:
+  postgres_data:
+  redis_data:
+  kafka_data:
+  clickhouse_data:
+  rustfs_data:
+  neo4j_data:

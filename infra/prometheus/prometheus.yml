@@ -7,7 +7,7 @@ scrape_configs:
     metrics_path: /actuator/prometheus
     static_configs:
       - targets:
-          - host.docker.internal:8080
+          - host.docker.internal:9080
         labels:
           service: yuki-api
 
@@ -15,7 +15,7 @@ scrape_configs:
     metrics_path: /actuator/prometheus
     static_configs:
       - targets:
-          - host.docker.internal:8081
+          - host.docker.internal:9081
         labels:
           service: yuki-worker
 
