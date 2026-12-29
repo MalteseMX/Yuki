@@ -161,7 +161,7 @@ export function AssistantDetailPage() {
         <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6">
           {loadFailed ? (
             <>
-              <p className="text-[14px] text-[var(--text-secondary)]">
+              <p className="text-[13px] text-[var(--text-secondary)]">
                 {t('assistant.loadFailed')}
               </p>
               <button
@@ -170,7 +170,7 @@ export function AssistantDetailPage() {
                   setLoadFailed(false);
                   setReloadTick((n) => n + 1);
                 }}
-                className="yuki-pressable h-[44px] border-0 px-5 text-[14.5px] font-semibold text-white"
+                className="yuki-pressable h-[44px] border-0 px-5 text-[13px] font-semibold text-white"
                 style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent-fill)' }}
               >
                 {t('error.reload')}
@@ -191,11 +191,11 @@ export function AssistantDetailPage() {
                 assetId={assistant.avatarAssetId}
                 size={82}
               />
-              <h1 className="mt-1.5 text-[23px] font-bold tracking-[-0.3px] text-[var(--text-primary)]">
+              <h1 className="mt-1.5 text-[18px] font-bold tracking-[-0.3px] text-[var(--text-primary)]">
                 {assistant.name}
               </h1>
               {assistant.bio ? (
-                <p className="px-3 text-[14px] leading-[20px] text-[var(--text-secondary)]">
+                <p className="px-3 text-[13px] leading-[18px] text-[var(--text-secondary)]">
                   {assistant.bio}
                 </p>
               ) : null}
@@ -210,7 +210,7 @@ export function AssistantDetailPage() {
                 onClick={() => navigate(`/chat/${assistant.id}`)}
               >
                 <AppIcon name="chat-filled" size={20} color="var(--accent)" />
-                <span className="text-[12.5px] font-semibold text-[var(--accent)]">
+                <span className="text-[11.5px] font-semibold text-[var(--accent)]">
                   {t('assistant.send')}
                 </span>
               </BentoCard>
@@ -227,7 +227,7 @@ export function AssistantDetailPage() {
                   color={assistant.pinned ? 'var(--accent)' : 'var(--text-primary)'}
                 />
                 <span
-                  className="text-[12.5px] font-semibold"
+                  className="text-[11.5px] font-semibold"
                   style={{
                     color: assistant.pinned ? 'var(--accent)' : 'var(--text-primary)',
                   }}
@@ -243,7 +243,7 @@ export function AssistantDetailPage() {
                 onClick={() => navigate(`/assistant/${assistant.id}/edit`)}
               >
                 <AppIcon name="edit" size={20} color="var(--text-primary)" />
-                <span className="text-[12.5px] font-semibold text-[var(--text-primary)]">
+                <span className="text-[11.5px] font-semibold text-[var(--text-primary)]">
                   {t('assistant.settings')}
                 </span>
               </BentoCard>
@@ -266,10 +266,10 @@ export function AssistantDetailPage() {
                   <AppIcon name="clock" size={20} color="var(--warning)" />
                 </div>
                 <div>
-                  <p className="tabular-nums text-[28px] leading-tight font-bold text-[var(--text-primary)]">
+                  <p className="tabular-nums text-[20px] leading-tight font-bold text-[var(--text-primary)]">
                     {scheduleCount}
                   </p>
-                  <p className="mt-0.5 text-[13px] font-semibold text-[var(--text-secondary)]">
+                  <p className="mt-0.5 text-[12px] font-semibold text-[var(--text-secondary)]">
                     {t('schedule.title')}
                   </p>
                 </div>
@@ -290,10 +290,10 @@ export function AssistantDetailPage() {
                   <AppIcon name="extension" size={20} color="var(--purple)" />
                 </div>
                 <div>
-                  <p className="tabular-nums text-[28px] leading-tight font-bold text-[var(--text-primary)]">
+                  <p className="tabular-nums text-[20px] leading-tight font-bold text-[var(--text-primary)]">
                     {boundMcpIds.length}
                   </p>
-                  <p className="mt-0.5 text-[13px] font-semibold text-[var(--text-secondary)]">
+                  <p className="mt-0.5 text-[12px] font-semibold text-[var(--text-secondary)]">
                     {t('mcp.extensions')}
                   </p>
                 </div>
@@ -322,7 +322,7 @@ export function AssistantDetailPage() {
                     ariaLabel={t('assistant.webSearch')}
                   />
                 </div>
-                <p className="text-[15px] font-bold text-[var(--text-primary)]">
+                <p className="text-[13.5px] font-bold text-[var(--text-primary)]">
                   {t('assistant.webSearch')}
                 </p>
               </BentoCard>
@@ -342,7 +342,7 @@ export function AssistantDetailPage() {
                   <AppIcon name="brain" size={20} color="var(--success)" />
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-[15px] font-bold text-[var(--text-primary)]">
+                  <span className="text-[13.5px] font-bold text-[var(--text-primary)]">
                     {t('assistant.memory')}
                   </span>
                   <AppIcon name="chevron-right" size={16} color="var(--text-tertiary)" />
@@ -367,10 +367,10 @@ export function AssistantDetailPage() {
                   <AppIcon name="link" size={20} color="var(--accent)" />
                 </div>
                 <div>
-                  <p className="tabular-nums text-[28px] leading-tight font-bold text-[var(--text-primary)]">
+                  <p className="tabular-nums text-[20px] leading-tight font-bold text-[var(--text-primary)]">
                     {webhookCount}
                   </p>
-                  <p className="mt-0.5 text-[13px] font-semibold text-[var(--text-secondary)]">
+                  <p className="mt-0.5 text-[12px] font-semibold text-[var(--text-secondary)]">
                     {t('webhook.title')}
                   </p>
                 </div>
@@ -391,7 +391,7 @@ export function AssistantDetailPage() {
                   <AppIcon name="browser" size={20} color="var(--accent)" />
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-[15px] font-bold text-[var(--text-primary)]">
+                  <span className="text-[13.5px] font-bold text-[var(--text-primary)]">
                     {t('assistant.browser')}
                   </span>
                   <AppIcon name="chevron-right" size={16} color="var(--text-tertiary)" />
@@ -403,7 +403,7 @@ export function AssistantDetailPage() {
             <BentoCard padding={0} radius={Radii.card} onClick={() => setDeleteOpen(true)}>
               <div className="flex h-[50px] items-center gap-3 px-4">
                 <AppIcon name="trash" size={18} color="var(--danger)" />
-                <span className="text-[15.5px] font-medium text-[var(--danger)]">
+                <span className="text-[13.5px] font-medium text-[var(--danger)]">
                   {t('assistant.delete')}
                 </span>
               </div>
@@ -420,20 +420,20 @@ export function AssistantDetailPage() {
         ariaLabel={t('mcp.extensions')}
       >
         <div className="pt-0.5">
-          <h2 className="pb-2.5 text-center text-[17px] font-bold text-[var(--text-primary)]">
+          <h2 className="pb-2.5 text-center text-[15px] font-bold text-[var(--text-primary)]">
             {t('mcp.extensions')}
           </h2>
 
           {enabledMcpServers.length === 0 ? (
             <div className="flex flex-col items-center gap-3.5 pt-2">
-              <p className="text-[14px] text-[var(--text-secondary)]">{t('mcp.noneAvailable')}</p>
+              <p className="text-[13px] text-[var(--text-secondary)]">{t('mcp.noneAvailable')}</p>
               <button
                 type="button"
                 onClick={() => {
                   setMcpSheetOpen(false);
                   navigate('/mcp');
                 }}
-                className="yuki-pressable flex h-[46px] w-full items-center justify-center border-0 text-[15px] font-semibold text-white"
+                className="yuki-pressable flex h-[46px] w-full items-center justify-center border-0 text-[13.5px] font-semibold text-white"
                 style={{
                   borderRadius: MODAL_INNER_RADIUS,
                   backgroundColor: 'var(--accent-fill)',
@@ -460,7 +460,7 @@ export function AssistantDetailPage() {
                         size={18}
                         color={active ? 'var(--accent)' : 'var(--text-secondary)'}
                       />
-                      <span className="min-w-0 flex-1 truncate text-[15.5px] font-medium text-[var(--text-primary)]">
+                      <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-[var(--text-primary)]">
                         {srv.name}
                       </span>
                       {active ? <AppIcon name="check" size={18} color="var(--accent)" /> : null}
@@ -475,7 +475,7 @@ export function AssistantDetailPage() {
                   setMcpSheetOpen(false);
                   navigate('/mcp');
                 }}
-                className="yuki-pressable mt-3 block w-full border-0 bg-transparent py-1 text-center text-[14.5px] font-semibold text-[var(--accent)]"
+                className="yuki-pressable mt-3 block w-full border-0 bg-transparent py-1 text-center text-[13px] font-semibold text-[var(--accent)]"
               >
                 {t('mcp.manageAll')}
               </button>

@@ -184,7 +184,7 @@ export function MonthlyHeatmap({
                   aria-label={cellLabel}
                   aria-pressed={isSelected}
                   onClick={() => onSelectDate(isSelected ? null : cell.bucket)}
-                  className="yuki-pressable tabular-nums flex h-[34px] items-center justify-center rounded-[8px] text-[12px] font-semibold"
+                  className="yuki-pressable tabular-nums flex h-[34px] items-center justify-center rounded-[8px] text-[11.5px] font-semibold"
                   style={{
                     backgroundColor: bg,
                     color: textColor,

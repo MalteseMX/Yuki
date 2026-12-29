@@ -122,7 +122,7 @@ export function AssistantSchedulesPage() {
               >
                 <AppIcon name="clock" size={26} color="var(--warning)" />
               </div>
-              <p className="text-[16px] font-semibold text-[var(--text-primary)]">
+              <p className="text-[14px] font-semibold text-[var(--text-primary)]">
                 {t('schedule.empty')}
               </p>
 
@@ -136,10 +136,10 @@ export function AssistantSchedulesPage() {
                     style={{ borderRadius: Radii.card }}
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="text-[15px] font-semibold text-[var(--text-primary)]">
+                      <p className="text-[13.5px] font-semibold text-[var(--text-primary)]">
                         {preset.label}
                       </p>
-                      <p className="mt-0.5 truncate text-[13px] text-[var(--text-secondary)]">
+                      <p className="mt-0.5 truncate text-[12px] text-[var(--text-secondary)]">
                         {preset.prompt}
                       </p>
                     </div>
@@ -151,7 +151,7 @@ export function AssistantSchedulesPage() {
               <button
                 type="button"
                 onClick={() => openCreate()}
-                className="yuki-pressable mt-1 flex h-[44px] items-center justify-center border-0 px-5 text-[14.5px] font-semibold text-white"
+                className="yuki-pressable mt-1 flex h-[44px] items-center justify-center border-0 px-5 text-[13px] font-semibold text-white"
                 style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent-fill)' }}
               >
                 {t('schedule.add')}
@@ -172,17 +172,17 @@ export function AssistantSchedulesPage() {
                     className="min-w-0 flex-1 border-0 bg-transparent p-0 text-left"
                   >
                     <p
-                      className="tabular-nums text-[20px] font-bold"
+                      className="tabular-nums text-[16px] font-bold"
                       style={{
                         color: sched.enabled ? 'var(--text-primary)' : 'var(--text-tertiary)',
                       }}
                     >
                       {formatScheduleHuman(sched, t, locale)}
                     </p>
-                    <p className="mt-0.5 text-[15px] font-semibold text-[var(--text-primary)]">
+                    <p className="mt-0.5 text-[13.5px] font-semibold text-[var(--text-primary)]">
                       {sched.name}
                     </p>
-                    <p className="mt-2 line-clamp-2 text-[13.5px] leading-[19px] text-[var(--text-secondary)]">
+                    <p className="mt-2 line-clamp-2 text-[12.5px] leading-[17.5px] text-[var(--text-secondary)]">
                       {sched.promptPayload}
                     </p>
                   </button>

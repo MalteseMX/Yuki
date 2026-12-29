@@ -29,7 +29,7 @@ function InlineRenderer({
             return (
               <code
                 key={idx}
-                className="rounded-[5px] px-1.5 py-0.5 font-mono text-[13px]"
+                className="rounded-[5px] px-1.5 py-0.5 font-mono text-[12px]"
                 style={{
                   backgroundColor: isMine ? 'rgba(255,255,255,0.2)' : 'var(--fill-subtle)',
                 }}
@@ -118,7 +118,7 @@ function CodeBlock({ lang, code, isMine }: { lang: string; code: string; isMine:
           <span>{copied ? t('chat.copied') : t('chat.copy')}</span>
         </button>
       </div>
-      <pre className="m-0 overflow-x-auto px-3 pb-2.5 font-mono text-[13px] leading-[19px]">
+      <pre className="m-0 overflow-x-auto px-3 pb-2.5 font-mono text-[12px] leading-[17.5px]">
         <code>{code}</code>
       </pre>
     </div>
@@ -129,7 +129,7 @@ export function MarkdownContent({ text, isMine }: { text: string; isMine: boolea
   const blocks = parseMarkdownBlocks(text);
 
   return (
-    <div className="flex flex-col gap-1.5 text-[15px] leading-[22px] break-words">
+    <div className="flex flex-col gap-1.5 text-[13.5px] leading-[19.5px] break-words">
       {blocks.map((block, idx) => {
         switch (block.type) {
           case 'code':
@@ -138,10 +138,10 @@ export function MarkdownContent({ text, isMine }: { text: string; isMine: boolea
             const HeadingTag = block.level === 1 ? 'h2' : block.level === 2 ? 'h3' : 'h4';
             const sizeClass =
               block.level === 1
-                ? 'm-0 text-[18px] font-bold'
+                ? 'm-0 text-[15.5px] font-bold'
                 : block.level === 2
-                  ? 'm-0 text-[16.5px] font-bold'
-                  : 'm-0 text-[15.5px] font-semibold';
+                  ? 'm-0 text-[14.5px] font-bold'
+                  : 'm-0 text-[13.5px] font-semibold';
             return (
               <HeadingTag key={idx} className={sizeClass}>
                 <InlineRenderer tokens={parseInlineTokens(block.text)} isMine={isMine} />
@@ -206,7 +206,7 @@ export function MarkdownContent({ text, isMine }: { text: string; isMine: boolea
                   backgroundColor: isMine ? 'rgba(0,0,0,0.16)' : 'var(--fill-secondary)',
                 }}
               >
-                <table className="w-full border-collapse text-[13px]">
+                <table className="w-full border-collapse text-[12px]">
                   <thead>
                     <tr>
                       {block.headers.map((h, ci) => (

@@ -1,4 +1,3 @@
-import { YUKI_LAYOUT } from '@yuki/core';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import {
@@ -20,9 +19,9 @@ interface AdaptiveSplitShellProps {
 
 /**
  * Unified Adaptive Shell (one consistent UI across wide & narrow):
- * - Regular (>= 840px): 3-column layout — dedicated 68px far-left Navigation Rail + collapsible
- *   middle list column + right detail pane, all sharing the exact same 56px top bar & list UI.
- * - Compact (< 840px): single-column view with the exact same list/detail UI and unified bottom tab bar.
+ * - Regular (>= 720px): 3-column layout — compact 56px far-left Navigation Rail + collapsible
+ *   middle list column (236–280px) + right detail pane, all sharing the exact same 48px top bar.
+ * - Compact (< 720px): single-column view with the exact same list/detail UI and unified bottom tab bar.
  */
 export function AdaptiveSplitShell({ primaryPane, detailPane }: AdaptiveSplitShellProps) {
   const isRegular = useIsRegularWidth();
@@ -74,7 +73,7 @@ export function AdaptiveSplitShell({ primaryPane, detailPane }: AdaptiveSplitShe
               aria-label="List"
               className="relative flex h-full shrink-0 flex-col overflow-hidden bg-[var(--sidebar-surface)]"
               style={{
-                width: `clamp(${YUKI_LAYOUT.primaryColumnMinPx}px, 27vw, 340px)`,
+                width: 'clamp(244px, 27vw, 280px)',
                 borderRight: '0.5px solid var(--split-divider)',
               }}
             >

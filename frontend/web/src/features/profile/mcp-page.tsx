@@ -234,13 +234,13 @@ export function McpPage() {
               >
                 <AppIcon name="extension" size={26} color="var(--purple)" />
               </div>
-              <p className="text-[16px] font-semibold text-[var(--text-primary)]">
+              <p className="text-[14px] font-semibold text-[var(--text-primary)]">
                 {t('mcp.empty')}
               </p>
               <button
                 type="button"
                 onClick={openCreate}
-                className="yuki-pressable flex h-[44px] items-center justify-center border-0 px-6 text-[14.5px] font-semibold text-white"
+                className="yuki-pressable flex h-[44px] items-center justify-center border-0 px-6 text-[13px] font-semibold text-white"
                 style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent-fill)' }}
               >
                 {t('mcp.add')}
@@ -267,7 +267,7 @@ export function McpPage() {
                       className="min-w-0 flex-1 border-0 bg-transparent p-0 text-left"
                     >
                       <div className="flex items-center gap-1.5">
-                        <span className="truncate text-[15.5px] font-semibold text-[var(--text-primary)]">
+                        <span className="truncate text-[13.5px] font-semibold text-[var(--text-primary)]">
                           {srv.name}
                         </span>
                         {srv.hasAuth ? (
@@ -283,7 +283,7 @@ export function McpPage() {
                           </span>
                         ) : null}
                       </div>
-                      <p className="truncate text-[13px] text-[var(--text-secondary)]">
+                      <p className="truncate text-[12px] text-[var(--text-secondary)]">
                         {srv.endpointOrCmd}
                       </p>
                     </button>
@@ -337,7 +337,7 @@ export function McpPage() {
           }}
           className="yuki-scroll flex max-h-[75dvh] flex-col gap-3.5 overflow-y-auto"
         >
-          <h2 className="text-center text-[18px] font-bold text-[var(--text-primary)]">
+          <h2 className="text-center text-[15.5px] font-bold text-[var(--text-primary)]">
             {editing ? t('mcp.edit') : t('mcp.add')}
           </h2>
 
@@ -380,13 +380,13 @@ export function McpPage() {
           </div>
 
           {formError ? (
-            <p role="alert" className="text-center text-[13px] text-[var(--danger)]">{formError}</p>
+            <p role="alert" className="text-center text-[12px] text-[var(--danger)]">{formError}</p>
           ) : null}
 
           <button
             type="submit"
             disabled={saving}
-            className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[15.5px] font-semibold text-white disabled:opacity-50"
+            className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[13.5px] font-semibold text-white disabled:opacity-50"
             style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent-fill)' }}
           >
             {saving ? t('common.saving') : t('common.save')}

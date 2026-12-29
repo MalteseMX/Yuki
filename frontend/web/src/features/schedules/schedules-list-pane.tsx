@@ -166,16 +166,16 @@ export function SchedulesListPane() {
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
-      {/* Unified 56px Header Bar */}
+      {/* Unified 48px Header Bar */}
       <header
-        className="yuki-sidebar-topbar flex shrink-0 items-center justify-between gap-2 px-3.5"
+        className="yuki-sidebar-topbar flex shrink-0 items-center justify-between gap-2 px-3"
         style={{
           paddingTop: 'env(safe-area-inset-top, 0px)',
-          minHeight: 'calc(56px + env(safe-area-inset-top, 0px))',
+          minHeight: 'calc(48px + env(safe-area-inset-top, 0px))',
         }}
       >
-        <div className="flex h-[56px] min-w-0 items-center gap-2">
-          <h1 className="m-0 truncate text-[17px] font-bold tracking-[-0.2px] text-[var(--text-primary)]">
+        <div className="flex h-[48px] min-w-0 items-center gap-2">
+          <h1 className="m-0 truncate text-[15px] font-bold tracking-[-0.2px] text-[var(--text-primary)]">
             {t('tabs.schedules')}
           </h1>
           {enabledCount > 0 ? (
@@ -196,14 +196,14 @@ export function SchedulesListPane() {
             type="button"
             onClick={() => openCreate()}
             aria-label={t('schedule.new')}
-            className="yuki-pressable yuki-touch-target flex size-[36px] shrink-0 items-center justify-center rounded-[10px] border-0 bg-transparent transition-colors hover:bg-[var(--fill-subtle)]"
+            className="yuki-pressable yuki-touch-target flex size-[32px] shrink-0 items-center justify-center rounded-[8px] border-0 bg-transparent transition-colors hover:bg-[var(--fill-subtle)]"
           >
-            <AppIcon name="plus" size={20} color="var(--accent)" />
+            <AppIcon name="plus" size={18} color="var(--accent)" />
           </button>
         ) : null}
       </header>
 
-      <div className="yuki-scroll flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3.5 pt-3 pb-6">
+      <div className="yuki-scroll flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-3 pt-2.5 pb-5">
         {activeAssistants.length > 0 ? (
           <SegmentedPills
             options={viewModeOptions}
@@ -219,7 +219,7 @@ export function SchedulesListPane() {
           <button
             type="button"
             onClick={() => setFilterAssistantId('all')}
-            className="yuki-pressable flex h-[34px] shrink-0 items-center justify-center rounded-full border-0 px-3.5 text-[13px] font-semibold"
+            className="yuki-pressable flex h-[34px] shrink-0 items-center justify-center rounded-full border-0 px-3.5 text-[12px] font-semibold"
             style={{
               backgroundColor:
                 filterAssistantId === 'all' ? 'var(--accent-fill)' : 'var(--card-surface)',
@@ -237,7 +237,7 @@ export function SchedulesListPane() {
                 key={a.id}
                 type="button"
                 onClick={() => setFilterAssistantId(a.id)}
-                className="yuki-pressable flex h-[34px] shrink-0 items-center gap-1.5 rounded-full border-0 pr-3 pl-1.5 text-[13px] font-semibold"
+                className="yuki-pressable flex h-[34px] shrink-0 items-center gap-1.5 rounded-full border-0 pr-3 pl-1.5 text-[12px] font-semibold"
                 style={{
                   backgroundColor: active ? 'var(--accent-fill)' : 'var(--card-surface)',
                   color: active ? '#FFFFFF' : 'var(--text-primary)',
@@ -261,7 +261,7 @@ export function SchedulesListPane() {
       ) : activeAssistants.length === 0 ? (
         isRegular ? (
           <div className="flex flex-col items-center gap-2 pt-16 text-center">
-            <p className="text-[14px] font-medium text-[var(--text-secondary)]">
+            <p className="text-[13px] font-medium text-[var(--text-secondary)]">
               {t('schedule.empty')}
             </p>
           </div>
@@ -273,13 +273,13 @@ export function SchedulesListPane() {
             >
               <AppIcon name="clock" size={28} color="var(--warning)" />
             </div>
-            <p className="text-[16px] font-semibold text-[var(--text-primary)]">
+            <p className="text-[14px] font-semibold text-[var(--text-primary)]">
               {t('assistant.createRequired')}
             </p>
             <button
               type="button"
               onClick={() => navigate('/assistant/new')}
-              className="yuki-pressable mt-1 flex h-[44px] items-center justify-center border-0 px-5 text-[14.5px] font-semibold text-white"
+              className="yuki-pressable mt-1 flex h-[44px] items-center justify-center border-0 px-5 text-[13px] font-semibold text-white"
               style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent-fill)' }}
             >
               {t('assistant.create')}
@@ -304,13 +304,13 @@ export function SchedulesListPane() {
 
           {viewMode === 'calendar' ? (
             <div className="mt-0.5 flex items-center justify-between px-1.5">
-              <span className="text-[13.5px] font-semibold text-[var(--text-secondary)]">
+              <span className="text-[12.5px] font-semibold text-[var(--text-secondary)]">
                 {formatDayWithWeekday(selectedDate, locale)}
               </span>
               <button
                 type="button"
                 onClick={() => openCreate()}
-                className="yuki-pressable border-0 bg-transparent text-[13.5px] font-semibold text-[var(--accent)]"
+                className="yuki-pressable border-0 bg-transparent text-[12.5px] font-semibold text-[var(--accent)]"
               >
                 {t('schedule.newShort')}
               </button>
@@ -320,7 +320,7 @@ export function SchedulesListPane() {
           {displayedItems.length === 0 ? (
             assistantScopedItems.length === 0 ? (
               <div className="flex flex-col items-center gap-3 pt-3">
-                <p className="text-[16px] font-semibold text-[var(--text-primary)]">
+                <p className="text-[14px] font-semibold text-[var(--text-primary)]">
                   {t('schedule.empty')}
                 </p>
                 <div className="flex w-full flex-col gap-2.5">
@@ -333,10 +333,10 @@ export function SchedulesListPane() {
                       style={{ borderRadius: Radii.card }}
                     >
                       <div className="min-w-0 flex-1">
-                        <p className="text-[15px] font-semibold text-[var(--text-primary)]">
+                        <p className="text-[13.5px] font-semibold text-[var(--text-primary)]">
                           {preset.label}
                         </p>
-                        <p className="mt-0.5 truncate text-[13px] text-[var(--text-secondary)]">
+                        <p className="mt-0.5 truncate text-[12px] text-[var(--text-secondary)]">
                           {preset.prompt}
                         </p>
                       </div>
@@ -346,7 +346,7 @@ export function SchedulesListPane() {
                 </div>
               </div>
             ) : (
-              <p className="py-7 text-center text-[14px] text-[var(--text-secondary)]">
+              <p className="py-7 text-center text-[13px] text-[var(--text-secondary)]">
                 {t('schedule.emptyDate')}
               </p>
             )
@@ -362,14 +362,14 @@ export function SchedulesListPane() {
                       className="min-w-0 flex-1 border-0 bg-transparent p-0 text-left"
                     >
                       <p
-                        className="tabular-nums text-[21px] font-bold"
+                        className="tabular-nums text-[17px] font-bold"
                         style={{
                           color: sched.enabled ? 'var(--text-primary)' : 'var(--text-tertiary)',
                         }}
                       >
                         {formatScheduleHuman(sched, t, locale)}
                       </p>
-                      <p className="mt-0.5 truncate text-[15px] font-semibold text-[var(--text-primary)]">
+                      <p className="mt-0.5 truncate text-[13.5px] font-semibold text-[var(--text-primary)]">
                         {sched.name}
                       </p>
                     </button>
@@ -381,7 +381,7 @@ export function SchedulesListPane() {
                     />
                   </div>
 
-                  <p className="mt-2 line-clamp-2 text-[13.5px] leading-[19px] text-[var(--text-secondary)]">
+                  <p className="mt-2 line-clamp-2 text-[12.5px] leading-[17.5px] text-[var(--text-secondary)]">
                     {sched.promptPayload}
                   </p>
 
@@ -402,7 +402,7 @@ export function SchedulesListPane() {
                           assetId={owner.avatarAssetId}
                           size={18}
                         />
-                        <span className="max-w-[130px] truncate text-[12px] font-semibold text-[var(--text-secondary)]">
+                        <span className="max-w-[130px] truncate text-[11.5px] font-semibold text-[var(--text-secondary)]">
                           {owner.name}
                         </span>
                         <AppIcon name="chevron-right" size={12} color="var(--text-tertiary)" />

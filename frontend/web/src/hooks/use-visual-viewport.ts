@@ -43,7 +43,7 @@ export function useVisualViewportSync() {
       }
 
       const shrunkBy = baselineHeight - curHeight;
-      const isCompact = curWidth < 840;
+      const isCompact = curWidth < 720;
       const keyboardOpen =
         isCompact && shrunkBy > KEYBOARD_SHRINK_THRESHOLD_PX && isEditableFocused();
 

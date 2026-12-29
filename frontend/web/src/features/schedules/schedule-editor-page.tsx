@@ -115,12 +115,12 @@ function TimeWheelColumn({
           tabIndex={-1}
           aria-label={`-1 ${unitLabel}`}
           onClick={() => step(-1)}
-          className="yuki-pressable tabular-nums flex h-[32px] w-full items-center justify-center border-0 bg-transparent text-[15px] font-medium text-[var(--text-tertiary)] opacity-65 hover:opacity-100"
+          className="yuki-pressable tabular-nums flex h-[32px] w-full items-center justify-center border-0 bg-transparent text-[13.5px] font-medium text-[var(--text-tertiary)] opacity-65 hover:opacity-100"
         >
           {String(prevVal).padStart(2, '0')}
         </button>
 
-        <div className="tabular-nums flex h-[42px] w-[80px] items-center justify-center rounded-[12px] bg-[var(--card-surface)] text-[26px] font-bold text-[var(--text-primary)] shadow-[0_1px_4px_rgba(0,0,0,0.08)]">
+        <div className="tabular-nums flex h-[42px] w-[80px] items-center justify-center rounded-[12px] bg-[var(--card-surface)] text-[20px] font-bold text-[var(--text-primary)] shadow-[0_1px_4px_rgba(0,0,0,0.08)]">
           {String(value).padStart(2, '0')}
         </div>
 
@@ -129,7 +129,7 @@ function TimeWheelColumn({
           tabIndex={-1}
           aria-label={`+1 ${unitLabel}`}
           onClick={() => step(1)}
-          className="yuki-pressable tabular-nums flex h-[32px] w-full items-center justify-center border-0 bg-transparent text-[15px] font-medium text-[var(--text-tertiary)] opacity-65 hover:opacity-100"
+          className="yuki-pressable tabular-nums flex h-[32px] w-full items-center justify-center border-0 bg-transparent text-[13.5px] font-medium text-[var(--text-tertiary)] opacity-65 hover:opacity-100"
         >
           {String(nextVal).padStart(2, '0')}
         </button>
@@ -423,7 +423,7 @@ export function ScheduleEditorPage() {
                     key={p.id}
                     type="button"
                     onClick={() => applyPreset(p)}
-                    className="yuki-pressable flex h-[36px] shrink-0 items-center rounded-full border-0 bg-[var(--card-surface)] px-3.5 text-[13px] font-semibold text-[var(--text-primary)]"
+                    className="yuki-pressable flex h-[36px] shrink-0 items-center rounded-full border-0 bg-[var(--card-surface)] px-3.5 text-[12px] font-semibold text-[var(--text-primary)]"
                   >
                     {p.label}
                   </button>
@@ -434,7 +434,7 @@ export function ScheduleEditorPage() {
             {/* Assistant picker */}
             {showAssistantPicker ? (
               <div className="flex flex-col gap-2">
-                <p className="ml-3 text-[13px] font-semibold text-[var(--text-secondary)]">
+                <p className="ml-3 text-[12px] font-semibold text-[var(--text-secondary)]">
                   {t('chat.assistant')}
                 </p>
                 <div className="yuki-snap-x flex gap-2 overflow-x-auto pb-0.5">
@@ -445,7 +445,7 @@ export function ScheduleEditorPage() {
                         key={a.id}
                         type="button"
                         onClick={() => setSelectedAssistantId(a.id)}
-                        className="yuki-pressable flex h-[38px] shrink-0 items-center gap-1.5 rounded-full border-0 pr-3.5 pl-1.5 text-[13px] font-semibold"
+                        className="yuki-pressable flex h-[38px] shrink-0 items-center gap-1.5 rounded-full border-0 pr-3.5 pl-1.5 text-[12px] font-semibold"
                         style={{
                           backgroundColor: active ? 'var(--accent-fill)' : 'var(--card-surface)',
                           color: active ? '#FFFFFF' : 'var(--text-primary)',
@@ -472,7 +472,7 @@ export function ScheduleEditorPage() {
                 <AppIcon name="clock" size={20} color="var(--accent)" />
               </div>
               <div className="min-w-0 flex-1">
-                <p className="tabular-nums text-[17px] font-bold text-[var(--text-primary)]">
+                <p className="tabular-nums text-[15px] font-bold text-[var(--text-primary)]">
                   {scheduleSummary}
                 </p>
               </div>
@@ -494,7 +494,7 @@ export function ScheduleEditorPage() {
                 <div className="flex flex-col gap-2">
                   <label
                     htmlFor={intervalInputId}
-                    className="text-[13px] font-semibold text-[var(--text-secondary)]"
+                    className="text-[12px] font-semibold text-[var(--text-secondary)]"
                   >
                     {t('schedule.interval')} ({t('schedule.minutes')})
                   </label>
@@ -506,7 +506,7 @@ export function ScheduleEditorPage() {
                       max={43200}
                       value={intervalText}
                       onChange={(e) => setIntervalText(e.target.value)}
-                      className="tabular-nums h-[44px] w-32 rounded-[12px] border-0 bg-[var(--fill-secondary)] px-3.5 text-[18px] font-bold text-[var(--text-primary)]"
+                      className="tabular-nums h-[44px] w-32 rounded-[12px] border-0 bg-[var(--fill-secondary)] px-3.5 text-[15.5px] font-bold text-[var(--text-primary)]"
                     />
                     <div className="flex flex-wrap gap-1.5">
                       {[15, 30, 60, 120, 360].map((m) => (
@@ -514,7 +514,7 @@ export function ScheduleEditorPage() {
                           key={m}
                           type="button"
                           onClick={() => setIntervalText(String(m))}
-                          className="yuki-pressable h-[34px] rounded-full border-0 px-3 text-[12.5px] font-semibold"
+                          className="yuki-pressable h-[34px] rounded-full border-0 px-3 text-[11.5px] font-semibold"
                           style={{
                             backgroundColor:
                               intervalMinutes === m ? 'var(--accent-fill)' : 'var(--fill-secondary)',
@@ -539,7 +539,7 @@ export function ScheduleEditorPage() {
                         ariaLabel={t('schedule.time')}
                         onChange={setHour}
                       />
-                      <span className="mt-5 text-[24px] font-bold text-[var(--text-tertiary)]">:</span>
+                      <span className="mt-5 text-[18px] font-bold text-[var(--text-tertiary)]">:</span>
                       <TimeWheelColumn
                         value={minute}
                         max={60}
@@ -560,7 +560,7 @@ export function ScheduleEditorPage() {
                               setHour(qt.hour);
                               setMinute(qt.minute);
                             }}
-                            className="yuki-pressable tabular-nums h-[32px] rounded-full border-0 px-3 text-[12.5px] font-semibold"
+                            className="yuki-pressable tabular-nums h-[32px] rounded-full border-0 px-3 text-[11.5px] font-semibold"
                             style={{
                               backgroundColor: active
                                 ? 'var(--accent-soft)'
@@ -585,7 +585,7 @@ export function ScheduleEditorPage() {
                             type="button"
                             aria-pressed={active}
                             onClick={() => toggleWeekday(day)}
-                            className="yuki-pressable flex h-[40px] items-center justify-center rounded-full border-0 text-[13px] font-semibold"
+                            className="yuki-pressable flex h-[40px] items-center justify-center rounded-full border-0 text-[12px] font-semibold"
                             style={{
                               backgroundColor: active ? 'var(--accent-fill)' : 'var(--fill-secondary)',
                               color: active ? '#FFFFFF' : 'var(--text-primary)',
@@ -632,7 +632,7 @@ export function ScheduleEditorPage() {
             </BentoCard>
 
             {errorMessage ? (
-              <p role="alert" className="text-center text-[13px] text-[var(--danger)]">
+              <p role="alert" className="text-center text-[12px] text-[var(--danger)]">
                 {errorMessage}
               </p>
             ) : null}
@@ -640,7 +640,7 @@ export function ScheduleEditorPage() {
             <button
               type="submit"
               disabled={saving}
-              className="yuki-pressable mt-1 flex h-[50px] w-full items-center justify-center border-0 text-[16px] font-semibold text-white disabled:opacity-50"
+              className="yuki-pressable mt-1 flex h-[50px] w-full items-center justify-center border-0 text-[14px] font-semibold text-white disabled:opacity-50"
               style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent-fill)' }}
             >
               {saving ? t('common.saving') : t('common.save')}

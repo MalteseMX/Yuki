@@ -123,16 +123,16 @@ export function ChatsListPane() {
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
-      {/* Unified 56px Header Bar (identical on wide middle column & narrow screen) */}
+      {/* Unified 48px Header Bar (identical on wide middle column & narrow screen) */}
       <header
-        className="yuki-sidebar-topbar flex shrink-0 items-center justify-between gap-2 px-3.5"
+        className="yuki-sidebar-topbar flex shrink-0 items-center justify-between gap-2 px-3"
         style={{
           paddingTop: 'env(safe-area-inset-top, 0px)',
-          minHeight: 'calc(56px + env(safe-area-inset-top, 0px))',
+          minHeight: 'calc(48px + env(safe-area-inset-top, 0px))',
         }}
       >
-        <div className="flex h-[56px] min-w-0 items-center gap-2">
-          <h1 className="m-0 truncate text-[17px] font-bold tracking-[-0.2px] text-[var(--text-primary)]">
+        <div className="flex h-[48px] min-w-0 items-center gap-2">
+          <h1 className="m-0 truncate text-[15px] font-bold tracking-[-0.2px] text-[var(--text-primary)]">
             {t('tabs.messages')}
           </h1>
           {wsState === 'reconnecting' ? (
@@ -152,24 +152,24 @@ export function ChatsListPane() {
           type="button"
           onClick={() => navigate('/assistant/new')}
           aria-label={t('assistant.new')}
-          className="yuki-pressable yuki-touch-target flex size-[36px] shrink-0 items-center justify-center rounded-[10px] border-0 bg-transparent transition-colors hover:bg-[var(--fill-subtle)]"
+          className="yuki-pressable yuki-touch-target flex size-[32px] shrink-0 items-center justify-center rounded-[8px] border-0 bg-transparent transition-colors hover:bg-[var(--fill-subtle)]"
         >
-          <AppIcon name="plus" size={20} color="var(--accent)" />
+          <AppIcon name="plus" size={18} color="var(--accent)" />
         </button>
       </header>
 
-      <div className="yuki-scroll min-h-0 flex-1 overflow-y-auto px-3.5 pt-3 pb-6">
-        <div className="mb-3 flex flex-col gap-2.5">
+      <div className="yuki-scroll min-h-0 flex-1 overflow-y-auto px-3 pt-2.5 pb-5">
+        <div className="mb-2.5 flex flex-col gap-2">
           {/* Search box */}
-          <div className="yuki-input-shell yuki-field-ring flex h-[38px] items-center gap-2 rounded-[11px] bg-[var(--fill-subtle)] px-3">
-            <AppIcon name="search" size={16} color="var(--text-tertiary)" />
+          <div className="yuki-input-shell yuki-field-ring flex h-[34px] items-center gap-2 rounded-[9px] bg-[var(--fill-subtle)] px-2.5">
+            <AppIcon name="search" size={14} color="var(--text-tertiary)" />
             <input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t('chats.search')}
               aria-label={t('chats.search')}
-              className="h-full min-w-0 flex-1 border-0 bg-transparent text-[14.5px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none"
+              className="h-full min-w-0 flex-1 border-0 bg-transparent text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none"
             />
             {query ? (
               <button
@@ -219,7 +219,7 @@ export function ChatsListPane() {
                       </span>
                     ) : null}
                   </div>
-                  <span className="w-full truncate text-center text-[12px] font-medium text-[var(--text-primary)]">
+                  <span className="w-full truncate text-center text-[11.5px] font-medium text-[var(--text-primary)]">
                     {item.name}
                   </span>
                 </button>
@@ -274,13 +274,13 @@ export function ChatsListPane() {
                 <button
                   type="button"
                   onClick={() => navigate(`/chat/${item.id}`)}
-                  className="flex min-w-0 flex-1 items-center gap-3 border-0 bg-transparent px-3.5 py-3 text-left"
+                  className="flex min-w-0 flex-1 items-center gap-2.5 border-0 bg-transparent px-3 py-2.5 text-left"
                 >
                   <AvatarBadge
                     name={item.name}
                     seed={item.id}
                     assetId={item.avatarAssetId}
-                    size={50}
+                    size={40}
                     online={isBusy}
                     dotColor="var(--accent)"
                   />
@@ -291,18 +291,18 @@ export function ChatsListPane() {
                         {item.pinned ? (
                           <AppIcon name="pin-filled" size={13} color="var(--accent)" />
                         ) : null}
-                        <span className="truncate text-[16px] font-semibold text-[var(--text-primary)]">
+                        <span className="truncate text-[14px] font-semibold text-[var(--text-primary)]">
                           {item.name}
                         </span>
                       </div>
-                      <span className="tabular-nums shrink-0 text-[12px] text-[var(--text-tertiary)]">
+                      <span className="tabular-nums shrink-0 text-[11.5px] text-[var(--text-tertiary)]">
                         {timeText}
                       </span>
                     </div>
 
                     <div className="flex items-center justify-between gap-2">
                       <p
-                        className="min-w-0 flex-1 truncate text-[14px]"
+                        className="min-w-0 flex-1 truncate text-[13px]"
                         style={{
                           color: isBusy ? 'var(--accent)' : 'var(--text-secondary)',
                         }}
@@ -321,7 +321,7 @@ export function ChatsListPane() {
 
                       {item.unreadCount > 0 ? (
                         <span
-                          className="tabular-nums flex h-[22px] min-w-[22px] shrink-0 items-center justify-center rounded-full px-1.5 text-[12px] font-bold text-white"
+                          className="tabular-nums flex h-[22px] min-w-[22px] shrink-0 items-center justify-center rounded-full px-1.5 text-[11.5px] font-bold text-white"
                           style={{ backgroundColor: 'var(--accent-fill)' }}
                         >
                           {item.unreadCount > 99 ? '99+' : item.unreadCount}
@@ -354,14 +354,14 @@ export function ChatsListPane() {
           >
             <AppIcon name="chat-filled" size={28} color="var(--accent)" />
           </div>
-          <p className="text-[17px] font-semibold text-[var(--text-primary)]">
+          <p className="text-[15px] font-semibold text-[var(--text-primary)]">
             {query ? t('chats.noMatches') : t('chats.empty')}
           </p>
           {!query ? (
             <button
               type="button"
               onClick={() => navigate('/assistant/new')}
-              className="yuki-pressable mt-1 flex h-[44px] items-center justify-center border-0 px-6 text-[14.5px] font-semibold text-white"
+              className="yuki-pressable mt-1 flex h-[44px] items-center justify-center border-0 px-6 text-[13px] font-semibold text-white"
               style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent-fill)' }}
             >
               {t('chats.createFirst')}
@@ -373,7 +373,7 @@ export function ChatsListPane() {
       {/* Message History Search Hits */}
       {displayedMessageHits.length > 0 ? (
         <div className="mt-[18px] flex flex-col gap-2">
-          <p className="ml-3 text-[13px] font-semibold text-[var(--text-secondary)]">
+          <p className="ml-3 text-[12px] font-semibold text-[var(--text-secondary)]">
             {t('chats.searchHistoryTitle', { count: displayedMessageHits.length })}
           </p>
           <div
@@ -398,14 +398,14 @@ export function ChatsListPane() {
                   />
                   <div className="min-w-0 flex-1">
                     <div className="mb-1 flex items-center justify-between gap-2">
-                      <span className="truncate text-[16px] font-semibold text-[var(--text-primary)]">
+                      <span className="truncate text-[14px] font-semibold text-[var(--text-primary)]">
                         {target.name}
                       </span>
-                      <span className="tabular-nums shrink-0 text-[12px] text-[var(--text-tertiary)]">
+                      <span className="tabular-nums shrink-0 text-[11.5px] text-[var(--text-tertiary)]">
                         {formatRelativeTime(hit.message.createdAt, t, locale)}
                       </span>
                     </div>
-                    <p className="line-clamp-2 text-[14px] text-[var(--text-secondary)]">
+                    <p className="line-clamp-2 text-[13px] text-[var(--text-secondary)]">
                       {hit.snippet}
                     </p>
                   </div>
@@ -425,7 +425,7 @@ export function ChatsListPane() {
       >
         {menuTarget ? (
           <div className="flex flex-col gap-0.5 pt-0.5">
-            <h2 className="pb-2.5 text-center text-[16px] font-bold text-[var(--text-primary)]">
+            <h2 className="pb-2.5 text-center text-[14px] font-bold text-[var(--text-primary)]">
               {menuTarget.name}
             </h2>
 
@@ -439,7 +439,7 @@ export function ChatsListPane() {
                 size={19}
                 color="var(--accent)"
               />
-              <span className="text-[15.5px] font-medium text-[var(--text-primary)]">
+              <span className="text-[13.5px] font-medium text-[var(--text-primary)]">
                 {menuTarget.pinned ? t('chats.unpin') : t('chats.pinChat')}
               </span>
             </button>
@@ -454,7 +454,7 @@ export function ChatsListPane() {
               className="yuki-pressable flex h-[48px] w-full items-center gap-3 border-0 bg-transparent px-1 text-left"
             >
               <AppIcon name="clock" size={19} color="var(--warning)" />
-              <span className="text-[15.5px] font-medium text-[var(--text-primary)]">
+              <span className="text-[13.5px] font-medium text-[var(--text-primary)]">
                 {t('schedule.title')}
               </span>
             </button>
@@ -469,7 +469,7 @@ export function ChatsListPane() {
               className="yuki-pressable flex h-[48px] w-full items-center gap-3 border-0 bg-transparent px-1 text-left"
             >
               <AppIcon name="person" size={19} color="var(--text-primary)" />
-              <span className="text-[15.5px] font-medium text-[var(--text-primary)]">
+              <span className="text-[13.5px] font-medium text-[var(--text-primary)]">
                 {t('assistant.details')}
               </span>
             </button>
@@ -484,7 +484,7 @@ export function ChatsListPane() {
               className="yuki-pressable flex h-[48px] w-full items-center gap-3 border-0 bg-transparent px-1 text-left"
             >
               <AppIcon name="trash" size={19} color="var(--danger)" />
-              <span className="text-[15.5px] font-medium text-[var(--danger)]">
+              <span className="text-[13.5px] font-medium text-[var(--danger)]">
                 {t('assistant.delete')}
               </span>
             </button>

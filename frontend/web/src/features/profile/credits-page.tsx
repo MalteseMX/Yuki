@@ -150,14 +150,14 @@ function KpiTile({
           style={{ backgroundColor: active ? accent : 'var(--fill-subtle)' }}
         />
         <span
-          className="truncate text-[12px] font-semibold transition-colors"
+          className="truncate text-[11.5px] font-semibold transition-colors"
           style={{ color: active ? accent : 'var(--text-secondary)' }}
         >
           {label}
         </span>
       </div>
       <span
-        className="tabular-nums truncate text-[20px] font-bold"
+        className="tabular-nums truncate text-[16px] font-bold"
         style={{ color: valueColor ?? 'var(--text-primary)' }}
       >
         {value}
@@ -391,7 +391,7 @@ export function CreditsPage() {
                 setSelectedDay(null);
                 setMonth(currentMonth);
               }}
-              className="tabular-nums border-0 bg-transparent px-2 text-[13px] font-semibold text-[var(--text-primary)]"
+              className="tabular-nums border-0 bg-transparent px-2 text-[12px] font-semibold text-[var(--text-primary)]"
             >
               {formatMonthLabel(month, locale)}
             </button>
@@ -461,7 +461,7 @@ export function CreditsPage() {
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
               <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: activeAccent }} />
-              <span className="truncate text-[14px] font-bold text-[var(--text-primary)]">
+              <span className="truncate text-[13px] font-bold text-[var(--text-primary)]">
                 {heatmapTitle}
               </span>
             </div>
@@ -470,7 +470,7 @@ export function CreditsPage() {
               <button
                 type="button"
                 onClick={() => setSelectedDay(null)}
-                className="yuki-pressable tabular-nums shrink-0 border-0 px-2.5 py-1 text-[12px] font-semibold"
+                className="yuki-pressable tabular-nums shrink-0 border-0 px-2.5 py-1 text-[11.5px] font-semibold"
                 style={{
                   backgroundColor: 'var(--fill-subtle)',
                   borderRadius: concentric(HEATMAP_RADIUS, 12),
@@ -480,7 +480,7 @@ export function CreditsPage() {
                 {`${formatDayShort(selectedDay.date, locale)} · ${formatMetricValue(selectedDay, metric)}`}
               </button>
             ) : (
-              <span className="tabular-nums shrink-0 text-[12px] font-medium text-[var(--text-secondary)]">
+              <span className="tabular-nums shrink-0 text-[11.5px] font-medium text-[var(--text-secondary)]">
                 {summaryLoading ? '…' : t('credits.activeDays', { count: activeDaysCount })}
               </span>
             )}
@@ -500,7 +500,7 @@ export function CreditsPage() {
 
         {/* Ledger Section Header + Filter Pills */}
         <div className="flex items-center justify-between gap-2 pt-1">
-          <span className="ml-1 text-[13px] font-semibold text-[var(--text-secondary)]">
+          <span className="ml-1 text-[12px] font-semibold text-[var(--text-secondary)]">
             {t('credits.ledgerTitle')}
           </span>
           <div className="yuki-snap-x flex gap-1.5 overflow-x-auto">
@@ -512,7 +512,7 @@ export function CreditsPage() {
                   type="button"
                   aria-pressed={selected}
                   onClick={() => setCategory(opt.key)}
-                  className="yuki-pressable yuki-touch-target min-h-[32px] shrink-0 rounded-full border-0 px-3 text-[12px] font-semibold"
+                  className="yuki-pressable yuki-touch-target min-h-[32px] shrink-0 rounded-full border-0 px-3 text-[11.5px] font-semibold"
                   style={{
                     backgroundColor: selected ? 'var(--accent-fill)' : 'var(--fill-subtle)',
                     color: selected ? '#FFFFFF' : 'var(--text-secondary)',
@@ -533,7 +533,7 @@ export function CreditsPage() {
         ) : entries.length === 0 ? (
           <div className="flex flex-col items-center gap-2.5 py-12">
             <AppIcon name="wallet" size={30} color="var(--text-tertiary)" />
-            <p className="text-[14px] text-[var(--text-secondary)]">{t('credits.emptyLedger')}</p>
+            <p className="text-[13px] text-[var(--text-secondary)]">{t('credits.emptyLedger')}</p>
           </div>
         ) : (
           <div className="flex flex-col gap-2">
@@ -558,17 +558,17 @@ export function CreditsPage() {
                     <AppIcon name={meta.icon} size={16} color="#FFFFFF" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[14.5px] font-semibold text-[var(--text-primary)]">
+                    <p className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
                       {primaryTitle}
                     </p>
-                    <p className="tabular-nums truncate text-[12px] text-[var(--text-secondary)]">
+                    <p className="tabular-nums truncate text-[11.5px] text-[var(--text-secondary)]">
                       {`${formatLedgerTimestamp(item.createdAt, locale)} · ${t('credits.balanceShort', {
                         amount: formatUsdMicros(item.balanceAfterUsdMicros),
                       })}`}
                     </p>
                   </div>
                   <span
-                    className="tabular-nums shrink-0 text-[15px] font-bold"
+                    className="tabular-nums shrink-0 text-[13.5px] font-bold"
                     style={{ color: isPositive ? 'var(--success)' : 'var(--text-primary)' }}
                   >
                     {formatSignedUsdMicros(item.deltaUsdMicros)}
@@ -582,7 +582,7 @@ export function CreditsPage() {
                 type="button"
                 disabled={loadingMore}
                 onClick={() => void handleLoadMore()}
-                className="yuki-pressable mt-1 flex h-[42px] w-full items-center justify-center border-0 bg-[var(--card-surface)] text-[14px] font-semibold text-[var(--accent)]"
+                className="yuki-pressable mt-1 flex h-[42px] w-full items-center justify-center border-0 bg-[var(--card-surface)] text-[13px] font-semibold text-[var(--accent)]"
                 style={{ borderRadius: Radii.control }}
               >
                 {loadingMore ? (
@@ -611,15 +611,15 @@ export function CreditsPage() {
           >
             <AppIcon name="wallet" size={24} color="var(--success)" />
           </div>
-          <h2 className="text-[18px] font-bold text-[var(--text-primary)]">
+          <h2 className="text-[15.5px] font-bold text-[var(--text-primary)]">
             {t('credits.remainingBalance')}
           </h2>
-          <p className="text-[14px] leading-[20px] text-[var(--text-secondary)]">
+          <p className="text-[13px] leading-[18px] text-[var(--text-secondary)]">
             {t('credits.contactAdminChange')}
           </p>
           {account ? (
             <div className="w-full space-y-2 py-1 text-left">
-              <div className="flex justify-between text-[14px]">
+              <div className="flex justify-between text-[13px]">
                 <span className="text-[var(--text-secondary)]">{t('credits.availableAmount')}</span>
                 <span
                   className="tabular-nums font-bold"
@@ -629,7 +629,7 @@ export function CreditsPage() {
                 </span>
               </div>
               {account.reservedUsdMicros > 0 ? (
-                <div className="flex justify-between text-[14px]">
+                <div className="flex justify-between text-[13px]">
                   <span className="text-[var(--text-secondary)]">
                     {t('credits.reservedAmount')}
                   </span>
@@ -643,7 +643,7 @@ export function CreditsPage() {
           <button
             type="button"
             onClick={() => setBalanceModalOpen(false)}
-            className="yuki-pressable flex h-[46px] w-full items-center justify-center border-0 text-[15px] font-semibold text-white"
+            className="yuki-pressable flex h-[46px] w-full items-center justify-center border-0 text-[13.5px] font-semibold text-white"
             style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent-fill)' }}
           >
             {t('common.done')}
@@ -660,13 +660,13 @@ export function CreditsPage() {
       >
         {detailEntry ? (
           <div className="flex flex-col gap-3">
-            <h2 className="text-center text-[17px] font-bold text-[var(--text-primary)]">
+            <h2 className="text-center text-[15px] font-bold text-[var(--text-primary)]">
               {resolveEntryMeta(detailEntry).title}
             </h2>
-            <p className="tabular-nums text-center text-[26px] font-bold text-[var(--text-primary)]">
+            <p className="tabular-nums text-center text-[20px] font-bold text-[var(--text-primary)]">
               {formatSignedUsdMicros(detailEntry.deltaUsdMicros)}
             </p>
-            <div className="flex flex-col gap-2 text-[13.5px]">
+            <div className="flex flex-col gap-2 text-[12.5px]">
               {detailEntry.assistantName ? (
                 <div className="flex justify-between gap-2">
                   <span className="text-[var(--text-secondary)]">{t('chat.assistant')}</span>
@@ -692,7 +692,7 @@ export function CreditsPage() {
                   {detailEntry.usageLines.map((line, i) => {
                     const formatted = formatUsageLine(line);
                     return (
-                      <div key={i} className="flex justify-between gap-2 text-[12.5px]">
+                      <div key={i} className="flex justify-between gap-2 text-[11.5px]">
                         <span className="truncate text-[var(--text-secondary)]">
                           {formatted.label}
                         </span>
@@ -708,7 +708,7 @@ export function CreditsPage() {
             <button
               type="button"
               onClick={() => setDetailEntry(null)}
-              className="yuki-pressable mt-1 flex h-[46px] w-full items-center justify-center border-0 text-[15px] font-semibold text-[var(--text-primary)]"
+              className="yuki-pressable mt-1 flex h-[46px] w-full items-center justify-center border-0 text-[13.5px] font-semibold text-[var(--text-primary)]"
               style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--fill-subtle)' }}
             >
               {t('credits.gotIt')}

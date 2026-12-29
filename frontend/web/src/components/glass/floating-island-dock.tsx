@@ -49,23 +49,23 @@ export function FloatingIslandDock({
     return (
       <aside
         aria-label="Primary"
-        className="yuki-desktop-rail flex h-full w-[68px] shrink-0 flex-col items-center bg-[var(--rail-surface)] select-none"
+        className="yuki-desktop-rail flex h-full w-[56px] shrink-0 flex-col items-center bg-[var(--rail-surface)] select-none"
         style={{ borderRight: '0.5px solid var(--split-divider)' }}
       >
         <div
-          className="yuki-desktop-rail-head flex h-[56px] w-full shrink-0 items-center justify-center"
+          className="yuki-desktop-rail-head flex h-[48px] w-full shrink-0 items-center justify-center"
           style={{ borderBottom: '0.5px solid var(--split-divider)' }}
         >
           <img
             src="/icon.png"
             alt="Yuki"
-            className="yuki-desktop-rail-logo size-[32px] rounded-[9px] object-cover"
+            className="yuki-desktop-rail-logo size-[28px] rounded-[8px] object-cover"
           />
         </div>
 
         <nav
           aria-label="Primary"
-          className="flex w-full flex-col items-center gap-1.5 px-2 pt-3"
+          className="flex w-full flex-col items-center gap-1 px-1.5 pt-2.5"
         >
           {TAB_ITEMS.map((item) => {
             const isFocused = item.key === activeTab;
@@ -78,17 +78,17 @@ export function FloatingIslandDock({
                 aria-current={isFocused ? 'page' : undefined}
                 onClick={() => onSelect(item.key)}
                 className={cn(
-                  'yuki-pressable flex w-full flex-col items-center justify-center gap-1 rounded-[12px] border-0 py-2 transition-colors',
+                  'yuki-pressable flex w-full flex-col items-center justify-center gap-0.5 rounded-[10px] border-0 py-1.5 transition-colors',
                   isFocused
                     ? 'bg-[var(--accent-soft)]'
                     : 'bg-transparent hover:bg-[var(--fill-subtle)]',
                 )}
               >
                 <span className="relative inline-flex shrink-0 items-center justify-center">
-                  <AppIcon name={isFocused ? item.activeIcon : item.icon} size={20} color={tint} />
+                  <AppIcon name={isFocused ? item.activeIcon : item.icon} size={18} color={tint} />
                   {item.key === 'chats' && totalUnread > 0 ? (
                     <span
-                      className="tabular-nums absolute -top-1.5 -right-2.5 flex h-[16px] min-w-[16px] items-center justify-center rounded-full px-1 text-[9.5px] font-bold text-white"
+                      className="tabular-nums absolute -top-1.5 -right-2.5 flex h-[15px] min-w-[15px] items-center justify-center rounded-full px-1 text-[9.5px] font-bold text-white"
                       style={{ backgroundColor: 'var(--danger-fill)' }}
                     >
                       {totalUnread > 99 ? '99+' : totalUnread}
@@ -96,7 +96,7 @@ export function FloatingIslandDock({
                   ) : null}
                 </span>
                 <span
-                  className="max-w-full truncate text-[11px] leading-tight"
+                  className="max-w-full truncate text-[10.5px] leading-tight"
                   style={{ color: tint, fontWeight: isFocused ? 600 : 500 }}
                 >
                   {t(item.label)}
@@ -107,14 +107,14 @@ export function FloatingIslandDock({
         </nav>
 
         {onToggleSidebar ? (
-          <div className="mt-auto flex w-full flex-col items-center pb-3">
+          <div className="mt-auto flex w-full flex-col items-center pb-2.5">
             <button
               type="button"
               onClick={onToggleSidebar}
               aria-label={t('common.toggleSidebar')}
               aria-pressed={sidebarHidden}
               className={cn(
-                'yuki-pressable flex size-[38px] items-center justify-center rounded-[10px] border-0 transition-colors',
+                'yuki-pressable flex size-[34px] items-center justify-center rounded-[9px] border-0 transition-colors',
                 sidebarHidden
                   ? 'bg-[var(--accent-soft)]'
                   : 'bg-transparent hover:bg-[var(--fill-subtle)]',
@@ -122,7 +122,7 @@ export function FloatingIslandDock({
             >
               <AppIcon
                 name="sidebar"
-                size={18}
+                size={16}
                 color={sidebarHidden ? 'var(--accent)' : 'var(--text-secondary)'}
               />
             </button>
@@ -151,13 +151,13 @@ export function FloatingIslandDock({
             type="button"
             aria-current={isFocused ? 'page' : undefined}
             onClick={() => onSelect(item.key)}
-            className="yuki-pressable flex h-[56px] flex-col items-center justify-center gap-0.5 border-0 bg-transparent px-1"
+            className="yuki-pressable flex h-[52px] flex-col items-center justify-center gap-0.5 border-0 bg-transparent px-1"
           >
             <span className="relative inline-flex shrink-0 items-center justify-center">
-              <AppIcon name={isFocused ? item.activeIcon : item.icon} size={21} color={tint} />
+              <AppIcon name={isFocused ? item.activeIcon : item.icon} size={19} color={tint} />
               {item.key === 'chats' && totalUnread > 0 ? (
                 <span
-                  className="tabular-nums absolute -top-1.5 -right-3 flex h-[17px] min-w-[17px] items-center justify-center rounded-full px-1 text-[10px] font-bold text-white"
+                  className="tabular-nums absolute -top-1.5 -right-3 flex h-[16px] min-w-[16px] items-center justify-center rounded-full px-1 text-[9.5px] font-bold text-white"
                   style={{ backgroundColor: 'var(--danger-fill)' }}
                 >
                   {totalUnread > 99 ? '99+' : totalUnread}
@@ -165,7 +165,7 @@ export function FloatingIslandDock({
               ) : null}
             </span>
             <span
-              className="truncate text-[11px] leading-tight"
+              className="truncate text-[10.5px] leading-tight"
               style={{ color: tint, fontWeight: isFocused ? 600 : 500 }}
             >
               {t(item.label)}

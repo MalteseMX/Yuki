@@ -89,7 +89,7 @@ function RemoteImageBubble({
         ) : (
           <>
             <AppIcon name="refresh" size={20} color="var(--text-secondary)" />
-            <span className="text-[12px] text-[var(--text-secondary)]">{t('chat.imageRetry')}</span>
+            <span className="text-[11.5px] text-[var(--text-secondary)]">{t('chat.imageRetry')}</span>
           </>
         )}
       </button>
@@ -175,7 +175,7 @@ function RemoteFileChip({
         />
       )}
       <span
-        className="min-w-0 flex-1 truncate text-[13.5px] font-medium"
+        className="min-w-0 flex-1 truncate text-[12.5px] font-medium"
         style={{ color: isMine ? '#FFFFFF' : 'var(--text-primary)' }}
       >
         {part.filename || t('chat.file')}
@@ -230,7 +230,7 @@ export const MessageBubble = memo(function MessageBubble({
     return (
       <div className="my-3 flex justify-center px-4">
         <span
-          className="rounded-full px-3 py-1 text-[12px] font-medium"
+          className="rounded-full px-3 py-1 text-[11.5px] font-medium"
           style={{
             backgroundColor: 'var(--fill-secondary)',
             color: 'var(--text-tertiary)',
@@ -293,7 +293,7 @@ export const MessageBubble = memo(function MessageBubble({
     >
       {timestampLabel ? (
         <div className="my-2.5 flex justify-center">
-          <span className="tabular-nums text-[12px] font-medium text-[var(--text-tertiary)]">
+          <span className="tabular-nums text-[11.5px] font-medium text-[var(--text-tertiary)]">
             {timestampLabel}
           </span>
         </div>
@@ -344,7 +344,7 @@ export const MessageBubble = memo(function MessageBubble({
                     : assistantName || t('chat.assistant')}
                 </p>
                 <p
-                  className="truncate text-[12.5px]"
+                  className="truncate text-[11.5px]"
                   style={{
                     color: isMine ? 'rgba(255,255,255,0.82)' : 'var(--text-secondary)',
                   }}
@@ -399,7 +399,7 @@ export const MessageBubble = memo(function MessageBubble({
             >
               <AppIcon name="browser" size={18} color={isMine ? '#FFFFFF' : 'var(--accent)'} />
               <span
-                className="flex-1 text-[13.5px] font-semibold"
+                className="flex-1 text-[12.5px] font-semibold"
                 style={{ color: isMine ? '#FFFFFF' : 'var(--accent)' }}
               >
                 {t('assistant.browser')}

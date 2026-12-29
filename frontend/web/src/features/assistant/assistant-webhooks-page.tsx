@@ -201,13 +201,13 @@ export function AssistantWebhooksPage() {
               >
                 <AppIcon name="link" size={26} color="var(--accent)" />
               </div>
-              <p className="text-[16px] font-semibold text-[var(--text-primary)]">
+              <p className="text-[14px] font-semibold text-[var(--text-primary)]">
                 {t('webhook.empty')}
               </p>
               <button
                 type="button"
                 onClick={openCreate}
-                className="yuki-pressable flex h-[44px] items-center gap-1.5 rounded-full border-0 px-5 text-[15px] font-semibold text-white"
+                className="yuki-pressable flex h-[44px] items-center gap-1.5 rounded-full border-0 px-5 text-[13.5px] font-semibold text-white"
                 style={{ backgroundColor: 'var(--accent-fill)' }}
               >
                 <AppIcon name="plus" size={16} color="#FFFFFF" />
@@ -256,7 +256,7 @@ export function AssistantWebhooksPage() {
                       className="min-w-0 flex-1 border-0 bg-transparent p-0 text-left"
                     >
                       <div className="flex items-center gap-1.5">
-                        <span className="truncate text-[15.5px] font-semibold text-[var(--text-primary)]">
+                        <span className="truncate text-[13.5px] font-semibold text-[var(--text-primary)]">
                           {wh.name}
                         </span>
                         {wh.disabledByAdmin ? (
@@ -271,7 +271,7 @@ export function AssistantWebhooksPage() {
                           </span>
                         ) : null}
                       </div>
-                      <p className="tabular-nums truncate text-[12.5px] text-[var(--text-secondary)]">
+                      <p className="tabular-nums truncate text-[11.5px] text-[var(--text-secondary)]">
                         {t('webhook.triggerCount', { count: wh.triggerCount })}
                         {wh.lastTriggeredAt
                           ? ` · ${formatRelativeTime(wh.lastTriggeredAt, t, locale)}`
@@ -288,20 +288,20 @@ export function AssistantWebhooksPage() {
                   </div>
 
                   {wh.description ? (
-                    <p className="line-clamp-2 text-[13.5px] leading-[19px] text-[var(--text-secondary)]">
+                    <p className="line-clamp-2 text-[12.5px] leading-[17.5px] text-[var(--text-secondary)]">
                       {wh.description}
                     </p>
                   ) : null}
 
                   <div className="flex items-center justify-between gap-2.5">
-                    <span className="tabular-nums min-w-0 flex-1 truncate font-mono text-[12px] text-[var(--text-tertiary)]">
+                    <span className="tabular-nums min-w-0 flex-1 truncate font-mono text-[11.5px] text-[var(--text-tertiary)]">
                       {fullUrl}
                     </span>
                     <div className="flex shrink-0 items-center gap-2">
                       <button
                         type="button"
                         onClick={() => void handleCopyUrl(wh)}
-                        className="yuki-pressable yuki-touch-target flex min-h-[34px] items-center gap-1.5 border-0 px-3 text-[12.5px] font-semibold"
+                        className="yuki-pressable yuki-touch-target flex min-h-[34px] items-center gap-1.5 border-0 px-3 text-[11.5px] font-semibold"
                         style={{
                           borderRadius: INNER_RADIUS,
                           backgroundColor: 'var(--accent-soft)',
@@ -359,7 +359,7 @@ export function AssistantWebhooksPage() {
           }}
           className="flex flex-col gap-3.5"
         >
-          <h2 className="text-[18px] font-bold text-[var(--text-primary)]">
+          <h2 className="text-[15.5px] font-bold text-[var(--text-primary)]">
             {editing ? t('webhook.edit') : t('webhook.add')}
           </h2>
 
@@ -381,12 +381,12 @@ export function AssistantWebhooksPage() {
             maxLength={1000}
           />
 
-          {formError ? <p role="alert" className="text-[13px] text-[var(--danger)]">{formError}</p> : null}
+          {formError ? <p role="alert" className="text-[12px] text-[var(--danger)]">{formError}</p> : null}
 
           <button
             type="submit"
             disabled={saving}
-            className="yuki-pressable mt-1 flex h-[48px] w-full items-center justify-center border-0 text-[15.5px] font-semibold text-white disabled:opacity-50"
+            className="yuki-pressable mt-1 flex h-[48px] w-full items-center justify-center border-0 text-[13.5px] font-semibold text-white disabled:opacity-50"
             style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent-fill)' }}
           >
             {saving ? t('common.saving') : t('common.save')}

@@ -94,7 +94,7 @@ export function CalendarMonthPicker({
     <div className="flex flex-col gap-2">
       {/* Month switcher header */}
       <div className="mb-0.5 flex items-center justify-between">
-        <span className="tabular-nums text-[16px] font-bold text-[var(--text-primary)]">
+        <span className="tabular-nums text-[14px] font-bold text-[var(--text-primary)]">
           {formatCalendarMonth(viewYear, viewMonth, locale)}
         </span>
 
@@ -103,7 +103,7 @@ export function CalendarMonthPicker({
             <button
               type="button"
               onClick={goToday}
-              className="yuki-pressable flex h-[28px] items-center justify-center rounded-full border-0 px-2.5 text-[12px] font-semibold"
+              className="yuki-pressable flex h-[28px] items-center justify-center rounded-full border-0 px-2.5 text-[11.5px] font-semibold"
               style={{
                 backgroundColor: 'var(--accent-soft)',
                 color: 'var(--accent)',
@@ -139,7 +139,7 @@ export function CalendarMonthPicker({
       <div className="grid grid-cols-7">
         {WEEKDAYS_MONDAY_FIRST.map((day) => (
           <div key={day} className="flex items-center justify-center py-0.5">
-            <span className="text-[12px] font-semibold text-[var(--text-tertiary)]">
+            <span className="text-[11.5px] font-semibold text-[var(--text-tertiary)]">
               {formatWeekday(day, true, locale)}
             </span>
           </div>
@@ -176,7 +176,7 @@ export function CalendarMonthPicker({
                 }}
               >
                 <span
-                  className="tabular-nums text-[14.5px]"
+                  className="tabular-nums text-[13px]"
                   style={{
                     color: isSelected
                       ? '#FFFFFF'
@@ -216,7 +216,7 @@ export function MonthDayGridPicker({ selectedDay, onSelectDay }: MonthDayGridPic
   const { t } = useAppTranslation();
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-[13px] font-semibold text-[var(--text-secondary)]">
+      <p className="text-[12px] font-semibold text-[var(--text-secondary)]">
         {t('calendar.monthlyDay', { day: selectedDay })}
       </p>
       <div className="grid grid-cols-7">
@@ -228,7 +228,7 @@ export function MonthDayGridPicker({ selectedDay, onSelectDay }: MonthDayGridPic
                 type="button"
                 aria-pressed={active}
                 onClick={() => onSelectDay(day)}
-                className="yuki-pressable tabular-nums flex size-[36px] items-center justify-center rounded-full border-0 text-[13.5px]"
+                className="yuki-pressable tabular-nums flex size-[36px] items-center justify-center rounded-full border-0 text-[12.5px]"
                 style={{
                   backgroundColor: active ? 'var(--accent-fill)' : 'var(--fill-secondary)',
                   color: active ? '#FFFFFF' : 'var(--text-primary)',

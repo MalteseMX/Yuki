@@ -74,13 +74,13 @@ export function OnboardingPage() {
 
   return (
     <div className="yuki-standalone-page relative flex min-h-dvh flex-col bg-[var(--canvas-base)]">
-      <div className="yuki-window-drag absolute inset-x-0 top-0 h-[56px]" aria-hidden="true" />
-      <main className="yuki-scroll yuki-scroll-with-dock mx-auto w-full max-w-[560px] flex-1 overflow-y-auto px-4 pt-[max(56px,env(safe-area-inset-top,56px))] pb-[152px]">
+      <div className="yuki-window-drag absolute inset-x-0 top-0 h-[48px]" aria-hidden="true" />
+      <main className="yuki-scroll yuki-scroll-with-dock mx-auto w-full max-w-[520px] flex-1 overflow-y-auto px-4 pt-[max(52px,env(safe-area-inset-top,52px))] pb-[140px]">
         <div className="mb-[22px] flex flex-col gap-2 px-1">
-          <h1 className="text-[26px] font-bold tracking-[-0.5px] text-[var(--text-primary)]">
+          <h1 className="text-[20px] font-bold tracking-[-0.5px] text-[var(--text-primary)]">
             {t('onboarding.title')}
           </h1>
-          <p className="text-[14.5px] leading-[21px] text-[var(--text-secondary)]">
+          <p className="text-[13px] leading-[19px] text-[var(--text-secondary)]">
             {t('onboarding.description')}
           </p>
         </div>
@@ -128,13 +128,13 @@ export function OnboardingPage() {
                 </div>
 
                 <span
-                  className="truncate text-[15.5px] font-bold"
+                  className="truncate text-[13.5px] font-bold"
                   style={{ color: isSelected ? '#FFFFFF' : palette.text }}
                 >
                   {topic.label}
                 </span>
                 <span
-                  className="line-clamp-2 text-[12px] leading-[16.5px]"
+                  className="line-clamp-2 text-[11.5px] leading-[16.5px]"
                   style={{
                     color: isSelected ? 'rgba(255, 255, 255, 0.84)' : palette.textSecondary,
                   }}
@@ -153,7 +153,7 @@ export function OnboardingPage() {
             type="button"
             disabled={saving}
             onClick={() => void handleFinish(false)}
-            className="yuki-pressable flex h-[52px] w-full items-center justify-center border-0 text-[16px] font-bold text-white disabled:opacity-50"
+            className="yuki-pressable flex h-[52px] w-full items-center justify-center border-0 text-[14px] font-bold text-white disabled:opacity-50"
             style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent-fill)' }}
           >
             {saving
@@ -168,7 +168,7 @@ export function OnboardingPage() {
               type="button"
               disabled={saving}
               onClick={() => void handleFinish(true)}
-              className="yuki-pressable self-center bg-transparent border-0 px-4 py-2 text-[14px] font-medium text-[var(--text-secondary)]"
+              className="yuki-pressable self-center bg-transparent border-0 px-4 py-2 text-[13px] font-medium text-[var(--text-secondary)]"
             >
               {t('onboarding.skip')}
             </button>

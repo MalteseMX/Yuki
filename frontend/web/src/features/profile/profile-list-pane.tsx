@@ -39,8 +39,7 @@ import { useChat } from '@/stores/chat-context.tsx';
 import { useAppTranslation, useLanguageSettings } from '@/stores/i18n-context.tsx';
 import { useAppTheme } from '@/stores/theme-context.tsx';
 
-const GROUP_PAD_H = 14;
-const ICON_BADGE_RADIUS = concentric(Radii.card, GROUP_PAD_H);
+const GROUP_PAD_H = 12;
 const SEGMENT_OUTER_RADIUS = concentric(Radii.card, GROUP_PAD_H);
 
 const LANGUAGE_OPTIONS: readonly LanguagePreference[] = [
@@ -65,24 +64,24 @@ function SettingsLinkRow({
     <button
       type="button"
       onClick={onClick}
-      className="yuki-pressable flex min-h-[54px] w-full items-center gap-3 border-0 bg-transparent text-left hover:bg-[var(--fill-secondary)]"
+      className="yuki-pressable flex min-h-[42px] w-full items-center gap-2 border-0 bg-transparent text-left hover:bg-[var(--fill-secondary)]"
       style={{ paddingInline: GROUP_PAD_H }}
     >
       <div
-        className="flex size-[30px] shrink-0 items-center justify-center"
-        style={{ backgroundColor: badgeColor, borderRadius: ICON_BADGE_RADIUS }}
+        className="flex size-[25px] shrink-0 items-center justify-center"
+        style={{ backgroundColor: badgeColor, borderRadius: 7 }}
       >
-        <AppIcon name={icon} size={17} color="#FFFFFF" />
+        <AppIcon name={icon} size={14} color="#FFFFFF" />
       </div>
-      <span className="min-w-0 flex-1 text-[16px] font-medium text-[var(--text-primary)]">
+      <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-[var(--text-primary)]">
         {title}
       </span>
       {value ? (
-        <span className="tabular-nums max-w-[140px] shrink truncate text-right text-[14.5px] text-[var(--text-secondary)]">
+        <span className="tabular-nums max-w-[96px] shrink-0 truncate text-right text-[12px] text-[var(--text-secondary)]">
           {value}
         </span>
       ) : null}
-      <AppIcon name="chevron-right" size={17} color="var(--text-tertiary)" />
+      <AppIcon name="chevron-right" size={14} color="var(--text-tertiary)" />
     </button>
   );
 }
@@ -291,22 +290,22 @@ export function ProfileListPane() {
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
-      {/* Unified 56px Header Bar */}
+      {/* Unified 48px Header Bar */}
       <header
-        className="yuki-sidebar-topbar flex shrink-0 items-center justify-between gap-2 px-3.5"
+        className="yuki-sidebar-topbar flex shrink-0 items-center justify-between gap-2 px-3"
         style={{
           paddingTop: 'env(safe-area-inset-top, 0px)',
-          minHeight: 'calc(56px + env(safe-area-inset-top, 0px))',
+          minHeight: 'calc(48px + env(safe-area-inset-top, 0px))',
         }}
       >
-        <div className="flex h-[56px] min-w-0 items-center">
-          <h1 className="m-0 truncate text-[17px] font-bold tracking-[-0.2px] text-[var(--text-primary)]">
+        <div className="flex h-[48px] min-w-0 items-center">
+          <h1 className="m-0 truncate text-[15px] font-bold tracking-[-0.2px] text-[var(--text-primary)]">
             {t('tabs.profile')}
           </h1>
         </div>
       </header>
 
-      <div className="yuki-scroll flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-3.5 pt-5 pb-7">
+      <div className="yuki-scroll flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 pt-4 pb-6">
       <input
         ref={fileInputRef}
         type="file"
@@ -333,7 +332,7 @@ export function ProfileListPane() {
             seed={user?.id || 'me'}
             assetId={user?.avatarAssetId}
             imageUrl={avatarLocalUri}
-            size={84}
+            size={68}
           />
           <span
             className="absolute -right-0.5 -bottom-0.5 flex size-[28px] items-center justify-center rounded-full text-white"
@@ -347,11 +346,11 @@ export function ProfileListPane() {
           </span>
         </button>
 
-        <h1 className="mt-1.5 max-w-full truncate text-[24px] font-bold tracking-[-0.4px] text-[var(--text-primary)]">
+        <h1 className="mt-1.5 max-w-full truncate text-[18px] font-bold tracking-[-0.4px] text-[var(--text-primary)]">
           {userTitle}
         </h1>
         {userHandle ? (
-          <p className="max-w-full truncate text-[13.5px] text-[var(--text-secondary)]">
+          <p className="max-w-full truncate text-[12.5px] text-[var(--text-secondary)]">
             {userHandle}
           </p>
         ) : null}
@@ -362,7 +361,7 @@ export function ProfileListPane() {
             setDisplayName(user?.displayName ?? user?.username ?? '');
             setEditOpen(true);
           }}
-          className="yuki-pressable mt-1.5 flex h-[32px] items-center gap-1.5 rounded-full border-0 bg-[var(--card-surface)] px-3.5 text-[13px] font-semibold text-[var(--accent)]"
+          className="yuki-pressable mt-1.5 flex h-[32px] items-center gap-1.5 rounded-full border-0 bg-[var(--card-surface)] px-3.5 text-[12px] font-semibold text-[var(--accent)]"
         >
           <AppIcon name="edit" size={14} color="var(--accent)" />
           <span>{t('profile.edit')}</span>
@@ -371,7 +370,7 @@ export function ProfileListPane() {
 
       {/* Group 1: Features & Extensions */}
       <div className="flex flex-col gap-[7px]">
-        <p className="ml-3.5 text-[13px] font-semibold text-[var(--text-secondary)]">
+        <p className="ml-3.5 text-[12px] font-semibold text-[var(--text-secondary)]">
           {t('profile.features')}
         </p>
         <BentoCard padding={0} radius={Radii.card} contentClassName="py-1">
@@ -425,7 +424,7 @@ export function ProfileListPane() {
 
       {/* Group 2: Preferences */}
       <div className="flex flex-col gap-[7px]">
-        <p className="ml-3.5 text-[13px] font-semibold text-[var(--text-secondary)]">
+        <p className="ml-3.5 text-[12px] font-semibold text-[var(--text-secondary)]">
           {t('profile.preferences')}
         </p>
         <BentoCard padding={0} radius={Radii.card} contentClassName="py-1">
@@ -445,16 +444,16 @@ export function ProfileListPane() {
           />
 
           <div
-            className="flex min-h-[54px] items-center gap-3"
+            className="flex min-h-[42px] items-center gap-2"
             style={{ paddingInline: GROUP_PAD_H }}
           >
             <div
-              className="flex size-[30px] shrink-0 items-center justify-center"
-              style={{ backgroundColor: palette.purpleFill, borderRadius: ICON_BADGE_RADIUS }}
+              className="flex size-[25px] shrink-0 items-center justify-center"
+              style={{ backgroundColor: palette.purpleFill, borderRadius: 7 }}
             >
-              <AppIcon name="chat" size={17} color="#FFFFFF" />
+              <AppIcon name="chat" size={14} color="#FFFFFF" />
             </div>
-            <span className="flex-1 text-[16px] font-medium text-[var(--text-primary)]">
+            <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-[var(--text-primary)]">
               {t('profile.proactive')}
             </span>
             <AppleSwitch
@@ -466,17 +465,17 @@ export function ProfileListPane() {
           </div>
 
           <div
-            className="flex flex-col gap-3 py-2.5"
+            className="flex flex-col gap-2.5 py-2"
             style={{ paddingInline: GROUP_PAD_H }}
           >
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2">
               <div
-                className="flex size-[30px] shrink-0 items-center justify-center"
-                style={{ backgroundColor: palette.accentFill, borderRadius: ICON_BADGE_RADIUS }}
+                className="flex size-[25px] shrink-0 items-center justify-center"
+                style={{ backgroundColor: palette.accentFill, borderRadius: 7 }}
               >
-                <AppIcon name="contrast" size={17} color="#FFFFFF" />
+                <AppIcon name="contrast" size={14} color="#FFFFFF" />
               </div>
-              <span className="text-[16px] font-medium text-[var(--text-primary)]">
+              <span className="text-[13.5px] font-medium text-[var(--text-primary)]">
                 {t('profile.appearance')}
               </span>
             </div>
@@ -518,7 +517,7 @@ export function ProfileListPane() {
       {/* Group 3: Logout */}
       <BentoCard padding={0} radius={Radii.card} onClick={() => setLogoutOpen(true)}>
         <div className="flex h-[52px] items-center justify-center">
-          <span className="text-[16px] font-semibold text-[var(--danger)]">
+          <span className="text-[14px] font-semibold text-[var(--danger)]">
             {t('profile.logout')}
           </span>
         </div>
@@ -531,7 +530,7 @@ export function ProfileListPane() {
         position="bottom"
         ariaLabel={t('profile.language')}
       >
-        <h2 className="mb-2 text-center text-[18px] font-bold text-[var(--text-primary)]">
+        <h2 className="mb-2 text-center text-[15.5px] font-bold text-[var(--text-primary)]">
           {t('profile.language')}
         </h2>
         <div className="max-h-[360px] overflow-y-auto">
@@ -545,7 +544,7 @@ export function ProfileListPane() {
                 onClick={() => void handleSelectLanguage(opt)}
                 className="yuki-pressable flex h-[50px] w-full items-center justify-between border-0 bg-transparent px-2 text-left"
               >
-                <span className="text-[16px] font-medium text-[var(--text-primary)]">
+                <span className="text-[14px] font-medium text-[var(--text-primary)]">
                   {opt === 'system' ? t('common.system') : APP_LANGUAGES[opt]}
                 </span>
                 {selected ? <AppIcon name="check" size={20} color="var(--accent)" /> : null}
@@ -569,7 +568,7 @@ export function ProfileListPane() {
           }}
           className="flex flex-col gap-3.5"
         >
-          <h2 className="text-center text-[18px] font-bold text-[var(--text-primary)]">
+          <h2 className="text-center text-[15.5px] font-bold text-[var(--text-primary)]">
             {t('profile.edit')}
           </h2>
           <div className="flex justify-center py-1">
@@ -604,7 +603,7 @@ export function ProfileListPane() {
           <button
             type="submit"
             disabled={savingProfile}
-            className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[15.5px] font-bold text-white disabled:opacity-50"
+            className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[13.5px] font-bold text-white disabled:opacity-50"
             style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent-fill)' }}
           >
             {savingProfile ? t('common.saving') : t('common.save')}
@@ -620,7 +619,7 @@ export function ProfileListPane() {
         ariaLabel={t('profile.chooseInterests')}
       >
         <div className="flex flex-col gap-3.5">
-          <h2 className="text-center text-[18px] font-bold text-[var(--text-primary)]">
+          <h2 className="text-center text-[15.5px] font-bold text-[var(--text-primary)]">
             {t('profile.chooseInterests')}
           </h2>
           <div className="flex flex-wrap justify-center gap-2 py-1">
@@ -638,7 +637,7 @@ export function ProfileListPane() {
                         : [...prev, topic.id],
                     )
                   }
-                  className="yuki-pressable flex h-[36px] items-center gap-1.5 border-0 px-3.5 text-[13.5px] font-semibold"
+                  className="yuki-pressable flex h-[36px] items-center gap-1.5 border-0 px-3.5 text-[12.5px] font-semibold"
                   style={{
                     borderRadius: MODAL_INNER_RADIUS,
                     backgroundColor: selected ? palette.accentFill : palette.fillSecondary,
@@ -659,7 +658,7 @@ export function ProfileListPane() {
             type="button"
             disabled={savingInterests}
             onClick={() => void handleSaveInterests()}
-            className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[15.5px] font-bold text-white disabled:opacity-50"
+            className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[13.5px] font-bold text-white disabled:opacity-50"
             style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent-fill)' }}
           >
             {savingInterests ? t('common.saving') : t('common.save')}

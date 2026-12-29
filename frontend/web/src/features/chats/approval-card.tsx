@@ -38,18 +38,18 @@ export function ApprovalCard({ approval, onDecide }: ApprovalCardProps) {
           <AppIcon name="lock" size={16} color="var(--warning)" />
         </div>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[14.5px] font-bold text-[var(--text-primary)]">
+          <p className="truncate text-[13px] font-bold text-[var(--text-primary)]">
             {approval.toolName}
           </p>
           {approval.summary ? (
-            <p className="text-[12.5px] text-[var(--text-secondary)]">{approval.summary}</p>
+            <p className="text-[11.5px] text-[var(--text-secondary)]">{approval.summary}</p>
           ) : null}
         </div>
       </div>
 
       {approval.argumentsJson ? (
         <pre
-          className="mb-3 max-h-[120px] overflow-auto p-2.5 font-mono text-[12px] text-[var(--text-secondary)]"
+          className="mb-3 max-h-[120px] overflow-auto p-2.5 font-mono text-[11.5px] text-[var(--text-secondary)]"
           style={{
             borderRadius: INNER_RADIUS,
             backgroundColor: 'var(--fill-secondary)',
@@ -64,7 +64,7 @@ export function ApprovalCard({ approval, onDecide }: ApprovalCardProps) {
           type="button"
           disabled={busy !== null}
           onClick={() => void run('rejected')}
-          className="yuki-pressable flex h-[40px] flex-1 items-center justify-center border-0 text-[14px] font-semibold text-[var(--danger)] disabled:opacity-50"
+          className="yuki-pressable flex h-[40px] flex-1 items-center justify-center border-0 text-[13px] font-semibold text-[var(--danger)] disabled:opacity-50"
           style={{
             borderRadius: INNER_RADIUS,
             backgroundColor: 'var(--danger-soft)',
@@ -76,7 +76,7 @@ export function ApprovalCard({ approval, onDecide }: ApprovalCardProps) {
           type="button"
           disabled={busy !== null}
           onClick={() => void run('approved')}
-          className="yuki-pressable flex h-[40px] flex-1 items-center justify-center border-0 text-[14px] font-semibold text-white disabled:opacity-50"
+          className="yuki-pressable flex h-[40px] flex-1 items-center justify-center border-0 text-[13px] font-semibold text-white disabled:opacity-50"
           style={{
             borderRadius: INNER_RADIUS,
             backgroundColor: 'var(--accent-fill)',

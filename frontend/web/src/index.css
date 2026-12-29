@@ -129,7 +129,7 @@
     font-family:
       -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Roboto,
       "Helvetica Neue", "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
-    font-size: 16px;
+    font-size: 14px;
     line-height: 1.45;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -180,7 +180,7 @@
   height: var(--app-vh, 100dvh);
 }
 
-@media (max-width: 839px) {
+@media (max-width: 719px) {
   html[data-keyboard-open="true"] .yuki-app-shell {
     position: fixed;
     inset-inline: 0;
@@ -202,10 +202,10 @@ html[data-keyboard-open="true"] .yuki-composer-pad {
   scrollbar-color: var(--scrollbar-thumb) transparent;
 }
 
-/* Keep keyboard-focused elements clear of floating top/bottom bars (WCAG 2.4.11) */
+/* Keep keyboard-focused elements clear of top/bottom bars (WCAG 2.4.11) */
 .yuki-scroll-with-topbar {
-  scroll-padding-top: calc(76px + env(safe-area-inset-top, 0px));
-  scroll-padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  scroll-padding-top: calc(64px + env(safe-area-inset-top, 0px));
+  scroll-padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
 }
 
 .yuki-scroll-with-dock {
@@ -334,7 +334,7 @@ html[data-desktop-platform="win32"] .yuki-topbar-clearance {
 }
 
 html[data-desktop-platform="darwin"] .yuki-desktop-rail {
-  width: 78px;
+  width: 74px;
 }
 
 html[data-desktop-platform="darwin"] .yuki-desktop-rail-logo {

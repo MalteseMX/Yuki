@@ -487,11 +487,11 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
               />
               <div className="min-w-0 flex-1">
                 <div className="flex min-w-0 items-center gap-2">
-                  <span className="truncate text-[15px] leading-tight font-semibold text-[var(--text-primary)]">
+                  <span className="truncate text-[13.5px] leading-tight font-semibold text-[var(--text-primary)]">
                     {assistant?.name ?? t('chat.newConversation')}
                   </span>
                   <span
-                    className="flex shrink-0 items-center gap-1 text-[12px] leading-tight"
+                    className="flex shrink-0 items-center gap-1 text-[11.5px] leading-tight"
                     style={{ color: subLabelColor, fontWeight: isRunning ? 600 : 500 }}
                   >
                     {isRunning || wsState === 'reconnecting' ? (
@@ -564,10 +564,10 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
                   }
                 }}
                 placeholder={t('chat.searchHistoryPlaceholder')}
-                className="h-full min-w-0 flex-1 border-0 bg-transparent text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none"
+                className="h-full min-w-0 flex-1 border-0 bg-transparent text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none"
               />
               {trimmedSearchQuery ? (
-                <span className="tabular-nums shrink-0 text-[12px] font-semibold text-[var(--text-secondary)]">
+                <span className="tabular-nums shrink-0 text-[11.5px] font-semibold text-[var(--text-secondary)]">
                   {activeSearchHits.length > 0
                     ? `${activeSearchIdx + 1}/${activeSearchHits.length}`
                     : t('chat.searchNoResults')}
@@ -610,7 +610,7 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
           scrollPaddingBottom: bottomPadPx,
         }}
       >
-        <div className="mx-auto flex min-h-full w-full max-w-[780px] flex-col">
+        <div className="mx-auto flex min-h-full w-full max-w-[680px] flex-col">
           {loadingInitial && messages.length === 0 ? (
             <div className="flex flex-1 items-center justify-center">
               <Loader2 className="size-6 animate-spin text-[var(--accent)]" aria-hidden="true" />
@@ -624,11 +624,11 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
                 assetId={assistant?.avatarAssetId}
                 size={74}
               />
-              <h1 className="mt-1 text-[22px] font-bold text-[var(--text-primary)]">
+              <h1 className="mt-1 text-[17px] font-bold text-[var(--text-primary)]">
                 {assistant?.name ?? t('chat.newConversation')}
               </h1>
               {assistant?.bio ? (
-                <p className="mb-2 max-w-[420px] text-[14px] leading-[20px] text-[var(--text-secondary)]">
+                <p className="mb-2 max-w-[420px] text-[13px] leading-[18px] text-[var(--text-secondary)]">
                   {assistant.bio}
                 </p>
               ) : null}
@@ -644,7 +644,7 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
                     }}
                     className="yuki-pressable flex w-full items-center justify-between gap-2.5 rounded-[18px] border-0 bg-[var(--card-surface)] px-4 py-3.5 text-left"
                   >
-                    <span className="flex-1 text-[14.5px] font-medium text-[var(--text-primary)]">
+                    <span className="flex-1 text-[13px] font-medium text-[var(--text-primary)]">
                       {t(starter)}
                     </span>
                     <AppIcon name="send" size={14} color="var(--accent)" />
@@ -727,9 +727,9 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
       {/* Bottom Floating Scroll-to-Bottom Button + Floating GlassComposer + Scroll-Edge Fade */}
       <div
         ref={bottomOverlayRef}
-        className="yuki-scroll-edge-bottom pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col pt-5"
+        className="yuki-scroll-edge-bottom pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col pt-4"
       >
-        <div className="mx-auto w-full max-w-[780px]">
+        <div className="mx-auto w-full max-w-[680px]">
           {showScrollBottom ? (
             <div className="mb-2 flex justify-end pr-4">
               <div className="pointer-events-auto relative">
@@ -791,7 +791,7 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
                 className="yuki-pressable flex h-[48px] w-full items-center gap-3 border-0 bg-transparent px-1 text-left"
               >
                 <AppIcon name="reply" size={19} color="var(--accent)" />
-                <span className="text-[15.5px] font-medium text-[var(--text-primary)]">
+                <span className="text-[13.5px] font-medium text-[var(--text-primary)]">
                   {t('chat.reply')}
                 </span>
               </button>
@@ -808,7 +808,7 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
                 className="yuki-pressable flex h-[48px] w-full items-center gap-3 border-0 bg-transparent px-1 text-left"
               >
                 <AppIcon name="copy" size={19} color="var(--text-primary)" />
-                <span className="text-[15.5px] font-medium text-[var(--text-primary)]">
+                <span className="text-[13.5px] font-medium text-[var(--text-primary)]">
                   {t('chat.copyText')}
                 </span>
               </button>
@@ -826,7 +826,7 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
                   className="yuki-pressable flex h-[48px] w-full items-center gap-3 border-0 bg-transparent px-1 text-left"
                 >
                   <AppIcon name="refresh" size={19} color="var(--accent)" />
-                  <span className="text-[15.5px] font-medium text-[var(--accent)]">
+                  <span className="text-[13.5px] font-medium text-[var(--accent)]">
                     {t('chat.resend')}
                   </span>
                 </button>
@@ -840,7 +840,7 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
                   className="yuki-pressable flex h-[48px] w-full items-center gap-3 border-0 bg-transparent px-1 text-left"
                 >
                   <AppIcon name="trash" size={19} color="var(--danger)" />
-                  <span className="text-[15.5px] font-medium text-[var(--danger)]">
+                  <span className="text-[13.5px] font-medium text-[var(--danger)]">
                     {t('chat.discardFailed')}
                   </span>
                 </button>

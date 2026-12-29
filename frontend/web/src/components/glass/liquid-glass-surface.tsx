@@ -155,7 +155,7 @@ export function FloatingNavCircle({
         disabled={disabled}
         aria-label={ariaLabel}
         className={cn(
-          'yuki-pressable yuki-touch-target flex size-[36px] shrink-0 items-center justify-center rounded-[10px] border-0 bg-transparent transition-colors hover:bg-[var(--fill-subtle)] disabled:opacity-45',
+          'yuki-pressable yuki-touch-target flex size-[32px] shrink-0 items-center justify-center rounded-[8px] border-0 bg-transparent transition-colors hover:bg-[var(--fill-subtle)] disabled:opacity-45',
           className,
         )}
       >
@@ -215,23 +215,23 @@ export function FloatingTopBar({
     <TopBarAppearanceContext.Provider value="bar">
       <header
         className={cn(
-          'yuki-window-drag yuki-topbar-clearance pointer-events-auto flex w-full shrink-0 items-center justify-between gap-2.5 pr-[max(12px,env(safe-area-inset-right,12px))] pl-[max(12px,env(safe-area-inset-left,12px))]',
+          'yuki-window-drag yuki-topbar-clearance pointer-events-auto flex w-full shrink-0 items-center justify-between gap-2 pr-[max(12px,env(safe-area-inset-right,12px))] pl-[max(12px,env(safe-area-inset-left,12px))]',
           isMinimalCornerOnly ? 'bg-transparent' : 'yuki-topbar',
           embedded ? 'relative' : 'absolute inset-x-0 top-0 z-20',
           className,
         )}
         style={{
           paddingTop: 'env(safe-area-inset-top, 0px)',
-          minHeight: 'calc(56px + env(safe-area-inset-top, 0px))',
+          minHeight: 'calc(48px + env(safe-area-inset-top, 0px))',
         }}
       >
-        <div className="flex h-[56px] min-w-0 flex-1 items-center gap-1.5">
+        <div className="flex h-[48px] min-w-0 flex-1 items-center gap-1.5">
           {left ? <div className="flex shrink-0 items-center gap-1">{left}</div> : null}
 
           {typeof center === 'string' ? (
             <TitleTag
               className={cn(
-                'm-0 min-w-0 truncate text-[16px] font-semibold tracking-[-0.2px] text-[var(--text-primary)]',
+                'm-0 min-w-0 truncate text-[14px] font-semibold tracking-[-0.2px] text-[var(--text-primary)]',
                 !left ? 'pl-1' : '',
               )}
             >
@@ -243,7 +243,7 @@ export function FloatingTopBar({
         </div>
 
         {right ? (
-          <div className="flex h-[56px] shrink-0 items-center justify-end gap-1">{right}</div>
+          <div className="flex h-[48px] shrink-0 items-center justify-end gap-1">{right}</div>
         ) : null}
       </header>
     </TopBarAppearanceContext.Provider>

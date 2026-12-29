@@ -305,8 +305,8 @@ function createWindow(): void {
     x: saved.x,
     y: saved.y,
     center: saved.x === undefined || saved.y === undefined,
-    minWidth: 420,
-    minHeight: 560,
+    minWidth: 380,
+    minHeight: 520,
     show: false,
     backgroundColor: resolveWindowBackground(currentThemeSource),
     icon: iconPath,
@@ -319,7 +319,7 @@ function createWindow(): void {
       : isMac
         ? {
             titleBarStyle: 'hiddenInset',
-            trafficLightPosition: { x: 14, y: 20 }
+            trafficLightPosition: { x: 12, y: 16 }
           }
         : {}),
     webPreferences: {

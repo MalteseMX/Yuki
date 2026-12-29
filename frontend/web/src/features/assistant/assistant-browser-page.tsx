@@ -276,10 +276,10 @@ export default function AssistantBrowserPage() {
                     : 'yuki-live-dot bg-[#FFB340]',
               )}
             />
-            <h1 className="m-0 min-w-0 flex-1 truncate text-[14px] font-semibold text-white">
+            <h1 className="m-0 min-w-0 flex-1 truncate text-[13px] font-semibold text-white">
               {assistant?.name || t('assistant.browser')}
             </h1>
-            <span className="tabular-nums hidden shrink-0 text-[12.5px] font-medium text-white/70 sm:inline">
+            <span className="tabular-nums hidden shrink-0 text-[11.5px] font-medium text-white/70 sm:inline">
               {formatCountdown(remainingSec)}
             </span>
           </LiquidGlassSurface>
@@ -340,7 +340,7 @@ export default function AssistantBrowserPage() {
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3.5 bg-[#09090b]/92 px-6 text-center">
             {phase === 'error' ? (
               <>
-                <p className="max-w-[360px] text-[15px] text-white/85">
+                <p className="max-w-[360px] text-[13.5px] text-white/85">
                   {errorMsg || t('assistant.browserFailed')}
                 </p>
                 <button
@@ -350,7 +350,7 @@ export default function AssistantBrowserPage() {
                     setErrorMsg(null);
                     setAttempt((n) => n + 1);
                   }}
-                  className="yuki-pressable flex h-[44px] items-center gap-2 border-0 bg-[#0066D6] px-5 text-[14.5px] font-semibold text-white"
+                  className="yuki-pressable flex h-[44px] items-center gap-2 border-0 bg-[#0066D6] px-5 text-[13px] font-semibold text-white"
                   style={{ borderRadius: Radii.control }}
                 >
                   <AppIcon name="refresh" size={16} color="#FFFFFF" />
@@ -360,7 +360,7 @@ export default function AssistantBrowserPage() {
             ) : (
               <>
                 <Loader2 className="size-6 animate-spin text-[#409CFF]" aria-hidden="true" />
-                <p className="text-[14px] text-white/75">
+                <p className="text-[13px] text-white/75">
                   {phase === 'starting' ? t('browser.startingSandbox') : t('browser.connectingRfb')}
                 </p>
               </>
@@ -387,12 +387,12 @@ export default function AssistantBrowserPage() {
                 placeholder={t('chat.placeholder')}
                 aria-label={t('chat.placeholder')}
                 autoFocus
-                className="h-9 min-w-0 flex-1 rounded-[14px] border-0 bg-white/10 px-3 text-[14.5px] text-white placeholder:text-white/60"
+                className="h-9 min-w-0 flex-1 rounded-[14px] border-0 bg-white/10 px-3 text-[13px] text-white placeholder:text-white/60"
               />
               <button
                 type="submit"
                 disabled={!injectInput}
-                className="yuki-pressable flex h-9 items-center gap-1.5 rounded-[14px] border-0 bg-[#0066D6] px-3.5 text-[13.5px] font-semibold text-white disabled:opacity-45"
+                className="yuki-pressable flex h-9 items-center gap-1.5 rounded-[14px] border-0 bg-[#0066D6] px-3.5 text-[12.5px] font-semibold text-white disabled:opacity-45"
               >
                 <AppIcon name="send" size={15} color="#FFFFFF" />
                 <span>{t('assistant.send')}</span>

@@ -358,15 +358,15 @@ export function SecurityPage() {
                   <AppIcon name="mail" size={17} color="#FFFFFF" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-[15.5px] font-medium text-[var(--text-primary)]">
+                  <p className="text-[13.5px] font-medium text-[var(--text-primary)]">
                     {t('auth.email')}
                   </p>
-                  <p className="truncate text-[12.5px] text-[var(--text-secondary)]">
+                  <p className="truncate text-[11.5px] text-[var(--text-secondary)]">
                     {user?.email}
                   </p>
                 </div>
                 {user?.emailVerified ? (
-                  <span className="rounded-full bg-[var(--success-soft)] px-2.5 py-1 text-[12px] font-semibold text-[var(--success)]">
+                  <span className="rounded-full bg-[var(--success-soft)] px-2.5 py-1 text-[11.5px] font-semibold text-[var(--success)]">
                     {t('security.verified')}
                   </span>
                 ) : (
@@ -374,7 +374,7 @@ export function SecurityPage() {
                     type="button"
                     disabled={resendBusy}
                     onClick={() => void handleResendVerification()}
-                    className="yuki-pressable rounded-full border-0 bg-[var(--accent-soft)] px-3 py-1.5 text-[12.5px] font-semibold text-[var(--accent)]"
+                    className="yuki-pressable rounded-full border-0 bg-[var(--accent-soft)] px-3 py-1.5 text-[11.5px] font-semibold text-[var(--accent)]"
                   >
                     {t('security.resendCode')}
                   </button>
@@ -400,7 +400,7 @@ export function SecurityPage() {
                 >
                   <AppIcon name="key" size={17} color="#FFFFFF" />
                 </div>
-                <span className="flex-1 text-[15.5px] font-medium text-[var(--text-primary)]">
+                <span className="flex-1 text-[13.5px] font-medium text-[var(--text-primary)]">
                   {t('security.changePassword')}
                 </span>
                 <AppIcon name="chevron-right" size={17} color="var(--text-tertiary)" />
@@ -429,11 +429,11 @@ export function SecurityPage() {
                 >
                   <AppIcon name="lock" size={17} color="#FFFFFF" />
                 </div>
-                <span className="flex-1 text-[15.5px] font-medium text-[var(--text-primary)]">
+                <span className="flex-1 text-[13.5px] font-medium text-[var(--text-primary)]">
                   {t('security.totpTitle')}
                 </span>
                 <span
-                  className="text-[13.5px] font-semibold"
+                  className="text-[12.5px] font-semibold"
                   style={{ color: user?.totpEnabled ? 'var(--success)' : 'var(--text-secondary)' }}
                 >
                   {user?.totpEnabled ? t('security.totpOn') : t('security.totpOff')}
@@ -444,7 +444,7 @@ export function SecurityPage() {
 
             {/* OAuth Identities */}
             <div className="flex flex-col gap-2">
-              <p className="ml-3.5 text-[13px] font-semibold text-[var(--text-secondary)]">
+              <p className="ml-3.5 text-[12px] font-semibold text-[var(--text-secondary)]">
                 {t('security.linkedAccounts')}
               </p>
               <BentoCard padding={0} radius={Radii.card} contentClassName="py-1">
@@ -467,11 +467,11 @@ export function SecurityPage() {
                         />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="text-[15.5px] font-medium capitalize text-[var(--text-primary)]">
+                        <p className="text-[13.5px] font-medium capitalize text-[var(--text-primary)]">
                           {provider}
                         </p>
                         {bound?.providerUsername ? (
-                          <p className="truncate text-[12.5px] text-[var(--text-secondary)]">
+                          <p className="truncate text-[11.5px] text-[var(--text-secondary)]">
                             @{bound.providerUsername}
                           </p>
                         ) : null}
@@ -481,7 +481,7 @@ export function SecurityPage() {
                           type="button"
                           disabled={oauthBusy !== null}
                           onClick={() => setUnlinkProvider(provider)}
-                          className="yuki-pressable rounded-full border-0 bg-[var(--danger-soft)] px-3 py-1.5 text-[12.5px] font-semibold text-[var(--danger)]"
+                          className="yuki-pressable rounded-full border-0 bg-[var(--danger-soft)] px-3 py-1.5 text-[11.5px] font-semibold text-[var(--danger)]"
                         >
                           {t('security.unlink')}
                         </button>
@@ -490,7 +490,7 @@ export function SecurityPage() {
                           type="button"
                           disabled={oauthBusy !== null}
                           onClick={() => void handleBindOAuth(provider)}
-                          className="yuki-pressable rounded-full border-0 bg-[var(--accent-soft)] px-3 py-1.5 text-[12.5px] font-semibold text-[var(--accent)]"
+                          className="yuki-pressable rounded-full border-0 bg-[var(--accent-soft)] px-3 py-1.5 text-[11.5px] font-semibold text-[var(--accent)]"
                         >
                           {t('security.link')}
                         </button>
@@ -504,14 +504,14 @@ export function SecurityPage() {
             {/* Active Sessions */}
             <div className="flex flex-col gap-2">
               <div className="flex items-center justify-between px-3.5">
-                <span className="text-[13px] font-semibold text-[var(--text-secondary)]">
+                <span className="text-[12px] font-semibold text-[var(--text-secondary)]">
                   {t('security.sessions')}
                 </span>
                 {otherSessionsCount > 0 ? (
                   <button
                     type="button"
                     onClick={() => setKickOthersOpen(true)}
-                    className="yuki-pressable border-0 bg-transparent text-[13px] font-semibold text-[var(--danger)]"
+                    className="yuki-pressable border-0 bg-transparent text-[12px] font-semibold text-[var(--danger)]"
                   >
                     {t('security.revokeOtherSessions')}
                   </button>
@@ -539,7 +539,7 @@ export function SecurityPage() {
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <span className="truncate text-[15px] font-semibold text-[var(--text-primary)]">
+                        <span className="truncate text-[13.5px] font-semibold text-[var(--text-primary)]">
                           {s.deviceName || s.platform}
                         </span>
                         {s.isCurrent ? (
@@ -548,7 +548,7 @@ export function SecurityPage() {
                           </span>
                         ) : null}
                       </div>
-                      <p className="tabular-nums text-[12px] text-[var(--text-secondary)]">
+                      <p className="tabular-nums text-[11.5px] text-[var(--text-secondary)]">
                         {s.platform} · {formatTime(s.lastSeenAt)}
                       </p>
                     </div>
@@ -556,7 +556,7 @@ export function SecurityPage() {
                       <button
                         type="button"
                         onClick={() => setKickSession(s)}
-                        className="yuki-pressable rounded-full border-0 bg-[var(--danger-soft)] px-3 py-1.5 text-[12px] font-semibold text-[var(--danger)]"
+                        className="yuki-pressable rounded-full border-0 bg-[var(--danger-soft)] px-3 py-1.5 text-[11.5px] font-semibold text-[var(--danger)]"
                       >
                         {t('security.kickDevice')}
                       </button>
@@ -580,7 +580,7 @@ export function SecurityPage() {
             >
               <div className="flex h-[52px] items-center justify-center gap-2">
                 <AppIcon name="trash" size={17} color="var(--danger)" />
-                <span className="text-[15.5px] font-semibold text-[var(--danger)]">
+                <span className="text-[13.5px] font-semibold text-[var(--danger)]">
                   {t('security.deleteAccount')}
                 </span>
               </div>
@@ -603,7 +603,7 @@ export function SecurityPage() {
           }}
           className="flex flex-col gap-3.5"
         >
-          <h2 className="text-center text-[18px] font-bold text-[var(--text-primary)]">
+          <h2 className="text-center text-[15.5px] font-bold text-[var(--text-primary)]">
             {t('security.emailVerification')}
           </h2>
           <GlassInput
@@ -617,7 +617,7 @@ export function SecurityPage() {
           <button
             type="submit"
             disabled={verifyBusy}
-            className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[15.5px] font-semibold text-white disabled:opacity-50"
+            className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[13.5px] font-semibold text-white disabled:opacity-50"
             style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent-fill)' }}
           >
             {verifyBusy ? t('error.processing') : t('common.confirm')}
@@ -639,7 +639,7 @@ export function SecurityPage() {
           }}
           className="flex flex-col gap-3.5"
         >
-          <h2 className="text-center text-[18px] font-bold text-[var(--text-primary)]">
+          <h2 className="text-center text-[15.5px] font-bold text-[var(--text-primary)]">
             {t('security.changePassword')}
           </h2>
           {user?.hasPassword !== false ? (
@@ -666,12 +666,12 @@ export function SecurityPage() {
             onChangeText={setConfirmPwd}
           />
           {pwdError ? (
-            <p role="alert" className="text-center text-[13px] text-[var(--danger)]">{pwdError}</p>
+            <p role="alert" className="text-center text-[12px] text-[var(--danger)]">{pwdError}</p>
           ) : null}
           <button
             type="submit"
             disabled={pwdBusy}
-            className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[15.5px] font-semibold text-white disabled:opacity-50"
+            className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[13.5px] font-semibold text-white disabled:opacity-50"
             style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent-fill)' }}
           >
             {pwdBusy ? t('common.saving') : t('common.save')}
@@ -694,14 +694,14 @@ export function SecurityPage() {
             }}
             className="flex flex-col gap-3.5"
           >
-            <h2 className="text-center text-[18px] font-bold text-[var(--text-primary)]">
+            <h2 className="text-center text-[15.5px] font-bold text-[var(--text-primary)]">
               {t('security.setupTotpTitle')}
             </h2>
-            <p className="text-center text-[13px] text-[var(--text-secondary)]">
+            <p className="text-center text-[12px] text-[var(--text-secondary)]">
               {t('security.setupTotpDesc')}
             </p>
             <div className="flex items-center justify-between gap-2 rounded-[12px] bg-[var(--fill-secondary)] px-3 py-2.5">
-              <code className="truncate font-mono text-[13px] font-semibold text-[var(--text-primary)]">
+              <code className="truncate font-mono text-[12px] font-semibold text-[var(--text-primary)]">
                 {totpSetup.secret}
               </code>
               <button
@@ -710,7 +710,7 @@ export function SecurityPage() {
                   void navigator.clipboard?.writeText(totpSetup.secret);
                   toast.success(t('chat.copied'));
                 }}
-                className="yuki-pressable shrink-0 rounded-full border-0 bg-[var(--accent-soft)] px-2.5 py-1 text-[12px] font-semibold text-[var(--accent)]"
+                className="yuki-pressable shrink-0 rounded-full border-0 bg-[var(--accent-soft)] px-2.5 py-1 text-[11.5px] font-semibold text-[var(--accent)]"
               >
                 {t('chat.copy')}
               </button>
@@ -724,12 +724,12 @@ export function SecurityPage() {
               inputMode="numeric"
             />
             {totpError ? (
-              <p role="alert" className="text-center text-[13px] text-[var(--danger)]">{totpError}</p>
+              <p role="alert" className="text-center text-[12px] text-[var(--danger)]">{totpError}</p>
             ) : null}
             <button
               type="submit"
               disabled={totpBusy}
-              className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[15.5px] font-semibold text-white disabled:opacity-50"
+              className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[13.5px] font-semibold text-white disabled:opacity-50"
               style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent-fill)' }}
             >
               {totpBusy ? t('error.processing') : t('security.enableTotp')}
@@ -747,13 +747,13 @@ export function SecurityPage() {
       >
         {recoveryCodes ? (
           <div className="flex flex-col gap-3">
-            <h2 className="text-center text-[18px] font-bold text-[var(--text-primary)]">
+            <h2 className="text-center text-[15.5px] font-bold text-[var(--text-primary)]">
               {t('security.recoveryCodesTitle')}
             </h2>
-            <p className="text-center text-[13px] text-[var(--text-secondary)]">
+            <p className="text-center text-[12px] text-[var(--text-secondary)]">
               {t('security.recoveryCodesDesc')}
             </p>
-            <div className="grid grid-cols-2 gap-1.5 rounded-[12px] bg-[var(--fill-secondary)] p-3 font-mono text-[13px] font-semibold text-[var(--text-primary)]">
+            <div className="grid grid-cols-2 gap-1.5 rounded-[12px] bg-[var(--fill-secondary)] p-3 font-mono text-[12px] font-semibold text-[var(--text-primary)]">
               {recoveryCodes.map((c) => (
                 <span key={c} className="text-center">
                   {c}
@@ -766,7 +766,7 @@ export function SecurityPage() {
                 void navigator.clipboard?.writeText(recoveryCodes.join('\n'));
                 toast.success(t('chat.copied'));
               }}
-              className="yuki-pressable flex h-[44px] w-full items-center justify-center border-0 text-[14.5px] font-semibold text-white"
+              className="yuki-pressable flex h-[44px] w-full items-center justify-center border-0 text-[13px] font-semibold text-white"
               style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent-fill)' }}
             >
               {t('chat.copy')}
@@ -789,7 +789,7 @@ export function SecurityPage() {
           }}
           className="flex flex-col gap-3.5"
         >
-          <h2 className="text-center text-[18px] font-bold text-[var(--text-primary)]">
+          <h2 className="text-center text-[15.5px] font-bold text-[var(--text-primary)]">
             {t('security.disableTotp')}
           </h2>
           <GlassInput
@@ -808,12 +808,12 @@ export function SecurityPage() {
             inputMode="numeric"
           />
           {totpError ? (
-            <p role="alert" className="text-center text-[13px] text-[var(--danger)]">{totpError}</p>
+            <p role="alert" className="text-center text-[12px] text-[var(--danger)]">{totpError}</p>
           ) : null}
           <button
             type="submit"
             disabled={totpBusy}
-            className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[15.5px] font-semibold text-white disabled:opacity-50"
+            className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[13.5px] font-semibold text-white disabled:opacity-50"
             style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--danger-fill)' }}
           >
             {totpBusy ? t('error.processing') : t('security.disableTotp')}
@@ -835,10 +835,10 @@ export function SecurityPage() {
           }}
           className="flex flex-col gap-3.5"
         >
-          <h2 className="text-center text-[18px] font-bold text-[var(--danger)]">
+          <h2 className="text-center text-[15.5px] font-bold text-[var(--danger)]">
             {t('security.deleteAccount')}
           </h2>
-          <p className="text-center text-[13px] text-[var(--text-secondary)]">
+          <p className="text-center text-[12px] text-[var(--text-secondary)]">
             {t('security.deleteAccountWarning')}
           </p>
           {user?.hasPassword !== false ? (
@@ -866,12 +866,12 @@ export function SecurityPage() {
             onChangeText={setDeleteConfirmText}
           />
           {deleteError ? (
-            <p role="alert" className="text-center text-[13px] text-[var(--danger)]">{deleteError}</p>
+            <p role="alert" className="text-center text-[12px] text-[var(--danger)]">{deleteError}</p>
           ) : null}
           <button
             type="submit"
             disabled={deleteBusy}
-            className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[15.5px] font-semibold text-white disabled:opacity-50"
+            className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[13.5px] font-semibold text-white disabled:opacity-50"
             style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--danger-fill)' }}
           >
             {deleteBusy ? t('error.processing') : t('security.deleteAccount')}

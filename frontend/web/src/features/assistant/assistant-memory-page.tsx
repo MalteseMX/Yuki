@@ -100,7 +100,7 @@ export function AssistantMemoryPage() {
               >
                 <AppIcon name="refresh" size={24} color="var(--danger)" />
               </div>
-              <p className="text-[16px] font-semibold text-[var(--text-primary)]">
+              <p className="text-[14px] font-semibold text-[var(--text-primary)]">
                 {t('error.requestFailed')}
               </p>
               <button
@@ -109,7 +109,7 @@ export function AssistantMemoryPage() {
                   setLoading(true);
                   void loadMemory();
                 }}
-                className="yuki-pressable mt-1 h-[40px] border-0 px-5 text-[14px] font-semibold text-white"
+                className="yuki-pressable mt-1 h-[40px] border-0 px-5 text-[13px] font-semibold text-white"
                 style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent-fill)' }}
               >
                 {t('error.reload')}
@@ -123,14 +123,14 @@ export function AssistantMemoryPage() {
               >
                 <AppIcon name="brain" size={26} color="var(--success)" />
               </div>
-              <p className="text-[16px] font-semibold text-[var(--text-primary)]">
+              <p className="text-[14px] font-semibold text-[var(--text-primary)]">
                 {t('memory.empty')}
               </p>
             </div>
           ) : (
             sections.map((sec) => (
               <div key={sec.id} className="flex flex-col gap-2">
-                <p className="ml-3 text-[13px] font-semibold text-[var(--text-secondary)]">
+                <p className="ml-3 text-[12px] font-semibold text-[var(--text-secondary)]">
                   {sec.title}
                 </p>
                 <BentoCard padding={0} radius={Radii.card} contentClassName="py-1">
@@ -139,7 +139,7 @@ export function AssistantMemoryPage() {
                       key={entry.id}
                       className="flex items-start justify-between gap-3 px-4 py-3"
                     >
-                      <p className="min-w-0 flex-1 text-[14.5px] leading-[21px] text-[var(--text-primary)]">
+                      <p className="min-w-0 flex-1 text-[13px] leading-[19px] text-[var(--text-primary)]">
                         {entry.content}
                       </p>
                       <button

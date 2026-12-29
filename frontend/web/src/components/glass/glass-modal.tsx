@@ -155,10 +155,10 @@ export function GlassConfirmModal({
       ariaLabelledBy={titleId}
       ariaDescribedBy={descId}
     >
-      <h1 id={titleId} className="mb-2 text-center text-[18px] font-bold text-[var(--text-primary)]">
+      <h1 id={titleId} className="mb-2 text-center text-[15.5px] font-bold text-[var(--text-primary)]">
         {title}
       </h1>
-      <p id={descId} className="mb-5 text-center text-[14px] leading-[21px] text-[var(--text-secondary)]">
+      <p id={descId} className="mb-5 text-center text-[13px] leading-[19px] text-[var(--text-secondary)]">
         {message}
       </p>
       <div className="flex gap-2.5">
@@ -167,7 +167,7 @@ export function GlassConfirmModal({
           autoFocus={danger}
           onClick={onCancel}
           disabled={loading}
-          className="yuki-pressable flex h-[46px] flex-1 items-center justify-center border-0 text-[15px] font-semibold text-[var(--text-primary)] disabled:opacity-50"
+          className="yuki-pressable flex h-[46px] flex-1 items-center justify-center border-0 text-[13.5px] font-semibold text-[var(--text-primary)] disabled:opacity-50"
           style={{
             borderRadius: MODAL_INNER_RADIUS,
             backgroundColor: 'var(--fill-subtle)',
@@ -180,7 +180,7 @@ export function GlassConfirmModal({
           autoFocus={!danger}
           onClick={onConfirm}
           disabled={loading}
-          className="yuki-pressable flex h-[46px] flex-1 items-center justify-center border-0 text-[15px] font-semibold text-white disabled:opacity-50"
+          className="yuki-pressable flex h-[46px] flex-1 items-center justify-center border-0 text-[13.5px] font-semibold text-white disabled:opacity-50"
           style={{
             borderRadius: MODAL_INNER_RADIUS,
             backgroundColor: danger ? 'var(--danger-fill)' : 'var(--accent-fill)',

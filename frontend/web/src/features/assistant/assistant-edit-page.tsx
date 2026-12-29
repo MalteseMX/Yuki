@@ -200,7 +200,7 @@ export function AssistantEditPage() {
                 type="button"
                 disabled={uploadingAvatar}
                 onClick={() => fileInputRef.current?.click()}
-                className="yuki-pressable border-0 bg-transparent text-[14px] font-semibold text-[var(--accent)]"
+                className="yuki-pressable border-0 bg-transparent text-[13px] font-semibold text-[var(--accent)]"
               >
                 {t('assistant.changeAvatar')}
               </button>
@@ -223,7 +223,7 @@ export function AssistantEditPage() {
             </BentoCard>
 
             <BentoCard padding={CARD_PAD} contentClassName="flex flex-col gap-2.5">
-              <p className="text-[12.5px] font-semibold text-[var(--text-secondary)]">
+              <p className="text-[11.5px] font-semibold text-[var(--text-secondary)]">
                 {t('assistant.thinking')}
               </p>
               <SegmentedPills
@@ -235,13 +235,13 @@ export function AssistantEditPage() {
             </BentoCard>
 
             {errorMsg ? (
-              <p className="text-center text-[13px] text-[var(--danger)]">{errorMsg}</p>
+              <p className="text-center text-[12px] text-[var(--danger)]">{errorMsg}</p>
             ) : null}
 
             <button
               type="submit"
               disabled={saving || uploadingAvatar}
-              className="yuki-pressable mt-1 flex h-[50px] w-full items-center justify-center border-0 text-[16px] font-semibold text-white disabled:opacity-50"
+              className="yuki-pressable mt-1 flex h-[50px] w-full items-center justify-center border-0 text-[14px] font-semibold text-white disabled:opacity-50"
               style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent-fill)' }}
             >
               {saving ? t('common.saving') : t('common.save')}

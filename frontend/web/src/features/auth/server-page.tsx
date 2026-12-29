@@ -137,13 +137,13 @@ export function ServerConfigPage() {
         center={t('auth.serverAddress')}
       />
 
-      <div className="yuki-scroll yuki-scroll-with-topbar flex-1 overflow-y-auto px-5 pt-[calc(76px+env(safe-area-inset-top,0px))] pb-8">
+      <div className="yuki-scroll yuki-scroll-with-topbar flex-1 overflow-y-auto px-5 pt-[calc(64px+env(safe-area-inset-top,0px))] pb-8">
         <form
           onSubmit={(e) => {
             e.preventDefault();
             requestAction('save');
           }}
-          className="mx-auto flex w-full max-w-[420px] flex-col gap-3"
+          className="mx-auto flex w-full max-w-[360px] flex-col gap-3"
         >
           <BentoCard padding={0} radius={Radii.card}>
             <GroupedInputRow
@@ -164,28 +164,28 @@ export function ServerConfigPage() {
             />
           </BentoCard>
 
-          <p className="px-1.5 text-[12.5px] text-[var(--text-tertiary)]">
+          <p className="px-1.5 text-[11.5px] text-[var(--text-tertiary)]">
             {t('server.defaultAddress', { address: defaultUrl })}
           </p>
 
           {status.kind === 'ok' ? (
-            <div className="flex items-center justify-center gap-1.5 pt-0.5 text-[13.5px] font-medium text-[var(--success)]">
+            <div className="flex items-center justify-center gap-1.5 pt-0.5 text-[12.5px] font-medium text-[var(--success)]">
               <AppIcon name="check" size={16} color="var(--success)" />
               <span>{status.message}</span>
             </div>
           ) : null}
 
           {status.kind === 'error' ? (
-            <p className="pt-0.5 text-center text-[13.5px] text-[var(--danger)]">
+            <p className="pt-0.5 text-center text-[12.5px] text-[var(--danger)]">
               {status.message}
             </p>
           ) : null}
 
-          <div className="mt-2 flex flex-col gap-3">
+          <div className="mt-2 flex flex-col gap-2.5">
             <button
               type="submit"
               disabled={saving || status.kind === 'testing'}
-              className="yuki-pressable flex h-[50px] w-full items-center justify-center border-0 text-[16px] font-semibold text-white disabled:opacity-50"
+              className="yuki-pressable flex h-[42px] w-full items-center justify-center border-0 text-[14px] font-semibold text-white disabled:opacity-50"
               style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent-fill)' }}
             >
               {saving ? t('common.saving') : t('common.save')}
@@ -195,7 +195,7 @@ export function ServerConfigPage() {
               type="button"
               onClick={() => requestAction('test')}
               disabled={saving || status.kind === 'testing'}
-              className="yuki-pressable flex h-[48px] w-full items-center justify-center gap-2 border-0 bg-[var(--card-surface)] text-[15px] font-semibold text-[var(--accent)] disabled:opacity-50"
+              className="yuki-pressable flex h-[40px] w-full items-center justify-center gap-2 border-0 bg-[var(--card-surface)] text-[13.5px] font-semibold text-[var(--accent)] disabled:opacity-50"
               style={{ borderRadius: Radii.control }}
             >
               {status.kind === 'testing' ? (
@@ -211,7 +211,7 @@ export function ServerConfigPage() {
                 type="button"
                 onClick={handleResetDefault}
                 disabled={saving || status.kind === 'testing'}
-                className="yuki-pressable self-center bg-transparent border-0 px-3.5 py-2 text-[14px] font-medium text-[var(--text-secondary)]"
+                className="yuki-pressable self-center bg-transparent border-0 px-3.5 py-2 text-[13px] font-medium text-[var(--text-secondary)]"
               >
                 {t('server.restore')}
               </button>

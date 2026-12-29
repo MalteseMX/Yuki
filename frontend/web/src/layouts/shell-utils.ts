@@ -1,6 +1,7 @@
-import { YUKI_LAYOUT } from '@yuki/core';
 import { createContext, useContext, useEffect, useState } from 'react';
 import type { MainTabKey } from '@/components/glass/dock-constants.ts';
+
+export const WEB_SPLIT_BREAKPOINT_PX = 720;
 
 export interface SplitShellContextValue {
   isRegular: boolean;
@@ -17,12 +18,12 @@ export function useSplitShell(): SplitShellContextValue | null {
 export function useIsRegularWidth(): boolean {
   const [isRegular, setIsRegular] = useState<boolean>(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return true;
-    return window.matchMedia(`(min-width: ${YUKI_LAYOUT.splitBreakpointPx}px)`).matches;
+    return window.matchMedia(`(min-width: ${WEB_SPLIT_BREAKPOINT_PX}px)`).matches;
   });
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
-    const mq = window.matchMedia(`(min-width: ${YUKI_LAYOUT.splitBreakpointPx}px)`);
+    const mq = window.matchMedia(`(min-width: ${WEB_SPLIT_BREAKPOINT_PX}px)`);
     const onChange = (e: MediaQueryListEvent) => setIsRegular(e.matches);
     mq.addEventListener('change', onChange);
     return () => mq.removeEventListener('change', onChange);

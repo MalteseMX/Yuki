@@ -35,16 +35,16 @@ export function OAuthCallbackPage() {
 
   return (
     <main className="yuki-standalone-page relative flex min-h-dvh flex-col items-center justify-center gap-4 bg-[var(--canvas-base)] px-5">
-      <div className="yuki-window-drag absolute inset-x-0 top-0 h-[56px]" aria-hidden="true" />
+      <div className="yuki-window-drag absolute inset-x-0 top-0 h-[48px]" aria-hidden="true" />
       {error ? (
         <>
-          <p role="alert" className="text-[15px] font-medium text-[var(--danger)]">
+          <p role="alert" className="text-[13.5px] font-medium text-[var(--danger)]">
             {error}
           </p>
           <button
             type="button"
             onClick={() => navigate('/login', { replace: true })}
-            className="yuki-pressable h-[44px] rounded-[14px] border-0 bg-[var(--accent-fill)] px-6 text-[15px] font-semibold text-white"
+            className="yuki-pressable h-[44px] rounded-[14px] border-0 bg-[var(--accent-fill)] px-6 text-[13.5px] font-semibold text-white"
           >
             {t('auth.backToLogin')}
           </button>
@@ -52,7 +52,7 @@ export function OAuthCallbackPage() {
       ) : (
         <>
           <Loader2 className="size-7 animate-spin text-[var(--accent)]" aria-hidden="true" />
-          <p className="text-[14.5px] text-[var(--text-secondary)]">{t('auth.signingIn')}</p>
+          <p className="text-[13px] text-[var(--text-secondary)]">{t('auth.signingIn')}</p>
         </>
       )}
     </main>

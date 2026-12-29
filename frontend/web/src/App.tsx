@@ -75,17 +75,17 @@ function EmptyDetailStage({ activeTab }: { activeTab: MainTabKey }) {
     const hasAssistants = activeAssistants.length > 0;
     return (
       <div className="relative flex h-full flex-col items-center justify-center gap-3 px-6 text-center select-none">
-        <div className="yuki-window-drag absolute inset-x-0 top-0 h-[56px]" aria-hidden="true" />
+        <div className="yuki-window-drag absolute inset-x-0 top-0 h-[48px]" aria-hidden="true" />
         <div
           className="flex size-[60px] items-center justify-center rounded-full"
           style={{ backgroundColor: 'var(--warning-soft)' }}
         >
           <AppIcon name="clock" size={28} color="var(--warning)" />
         </div>
-        <h1 className="m-0 text-[18px] font-bold text-[var(--text-primary)]">
+        <h1 className="m-0 text-[15.5px] font-bold text-[var(--text-primary)]">
           {t('tabs.schedules')}
         </h1>
-        <p className="max-w-[320px] text-[14px] text-[var(--text-secondary)]">
+        <p className="max-w-[320px] text-[13px] text-[var(--text-secondary)]">
           {hasAssistants ? t('schedule.empty') : t('assistant.createRequired')}
         </p>
         <button
@@ -97,7 +97,7 @@ function EmptyDetailStage({ activeTab }: { activeTab: MainTabKey }) {
                 : '/assistant/new',
             )
           }
-          className="yuki-pressable mt-1 flex h-[40px] items-center justify-center border-0 px-5 text-[14px] font-semibold text-white"
+          className="yuki-pressable mt-1 flex h-[40px] items-center justify-center border-0 px-5 text-[13px] font-semibold text-white"
           style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent-fill)' }}
         >
           {hasAssistants ? t('schedule.new') : t('assistant.create')}
@@ -121,10 +121,10 @@ function EmptyDetailStage({ activeTab }: { activeTab: MainTabKey }) {
 
     return (
       <div className="relative flex h-full flex-col items-center justify-center gap-5 px-6 select-none">
-        <div className="yuki-window-drag absolute inset-x-0 top-0 h-[56px]" aria-hidden="true" />
+        <div className="yuki-window-drag absolute inset-x-0 top-0 h-[48px]" aria-hidden="true" />
         <div className="flex flex-col items-center gap-2 text-center">
           <img src="/icon.png" alt="Yuki" className="size-[56px] rounded-[16px] opacity-90" />
-          <h1 className="m-0 text-[18px] font-bold text-[var(--text-primary)]">
+          <h1 className="m-0 text-[15.5px] font-bold text-[var(--text-primary)]">
             {t('tabs.profile')}
           </h1>
         </div>
@@ -143,7 +143,7 @@ function EmptyDetailStage({ activeTab }: { activeTab: MainTabKey }) {
               >
                 <AppIcon name={item.icon} size={16} color="#FFFFFF" />
               </span>
-              <span className="truncate text-[14px] font-semibold text-[var(--text-primary)]">
+              <span className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
                 {item.label}
               </span>
             </button>
@@ -155,16 +155,16 @@ function EmptyDetailStage({ activeTab }: { activeTab: MainTabKey }) {
 
   return (
     <div className="relative flex h-full flex-col items-center justify-center gap-3 px-6 text-center select-none">
-      <div className="yuki-window-drag absolute inset-x-0 top-0 h-[56px]" aria-hidden="true" />
+      <div className="yuki-window-drag absolute inset-x-0 top-0 h-[48px]" aria-hidden="true" />
       <img src="/icon.png" alt="Yuki" className="size-[64px] rounded-[18px] opacity-85" />
-      <h1 className="m-0 text-[17px] font-semibold text-[var(--text-primary)]">
+      <h1 className="m-0 text-[15px] font-semibold text-[var(--text-primary)]">
         {activeAssistants.length === 0 ? t('chats.empty') : t('chat.start')}
       </h1>
       {activeAssistants.length === 0 ? (
         <button
           type="button"
           onClick={() => navigate('/assistant/new')}
-          className="yuki-pressable mt-1 flex h-[40px] items-center justify-center border-0 px-5 text-[14px] font-semibold text-white"
+          className="yuki-pressable mt-1 flex h-[40px] items-center justify-center border-0 px-5 text-[13px] font-semibold text-white"
           style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent-fill)' }}
         >
           {t('chats.createFirst')}
@@ -275,7 +275,7 @@ export default function App() {
   if (loading) {
     return (
       <main className="relative flex min-h-dvh items-center justify-center bg-[var(--canvas-base)]">
-        <div className="yuki-window-drag absolute inset-x-0 top-0 h-[56px]" aria-hidden="true" />
+        <div className="yuki-window-drag absolute inset-x-0 top-0 h-[48px]" aria-hidden="true" />
         <Loader2 className="size-7 animate-spin text-[var(--accent)]" aria-hidden="true" />
       </main>
     );

@@ -192,7 +192,7 @@ export function AssistantNewPage() {
           {/* Templates strip */}
           {templates.length > 0 ? (
             <div className="flex flex-col gap-2">
-              <p className="ml-3 text-[13px] font-semibold text-[var(--text-secondary)]">
+              <p className="ml-3 text-[12px] font-semibold text-[var(--text-secondary)]">
                 {t('assistant.templates')}
               </p>
               <div className="flex gap-2.5 overflow-x-auto pb-1">
@@ -220,10 +220,10 @@ export function AssistantNewPage() {
                           <AppIcon name="plus" size={18} color="var(--accent)" />
                         )}
                       </div>
-                      <p className="mt-1 truncate text-[15px] font-bold text-[var(--text-primary)]">
+                      <p className="mt-1 truncate text-[13.5px] font-bold text-[var(--text-primary)]">
                         {tpl.name}
                       </p>
-                      <p className="line-clamp-2 text-[12px] leading-[17px] text-[var(--text-secondary)]">
+                      <p className="line-clamp-2 text-[11.5px] leading-[17px] text-[var(--text-secondary)]">
                         {tpl.bio || t('assistant.startFromTemplate')}
                       </p>
                     </BentoCard>
@@ -235,7 +235,7 @@ export function AssistantNewPage() {
 
           {/* Persona inspiration chips */}
           <div className="flex flex-col gap-2">
-            <p className="ml-3 text-[13px] font-semibold text-[var(--text-secondary)]">
+            <p className="ml-3 text-[12px] font-semibold text-[var(--text-secondary)]">
               {t('assistant.inspiration')}
             </p>
             <div className="flex gap-2 overflow-x-auto pb-1">
@@ -246,7 +246,7 @@ export function AssistantNewPage() {
                     key={starter.id}
                     type="button"
                     onClick={() => applyStarter(starter)}
-                    className="yuki-pressable flex h-[36px] shrink-0 items-center justify-center rounded-full border-0 px-3.5 text-[13.5px] font-semibold"
+                    className="yuki-pressable flex h-[36px] shrink-0 items-center justify-center rounded-full border-0 px-3.5 text-[12.5px] font-semibold"
                     style={{
                       backgroundColor: active ? 'var(--accent-fill)' : 'var(--card-surface)',
                       color: active ? '#FFFFFF' : 'var(--text-primary)',
@@ -284,14 +284,14 @@ export function AssistantNewPage() {
 
           <BentoCard padding={CARD_PAD} contentClassName="flex flex-col gap-4">
             <div className="flex items-center justify-between">
-              <span className="text-[15.5px] font-semibold text-[var(--text-primary)]">
+              <span className="text-[13.5px] font-semibold text-[var(--text-primary)]">
                 {t('assistant.webSearch')}
               </span>
               <AppleSwitch checked={webSearch} onChange={setWebSearch} />
             </div>
 
             <div>
-              <p className="mb-2 text-[12.5px] font-semibold text-[var(--text-secondary)]">
+              <p className="mb-2 text-[11.5px] font-semibold text-[var(--text-secondary)]">
                 {t('assistant.thinking')}
               </p>
               <SegmentedPills
@@ -305,7 +305,7 @@ export function AssistantNewPage() {
 
           {mcpServers.length > 0 ? (
             <div className="flex flex-col gap-2">
-              <p className="ml-3 text-[13px] font-semibold text-[var(--text-secondary)]">
+              <p className="ml-3 text-[12px] font-semibold text-[var(--text-secondary)]">
                 {t('mcp.enable')}
               </p>
               <BentoCard padding={0} radius={Radii.card} contentClassName="py-1">
@@ -323,7 +323,7 @@ export function AssistantNewPage() {
                         size={18}
                         color={selected ? 'var(--accent)' : 'var(--text-secondary)'}
                       />
-                      <span className="min-w-0 flex-1 truncate text-[15.5px] font-medium text-[var(--text-primary)]">
+                      <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-[var(--text-primary)]">
                         {srv.name}
                       </span>
                       {selected ? <AppIcon name="check" size={18} color="var(--accent)" /> : null}
@@ -335,13 +335,13 @@ export function AssistantNewPage() {
           ) : null}
 
           {errorMsg ? (
-            <p className="text-center text-[13px] text-[var(--danger)]">{errorMsg}</p>
+            <p className="text-center text-[12px] text-[var(--danger)]">{errorMsg}</p>
           ) : null}
 
           <button
             type="submit"
             disabled={saving}
-            className="yuki-pressable mt-1 flex h-[50px] w-full items-center justify-center border-0 text-[16px] font-semibold text-white disabled:opacity-50"
+            className="yuki-pressable mt-1 flex h-[50px] w-full items-center justify-center border-0 text-[14px] font-semibold text-white disabled:opacity-50"
             style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent-fill)' }}
           >
             {saving ? t('assistant.creating') : t('assistant.createAndChat')}

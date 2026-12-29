@@ -16,9 +16,9 @@ import { AppIcon } from '@/components/ui/app-icon.tsx';
 import { useAppTranslation } from '@/stores/i18n-context.tsx';
 
 // Exact 1:1 concentric geometry from frontend/app/src/components/chat/glass-composer.tsx
-const COMPOSER_PAD = 6;
-const CIRCLE_BTN_SIZE = 36;
-const COMPOSER_OUTER_RADIUS = CIRCLE_BTN_SIZE / 2 + COMPOSER_PAD; // 24
+const COMPOSER_PAD = 5;
+const CIRCLE_BTN_SIZE = 32;
+const COMPOSER_OUTER_RADIUS = CIRCLE_BTN_SIZE / 2 + COMPOSER_PAD; // 21
 const TRAY_OUTER_RADIUS = 24;
 const TRAY_PAD = 12;
 const TRAY_ICON_RADIUS = concentric(TRAY_OUTER_RADIUS, TRAY_PAD); // 12
@@ -449,7 +449,7 @@ export function GlassComposer({
                 {originalQuality ? <AppIcon name="check" size={10} color="#FFFFFF" /> : null}
               </span>
               <span
-                className="text-[12px] font-semibold"
+                className="text-[11.5px] font-semibold"
                 style={{
                   color: originalQuality ? 'var(--accent)' : 'var(--text-secondary)',
                 }}
@@ -471,7 +471,7 @@ export function GlassComposer({
         >
           <span className="h-[30px] w-[3px] shrink-0 rounded-full bg-[var(--accent)]" />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[12px] font-bold text-[var(--accent)]">
+            <p className="truncate text-[11.5px] font-bold text-[var(--accent)]">
               {t('chat.replyTo', {
                 name:
                   replyTarget.role === 'user'
@@ -479,7 +479,7 @@ export function GlassComposer({
                     : replySenderName || t('chat.assistant'),
               })}
             </p>
-            <p className="truncate text-[13px] text-[var(--text-secondary)]">
+            <p className="truncate text-[12px] text-[var(--text-secondary)]">
               {formatMessagePreview(replyTarget, t)}
             </p>
           </div>
@@ -504,7 +504,7 @@ export function GlassComposer({
         >
           <Loader2 className="size-4 shrink-0 animate-spin text-[var(--accent)]" aria-hidden="true" />
           <div className="min-w-0 flex-1">
-            <p className="mb-1 text-[12.5px] font-semibold text-[var(--text-primary)]">
+            <p className="mb-1 text-[11.5px] font-semibold text-[var(--text-primary)]">
               {t('chat.uploading', { percent: Math.round(uploadProgress * 100) })}
             </p>
             <div className="h-1 overflow-hidden rounded-full bg-[var(--fill-subtle)]">
@@ -547,7 +547,7 @@ export function GlassComposer({
               ) : (
                 <AppIcon name="document" size={16} color="var(--accent)" />
               )}
-              <span className="max-w-[120px] truncate text-[12px] text-[var(--text-primary)]">
+              <span className="max-w-[120px] truncate text-[11.5px] text-[var(--text-primary)]">
                 {att.filename}
               </span>
               <button
@@ -616,7 +616,7 @@ export function GlassComposer({
           onKeyDown={handleKeyDown}
           onPaste={handlePaste}
           placeholder={t('chat.placeholder')}
-          className="max-h-[120px] min-h-[36px] min-w-0 flex-1 resize-none border-0 bg-transparent py-[7px] text-[15.5px] leading-[21px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none"
+          className="max-h-[120px] min-h-[32px] min-w-0 flex-1 resize-none border-0 bg-transparent py-[6px] text-[13.5px] leading-[19px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none"
         />
 
         {isRunning && !canSend && onCancelRun ? (

@@ -58,17 +58,17 @@ export function RegisterPage() {
   };
 
   return (
-    <main className="yuki-standalone-page relative flex min-h-dvh flex-col items-center justify-center bg-[var(--canvas-base)] px-5 pt-16 pb-8">
-      <div className="yuki-window-drag absolute inset-x-0 top-0 h-[56px]" aria-hidden="true" />
-      <div className="mb-6 text-center">
-        <h1 className="text-[26px] font-bold tracking-[-0.4px] text-[var(--text-primary)]">
+    <main className="yuki-standalone-page relative flex min-h-dvh flex-col items-center justify-center bg-[var(--canvas-base)] px-5 pt-14 pb-8">
+      <div className="yuki-window-drag absolute inset-x-0 top-0 h-[48px]" aria-hidden="true" />
+      <div className="mb-5 text-center">
+        <h1 className="text-[20px] font-bold tracking-[-0.4px] text-[var(--text-primary)]">
           {t('auth.createAccount')}
         </h1>
       </div>
 
       <form
         onSubmit={(e) => void handleRegister(e)}
-        className="flex w-full max-w-[420px] flex-col gap-4"
+        className="flex w-full max-w-[360px] flex-col gap-3.5"
       >
         <BentoCard padding={0} radius={Radii.card}>
           <GroupedInputRow
@@ -128,7 +128,7 @@ export function RegisterPage() {
         </BentoCard>
 
         {errorMsg ? (
-          <p role="alert" className="text-center text-[13px] text-[var(--danger)]">
+          <p role="alert" className="text-center text-[12px] text-[var(--danger)]">
             {errorMsg}
           </p>
         ) : null}
@@ -136,7 +136,7 @@ export function RegisterPage() {
         <button
           type="submit"
           disabled={submitting}
-          className="yuki-pressable flex h-[50px] w-full items-center justify-center border-0 text-[16px] font-semibold text-white disabled:opacity-50"
+          className="yuki-pressable flex h-[50px] w-full items-center justify-center border-0 text-[14px] font-semibold text-white disabled:opacity-50"
           style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent-fill)' }}
         >
           {submitting ? t('auth.signingUp') : t('auth.join')}
@@ -146,7 +146,7 @@ export function RegisterPage() {
       <button
         type="button"
         onClick={() => navigate('/login', { replace: true })}
-        className="yuki-pressable mt-5 bg-transparent border-0 p-2 text-[14px] text-[var(--text-secondary)]"
+        className="yuki-pressable mt-5 bg-transparent border-0 p-2 text-[13px] text-[var(--text-secondary)]"
       >
         {t('auth.hasAccount')}{' '}
         <span className="font-semibold text-[var(--accent)]">{t('auth.backToLogin')}</span>

@@ -215,19 +215,19 @@ export function LoginPage() {
         }
       />
 
-      <main className="flex flex-1 flex-col items-center justify-center px-5 pt-16 pb-8">
-        <div className="mb-7 flex flex-col items-center gap-3">
+      <main className="flex flex-1 flex-col items-center justify-center px-5 pt-14 pb-8">
+        <div className="mb-5 flex flex-col items-center gap-2.5">
           <img
             src="/icon.png"
             alt="Yuki"
-            className="size-[68px] rounded-[18px] object-cover"
+            className="size-[56px] rounded-[15px] object-cover"
           />
-          <h1 className="text-[30px] font-bold tracking-[-0.5px] text-[var(--text-primary)]">
+          <h1 className="text-[22px] font-bold tracking-[-0.4px] text-[var(--text-primary)]">
             Yuki
           </h1>
         </div>
 
-        <form onSubmit={(e) => void handleLogin(e)} className="flex w-full max-w-[420px] flex-col gap-[14px]">
+        <form onSubmit={(e) => void handleLogin(e)} className="flex w-full max-w-[360px] flex-col gap-3">
           <BentoCard padding={0} radius={Radii.card}>
             <GroupedInputRow
               label={t('auth.account')}
@@ -271,14 +271,14 @@ export function LoginPage() {
             <button
               type="button"
               onClick={openResetModal}
-              className="yuki-pressable bg-transparent border-0 text-[13.5px] font-semibold text-[var(--accent)]"
+              className="yuki-pressable bg-transparent border-0 text-[12.5px] font-semibold text-[var(--accent)]"
             >
               {t('auth.forgotPassword')}
             </button>
           </div>
 
           {errorMsg ? (
-            <p role="alert" className="text-center text-[13px] text-[var(--danger)]">
+            <p role="alert" className="text-center text-[12px] text-[var(--danger)]">
               {errorMsg}
             </p>
           ) : null}
@@ -286,7 +286,7 @@ export function LoginPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="yuki-pressable flex h-[50px] w-full items-center justify-center border-0 text-[16px] font-semibold text-white disabled:opacity-50"
+            className="yuki-pressable flex h-[42px] w-full items-center justify-center border-0 text-[14px] font-semibold text-white disabled:opacity-50"
             style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent-fill)' }}
           >
             {submitting ? t('auth.signingIn') : t('auth.login')}
@@ -296,7 +296,7 @@ export function LoginPage() {
             <div className="mt-1 flex flex-col gap-3">
               <div className="flex items-center gap-2.5">
                 <div className="h-px flex-1 bg-[var(--fill-subtle)]" />
-                <span className="text-[12.5px] text-[var(--text-tertiary)]">
+                <span className="text-[11.5px] text-[var(--text-tertiary)]">
                   {t('auth.orContinueWith')}
                 </span>
                 <div className="h-px flex-1 bg-[var(--fill-subtle)]" />
@@ -309,7 +309,7 @@ export function LoginPage() {
                     type="button"
                     disabled={oauthBusy !== null}
                     onClick={() => void handleOAuthLogin(provider)}
-                    className="yuki-pressable flex h-[46px] w-full items-center justify-center gap-2 border-0 bg-[var(--card-surface)] text-[15px] font-semibold text-[var(--text-primary)] disabled:opacity-50"
+                    className="yuki-pressable flex h-[46px] w-full items-center justify-center gap-2 border-0 bg-[var(--card-surface)] text-[13.5px] font-semibold text-[var(--text-primary)] disabled:opacity-50"
                     style={{ borderRadius: Radii.control }}
                   >
                     <AppIcon
@@ -330,7 +330,7 @@ export function LoginPage() {
         <button
           type="button"
           onClick={() => navigate('/register', { replace: true })}
-          className="yuki-pressable mt-[22px] bg-transparent border-0 p-2 text-[14px] text-[var(--text-secondary)]"
+          className="yuki-pressable mt-[22px] bg-transparent border-0 p-2 text-[13px] text-[var(--text-secondary)]"
         >
           {t('auth.noAccount')}{' '}
           <span className="font-semibold text-[var(--accent)]">{t('auth.createAccount')}</span>
@@ -348,10 +348,10 @@ export function LoginPage() {
         ariaLabel={t('auth.mfaTitle')}
       >
         <form onSubmit={(e) => void handleVerifyMfa(e)} className="flex flex-col gap-3.5">
-          <h2 className="text-center text-[18px] font-bold text-[var(--text-primary)]">
+          <h2 className="text-center text-[15.5px] font-bold text-[var(--text-primary)]">
             {t('auth.mfaTitle')}
           </h2>
-          <p className="text-center text-[13.5px] leading-[20px] text-[var(--text-secondary)]">
+          <p className="text-center text-[12.5px] leading-[18px] text-[var(--text-secondary)]">
             {t('auth.mfaDesc')}
           </p>
           <GlassInput
@@ -364,12 +364,12 @@ export function LoginPage() {
             autoFocus
           />
           {mfaError ? (
-            <p className="text-center text-[13px] text-[var(--danger)]">{mfaError}</p>
+            <p className="text-center text-[12px] text-[var(--danger)]">{mfaError}</p>
           ) : null}
           <button
             type="submit"
             disabled={mfaSubmitting}
-            className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[16px] font-semibold text-white disabled:opacity-50"
+            className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[14px] font-semibold text-white disabled:opacity-50"
             style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent-fill)' }}
           >
             {mfaSubmitting ? t('auth.signingIn') : t('common.confirm')}
@@ -389,10 +389,10 @@ export function LoginPage() {
       >
         {resetStep === 'request' ? (
           <form onSubmit={(e) => void handleSendResetCode(e)} className="flex flex-col gap-3.5">
-            <h2 className="text-center text-[18px] font-bold text-[var(--text-primary)]">
+            <h2 className="text-center text-[15.5px] font-bold text-[var(--text-primary)]">
               {t('auth.forgotPasswordTitle')}
             </h2>
-            <p className="text-center text-[13.5px] leading-[20px] text-[var(--text-secondary)]">
+            <p className="text-center text-[12.5px] leading-[18px] text-[var(--text-secondary)]">
               {t('auth.forgotPasswordHint')}
             </p>
             <GlassInput
@@ -405,12 +405,12 @@ export function LoginPage() {
               autoFocus
             />
             {resetError ? (
-              <p className="text-center text-[13px] text-[var(--danger)]">{resetError}</p>
+              <p className="text-center text-[12px] text-[var(--danger)]">{resetError}</p>
             ) : null}
             <button
               type="submit"
               disabled={resetBusy}
-              className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[16px] font-semibold text-white disabled:opacity-50"
+              className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[14px] font-semibold text-white disabled:opacity-50"
               style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent-fill)' }}
             >
               {resetBusy ? t('error.processing') : t('auth.sendResetCode')}
@@ -421,10 +421,10 @@ export function LoginPage() {
             onSubmit={(e) => void handleConfirmResetPassword(e)}
             className="flex flex-col gap-3.5"
           >
-            <h2 className="text-center text-[18px] font-bold text-[var(--text-primary)]">
+            <h2 className="text-center text-[15.5px] font-bold text-[var(--text-primary)]">
               {t('auth.forgotPasswordTitle')}
             </h2>
-            <p className="text-center text-[13.5px] leading-[20px] text-[var(--text-secondary)]">
+            <p className="text-center text-[12.5px] leading-[18px] text-[var(--text-secondary)]">
               {t('auth.resetCodeSentHint', { email: resetEmail })}
             </p>
             <GlassInput
@@ -445,12 +445,12 @@ export function LoginPage() {
               autoComplete="new-password"
             />
             {resetError ? (
-              <p className="text-center text-[13px] text-[var(--danger)]">{resetError}</p>
+              <p className="text-center text-[12px] text-[var(--danger)]">{resetError}</p>
             ) : null}
             <button
               type="submit"
               disabled={resetBusy}
-              className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[16px] font-semibold text-white disabled:opacity-50"
+              className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[14px] font-semibold text-white disabled:opacity-50"
               style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent-fill)' }}
             >
               {resetBusy ? t('error.processing') : t('auth.resetPasswordSubmit')}
@@ -485,10 +485,10 @@ export function LoginPage() {
               <AppIcon name="globe" size={18} color="var(--accent)" />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-[15.5px] font-semibold text-[var(--text-primary)]">
+              <p className="text-[13.5px] font-semibold text-[var(--text-primary)]">
                 {t('auth.serverAddress')}
               </p>
-              <p className="truncate text-[12.5px] text-[var(--text-secondary)]">
+              <p className="truncate text-[11.5px] text-[var(--text-secondary)]">
                 {formatServerDisplay(serverUrl)}
               </p>
             </div>
@@ -498,7 +498,7 @@ export function LoginPage() {
           <button
             type="button"
             onClick={() => setMenuOpen(false)}
-            className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[15.5px] font-semibold text-[var(--text-primary)]"
+            className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[13.5px] font-semibold text-[var(--text-primary)]"
             style={{
               borderRadius: MODAL_INNER_RADIUS,
               backgroundColor: 'var(--fill-subtle)',

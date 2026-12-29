@@ -13,10 +13,10 @@ export interface PersistedWindowState {
   themeSource?: ThemePref
 }
 
-const DEFAULT_WIDTH = 980
-const DEFAULT_HEIGHT = 680
-const MIN_WIDTH = 420
-const MIN_HEIGHT = 560
+const DEFAULT_WIDTH = 860
+const DEFAULT_HEIGHT = 620
+const MIN_WIDTH = 380
+const MIN_HEIGHT = 520
 
 function statePath(): string {
   return join(app.getPath('userData'), 'window-state.json')
@@ -125,6 +125,6 @@ export function resolveTitleBarOverlayColors(themeSource: ThemePref): {
   return {
     color: '#00000000',
     symbolColor: isDark ? '#FFFFFF' : '#1C1C1E',
-    height: 55
+    height: 47
   }
 }
