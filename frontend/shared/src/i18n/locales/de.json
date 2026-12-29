@@ -545,5 +545,11 @@
   "credits.remainingBalance": "Restguthaben",
   "credits.reservedAmount": "Reserviert",
   "credits.sandboxDuration": "Sandbox-Zeit",
-  "credits.title": "Abrechnung & Verlauf"
+  "credits.title": "Abrechnung & Verlauf",
+  "chat.moreActions": "Weitere Aktionen",
+  "chat.scrollToBottom": "Zu neuesten Nachrichten scrollen",
+  "chat.prevMatch": "Vorheriger Treffer",
+  "chat.nextMatch": "Nächster Treffer",
+  "common.close": "Schließen",
+  "common.toggleSidebar": "Seitenleiste umschalten"
 }

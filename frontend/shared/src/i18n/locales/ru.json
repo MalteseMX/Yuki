@@ -553,5 +553,11 @@
   "credits.remainingBalance": "Остаток",
   "credits.reservedAmount": "Зарезервировано",
   "credits.sandboxDuration": "Время песочницы",
-  "credits.title": "Баланс и история"
+  "credits.title": "Баланс и история",
+  "chat.moreActions": "Ещё действия",
+  "chat.scrollToBottom": "К последним сообщениям",
+  "chat.prevMatch": "Предыдущее совпадение",
+  "chat.nextMatch": "Следующее совпадение",
+  "common.close": "Закрыть",
+  "common.toggleSidebar": "Переключить боковую панель"
 }

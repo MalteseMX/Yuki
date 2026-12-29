@@ -545,5 +545,11 @@
   "credits.remainingBalance": "残高",
   "credits.reservedAmount": "予約中",
   "credits.sandboxDuration": "サンドボックス時間",
-  "credits.title": "クレジット明細"
+  "credits.title": "クレジット明細",
+  "chat.moreActions": "その他の操作",
+  "chat.scrollToBottom": "最新のメッセージへ",
+  "chat.prevMatch": "前の一致",
+  "chat.nextMatch": "次の一致",
+  "common.close": "閉じる",
+  "common.toggleSidebar": "サイドバーを切り替え"
 }

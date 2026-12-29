@@ -545,5 +545,11 @@
   "credits.remainingBalance": "剩餘額度",
   "credits.reservedAmount": "執行預佔",
   "credits.sandboxDuration": "沙箱時長",
-  "credits.title": "資金流水"
+  "credits.title": "資金流水",
+  "chat.moreActions": "更多操作",
+  "chat.scrollToBottom": "捲動到最新訊息",
+  "chat.prevMatch": "上一筆相符結果",
+  "chat.nextMatch": "下一筆相符結果",
+  "common.close": "關閉",
+  "common.toggleSidebar": "展開或收合側邊欄"
 }

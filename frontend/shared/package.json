@@ -4,7 +4,17 @@
   "version": "1.0.0",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./tokens": "./src/tokens/index.ts",
+    "./types": "./src/types/api.ts",
+    "./i18n": "./src/i18n/index.ts",
+    "./formatters": "./src/formatters/chat.ts",
+    "./constants": "./src/constants/interests.ts",
+    "./media": "./src/media/image-layout.ts",
+    "./sync": "./src/sync/index.ts",
+    "./api": "./src/api/error-map.ts",
+    "./ws": "./src/ws/client.ts",
+    "./markdown": "./src/markdown/parser.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -12,7 +22,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "i18next": "^26.0.4"
+    "i18next": "^27.2.16"
   },
   "devDependencies": {
     "oxlint": "^1.99.0",

@@ -545,5 +545,11 @@
   "credits.remainingBalance": "남은 잔액",
   "credits.reservedAmount": "예약됨",
   "credits.sandboxDuration": "샌드박스 시간",
-  "credits.title": "청구 및 거래 내역"
+  "credits.title": "청구 및 거래 내역",
+  "chat.moreActions": "더 많은 작업",
+  "chat.scrollToBottom": "최신 메시지로 이동",
+  "chat.prevMatch": "이전 검색 결과",
+  "chat.nextMatch": "다음 검색 결과",
+  "common.close": "닫기",
+  "common.toggleSidebar": "사이드바 토글"
 }

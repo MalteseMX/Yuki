@@ -545,5 +545,11 @@
   "credits.remainingBalance": "剩余额度",
   "credits.reservedAmount": "运行预占",
   "credits.sandboxDuration": "沙箱时长",
-  "credits.title": "资金流水"
+  "credits.title": "资金流水",
+  "chat.moreActions": "更多操作",
+  "chat.scrollToBottom": "滚动到最新消息",
+  "chat.prevMatch": "上一条匹配",
+  "chat.nextMatch": "下一条匹配",
+  "common.close": "关闭",
+  "common.toggleSidebar": "展开或收起侧栏"
 }

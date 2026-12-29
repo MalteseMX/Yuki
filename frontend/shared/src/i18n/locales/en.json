@@ -545,5 +545,11 @@
   "credits.remainingBalance": "Remaining",
   "credits.reservedAmount": "Reserved",
   "credits.sandboxDuration": "Sandbox Time",
-  "credits.title": "Billing & Ledger"
+  "credits.title": "Billing & Ledger",
+  "chat.moreActions": "More actions",
+  "chat.scrollToBottom": "Scroll to latest messages",
+  "chat.prevMatch": "Previous match",
+  "chat.nextMatch": "Next match",
+  "common.close": "Close",
+  "common.toggleSidebar": "Toggle sidebar"
 }

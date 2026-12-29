@@ -545,5 +545,11 @@
   "credits.remainingBalance": "Restant",
   "credits.reservedAmount": "Réservé",
   "credits.sandboxDuration": "Temps de sandbox",
-  "credits.title": "Facturation et relevé"
+  "credits.title": "Facturation et relevé",
+  "chat.moreActions": "Plus d’actions",
+  "chat.scrollToBottom": "Aller aux derniers messages",
+  "chat.prevMatch": "Résultat précédent",
+  "chat.nextMatch": "Résultat suivant",
+  "common.close": "Fermer",
+  "common.toggleSidebar": "Afficher/masquer la barre latérale"
 }
