@@ -34,14 +34,11 @@ import app.maltese.yuki.domain.settings.SystemSettings;
 import app.maltese.yuki.domain.settings.SystemSettingsRepository;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 import app.maltese.yuki.domain.shared.RawJson;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -50,6 +47,8 @@ import java.util.Set;
 import java.util.UUID;
 
 public final class AdminConsoleService {
+
+    private static final Logger log = LoggerFactory.getLogger(AdminConsoleService.class);
 
     private static final Set<String> VALID_USER_STATUSES = Set.of("active", "suspended");
     private static final Set<String> VALID_CREDIT_STATUSES = Set.of("active", "frozen");
@@ -101,7 +100,7 @@ public final class AdminConsoleService {
     private final CacheInvalidationPublisher invalidationPublisher;
     private final CredentialCipher cipher;
     private final ObjectMapper mapper;
-    private final HttpClient httpClient;
+    private final ProviderConnectivityTester connectivityTester;
 
     public AdminConsoleService(
             AdminConsoleRepository adminRepository,
@@ -137,7 +136,7 @@ public final class AdminConsoleService {
         this.invalidationPublisher = invalidationPublisher;
         this.cipher = cipher;
         this.mapper = mapper == null ? new ObjectMapper() : mapper;
-        this.httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+        this.connectivityTester = new ProviderConnectivityTester(cipher, this.mapper);
     }
 
     public List<AdminUserSummary> listUsers(String query, String status, int limit, int offset) {
@@ -375,67 +374,7 @@ public final class AdminConsoleService {
         }
         ModelProvider provider = cachedCatalog.findProviderById(providerId)
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "provider not found"));
-        if (!provider.hasApiKey()) {
-            return new ProviderTestResult(false, 0, "API key is not configured", 0);
-        }
-        String rawKey;
-        try {
-            rawKey = cipher.decrypt(new EncryptedSecret(provider.apiKeyEnc(), provider.keyVersion()));
-        } catch (RuntimeException ex) {
-            return new ProviderTestResult(false, 0, "Failed to decrypt API key", 0);
-        }
-        long start = System.nanoTime();
-        try {
-            if ("search".equalsIgnoreCase(provider.category()) || "tavily".equalsIgnoreCase(provider.protocol())) {
-                String endpoint = provider.baseUrl().replaceAll("/+$", "");
-                if (!endpoint.endsWith("/search")) {
-                    endpoint = endpoint + "/search";
-                }
-                String payload = mapper.writeValueAsString(Map.of(
-                        "api_key", rawKey,
-                        "query", "ping",
-                        "max_results", 1,
-                        "search_depth", "basic"));
-                HttpRequest req = HttpRequest.newBuilder(URI.create(endpoint))
-                        .timeout(Duration.ofSeconds(12))
-                        .header("Content-Type", "application/json")
-                        .POST(HttpRequest.BodyPublishers.ofString(payload))
-                        .build();
-                HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
-                long ms = (System.nanoTime() - start) / 1_000_000L;
-                if (resp.statusCode() >= 200 && resp.statusCode() < 300) {
-                    return new ProviderTestResult(true, ms, "OK", 0);
-                }
-                return new ProviderTestResult(false, ms, "HTTP " + resp.statusCode(), 0);
-            } else {
-                String endpoint = provider.baseUrl().replaceAll("/+$", "") + "/models";
-                HttpRequest req = HttpRequest.newBuilder(URI.create(endpoint))
-                        .timeout(Duration.ofSeconds(12))
-                        .header("Authorization", "Bearer " + rawKey)
-                        .GET()
-                        .build();
-                HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
-                long ms = (System.nanoTime() - start) / 1_000_000L;
-                if (resp.statusCode() >= 200 && resp.statusCode() < 300) {
-                    int modelsFound = 0;
-                    try {
-                        JsonNode body = mapper.readTree(resp.body());
-                        if (body.has("data") && body.get("data").isArray()) {
-                            modelsFound = body.get("data").size();
-                        }
-                    } catch (RuntimeException ignored) {
-                    }
-                    return new ProviderTestResult(true, ms, "OK", modelsFound);
-                }
-                return new ProviderTestResult(false, ms, "HTTP " + resp.statusCode(), 0);
-            }
-        } catch (InterruptedException ex) {
-            Thread.currentThread().interrupt();
-            return new ProviderTestResult(false, (System.nanoTime() - start) / 1_000_000L, "timeout", 0);
-        } catch (Exception ex) {
-            return new ProviderTestResult(false, (System.nanoTime() - start) / 1_000_000L,
-                    ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage(), 0);
-        }
+        return connectivityTester.test(provider);
     }
 
     public List<ProviderModel> listModels(UUID providerId, String modelType, Boolean enabledOnly) {
@@ -664,7 +603,8 @@ public final class AdminConsoleService {
                     resourceType,
                     resourceId,
                     mapper.writeValueAsString(metadata)));
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException ex) {
+            log.warn("Failed to record admin audit event action={}: {}", action, ex.getMessage());
         }
     }
 

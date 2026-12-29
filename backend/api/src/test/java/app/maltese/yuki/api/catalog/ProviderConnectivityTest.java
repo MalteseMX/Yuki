@@ -44,4 +44,28 @@ class ProviderConnectivityTest {
         assertThat(result.ok()).isFalse();
         assertThat(result.message()).contains("not configured");
     }
+
+    @Test
+    void rejectsNonHttpProviderBaseUrl() {
+        AdminConsoleRepository adminRepo = mock(AdminConsoleRepository.class);
+        ModelCatalogRepository catalogDelegate = mock(ModelCatalogRepository.class);
+        CachedModelCatalogRepository cachedCatalog = new CachedModelCatalogRepository(
+                catalogDelegate, null, Duration.ofSeconds(60), Duration.ofMinutes(5));
+        CredentialCipher cipher = new CredentialCipher(new byte[32], "v1");
+
+        UUID providerId = UUID.randomUUID();
+        ModelProvider invalidScheme = new ModelProvider(
+                providerId, "Bad", "llm", "openai_responses", "file:///etc/passwd",
+                cipher.encrypt("sk-test").ciphertext(), "sk-t...st", "v1",
+                100, 10, true, 0, 0, RawJson.EMPTY_OBJECT, true, NOW, NOW);
+        when(catalogDelegate.findProviderById(providerId)).thenReturn(Optional.of(invalidScheme));
+
+        AdminConsoleService service = new AdminConsoleService(
+                adminRepo, null, null, null, cachedCatalog, null,
+                null, cipher, new ObjectMapper());
+
+        AdminConsoleService.ProviderTestResult result = service.testProvider(providerId);
+        assertThat(result.ok()).isFalse();
+        assertThat(result.message()).contains("http or https");
+    }
 }

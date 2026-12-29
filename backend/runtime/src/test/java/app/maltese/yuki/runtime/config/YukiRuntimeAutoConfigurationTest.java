@@ -50,6 +50,7 @@ class YukiRuntimeAutoConfigurationTest {
         contextRunner
                 .withPropertyValues(
                         "yuki.env=staging",
+                        "yuki.security.credential-key=b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8s9t0u1v2w=",
                         "yuki.workspace.storage=memory",
                         "yuki.s3.endpoint=http://rustfs:9000",
                         "yuki.s3.access-key=key1",

@@ -68,4 +68,47 @@ class HttpMcpClientTest {
             server.stop(0);
         }
     }
+
+    @Test
+    void blocksPrivateAddressesAndDoesNotFollowRedirects() throws Exception {
+        McpServerRepository repository = mock(McpServerRepository.class);
+        CredentialCipher cipher = CredentialCipher.fromBase64(
+                Base64.getEncoder().encodeToString(new byte[32]), "v1");
+        HttpMcpClient strictClient = new HttpMcpClient(repository, cipher, MAPPER);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> strictClient.validateEndpoint("http://127.0.0.1:8080/mcp"))
+                .isInstanceOf(IllegalArgumentException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> strictClient.validateEndpoint("http://100.64.0.1/mcp"))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        HttpServer redirectServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        redirectServer.createContext("/redirect", exchange -> {
+            exchange.getResponseHeaders().add("Location", "http://127.0.0.1:" + redirectServer.getAddress().getPort() + "/target");
+            exchange.sendResponseHeaders(302, -1);
+            exchange.close();
+        });
+        redirectServer.createContext("/target", exchange -> {
+            byte[] bytes = "{\"jsonrpc\":\"2.0\",\"id\":\"1\",\"result\":{\"tools\":[]}}".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, bytes.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(bytes);
+            }
+        });
+        redirectServer.start();
+        try {
+            int port = redirectServer.getAddress().getPort();
+            McpServer serverRecord = new McpServer(
+                    UUID.randomUUID(), UUID.randomUUID(), "Redirect MCP", "http",
+                    "http://127.0.0.1:" + port + "/redirect", "[]",
+                    "", "v1", false, true, "[]", Instant.now(), Instant.now());
+            HttpMcpClient allowLocalClient = new HttpMcpClient(repository, cipher, null, MAPPER, true);
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> allowLocalClient.discoverToolsJson(serverRecord))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("302");
+        } finally {
+            redirectServer.stop(0);
+        }
+    }
 }

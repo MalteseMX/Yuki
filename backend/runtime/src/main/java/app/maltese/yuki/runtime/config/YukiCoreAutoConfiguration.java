@@ -8,6 +8,7 @@ import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
+import org.springframework.core.env.Environment;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Clock;
@@ -19,6 +20,14 @@ import java.time.Clock;
         YukiTavilyProperties.class
 })
 public class YukiCoreAutoConfiguration {
+
+    @Bean
+    @ConditionalOnMissingBean
+    public YukiProductionSecurityValidator productionSecurityValidator(Environment environment) {
+        YukiProductionSecurityValidator validator = new YukiProductionSecurityValidator();
+        validator.validate(environment);
+        return validator;
+    }
 
     @Bean
     @ConditionalOnMissingBean

@@ -2,6 +2,7 @@ package app.maltese.yuki.execution.mcp;
 
 import app.maltese.yuki.common.crypto.CredentialCipher;
 import app.maltese.yuki.common.crypto.EncryptedSecret;
+import app.maltese.yuki.common.net.OutboundUrlGuard;
 import app.maltese.yuki.domain.mcp.McpServer;
 import app.maltese.yuki.domain.mcp.McpServerRepository;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
@@ -16,7 +17,6 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
-import java.net.InetAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -53,7 +53,10 @@ public final class HttpMcpClient {
         this.repository = DomainPreconditions.requireNonNull(repository, "repository");
         this.cipher = cipher;
         this.httpClient = httpClient == null
-                ? HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build()
+                ? HttpClient.newBuilder()
+                        .connectTimeout(Duration.ofSeconds(10))
+                        .followRedirects(HttpClient.Redirect.NEVER)
+                        .build()
                 : httpClient;
         this.mapper = mapper == null ? new ObjectMapper() : mapper;
         this.allowPrivateEndpoints = allowPrivateEndpoints;
@@ -146,41 +149,18 @@ public final class HttpMcpClient {
     }
 
     public void validateEndpoint(String endpoint) {
-        URI uri = URI.create(DomainPreconditions.requireNonBlank(endpoint, "endpoint").trim());
-        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
-        if (!"http".equals(scheme) && !"https".equals(scheme)) {
-            throw new IllegalArgumentException("MCP endpoint must use http or https");
-        }
-        String host = uri.getHost();
-        if (host == null || host.isBlank()) {
-            throw new IllegalArgumentException("MCP endpoint host is missing");
-        }
-        if (allowPrivateEndpoints) {
-            return;
-        }
-        try {
-            for (InetAddress addr : InetAddress.getAllByName(host)) {
-                if (addr.isAnyLocalAddress()
-                        || addr.isLoopbackAddress()
-                        || addr.isLinkLocalAddress()
-                        || addr.isSiteLocalAddress()
-                        || addr.isMulticastAddress()) {
-                    throw new IllegalArgumentException("MCP endpoint resolves to forbidden private/local address");
-                }
-            }
-        } catch (IOException ex) {
-            throw new IllegalArgumentException("Cannot resolve MCP endpoint host: " + host, ex);
-        }
+        OutboundUrlGuard.validateHttpUri(endpoint, allowPrivateEndpoints);
     }
 
     private JsonNode rpcCall(McpServer server, String method, Map<String, Object> params) {
+        URI endpoint = OutboundUrlGuard.validateHttpUri(server.endpoint(), allowPrivateEndpoints);
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("jsonrpc", "2.0");
         body.put("id", UUID.randomUUID().toString());
         body.put("method", method);
         body.put("params", params);
 
-        HttpRequest.Builder reqBuilder = HttpRequest.newBuilder(URI.create(server.endpoint()))
+        HttpRequest.Builder reqBuilder = HttpRequest.newBuilder(endpoint)
                 .timeout(Duration.ofSeconds(20))
                 .header("Content-Type", "application/json")
                 .header("Accept", "application/json")
