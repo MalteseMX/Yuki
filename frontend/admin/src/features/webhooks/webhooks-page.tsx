@@ -1,13 +1,18 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, RefreshCw, Search, Webhook } from 'lucide-react'
+import { RefreshCw, Webhook } from 'lucide-react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/common/confirm-dialog'
 import { EmptyState } from '@/components/common/empty-state'
+import { FilterBar } from '@/components/common/filter-bar'
+import { PageHeader } from '@/components/common/page-header'
+import { PaginationBar } from '@/components/common/pagination-bar'
+import { QueryErrorCard } from '@/components/common/query-error-card'
+import { ReadonlyNotice } from '@/components/common/readonly-notice'
+import { StatusBadge } from '@/components/common/status-badge'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import {
@@ -18,46 +23,50 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { useUrlFilters } from '@/hooks/use-url-filters'
 import { adminApi } from '@/lib/api/admin'
 import { getErrorMessage } from '@/lib/api/error-map'
+import { queryKeys } from '@/lib/api/query-keys'
 import {
   formatCompactNumber,
   formatDateTime,
   formatWebhookLastStatus,
-  toneBadgeClass,
 } from '@/lib/formatters/labels'
 import type { AdminWebhookSummary } from '@/lib/types/admin'
+import { useAuth } from '@/stores/auth-context'
 
 const PAGE_SIZE = 50
+const FILTER_DEFAULTS = { q: '', offset: '0' }
 
 export function WebhooksPage() {
   const queryClient = useQueryClient()
-  const [searchInput, setSearchInput] = useState('')
-  const [queryText, setQueryText] = useState('')
-  const [offset, setOffset] = useState(0)
+  const { canWrite, isReadOnly } = useAuth()
+  const { values, setFilters, resetFilters } = useUrlFilters(FILTER_DEFAULTS)
+
+  const [searchDraft, setSearchDraft] = useState(values.q)
   const [toggleTarget, setToggleTarget] = useState<{
     webhook: AdminWebhookSummary
     nextDisabled: boolean
   } | null>(null)
 
-  const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
-    queryKey: ['admin', 'webhooks', queryText, offset],
+  const offset = Math.max(0, Number.parseInt(values.offset, 10) || 0)
+
+  const query = useQuery({
+    queryKey: queryKeys.webhooks.list({ q: values.q, offset }),
     queryFn: () =>
       adminApi.listWebhooks({
-        q: queryText || undefined,
+        q: values.q || undefined,
         limit: PAGE_SIZE,
         offset,
       }),
     staleTime: 15_000,
   })
 
-  const webhooks = data?.items ?? []
-
   const toggleMutation = useMutation({
     mutationFn: (vars: { id: string; disabledByAdmin: boolean }) =>
       adminApi.updateWebhookAdminDisabled(vars.id, vars.disabledByAdmin),
     onSuccess: (updated) => {
-      void queryClient.invalidateQueries({ queryKey: ['admin', 'webhooks'] })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.webhooks.all })
       toast.success(
         updated.disabledByAdmin
           ? `已强制禁用触发器「${updated.name}」`
@@ -65,100 +74,67 @@ export function WebhooksPage() {
       )
       setToggleTarget(null)
     },
-    onError: (err) => {
-      toast.error(getErrorMessage(err))
-    },
+    onError: (err) => toast.error(getErrorMessage(err)),
   })
 
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault()
-    setOffset(0)
-    setQueryText(searchInput.trim())
-  }
+  const webhooks = query.data?.items ?? []
 
   return (
     <div className="mx-auto max-w-7xl space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <h2 className="text-lg font-semibold tracking-tight">入站触发器</h2>
-          {!isLoading ? (
+      <PageHeader
+        title="入站触发器"
+        badge={
+          !query.isLoading ? (
             <Badge variant="secondary" className="tabular-nums">
               本页 {webhooks.length} 个
             </Badge>
-          ) : null}
-        </div>
+          ) : null
+        }
+        actions={
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={query.isFetching}
+            onClick={() => void query.refetch()}
+          >
+            <RefreshCw
+              className={`size-3.5 ${query.isFetching ? 'animate-spin' : ''}`}
+              strokeWidth={1.75}
+            />
+            刷新
+          </Button>
+        }
+      />
 
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={isFetching}
-          onClick={() => void refetch()}
-        >
-          <RefreshCw className={`size-3.5 ${isFetching ? 'animate-spin' : ''}`} />
-          刷新
-        </Button>
-      </div>
+      {isReadOnly ? <ReadonlyNotice /> : null}
 
-      <Card>
-        <CardContent className="pt-4">
-          <form onSubmit={handleSearch} className="flex flex-wrap items-center gap-3">
-            <div className="relative min-w-60 flex-1">
-              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="搜索触发器名称、助手名称或所属用户"
-                className="pl-9"
-              />
-            </div>
-            <Button type="submit" size="sm">
-              查询
-            </Button>
-            {queryText ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setSearchInput('')
-                  setQueryText('')
-                  setOffset(0)
-                }}
-              >
-                重置
-              </Button>
-            ) : null}
-          </form>
-        </CardContent>
-      </Card>
+      <FilterBar
+        searchValue={searchDraft}
+        onSearchChange={setSearchDraft}
+        onSearchSubmit={() => setFilters({ q: searchDraft.trim(), offset: '0' })}
+        searchPlaceholder="搜索触发器名称、助手名称或所属用户"
+        searchAriaLabel="搜索入站触发器"
+        hasActiveFilters={Boolean(values.q)}
+        onReset={() => {
+          setSearchDraft('')
+          resetFilters()
+        }}
+      />
 
-      {isError ? (
-        <Card className="border-destructive/30">
-          <CardContent className="flex items-center justify-between gap-4 py-4">
-            <div className="flex items-center gap-2.5 text-sm text-destructive">
-              <AlertCircle className="size-4 shrink-0" />
-              <span>{getErrorMessage(error)}</span>
-            </div>
-            <Button type="button" variant="outline" size="sm" onClick={() => void refetch()}>
-              重试
-            </Button>
-          </CardContent>
-        </Card>
-      ) : null}
+      {query.isError ? <QueryErrorCard error={query.error} onRetry={() => void query.refetch()} /> : null}
 
       <Card>
         <CardContent className="p-0">
-          {isLoading ? (
-            <div className="space-y-3 p-5">
-              <Skeleton className="h-11 w-full rounded-xl" />
-              <Skeleton className="h-11 w-full rounded-xl" />
-              <Skeleton className="h-11 w-full rounded-xl" />
+          {query.isLoading ? (
+            <div className="space-y-2.5 p-5">
+              <Skeleton className="h-11 w-full rounded-[10px]" />
+              <Skeleton className="h-11 w-full rounded-[10px]" />
             </div>
           ) : webhooks.length === 0 ? (
             <EmptyState icon={<Webhook className="size-5" />} title="暂无入站触发器记录" />
           ) : (
-            <Table>
+            <Table caption="入站触发器列表">
               <TableHeader>
                 <TableRow>
                   <TableHead>触发器</TableHead>
@@ -203,15 +179,13 @@ export function WebhooksPage() {
                       </TableCell>
                       <TableCell>
                         <div className="flex flex-col gap-0.5">
-                          <span className="text-xs text-muted-foreground tabular-nums">
+                          <span className="text-xs tabular-nums text-muted-foreground">
                             {formatDateTime(wh.lastTriggeredAt)}
                           </span>
                           <div className="flex items-center gap-1.5">
-                            <Badge variant="outline" className={toneBadgeClass(lastMeta.tone)}>
-                              {lastMeta.label}
-                            </Badge>
+                            <StatusBadge label={lastMeta.label} tone={lastMeta.tone} />
                             {wh.lastError ? (
-                              <span className="max-w-36 truncate text-[11px] text-destructive">
+                              <span className="max-w-36 truncate text-[11px] text-(--status-danger-fg)">
                                 {wh.lastError}
                               </span>
                             ) : null}
@@ -220,23 +194,18 @@ export function WebhooksPage() {
                       </TableCell>
                       <TableCell>
                         {wh.disabledByAdmin ? (
-                          <Badge variant="outline" className={toneBadgeClass('destructive')}>
-                            管理员已禁用
-                          </Badge>
+                          <StatusBadge label="管理员已禁用" tone="destructive" />
                         ) : wh.enabled ? (
-                          <Badge variant="outline" className={toneBadgeClass('success')}>
-                            正常生效
-                          </Badge>
+                          <StatusBadge label="正常生效" tone="success" />
                         ) : (
-                          <Badge variant="outline" className={toneBadgeClass('outline')}>
-                            用户已暂停
-                          </Badge>
+                          <StatusBadge label="用户已暂停" tone="outline" />
                         )}
                       </TableCell>
                       <TableCell className="text-right">
                         <Switch
+                          aria-label={`切换触发器 ${wh.name} 允许状态`}
                           checked={!wh.disabledByAdmin}
-                          disabled={toggleMutation.isPending}
+                          disabled={!canWrite || toggleMutation.isPending}
                           onCheckedChange={(checked) => {
                             const nextDisabled = !checked
                             if (nextDisabled) {
@@ -256,28 +225,13 @@ export function WebhooksPage() {
         </CardContent>
       </Card>
 
-      {offset > 0 || webhooks.length === PAGE_SIZE ? (
-        <div className="flex items-center justify-end gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={offset === 0}
-            onClick={() => setOffset((prev) => Math.max(0, prev - PAGE_SIZE))}
-          >
-            上一页
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={webhooks.length < PAGE_SIZE}
-            onClick={() => setOffset((prev) => prev + PAGE_SIZE)}
-          >
-            下一页
-          </Button>
-        </div>
-      ) : null}
+      <PaginationBar
+        offset={offset}
+        pageSize={PAGE_SIZE}
+        itemCount={webhooks.length}
+        isFetching={query.isFetching}
+        onOffsetChange={(next) => setFilters({ offset: String(next) })}
+      />
 
       <ConfirmDialog
         open={Boolean(toggleTarget)}
@@ -285,7 +239,7 @@ export function WebhooksPage() {
           if (!open) setToggleTarget(null)
         }}
         title={`强制禁用触发器「${toggleTarget?.webhook.name}」`}
-        description="强制禁用后，所有外部发往该触发器的回调请求将被立即拒绝，用户侧无法自行恢复，直到管理员解除禁用。"
+        description="强制禁用后，所有外部发往该触发器的回调请求将被立即拒绝，用户侧无法自行恢复。"
         confirmLabel="确认禁用"
         loading={toggleMutation.isPending}
         onConfirm={() => {
