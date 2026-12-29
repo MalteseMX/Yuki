@@ -240,6 +240,46 @@ func TestRedisKeysAndUpstreamURLConversion(t *testing.T) {
 	}
 }
 
+func TestRedactTicketKeyNeverLogsRawToken(t *testing.T) {
+	raw := "yuki:prod:browser:ticket:abcdef1234567890secret"
+	redacted := redactTicketKey(raw)
+	if redacted != "yuki:prod:browser:ticket:abcdef…" {
+		t.Fatalf("unexpected redacted key: %q", redacted)
+	}
+	if strings.Contains(redacted, "secret") {
+		t.Fatalf("redacted key must not contain raw secret: %q", redacted)
+	}
+	if short := redactTicketKey("yuki:prod:browser:ticket:short"); short != "yuki:prod:browser:ticket:***" {
+		t.Fatalf("unexpected short key redaction: %q", short)
+	}
+}
+
+func TestEvictAssistantDoesNotBlockOnSlowWriter(t *testing.T) {
+	registry := NewSessionRegistry(nil)
+	slowDownstream := &lockedConn{}
+	slowDownstream.mu.Lock() // Simulate pumpMessages blocked inside io.CopyBuffer holding write lock.
+	defer slowDownstream.mu.Unlock()
+
+	registry.Register(&ActiveSession{
+		ID:          "slow-session",
+		UserID:      "u-1",
+		AssistantID: "assistant-slow",
+		Mode:        "rfb",
+		downstream:  slowDownstream,
+		upstream:    &lockedConn{},
+	})
+
+	start := time.Now()
+	evicted := registry.EvictAssistant("assistant-slow", "sandbox_paused")
+	elapsed := time.Since(start)
+	if evicted != 1 {
+		t.Fatalf("expected 1 evicted session, got %d", evicted)
+	}
+	if elapsed > 200*time.Millisecond {
+		t.Fatalf("EvictAssistant blocked for %v waiting on slow client mutex", elapsed)
+	}
+}
+
 func isCloseCode(err error, code int, target **websocket.CloseError) bool {
 	if err == nil {
 		return false

@@ -24,10 +24,20 @@ type lockedConn struct {
 	mu   sync.Mutex
 }
 
+func (c *lockedConn) interrupt() {
+	if c == nil || c.conn == nil {
+		return
+	}
+	now := time.Now()
+	_ = c.conn.SetReadDeadline(now)
+	_ = c.conn.SetWriteDeadline(now)
+}
+
 func (c *lockedConn) writeClose(code int, reason string) {
 	if c == nil || c.conn == nil {
 		return
 	}
+	c.interrupt()
 	c.mu.Lock()
 	_ = c.conn.WriteControl(
 		websocket.CloseMessage,
@@ -56,6 +66,9 @@ func (s *ActiveSession) Close(downstreamCode int, reason string) {
 		if len(reason) > 100 {
 			reason = reason[:100]
 		}
+		// Interrupt both sides first so any pumpMessages holding the opposite mutex exits immediately.
+		s.downstream.interrupt()
+		s.upstream.interrupt()
 		s.downstream.writeClose(downstreamCode, reason)
 		s.upstream.writeClose(websocket.CloseNormalClosure, reason)
 	})
@@ -147,7 +160,7 @@ func (r *SessionRegistry) EvictAssistant(assistantID, reason string) int {
 	r.mu.Unlock()
 
 	for _, s := range sessions {
-		s.Close(EvictCloseCode, safeReason)
+		go s.Close(EvictCloseCode, safeReason)
 	}
 	if len(sessions) > 0 {
 		r.metrics.TotalEvictions.Add(int64(len(sessions)))
@@ -170,7 +183,7 @@ func (r *SessionRegistry) CloseAll(reason string) int {
 	r.mu.Unlock()
 
 	for _, s := range sessions {
-		s.Close(websocket.CloseGoingAway, reason)
+		go s.Close(websocket.CloseGoingAway, reason)
 	}
 	return len(sessions)
 }

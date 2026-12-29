@@ -117,10 +117,11 @@ func (l *RedisTicketLookup) Resolve(ctx context.Context, token string) (Resolved
 		return ResolvedTicket{}, false
 	}
 
+	redactedKey := redactTicketKey(key)
 	entries, err := l.client.HGetAll(ctx, key).Result()
 	if err != nil {
 		if !errors.Is(err, redis.Nil) {
-			l.logger.Warn("redis ticket lookup failed", "key", key, "err", err)
+			l.logger.Warn("redis ticket lookup failed", "key", redactedKey, "err", err)
 		}
 		return ResolvedTicket{}, false
 	}
@@ -138,13 +139,13 @@ func (l *RedisTicketLookup) Resolve(ctx context.Context, token string) (Resolved
 	expiresRaw := strings.TrimSpace(entries["expiresAt"])
 
 	if userID == "" || assistantID == "" || sandboxID == "" || upstreamBase == "" || trafficToken == "" || expiresRaw == "" {
-		l.logger.Warn("malformed browser ticket hash: missing required fields", "key", key)
+		l.logger.Warn("malformed browser ticket hash: missing required fields", "key", redactedKey)
 		return ResolvedTicket{}, false
 	}
 
 	expiresAt, err := time.Parse(time.RFC3339Nano, expiresRaw)
 	if err != nil {
-		l.logger.Warn("malformed browser ticket expiresAt", "key", key, "expiresAt", expiresRaw, "err", err)
+		l.logger.Warn("malformed browser ticket expiresAt", "key", redactedKey, "expiresAt", expiresRaw, "err", err)
 		return ResolvedTicket{}, false
 	}
 
@@ -163,4 +164,17 @@ func (l *RedisTicketLookup) Resolve(ctx context.Context, token string) (Resolved
 		return ResolvedTicket{}, false
 	}
 	return ticket, true
+}
+
+func redactTicketKey(key string) string {
+	idx := strings.LastIndexByte(key, ':')
+	if idx < 0 || idx+1 >= len(key) {
+		return "***"
+	}
+	prefix := key[:idx+1]
+	token := key[idx+1:]
+	if len(token) <= 6 {
+		return prefix + "***"
+	}
+	return prefix + token[:6] + "…"
 }
