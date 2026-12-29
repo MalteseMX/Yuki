@@ -876,34 +876,67 @@ jobs:
         shell: bash
         env:
           PLATFORM: ${{ matrix.platform }}
+          OUT_DIR: ${{ runner.temp }}/desktop-assets
+          REF_NAME: ${{ github.ref_name }}
         run: |
-          OUT_DIR="${RUNNER_TEMP}/desktop-assets"
-          mkdir -p "$OUT_DIR"
-          SAFE_REF="${GITHUB_REF_NAME//\//-}"
-          shopt -s nullglob globstar
-          copy_ext() {
-            local pattern="$1"
-            local suffix="$2"
-            local idx=0
-            for f in $pattern; do
-              idx=$((idx + 1))
-              if [ "$idx" -eq 1 ]; then
-                cp "$f" "${OUT_DIR}/yuki-desktop-${PLATFORM}-${SAFE_REF}${suffix}"
-              else
-                cp "$f" "${OUT_DIR}/yuki-desktop-${PLATFORM}-${SAFE_REF}-${idx}${suffix}"
-              fi
-            done
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+
+          const platform = process.env.PLATFORM;
+          const outDir = process.env.OUT_DIR;
+          const safeRef = process.env.REF_NAME.replace(/\//g, '-');
+          const targetRoot = path.resolve('frontend/desktop/src-tauri/target');
+
+          fs.mkdirSync(outDir, { recursive: true });
+
+          const rules = [
+            { dir: 'nsis', ext: '.exe', suffix: '-setup.exe' },
+            { dir: 'msi', ext: '.msi', suffix: '.msi' },
+            { dir: 'dmg', ext: '.dmg', suffix: '.dmg' },
+            { dir: 'appimage', ext: '.AppImage', suffix: '.AppImage' },
+            { dir: 'deb', ext: '.deb', suffix: '.deb' },
+          ];
+
+          function walk(dir, acc) {
+            if (!fs.existsSync(dir)) return;
+            for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+              const full = path.join(dir, entry.name);
+              if (entry.isDirectory()) {
+                walk(full, acc);
+              } else if (entry.isFile()) {
+                acc.push(full);
+              }
+            }
           }
-          copy_ext "frontend/desktop/src-tauri/target/**/release/bundle/nsis/*.exe" "-setup.exe"
-          copy_ext "frontend/desktop/src-tauri/target/**/release/bundle/msi/*.msi" ".msi"
-          copy_ext "frontend/desktop/src-tauri/target/**/release/bundle/dmg/*.dmg" ".dmg"
-          copy_ext "frontend/desktop/src-tauri/target/**/release/bundle/appimage/*.AppImage" ".AppImage"
-          copy_ext "frontend/desktop/src-tauri/target/**/release/bundle/deb/*.deb" ".deb"
-          ls -lh "$OUT_DIR"
-          if [ -z "$(ls -A "$OUT_DIR")" ]; then
-            echo "No desktop installer artifacts found!" >&2
-            exit 1
-          fi
+
+          const allFiles = [];
+          walk(targetRoot, allFiles);
+          allFiles.sort();
+
+          let copied = 0;
+          for (const rule of rules) {
+            const marker = `${path.sep}release${path.sep}bundle${path.sep}${rule.dir}${path.sep}`;
+            const matches = allFiles.filter(
+              (f) => f.includes(marker) && f.endsWith(rule.ext)
+            );
+            matches.forEach((src, i) => {
+              const destName =
+                i === 0
+                  ? `yuki-desktop-${platform}-${safeRef}${rule.suffix}`
+                  : `yuki-desktop-${platform}-${safeRef}-${i + 1}${rule.suffix}`;
+              const dest = path.join(outDir, destName);
+              fs.copyFileSync(src, dest);
+              console.log(`Staged ${destName} (${fs.statSync(dest).size} bytes)`);
+              copied++;
+            });
+          }
+
+          if (copied === 0) {
+            console.error(`No desktop installer artifacts found under ${targetRoot}`);
+            process.exit(1);
+          }
+          NODE
 
       - name: Upload desktop installers
         uses: actions/upload-artifact@v4
