@@ -50,15 +50,23 @@ type DaemonConfig struct {
 	WorkspaceDir        string
 	TrafficToken        string
 	AllowInsecureNoAuth bool
+	AllowPrivateNav     bool
 	Display             string
 	ClipboardPollFreq   time.Duration
 	InjectText          TextInjector
 	ReadClipboard       ClipboardReader
+	ChromiumManager     *ChromiumManager
 }
 
 type controlMessage struct {
-	Type string `json:"type"`
-	Text string `json:"text,omitempty"`
+	Type     string       `json:"type"`
+	Text     string       `json:"text,omitempty"`
+	Action   string       `json:"action,omitempty"`
+	URL      string       `json:"url,omitempty"`
+	TargetID string       `json:"targetId,omitempty"`
+	Title    string       `json:"title,omitempty"`
+	Tabs     []BrowserTab `json:"tabs,omitempty"`
+	Error    string       `json:"error,omitempty"`
 }
 
 func newDaemonMux(cfg DaemonConfig) http.Handler {
@@ -79,6 +87,7 @@ func newDaemonHandler(cfg DaemonConfig) (http.Handler, *CDPController) {
 	if cfg.ClipboardPollFreq <= 0 {
 		cfg.ClipboardPollFreq = 800 * time.Millisecond
 	}
+	customInject := cfg.InjectText != nil
 	if cfg.InjectText == nil {
 		cfg.InjectText = defaultX11TextInjector(cfg.Display)
 	}
@@ -86,7 +95,7 @@ func newDaemonHandler(cfg DaemonConfig) (http.Handler, *CDPController) {
 		cfg.ReadClipboard = defaultX11ClipboardReader(cfg.Display)
 	}
 
-	cdp := NewCDPController(cfg.CDPURL)
+	cdp := NewCDPControllerWithOptions(cfg.CDPURL, cfg.WorkspaceDir, cfg.AllowPrivateNav)
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
@@ -98,6 +107,44 @@ func newDaemonHandler(cfg DaemonConfig) (http.Handler, *CDPController) {
 		})
 	})
 
+	// Managed Chromium stop/start endpoints for clean Restic profile backup & restore
+	mux.HandleFunc("/internal/chromium/stop", func(w http.ResponseWriter, r *http.Request) {
+		if !authorized(r, cfg) {
+			writeJSONError(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		if r.Method != http.MethodPost {
+			writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
+		}
+		cdp.Close()
+		if cfg.ChromiumManager != nil {
+			if err := cfg.ChromiumManager.Stop(r.Context()); err != nil {
+				writeJSONError(w, http.StatusInternalServerError, err.Error())
+				return
+			}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "managed": cfg.ChromiumManager.Enabled()})
+	})
+
+	mux.HandleFunc("/internal/chromium/start", func(w http.ResponseWriter, r *http.Request) {
+		if !authorized(r, cfg) {
+			writeJSONError(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		if r.Method != http.MethodPost {
+			writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
+		}
+		if cfg.ChromiumManager != nil {
+			if err := cfg.ChromiumManager.Start(r.Context()); err != nil {
+				writeJSONError(w, http.StatusBadGateway, err.Error())
+				return
+			}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "managed": cfg.ChromiumManager.Enabled()})
+	})
+
 	// Visual browser stream (RFB VNC binary frames)
 	mux.HandleFunc("/ws/rfb", func(w http.ResponseWriter, r *http.Request) {
 		if !authorized(r, cfg) {
@@ -107,13 +154,13 @@ func newDaemonHandler(cfg DaemonConfig) (http.Handler, *CDPController) {
 		handleRFB(w, r, cfg.VNCAddr)
 	})
 
-	// UTF-8/CJK IME injection & clipboard sync channel
+	// UTF-8/CJK IME injection, clipboard sync, and lightweight HUD navigation channel
 	mux.HandleFunc("/ws/control", func(w http.ResponseWriter, r *http.Request) {
 		if !authorized(r, cfg) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
-		handleControl(w, r, cfg)
+		handleControl(w, r, cfg, cdp, customInject)
 	})
 
 	// Browser-only CDP control endpoints
@@ -150,6 +197,10 @@ func newDaemonHandler(cfg DaemonConfig) (http.Handler, *CDPController) {
 		}
 		res, err := cdp.Navigate(r.Context(), req)
 		if err != nil {
+			if strings.Contains(err.Error(), "blocked") || strings.Contains(err.Error(), "invalid url") {
+				writeJSONError(w, http.StatusBadRequest, err.Error())
+				return
+			}
 			writeJSONError(w, http.StatusBadGateway, err.Error())
 			return
 		}
@@ -370,7 +421,7 @@ func handleRFB(w http.ResponseWriter, r *http.Request, vncAddr string) {
 	<-done
 }
 
-func handleControl(w http.ResponseWriter, r *http.Request, cfg DaemonConfig) {
+func handleControl(w http.ResponseWriter, r *http.Request, cfg DaemonConfig, cdp *CDPController, customInject bool) {
 	ws, err := wsUpgrader.Upgrade(w, r, nil)
 	if err != nil {
 		return
@@ -386,10 +437,13 @@ func handleControl(w http.ResponseWriter, r *http.Request, cfg DaemonConfig) {
 		return ws.WriteMessage(websocket.TextMessage, payload)
 	}
 
+	var clipMu sync.Mutex
+	var lastInjected string
+
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 
-	// Poll X11 clipboard and notify client on changes.
+	// Poll X11 clipboard and notify client on changes (skipping echo from X11 fallback inject_text).
 	go func() {
 		ticker := time.NewTicker(cfg.ClipboardPollFreq)
 		defer ticker.Stop()
@@ -403,7 +457,16 @@ func handleControl(w http.ResponseWriter, r *http.Request, cfg DaemonConfig) {
 				if err != nil || text == "" || text == lastText {
 					continue
 				}
+				clipMu.Lock()
+				isEcho := lastInjected != "" && text == lastInjected
+				if isEcho {
+					lastInjected = ""
+				}
+				clipMu.Unlock()
 				lastText = text
+				if isEcho {
+					continue
+				}
 				encoded, err := json.Marshal(controlMessage{Type: "clipboard_changed", Text: text})
 				if err != nil {
 					continue
@@ -415,6 +478,30 @@ func handleControl(w http.ResponseWriter, r *http.Request, cfg DaemonConfig) {
 			}
 		}
 	}()
+
+	sendState := func() {
+		tabs, err := cdp.ListTabs(ctx)
+		if err != nil {
+			return
+		}
+		var activeURL, activeTitle string
+		for _, t := range tabs {
+			if t.Active {
+				activeURL = t.URL
+				activeTitle = t.Title
+				break
+			}
+		}
+		encoded, err := json.Marshal(controlMessage{
+			Type:  "browser_state",
+			URL:   activeURL,
+			Title: activeTitle,
+			Tabs:  tabs,
+		})
+		if err == nil {
+			_ = writeText(encoded)
+		}
+	}
 
 	for {
 		msgType, payload, err := ws.ReadMessage()
@@ -436,9 +523,39 @@ func handleControl(w http.ResponseWriter, r *http.Request, cfg DaemonConfig) {
 			_ = writeText([]byte(`{"type":"pong"}`))
 		case "inject_text":
 			if msg.Text != "" {
+				// Prefer CDP Input.insertText so we never clobber the X11 clipboard or echo it back;
+				// fall back to configured/X11 injector when CDP is unavailable or custom injector is provided.
+				if !customInject {
+					if err := cdp.InsertTextActive(ctx, msg.Text); err == nil {
+						continue
+					}
+				}
+				clipMu.Lock()
+				lastInjected = msg.Text
+				clipMu.Unlock()
 				if err := cfg.InjectText(ctx, msg.Text); err != nil {
 					log.Printf("inject_text failed: %v", err)
 				}
+			}
+		case "get_state":
+			sendState()
+		case "nav":
+			res, err := cdp.Navigate(ctx, BrowserNavigateRequest{
+				Action:   msg.Action,
+				URL:      msg.URL,
+				TargetID: msg.TargetID,
+			})
+			if err != nil {
+				encoded, _ := json.Marshal(controlMessage{Type: "nav_error", Error: err.Error()})
+				_ = writeText(encoded)
+			} else {
+				encoded, _ := json.Marshal(controlMessage{
+					Type:  "browser_state",
+					URL:   res.URL,
+					Title: res.Title,
+					Tabs:  res.Tabs,
+				})
+				_ = writeText(encoded)
 			}
 		}
 	}
@@ -483,7 +600,30 @@ func main() {
 	workspaceDir := flag.String("workspace", envOrDefault("YUKI_WORKSPACE_DIR", "/workspace"), "Workspace directory for shell execution")
 	display := flag.String("display", envOrDefault("DISPLAY", ":99"), "X11 display")
 	allowInsecureNoAuth := flag.Bool("allow-insecure-no-auth", false, "Allow unauthenticated access when YUKI_TRAFFIC_TOKEN is unset (dev only)")
+	allowPrivateNav := flag.Bool("allow-private-nav", strings.EqualFold(os.Getenv("YUKI_ALLOW_PRIVATE_NAV"), "true"), "Allow navigating to loopback/private IP addresses (dev only)")
+	manageChromium := flag.Bool("manage-chromium", false, "Supervise Chromium lifecycle inside daemon")
+	chromeProfile := flag.String("chrome-profile", envOrDefault("YUKI_CHROME_PROFILE_DIR", "/home/user/.chrome-profile"), "Chromium user data dir when managed")
+	screenWidth := flag.String("screen-width", envOrDefault("YUKI_SCREEN_WIDTH", "1440"), "Chromium window width")
+	screenHeight := flag.String("screen-height", envOrDefault("YUKI_SCREEN_HEIGHT", "900"), "Chromium window height")
 	flag.Parse()
+
+	cdpPort := envOrDefault("YUKI_CDP_PORT", "9222")
+	chromiumMgr := NewChromiumManager(ChromiumManagerConfig{
+		Enabled:      *manageChromium,
+		Display:      *display,
+		CDPPort:      cdpPort,
+		CDPURL:       *cdpURL,
+		ProfileDir:   *chromeProfile,
+		ScreenWidth:  *screenWidth,
+		ScreenHeight: *screenHeight,
+	})
+	if chromiumMgr.Enabled() {
+		startCtx, startCancel := context.WithTimeout(context.Background(), 25*time.Second)
+		if err := chromiumMgr.Start(startCtx); err != nil {
+			log.Printf("warning: initial managed chromium startup did not become ready: %v", err)
+		}
+		startCancel()
+	}
 
 	cfg := DaemonConfig{
 		ListenAddr:          *listenAddr,
@@ -492,7 +632,9 @@ func main() {
 		WorkspaceDir:        *workspaceDir,
 		TrafficToken:        os.Getenv("YUKI_TRAFFIC_TOKEN"),
 		AllowInsecureNoAuth: *allowInsecureNoAuth,
+		AllowPrivateNav:     *allowPrivateNav,
 		Display:             *display,
+		ChromiumManager:     chromiumMgr,
 	}
 
 	if strings.TrimSpace(cfg.TrafficToken) == "" {
@@ -514,8 +656,8 @@ func main() {
 	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
 
 	go func() {
-		log.Printf("yuki browser sandbox daemon listening on %s (vnc=%s cdp=%s display=%s workspace=%s)",
-			cfg.ListenAddr, cfg.VNCAddr, cfg.CDPURL, cfg.Display, cfg.WorkspaceDir)
+		log.Printf("yuki browser sandbox daemon listening on %s (vnc=%s cdp=%s display=%s workspace=%s managedChromium=%v)",
+			cfg.ListenAddr, cfg.VNCAddr, cfg.CDPURL, cfg.Display, cfg.WorkspaceDir, chromiumMgr.Enabled())
 		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("daemon server failed: %v", err)
 		}
@@ -523,9 +665,10 @@ func main() {
 
 	<-stop
 	cdp.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	_ = server.Shutdown(ctx)
+	_ = chromiumMgr.Stop(shutdownCtx)
+	_ = server.Shutdown(shutdownCtx)
 }
 
 func envOrDefault(key, fallback string) string {

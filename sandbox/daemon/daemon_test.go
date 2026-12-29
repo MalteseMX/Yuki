@@ -251,7 +251,7 @@ func TestDaemonBrowserCdpReusesPersistentConnectionAndShellEndpoints(t *testing.
 					result = map[string]any{"data": base64.StdEncoding.EncodeToString([]byte("PNGDATA"))}
 				case "Runtime.evaluate":
 					expr, _ := cmd.Params["expression"].(string)
-					if strings.Contains(expr, "data-yuki-ref") && strings.Contains(expr, "textSummary") {
+					if strings.Contains(expr, "__yukiRefMap") && strings.Contains(expr, "textSummary") {
 						result = map[string]any{
 							"result": map[string]any{
 								"type": "object",
@@ -386,4 +386,187 @@ func TestDaemonBrowserCdpReusesPersistentConnectionAndShellEndpoints(t *testing.
 		t.Fatalf("expected 400 on path traversal, got %d", badResp.StatusCode)
 	}
 	_ = badResp.Body.Close()
+}
+
+func TestValidateNavURLAndDaemonBlocksUnsafeSchemesAndPrivateHosts(t *testing.T) {
+	cases := []struct {
+		url          string
+		allowPrivate bool
+		wantErr      bool
+	}{
+		{"https://example.com/path", false, false},
+		{"about:blank", false, false},
+		{"file:///etc/passwd", false, true},
+		{"chrome://settings", false, true},
+		{"javascript:alert(1)", false, true},
+		{"http://127.0.0.1:9222/json/list", false, true},
+		{"http://169.254.169.254/latest/meta-data/", false, true},
+		{"http://10.0.0.1/admin", false, true},
+		{"http://user:pass@example.com/", false, true},
+		{"http://127.0.0.1:8080/local", true, false},
+	}
+	for _, tc := range cases {
+		err := ValidateNavURL(tc.url, tc.allowPrivate)
+		if tc.wantErr && err == nil {
+			t.Errorf("ValidateNavURL(%q, %v) expected error, got nil", tc.url, tc.allowPrivate)
+		}
+		if !tc.wantErr && err != nil {
+			t.Errorf("ValidateNavURL(%q, %v) unexpected error: %v", tc.url, tc.allowPrivate, err)
+		}
+	}
+
+	srv := httptest.NewServer(newDaemonMux(DaemonConfig{
+		WorkspaceDir: t.TempDir(),
+		TrafficToken: "tok-nav",
+	}))
+	defer srv.Close()
+
+	body, _ := json.Marshal(BrowserNavigateRequest{Action: "goto", URL: "file:///etc/passwd"})
+	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/browser/navigate", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(sandboxTokenHeader, "tok-nav")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("navigate file:// failed: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("expected 400 for file:// navigation, got %d", resp.StatusCode)
+	}
+}
+
+func TestDaemonDialogAutoHandlingAndExtendedActions(t *testing.T) {
+	var mu sync.Mutex
+	var handledDialog bool
+	var uploadedFiles []string
+	var keyCombos []int
+
+	var mockCdp *httptest.Server
+	mockCdp = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/json/list":
+			wsURL := "ws://" + strings.TrimPrefix(mockCdp.URL, "http://") + "/devtools/page/tab-1"
+			writeJSON(w, http.StatusOK, []map[string]any{
+				{"id": "tab-1", "type": "page", "title": "App", "url": "https://example.com", "webSocketDebuggerUrl": wsURL},
+			})
+		case "/devtools/page/tab-1":
+			ws, err := wsUpgrader.Upgrade(w, r, nil)
+			if err != nil {
+				return
+			}
+			defer ws.Close()
+			for {
+				_, raw, err := ws.ReadMessage()
+				if err != nil {
+					return
+				}
+				var cmd struct {
+					ID     int64          `json:"id"`
+					Method string         `json:"method"`
+					Params map[string]any `json:"params"`
+				}
+				_ = json.Unmarshal(raw, &cmd)
+
+				switch cmd.Method {
+				case "Page.handleJavaScriptDialog":
+					mu.Lock()
+					handledDialog = true
+					mu.Unlock()
+				case "DOM.setFileInputFiles":
+					if fs, ok := cmd.Params["files"].([]any); ok {
+						mu.Lock()
+						for _, f := range fs {
+							if s, ok := f.(string); ok {
+								uploadedFiles = append(uploadedFiles, s)
+							}
+						}
+						mu.Unlock()
+					}
+				case "Input.dispatchKeyEvent":
+					if m, ok := cmd.Params["modifiers"].(float64); ok && cmd.Params["type"] == "keyDown" {
+						mu.Lock()
+						keyCombos = append(keyCombos, int(m))
+						mu.Unlock()
+					}
+				}
+
+				if cmd.Method == "Input.dispatchMouseEvent" && cmd.Params["type"] == "mouseReleased" {
+					evt, _ := json.Marshal(map[string]any{
+						"method": "Page.javascriptDialogOpening",
+						"params": map[string]any{"type": "alert", "message": "Saved!"},
+					})
+					_ = ws.WriteMessage(websocket.TextMessage, evt)
+				}
+
+				var result any = map[string]any{}
+				switch cmd.Method {
+				case "Runtime.evaluate":
+					if returnByValue, _ := cmd.Params["returnByValue"].(bool); !returnByValue {
+						result = map[string]any{"result": map[string]any{"objectId": "obj-file-input"}}
+					} else {
+						result = map[string]any{"result": map[string]any{"type": "object", "value": map[string]any{"url": "https://example.com", "title": "App"}}}
+					}
+				case "DOM.requestNode":
+					result = map[string]any{"nodeId": 77}
+				}
+				respBytes, _ := json.Marshal(map[string]any{"id": cmd.ID, "result": result})
+				_ = ws.WriteMessage(websocket.TextMessage, respBytes)
+			}
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer mockCdp.Close()
+
+	workDir := t.TempDir()
+	samplePath := filepath.Join(workDir, "upload.txt")
+	_ = os.WriteFile(samplePath, []byte("hello"), 0o644)
+
+	handler, cdp := newDaemonHandler(DaemonConfig{
+		CDPURL:       mockCdp.URL,
+		WorkspaceDir: workDir,
+		TrafficToken: "tok-act",
+	})
+	defer cdp.Close()
+	srv := httptest.NewServer(handler)
+	defer srv.Close()
+
+	doAct := func(req BrowserActRequest) BrowserActResponse {
+		b, _ := json.Marshal(req)
+		httpReq, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/browser/act", bytes.NewReader(b))
+		httpReq.Header.Set("Content-Type", "application/json")
+		httpReq.Header.Set(sandboxTokenHeader, "tok-act")
+		resp, err := http.DefaultClient.Do(httpReq)
+		if err != nil {
+			t.Fatalf("act %s failed: %v", req.Action, err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			raw, _ := io.ReadAll(resp.Body)
+			t.Fatalf("act %s status=%d body=%s", req.Action, resp.StatusCode, string(raw))
+		}
+		var out BrowserActResponse
+		_ = json.NewDecoder(resp.Body).Decode(&out)
+		return out
+	}
+
+	x, y := 200.0, 300.0
+	res := doAct(BrowserActRequest{Action: "click_at", X: &x, Y: &y})
+	if res.LastDialog == nil || res.LastDialog.Message != "Saved!" {
+		t.Fatalf("expected auto-handled dialog recorded, got %+v", res.LastDialog)
+	}
+	doAct(BrowserActRequest{Action: "press", Key: "Control+a"})
+	doAct(BrowserActRequest{Action: "upload_file", Ref: "e1", FilePath: "upload.txt"})
+
+	mu.Lock()
+	defer mu.Unlock()
+	if !handledDialog {
+		t.Fatalf("expected Page.handleJavaScriptDialog to be auto-sent")
+	}
+	if len(keyCombos) == 0 || keyCombos[0] != 2 {
+		t.Fatalf("expected Ctrl modifier=2, got %v", keyCombos)
+	}
+	if len(uploadedFiles) != 1 || !strings.HasSuffix(uploadedFiles[0], "upload.txt") {
+		t.Fatalf("expected uploaded workspace file, got %v", uploadedFiles)
+	}
 }

@@ -10,8 +10,9 @@ fi
 CDP_PORT="${YUKI_CDP_PORT:-9222}"
 SCREEN_W="${YUKI_SCREEN_WIDTH:-1440}"
 SCREEN_H="${YUKI_SCREEN_HEIGHT:-900}"
+PROFILE_DIR="${YUKI_CHROME_PROFILE_DIR:-${HOME}/.chrome-profile}"
 
-mkdir -p "${HOME}/.vnc" "${HOME}/.chrome-profile" /workspace
+mkdir -p "${HOME}/.vnc" "${PROFILE_DIR}" /workspace /workspace/downloads
 printf '%s\n' "${VNC_PASS}" | vncpasswd -f > "${HOME}/.vnc/passwd"
 chmod 600 "${HOME}/.vnc/passwd"
 
@@ -25,33 +26,23 @@ Xvnc "${DISPLAY}" \
   -PasswordFile "${HOME}/.vnc/passwd" \
   -AcceptSetDesktopSize=1 &
 
-sleep 1
-
-# Keep ONLY Chromium filling 100% of the framebuffer with CDP bound to localhost.
-(
-  while true; do
-    chromium \
-      --no-sandbox \
-      --disable-dev-shm-usage \
-      --disable-gpu \
-      --no-first-run \
-      --no-default-browser-check \
-      --disable-background-networking \
-      --disable-sync \
-      --window-position=0,0 \
-      --window-size="${SCREEN_W},${SCREEN_H}" \
-      --start-maximized \
-      --remote-debugging-address=127.0.0.1 \
-      --remote-debugging-port="${CDP_PORT}" \
-      --user-data-dir="${HOME}/.chrome-profile" \
-      about:blank >/tmp/chromium.log 2>&1 || true
-    sleep 1
-  done
-) &
+# Wait for X11 socket readiness instead of fixed sleep.
+DISP_NUM="${DISPLAY#:}"
+DISP_NUM="${DISP_NUM%%.*}"
+for _ in $(seq 1 50); do
+  if [[ -S "/tmp/.X11-unix/X${DISP_NUM}" ]]; then
+    break
+  fi
+  sleep 0.1
+done
 
 exec /usr/local/bin/yuki-daemon \
   --listen ":6080" \
   --vnc "127.0.0.1:5900" \
   --cdp "http://127.0.0.1:${CDP_PORT}" \
   --display "${DISPLAY}" \
-  --workspace "/workspace"
+  --workspace "/workspace" \
+  --manage-chromium \
+  --chrome-profile "${PROFILE_DIR}" \
+  --screen-width "${SCREEN_W}" \
+  --screen-height "${SCREEN_H}"

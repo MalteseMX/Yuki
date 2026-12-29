@@ -6,6 +6,8 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -46,27 +48,51 @@ var relayBufPool = sync.Pool{
 	},
 }
 
+type RelayOptions struct {
+	AppEnv                  string
+	AllowedOrigins          []string
+	MaxSessionsPerAssistant int
+}
+
 type RelayHandler struct {
-	mode     RelayMode
-	lookup   TicketLookup
-	registry *SessionRegistry
-	upgrader websocket.Upgrader
-	dialer   websocket.Dialer
-	logger   *slog.Logger
+	mode                    RelayMode
+	lookup                  TicketLookup
+	registry                *SessionRegistry
+	upgrader                websocket.Upgrader
+	dialer                  websocket.Dialer
+	maxSessionsPerAssistant int
+	logger                  *slog.Logger
 }
 
 func NewRelayHandler(mode RelayMode, lookup TicketLookup, registry *SessionRegistry, logger *slog.Logger) *RelayHandler {
+	return NewRelayHandlerWithOptions(mode, lookup, registry, RelayOptions{AppEnv: "development"}, logger)
+}
+
+func NewRelayHandlerWithOptions(
+	mode RelayMode,
+	lookup TicketLookup,
+	registry *SessionRegistry,
+	opts RelayOptions,
+	logger *slog.Logger,
+) *RelayHandler {
 	if logger == nil {
 		logger = slog.Default()
 	}
+	maxSess := opts.MaxSessionsPerAssistant
+	if maxSess <= 0 {
+		maxSess = 6
+	}
 	return &RelayHandler{
-		mode:     mode,
-		lookup:   lookup,
-		registry: registry,
+		mode:                    mode,
+		lookup:                  lookup,
+		registry:                registry,
+		maxSessionsPerAssistant: maxSess,
 		upgrader: websocket.Upgrader{
 			ReadBufferSize:  relayBufferSize,
 			WriteBufferSize: relayBufferSize,
-			CheckOrigin:     func(*http.Request) bool { return true },
+			CheckOrigin: func(r *http.Request) bool {
+				return isAllowedWSOrigin(r, opts.AppEnv, opts.AllowedOrigins)
+			},
 		},
 		dialer: websocket.Dialer{
 			HandshakeTimeout: upstreamDialTimeout,
@@ -75,6 +101,42 @@ func NewRelayHandler(mode RelayMode, lookup TicketLookup, registry *SessionRegis
 		},
 		logger: logger,
 	}
+}
+
+func isAllowedWSOrigin(r *http.Request, appEnv string, allowedOrigins []string) bool {
+	origin := strings.TrimSpace(r.Header.Get("Origin"))
+	// Native mobile/desktop WebSocket clients omit Origin.
+	if origin == "" {
+		return true
+	}
+	normalized := strings.TrimRight(strings.ToLower(origin), "/")
+	// Always allow Tauri desktop WebView origins.
+	if normalized == "tauri://localhost" || normalized == "http://tauri.localhost" || normalized == "https://tauri.localhost" {
+		return true
+	}
+	for _, allowed := range allowedOrigins {
+		cand := strings.TrimRight(strings.ToLower(strings.TrimSpace(allowed)), "/")
+		if cand == "" {
+			continue
+		}
+		if cand == "*" || cand == normalized {
+			return true
+		}
+	}
+	env := strings.ToLower(strings.TrimSpace(appEnv))
+	isDev := env == "" || env == "development" || env == "dev" || env == "local" || env == "test"
+	if isDev && len(allowedOrigins) == 0 {
+		if parsed, err := url.Parse(normalized); err == nil {
+			host := strings.ToLower(parsed.Hostname())
+			if host == "localhost" || host == "127.0.0.1" || host == "::1" {
+				return true
+			}
+			if r.Host != "" && strings.EqualFold(parsed.Host, r.Host) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (h *RelayHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -89,6 +151,14 @@ func (h *RelayHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ticket, ok := h.lookup.Resolve(r.Context(), ticketToken)
 	if !ok {
 		downstream.writeClose(InvalidTicketCloseCode, "invalid_or_expired_ticket")
+		return
+	}
+
+	if h.registry.AssistantSessionCount(ticket.AssistantID) >= h.maxSessionsPerAssistant {
+		h.logger.Warn("assistant browser relay session limit reached",
+			"assistantId", ticket.AssistantID,
+			"limit", h.maxSessionsPerAssistant)
+		downstream.writeClose(TooManySessionsCloseCode, "too_many_sessions")
 		return
 	}
 

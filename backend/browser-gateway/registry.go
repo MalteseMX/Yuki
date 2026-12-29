@@ -11,10 +11,11 @@ import (
 )
 
 const (
-	EvictCloseCode         = 4001
-	InvalidTicketCloseCode = 4401
-	UpstreamErrorCloseCode = 4502
-	closeWriteTimeout      = 2 * time.Second
+	EvictCloseCode           = 4001
+	InvalidTicketCloseCode   = 4401
+	TooManySessionsCloseCode = 4429
+	UpstreamErrorCloseCode   = 4502
+	closeWriteTimeout        = 2 * time.Second
 )
 
 // lockedConn serializes concurrent writes (data frames vs control/close frames)
@@ -191,6 +192,13 @@ func (r *SessionRegistry) CloseAll(reason string) int {
 func (r *SessionRegistry) ActiveSessionCount() int {
 	r.mu.RLock()
 	n := len(r.byID)
+	r.mu.RUnlock()
+	return n
+}
+
+func (r *SessionRegistry) AssistantSessionCount(assistantID string) int {
+	r.mu.RLock()
+	n := len(r.byAssistant[assistantID])
 	r.mu.RUnlock()
 	return n
 }

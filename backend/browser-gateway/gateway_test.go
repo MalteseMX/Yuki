@@ -280,6 +280,64 @@ func TestEvictAssistantDoesNotBlockOnSlowWriter(t *testing.T) {
 	}
 }
 
+func TestOriginCheckAndSessionLimit(t *testing.T) {
+	reqWithOrigin := func(origin string) *http.Request {
+		r := httptest.NewRequest(http.MethodGet, "http://gateway.example.com/ws/rfb", nil)
+		if origin != "" {
+			r.Header.Set("Origin", origin)
+		}
+		return r
+	}
+	if !isAllowedWSOrigin(reqWithOrigin(""), "production", []string{"https://yuki.maltese.app"}) {
+		t.Fatalf("native client without Origin should be allowed")
+	}
+	if !isAllowedWSOrigin(reqWithOrigin("tauri://localhost"), "production", []string{"https://yuki.maltese.app"}) {
+		t.Fatalf("tauri desktop origin should be allowed")
+	}
+	if !isAllowedWSOrigin(reqWithOrigin("https://yuki.maltese.app"), "production", []string{"https://yuki.maltese.app"}) {
+		t.Fatalf("configured origin should be allowed")
+	}
+	if isAllowedWSOrigin(reqWithOrigin("https://evil.example"), "production", []string{"https://yuki.maltese.app"}) {
+		t.Fatalf("unlisted origin must be rejected in production")
+	}
+	if !isAllowedWSOrigin(reqWithOrigin("http://localhost:5173"), "development", nil) {
+		t.Fatalf("localhost origin should be allowed in development")
+	}
+
+	// Enforce per-assistant session cap
+	lookup := &memoryTicketLookup{tickets: map[string]ResolvedTicket{
+		"tok-cap": {
+			Token:           "tok-cap",
+			UserID:          "u-cap",
+			AssistantID:     "a-cap",
+			SandboxID:       "s-cap",
+			UpstreamBaseURL: "http://127.0.0.1:1",
+			TrafficToken:    "tok",
+			ExpiresAt:       time.Now().Add(time.Minute),
+		},
+	}}
+	registry := NewSessionRegistry(nil)
+	registry.Register(&ActiveSession{ID: "existing-1", AssistantID: "a-cap", downstream: &lockedConn{}, upstream: &lockedConn{}})
+
+	gw := httptest.NewServer(NewGatewayMuxWithOptions(lookup, registry, RelayOptions{
+		AppEnv:                  "development",
+		MaxSessionsPerAssistant: 1,
+	}, nil))
+	defer gw.Close()
+
+	wsBase := "ws" + strings.TrimPrefix(gw.URL, "http")
+	conn, _, err := websocket.DefaultDialer.Dial(wsBase+"/ws/rfb?ticket=tok-cap", nil)
+	if err != nil {
+		t.Fatalf("dial failed: %v", err)
+	}
+	_, _, err = conn.ReadMessage()
+	_ = conn.Close()
+	var closeErr *websocket.CloseError
+	if !isCloseCode(err, TooManySessionsCloseCode, &closeErr) {
+		t.Fatalf("expected close code %d for session cap, got %v", TooManySessionsCloseCode, err)
+	}
+}
+
 func isCloseCode(err error, code int, target **websocket.CloseError) bool {
 	if err == nil {
 		return false

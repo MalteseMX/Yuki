@@ -19,34 +19,60 @@ import (
 )
 
 type Config struct {
-	Port              string
-	AppEnv            string
-	RedisHost         string
-	RedisPort         string
-	RedisPassword     string
-	RedisDB           int
-	RedisTLS          bool
-	RedisEvictEnabled bool
+	Port                    string
+	AppEnv                  string
+	RedisHost               string
+	RedisPort               string
+	RedisPassword           string
+	RedisDB                 int
+	RedisTLS                bool
+	RedisEvictEnabled       bool
+	AllowedOrigins          []string
+	MaxSessionsPerAssistant int
 }
 
 func LoadConfigFromEnv() Config {
 	db, _ := strconv.Atoi(envOrDefault("REDIS_DB", "0"))
+	maxSess, _ := strconv.Atoi(envOrDefault("YUKI_BROWSER_GATEWAY_MAX_SESSIONS_PER_ASSISTANT", "6"))
+	if maxSess <= 0 {
+		maxSess = 6
+	}
 	return Config{
-		Port:              envOrDefault("YUKI_BROWSER_GATEWAY_PORT", "8085"),
-		AppEnv:            envOrDefault("YUKI_APP_ENV", "development"),
-		RedisHost:         envOrDefault("REDIS_HOST", "localhost"),
-		RedisPort:         envOrDefault("REDIS_PORT", "6379"),
-		RedisPassword:     os.Getenv("REDIS_PASSWORD"),
-		RedisDB:           db,
-		RedisTLS:          parseBoolEnv("REDIS_TLS", false),
-		RedisEvictEnabled: parseBoolEnv("YUKI_BROWSER_GATEWAY_REDIS_EVICT_ENABLED", true),
+		Port:                    envOrDefault("YUKI_BROWSER_GATEWAY_PORT", "8085"),
+		AppEnv:                  envOrDefault("YUKI_APP_ENV", "development"),
+		RedisHost:               envOrDefault("REDIS_HOST", "localhost"),
+		RedisPort:               envOrDefault("REDIS_PORT", "6379"),
+		RedisPassword:           os.Getenv("REDIS_PASSWORD"),
+		RedisDB:                 db,
+		RedisTLS:                parseBoolEnv("REDIS_TLS", false),
+		RedisEvictEnabled:       parseBoolEnv("YUKI_BROWSER_GATEWAY_REDIS_EVICT_ENABLED", true),
+		AllowedOrigins:          parseOriginsEnv(os.Getenv("YUKI_CORS_ALLOWED_ORIGINS")),
+		MaxSessionsPerAssistant: maxSess,
 	}
 }
 
+func parseOriginsEnv(raw string) []string {
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	parts := strings.Split(raw, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if t := strings.TrimSpace(p); t != "" {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
 func NewGatewayMux(lookup TicketLookup, registry *SessionRegistry, logger *slog.Logger) *http.ServeMux {
+	return NewGatewayMuxWithOptions(lookup, registry, RelayOptions{AppEnv: "development"}, logger)
+}
+
+func NewGatewayMuxWithOptions(lookup TicketLookup, registry *SessionRegistry, opts RelayOptions, logger *slog.Logger) *http.ServeMux {
 	mux := http.NewServeMux()
-	rfbHandler := NewRelayHandler(ModeRFB, lookup, registry, logger)
-	controlHandler := NewRelayHandler(ModeControl, lookup, registry, logger)
+	rfbHandler := NewRelayHandlerWithOptions(ModeRFB, lookup, registry, opts, logger)
+	controlHandler := NewRelayHandlerWithOptions(ModeControl, lookup, registry, opts, logger)
 
 	mux.Handle("/ws/rfb", rfbHandler)
 	mux.Handle("/ws/control", controlHandler)
@@ -127,8 +153,12 @@ func main() {
 	}
 
 	srv := &http.Server{
-		Addr:              ":" + cfg.Port,
-		Handler:           NewGatewayMux(lookup, registry, logger),
+		Addr: ":" + cfg.Port,
+		Handler: NewGatewayMuxWithOptions(lookup, registry, RelayOptions{
+			AppEnv:                  cfg.AppEnv,
+			AllowedOrigins:          cfg.AllowedOrigins,
+			MaxSessionsPerAssistant: cfg.MaxSessionsPerAssistant,
+		}, logger),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
