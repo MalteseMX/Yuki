@@ -19,10 +19,10 @@ use crate::server::{DEFAULT_MAX_CONCURRENCY, JsRuntimeServer};
 fn parse_listen_addr() -> String {
     let args: Vec<String> = std::env::args().collect();
     for flag in ["--addr", "--listen"] {
-        if let Some(pos) = args.iter().position(|a| a == flag) {
-            if let Some(val) = args.get(pos + 1) {
-                return val.clone();
-            }
+        if let Some(pos) = args.iter().position(|a| a == flag)
+            && let Some(val) = args.get(pos + 1)
+        {
+            return val.clone();
         }
     }
     std::env::var("YUKI_JS_RUNTIME_ADDR").unwrap_or_else(|_| "127.0.0.1:50055".to_string())

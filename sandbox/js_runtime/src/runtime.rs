@@ -92,14 +92,12 @@ impl TerminationController {
     }
 
     pub fn cancel(&self, reason: Option<String>) {
-        if let Some(r) = reason {
-            if !r.is_empty() {
-                if let Ok(mut guard) = self.cancel_reason.lock() {
-                    if guard.is_none() {
-                        *guard = Some(r);
-                    }
-                }
-            }
+        if let Some(r) = reason
+            && !r.is_empty()
+            && let Ok(mut guard) = self.cancel_reason.lock()
+            && guard.is_none()
+        {
+            *guard = Some(r);
         }
         self.cancelled.store(true, Ordering::SeqCst);
         self.terminate_if_registered();
