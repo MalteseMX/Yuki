@@ -511,7 +511,7 @@ jobs:
           (yes 2>/dev/null || true) | "$SDKMANAGER" --licenses >/dev/null || true
 
       - name: Setup Gradle build & wrapper cache
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
           cache-cleanup: on-success
 
