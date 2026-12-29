@@ -1,5 +1,6 @@
 package app.maltese.yuki.agent.llm;
 
+import app.maltese.yuki.common.crypto.Hashing;
 import app.maltese.yuki.domain.llm.LlmClient;
 import app.maltese.yuki.domain.llm.LlmContentPart;
 import app.maltese.yuki.domain.llm.LlmInputItem;
@@ -397,13 +398,7 @@ public final class OpenAiResponsesClient implements LlmClient {
     }
 
     private static String sha256Short(String text) {
-        try {
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            byte[] digest = md.digest((text == null ? "" : text).getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest, 0, 8);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 unavailable", e);
-        }
+        return Hashing.sha256Hex(text).substring(0, 16);
     }
 
     private static String readSmallBody(InputStream in) {

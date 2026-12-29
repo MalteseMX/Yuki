@@ -1,5 +1,7 @@
 package app.maltese.yuki.audit.archive;
 
+import app.maltese.yuki.common.crypto.Hashing;
+
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -131,12 +133,6 @@ public final class PayloadSanitizer {
     }
 
     private static String shortSha256(String value) {
-        try {
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            byte[] digest = md.digest(value.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest).substring(0, 16);
-        } catch (NoSuchAlgorithmException ex) {
-            throw new IllegalStateException(ex);
-        }
+        return Hashing.sha256Hex(value).substring(0, 16);
     }
 }

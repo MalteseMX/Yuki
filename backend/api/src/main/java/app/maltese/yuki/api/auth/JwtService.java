@@ -2,6 +2,7 @@ package app.maltese.yuki.api.auth;
 
 import app.maltese.yuki.api.error.ApiException;
 import app.maltese.yuki.api.error.ErrorCode;
+import app.maltese.yuki.common.crypto.Hashing;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -129,12 +130,7 @@ public final class JwtService {
     }
 
     public String sha256Hex(String token) {
-        try {
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of().formatHex(md.digest(token.getBytes(StandardCharsets.UTF_8)));
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException("SHA-256 unavailable", e);
-        }
+        return Hashing.sha256Hex(token);
     }
 
     private byte[] hmacSha256(String data) {

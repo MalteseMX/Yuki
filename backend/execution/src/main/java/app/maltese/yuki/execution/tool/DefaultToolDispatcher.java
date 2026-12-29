@@ -1,5 +1,7 @@
 package app.maltese.yuki.execution.tool;
 
+import app.maltese.yuki.common.crypto.Hashing;
+
 import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.domain.agent.WsEventPublisher;
 import app.maltese.yuki.domain.agent.WsEventType;
@@ -524,11 +526,6 @@ public final class DefaultToolDispatcher implements ToolDispatcher {
     }
 
     public static String sha256Hex(String input) {
-        try {
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of().formatHex(md.digest((input == null ? "" : input).getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 unavailable", e);
-        }
+        return Hashing.sha256Hex(input);
     }
 }

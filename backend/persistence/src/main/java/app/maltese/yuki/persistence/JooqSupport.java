@@ -47,4 +47,17 @@ final class JooqSupport {
         }
         return new RawJson(json.data());
     }
+
+    static String escapeLike(String raw) {
+        if (raw == null || raw.isEmpty()) {
+            return "";
+        }
+        return raw.replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_");
+    }
+
+    static String containsPattern(String raw) {
+        return "%" + escapeLike(raw == null ? "" : raw.trim()) + "%";
+    }
 }

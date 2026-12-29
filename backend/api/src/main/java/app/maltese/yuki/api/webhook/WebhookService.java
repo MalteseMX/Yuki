@@ -4,6 +4,7 @@ import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.agent.context.ContextItemCodec;
 import app.maltese.yuki.api.error.ApiException;
 import app.maltese.yuki.api.error.ErrorCode;
+import app.maltese.yuki.common.crypto.Hashing;
 import app.maltese.yuki.common.event.EventType;
 import app.maltese.yuki.common.event.SchemaVersion;
 import app.maltese.yuki.common.kafka.KafkaPartitionKeys;
@@ -254,11 +255,6 @@ public class WebhookService {
     }
 
     public static String sha256Hex(String input) {
-        try {
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of().formatHex(md.digest(input.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 unavailable", e);
-        }
+        return Hashing.sha256Hex(input);
     }
 }

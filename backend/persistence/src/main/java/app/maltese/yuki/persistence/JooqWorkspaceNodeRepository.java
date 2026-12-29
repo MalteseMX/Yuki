@@ -207,13 +207,13 @@ public final class JooqWorkspaceNodeRepository implements WorkspaceNodeRepositor
         DomainPreconditions.requireNonNull(assistantId, "assistantId");
         DomainPreconditions.requireNonBlank(query, "query");
         int bounded = Math.max(1, Math.min(100, limit));
-        String pattern = "%" + query.trim() + "%";
+        String pattern = JooqSupport.containsPattern(query);
         return dsl.selectFrom(WORKSPACE_NODES)
                 .where(WORKSPACE_NODES.USER_ID.eq(userId)
                         .and(WORKSPACE_NODES.ASSISTANT_ID.eq(assistantId))
                         .and(WORKSPACE_NODES.DELETED_AT.isNull())
-                        .and(WORKSPACE_NODES.PATH.likeIgnoreCase(pattern)
-                                .or(WORKSPACE_NODES.TEXT_PREVIEW.likeIgnoreCase(pattern))))
+                        .and(WORKSPACE_NODES.PATH.likeIgnoreCase(pattern, '\\')
+                                .or(WORKSPACE_NODES.TEXT_PREVIEW.likeIgnoreCase(pattern, '\\'))))
                 .orderBy(WORKSPACE_NODES.NODE_TYPE.asc(), WORKSPACE_NODES.UPDATED_AT.desc())
                 .limit(bounded)
                 .fetch(JooqWorkspaceNodeRepository::map);

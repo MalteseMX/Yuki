@@ -2,12 +2,14 @@ package app.maltese.yuki.persistence;
 
 import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.domain.billing.CreditAccount;
+import app.maltese.yuki.domain.billing.CreditAccountFrozenException;
 import app.maltese.yuki.domain.billing.CreditAccountStatus;
 import app.maltese.yuki.domain.billing.CreditLedgerEntry;
 import app.maltese.yuki.domain.billing.CreditLedgerKind;
 import app.maltese.yuki.domain.billing.CreditRepository;
 import app.maltese.yuki.domain.billing.CreditReservation;
 import app.maltese.yuki.domain.billing.CreditSourceType;
+import app.maltese.yuki.domain.billing.InsufficientCreditsException;
 import app.maltese.yuki.domain.billing.ReservationStatus;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 import app.maltese.yuki.domain.shared.RawJson;
@@ -166,12 +168,11 @@ public final class JooqCreditRepository implements CreditRepository {
             }
 
             if (CreditAccountStatus.FROZEN.wireValue().equals(account.getStatus())) {
-                throw new IllegalStateException("credit account is frozen");
+                throw new CreditAccountFrozenException();
             }
             long available = account.getBalanceUsdMicros() - account.getReservedUsdMicros();
             if (available < amount.micros()) {
-                throw new IllegalStateException(
-                        "insufficient credits: available=" + available + " required=" + amount.micros());
+                throw new InsufficientCreditsException(available, amount.micros());
             }
 
             OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);

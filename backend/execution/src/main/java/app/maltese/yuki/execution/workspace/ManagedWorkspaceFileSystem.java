@@ -1,5 +1,7 @@
 package app.maltese.yuki.execution.workspace;
 
+import app.maltese.yuki.common.crypto.Hashing;
+
 import app.maltese.yuki.common.path.PathNormalizer;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 import app.maltese.yuki.domain.workspace.ObjectStoragePort;
@@ -286,11 +288,6 @@ public final class ManagedWorkspaceFileSystem implements WorkspaceFileSystem {
     }
 
     private static String sha256Hex(byte[] bytes) {
-        try {
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of().formatHex(md.digest(bytes));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 unavailable", e);
-        }
+        return Hashing.sha256Hex(bytes);
     }
 }

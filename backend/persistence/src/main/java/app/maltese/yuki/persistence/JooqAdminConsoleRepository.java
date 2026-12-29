@@ -120,10 +120,10 @@ public final class JooqAdminConsoleRepository implements AdminConsoleRepository 
             conds.add(USER_ACCOUNTS.STATUS.eq(status.trim()));
         }
         if (notBlank(query)) {
-            String pattern = "%" + query.trim() + "%";
-            conds.add(USER_ACCOUNTS.EMAIL.likeIgnoreCase(pattern)
-                    .or(USER_ACCOUNTS.USERNAME.likeIgnoreCase(pattern))
-                    .or(USER_ACCOUNTS.DISPLAY_NAME.likeIgnoreCase(pattern)));
+            String pattern = JooqSupport.containsPattern(query);
+            conds.add(USER_ACCOUNTS.EMAIL.likeIgnoreCase(pattern, '\\')
+                    .or(USER_ACCOUNTS.USERNAME.likeIgnoreCase(pattern, '\\'))
+                    .or(USER_ACCOUNTS.DISPLAY_NAME.likeIgnoreCase(pattern, '\\')));
         }
 
         return dsl.select(
@@ -207,10 +207,10 @@ public final class JooqAdminConsoleRepository implements AdminConsoleRepository 
             conds.add(CREDIT_ACCOUNTS.STATUS.eq(status.trim()));
         }
         if (notBlank(query)) {
-            String pattern = "%" + query.trim() + "%";
-            conds.add(USER_ACCOUNTS.EMAIL.likeIgnoreCase(pattern)
-                    .or(USER_ACCOUNTS.USERNAME.likeIgnoreCase(pattern))
-                    .or(USER_ACCOUNTS.DISPLAY_NAME.likeIgnoreCase(pattern)));
+            String pattern = JooqSupport.containsPattern(query);
+            conds.add(USER_ACCOUNTS.EMAIL.likeIgnoreCase(pattern, '\\')
+                    .or(USER_ACCOUNTS.USERNAME.likeIgnoreCase(pattern, '\\'))
+                    .or(USER_ACCOUNTS.DISPLAY_NAME.likeIgnoreCase(pattern, '\\')));
         }
         return dsl.select(
                         CREDIT_ACCOUNTS.USER_ID,
@@ -322,7 +322,7 @@ public final class JooqAdminConsoleRepository implements AdminConsoleRepository 
             conds.add(TOOL_CALLS.REVIEW_DECISION.eq(reviewDecision.trim()));
         }
         if (notBlank(toolName)) {
-            conds.add(TOOL_CALLS.TOOL_NAME.likeIgnoreCase("%" + toolName.trim() + "%"));
+            conds.add(TOOL_CALLS.TOOL_NAME.likeIgnoreCase(JooqSupport.containsPattern(toolName), '\\'));
         }
         return selectToolCallSummaries()
                 .where(conds)
@@ -351,11 +351,11 @@ public final class JooqAdminConsoleRepository implements AdminConsoleRepository 
         List<Condition> conds = new ArrayList<>();
         conds.add(ASSISTANT_WEBHOOKS.DELETED_AT.isNull());
         if (notBlank(query)) {
-            String pattern = "%" + query.trim() + "%";
-            conds.add(ASSISTANT_WEBHOOKS.NAME.likeIgnoreCase(pattern)
-                    .or(ASSISTANTS.NAME.likeIgnoreCase(pattern))
-                    .or(USER_ACCOUNTS.EMAIL.likeIgnoreCase(pattern))
-                    .or(USER_ACCOUNTS.DISPLAY_NAME.likeIgnoreCase(pattern)));
+            String pattern = JooqSupport.containsPattern(query);
+            conds.add(ASSISTANT_WEBHOOKS.NAME.likeIgnoreCase(pattern, '\\')
+                    .or(ASSISTANTS.NAME.likeIgnoreCase(pattern, '\\'))
+                    .or(USER_ACCOUNTS.EMAIL.likeIgnoreCase(pattern, '\\'))
+                    .or(USER_ACCOUNTS.DISPLAY_NAME.likeIgnoreCase(pattern, '\\')));
         }
         return selectWebhookSummaries()
                 .where(conds)

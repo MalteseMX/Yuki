@@ -23,6 +23,7 @@ import app.maltese.yuki.domain.assistant.Assistant;
 import app.maltese.yuki.domain.assistant.AssistantMessage;
 import app.maltese.yuki.domain.assistant.AssistantRepository;
 import app.maltese.yuki.domain.assistant.AssistantStatus;
+import app.maltese.yuki.domain.billing.InsufficientCreditsException;
 import app.maltese.yuki.domain.assistant.MessageRole;
 import app.maltese.yuki.domain.assistant.MessageSenderType;
 import app.maltese.yuki.domain.assistant.NewAssistantMessage;
@@ -546,156 +547,20 @@ public final class AgentLoopEngine {
             java.util.Set<String> allowedTools,
             int maxSteps,
             Runnable heartbeat) {
-        Runnable safeHeartbeat = heartbeat == null ? () -> {
-        } : heartbeat;
-        Assistant assistant = assistantRepository.findById(userId, assistantId)
-                .orElseThrow(() -> new IllegalStateException("assistant not found: " + assistantId));
-        int boundedSteps = Math.max(1, Math.min(15, maxSteps <= 0 ? 6 : maxSteps));
-
-        List<ToolSpec> availableTools = toolDispatcher.listAvailableTools(userId, "subagent").stream()
-                .filter(t -> !isForbiddenForSubAgent(t.name()))
-                .filter(t -> allowedTools == null || allowedTools.isEmpty() || allowedTools.contains(t.name()))
-                .toList();
-        java.util.Set<String> effectiveAllowlist = availableTools.stream()
-                .map(ToolSpec::name)
-                .collect(java.util.stream.Collectors.toUnmodifiableSet());
-
-        String instructions = (subSystemPrompt == null || subSystemPrompt.isBlank())
-                ? "You are a focused temporary sub-agent working for the main assistant. "
-                  + "Complete the assigned subtask using only your allowed tools and return a concise factual summary. "
-                  + "Never attempt to message the user directly or modify core memory."
-                : subSystemPrompt;
-
-        List<LlmInputItem> history = new ArrayList<>();
-        history.add(LlmInputItem.userText("Sub-agent task goal:\n" + goal));
-
-        int totalToolCalls = 0;
-        String lastText = "";
-        for (int step = 1; step <= boundedSteps; step++) {
-            safeHeartbeat.run();
-            if (cancellationPort.isCancelled(subRunId) || cancellationPort.isCancelled(rootRunId)) {
-                return new SubAgentExecutionOutcome(false, "", "Cancelled by parent run", step - 1, null, null);
-            }
-
-            SystemSettings settings = systemSettingsRepository == null ? null : systemSettingsRepository.load();
-            LlmRequest llmReq = new LlmRequest(
-                    resolveChatModel(assistant, settings),
-                    instructions,
-                    List.copyOf(history),
-                    availableTools,
-                    4096,
-                    resolveReasoningEffort(assistant.modelConfig(), settings),
-                    "yuki:sub:" + subRunId,
-                    false,
-                    userId,
-                    assistantId,
-                    subRunId,
-                    step,
-                    "subagent",
-                    true,
-                    subRunId + ":step:" + step,
-                    rootRunId,
-                    rootRunId,
-                    "subagent");
-            LlmStreamListener subAgentHeartbeatListener = new LlmStreamListener() {
-                private long lastHeartbeatNanos = System.nanoTime();
-
-                private void pulse() {
-                    long nowNanos = System.nanoTime();
-                    if (nowNanos - lastHeartbeatNanos >= 5_000_000_000L) {
-                        lastHeartbeatNanos = nowNanos;
-                        safeHeartbeat.run();
-                    }
-                }
-
-                @Override
-                public void onTextDelta(String delta) {
-                    pulse();
-                }
-
-                @Override
-                public void onReasoningDelta(String delta) {
-                    pulse();
-                }
-
-                @Override
-                public void onItemDone(LlmInputItem item) {
-                    pulse();
-                }
-
-                @Override
-                public void onHeartbeat() {
-                    lastHeartbeatNanos = System.nanoTime();
-                    safeHeartbeat.run();
-                }
-            };
-            LlmResponse resp = llmClient.streamResponse(llmReq, subAgentHeartbeatListener);
-            agentRunRepository.recordStepProgress(subRunId, step, resp.usage());
-
-            List<LlmInputItem> calls = new ArrayList<>();
-            StringBuilder stepText = new StringBuilder();
-            for (LlmInputItem out : resp.outputItems()) {
-                history.add(out);
-                if ("message".equals(out.type())) {
-                    for (LlmContentPart cp : out.content()) {
-                        if (cp.text() != null && !cp.text().isEmpty()) {
-                            if (!stepText.isEmpty()) {
-                                stepText.append('\n');
-                            }
-                            stepText.append(cp.text());
-                        }
-                    }
-                } else if ("function_call".equals(out.type())) {
-                    calls.add(out);
-                }
-            }
-            if (!stepText.isEmpty()) {
-                lastText = stepText.toString().trim();
-            }
-            if (calls.isEmpty()) {
-                return new SubAgentExecutionOutcome(true, lastText, "", step, null, null);
-            }
-
-            for (LlmInputItem call : calls) {
-                safeHeartbeat.run();
-                if (cancellationPort.isCancelled(subRunId) || cancellationPort.isCancelled(rootRunId)) {
-                    return new SubAgentExecutionOutcome(false, "", "Cancelled by parent run", step, null, null);
-                }
-                if (isForbiddenForSubAgent(call.name())
-                        || (!effectiveAllowlist.isEmpty() && !effectiveAllowlist.contains(call.name()))) {
-                    String reason = "Sub-agent attempted tool outside granted scope: " + call.name();
-                    publishSubAgentPermissionRequested(userId, assistantId, rootRunId, subRunId, call.name(), reason);
-                    return new SubAgentExecutionOutcome(false, lastText, reason, step, call.name(), reason);
-                }
-                ToolExecContext ctx = new ToolExecContext(
-                        userId, assistantId, rootRunId, subRunId, 1, parentEpoch, step,
-                        UuidV7.next(), "subagent", goal, effectiveAllowlist, null);
-                ToolResult tr = toolDispatcher.execute(ctx, call.name(), call.arguments(), totalToolCalls++);
-                history.add(LlmInputItem.functionCallOutput(call.callId(), tr.output()));
-            }
-        }
-        return new SubAgentExecutionOutcome(
-                true,
-                lastText.isBlank() ? "Sub-agent reached step budget (" + boundedSteps + ") without final text." : lastText,
-                "",
-                boundedSteps,
-                null,
-                null);
-    }
-
-    private static boolean isForbiddenForSubAgent(String toolName) {
-        return SubAgentToolPolicy.isForbidden(toolName);
-    }
-
-    private void publishSubAgentPermissionRequested(
-            UUID userId, UUID assistantId, UUID rootRunId, UUID subRunId, String toolName, String reason) {
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("rootRunId", rootRunId.toString());
-        data.put("runId", subRunId.toString());
-        data.put("toolName", toolName);
-        data.put("reason", reason);
-        wsPublisher.publishToUser(userId, assistantId, WsEventType.SUBAGENT_PERMISSION_REQUESTED,
-                mapper.writeValueAsString(data));
+        SubAgentExecutor executor = new SubAgentExecutor(
+                assistantRepository,
+                agentRunRepository,
+                llmClient,
+                toolDispatcher,
+                systemSettingsRepository,
+                wsPublisher,
+                cancellationPort,
+                mapper,
+                this::resolveChatModel,
+                this::resolveReasoningEffort);
+        return executor.execute(
+                userId, assistantId, rootRunId, subRunId, parentEpoch,
+                goal, subSystemPrompt, allowedTools, maxSteps, heartbeat);
     }
 
     private List<ExecutedToolCall> executeToolsConcurrently(
@@ -840,30 +705,15 @@ public final class AgentLoopEngine {
                     eff = node.get("reasoning_effort");
                 }
                 if (eff != null && !eff.isNull() && !eff.asString().isBlank()) {
-                    return parseEffort(eff.asString(), ReasoningEffort.MEDIUM);
+                    return ReasoningEffort.parseOrDefault(eff.asString(), ReasoningEffort.MEDIUM);
                 }
             } catch (RuntimeException ignored) {
             }
         }
         if (settings != null && settings.defaultReasoningEffort() != null && !settings.defaultReasoningEffort().isBlank()) {
-            return parseEffort(settings.defaultReasoningEffort(), ReasoningEffort.MEDIUM);
+            return ReasoningEffort.parseOrDefault(settings.defaultReasoningEffort(), ReasoningEffort.MEDIUM);
         }
         return ReasoningEffort.MEDIUM;
-    }
-
-    private static ReasoningEffort parseEffort(String raw, ReasoningEffort fallback) {
-        if (raw == null || raw.isBlank()) {
-            return fallback;
-        }
-        String normalized = raw.trim().toLowerCase(Locale.ROOT);
-        if ("off".equals(normalized) || "none".equals(normalized)) {
-            return ReasoningEffort.NONE;
-        }
-        try {
-            return ReasoningEffort.fromWire(normalized);
-        } catch (IllegalArgumentException ex) {
-            return fallback;
-        }
     }
 
     private static long findLatestInjectedCoreRev(AssembledContext assembled) {
@@ -884,6 +734,9 @@ public final class AgentLoopEngine {
     }
 
     private static boolean isInsufficientCredits(IllegalStateException ex) {
+        if (ex instanceof InsufficientCreditsException) {
+            return true;
+        }
         String msg = ex.getMessage();
         return msg != null && msg.toLowerCase(Locale.ROOT).contains("insufficient");
     }

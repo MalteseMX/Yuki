@@ -1,5 +1,7 @@
 package app.maltese.yuki.memory;
 
+import app.maltese.yuki.common.crypto.Hashing;
+
 import app.maltese.yuki.domain.memory.EmbeddingPort;
 import com.openai.client.OpenAIClient;
 import com.openai.client.okhttp.OpenAIOkHttpClient;
@@ -147,11 +149,6 @@ public final class OpenAiEmbeddingClient implements EmbeddingPort, AutoCloseable
     }
 
     public static String sha256Hex(String input) {
-        try {
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of().formatHex(md.digest(input.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 unavailable", e);
-        }
+        return Hashing.sha256Hex(input);
     }
 }

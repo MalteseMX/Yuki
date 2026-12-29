@@ -68,9 +68,9 @@ public final class JooqAdminAccountRepository implements AdminAccountRepository 
     public List<AdminAccount> listAll(String query, int limit, int offset) {
         List<Condition> conds = new ArrayList<>();
         if (query != null && !query.isBlank()) {
-            String pattern = "%" + query.trim() + "%";
-            conds.add(ADMIN_ACCOUNTS.EMAIL.likeIgnoreCase(pattern)
-                    .or(ADMIN_ACCOUNTS.DISPLAY_NAME.likeIgnoreCase(pattern)));
+            String pattern = JooqSupport.containsPattern(query);
+            conds.add(ADMIN_ACCOUNTS.EMAIL.likeIgnoreCase(pattern, '\\')
+                    .or(ADMIN_ACCOUNTS.DISPLAY_NAME.likeIgnoreCase(pattern, '\\')));
         }
         int bounded = Math.max(1, Math.min(limit <= 0 ? 50 : limit, 200));
         return dsl.selectFrom(ADMIN_ACCOUNTS)

@@ -291,7 +291,7 @@ public final class ContextCompactor {
     private String requestSummary(Assistant assistant, UUID runId, int stepNo, String transcript) {
         SystemSettings settings = systemSettingsRepository == null ? null : systemSettingsRepository.load();
         String compactModel = resolveCompactModel(assistant, settings);
-        ReasoningEffort compactEffort = parseEffort(
+        ReasoningEffort compactEffort = ReasoningEffort.parseOrDefault(
                 settings == null ? null : settings.compactReasoningEffort(),
                 ReasoningEffort.LOW);
         LlmRequest request = new LlmRequest(
@@ -341,21 +341,6 @@ public final class ContextCompactor {
             }
         }
         return assistant.modelName();
-    }
-
-    private static ReasoningEffort parseEffort(String raw, ReasoningEffort fallback) {
-        if (raw == null || raw.isBlank()) {
-            return fallback;
-        }
-        String normalized = raw.trim().toLowerCase(java.util.Locale.ROOT);
-        if ("off".equals(normalized) || "none".equals(normalized)) {
-            return ReasoningEffort.NONE;
-        }
-        try {
-            return ReasoningEffort.fromWire(normalized);
-        } catch (IllegalArgumentException ex) {
-            return fallback;
-        }
     }
 
     private static String extractPlainText(LlmInputItem item) {

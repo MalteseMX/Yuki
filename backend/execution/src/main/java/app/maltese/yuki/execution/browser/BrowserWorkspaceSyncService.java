@@ -1,5 +1,7 @@
 package app.maltese.yuki.execution.browser;
 
+import app.maltese.yuki.common.crypto.Hashing;
+
 import app.maltese.yuki.common.path.PathNormalizer;
 import app.maltese.yuki.domain.browser.BrowserProvider;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
@@ -202,11 +204,6 @@ public final class BrowserWorkspaceSyncService {
     }
 
     private static String sha256Hex(byte[] bytes) {
-        try {
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of().formatHex(md.digest(bytes));
-        } catch (NoSuchAlgorithmException ex) {
-            throw new IllegalStateException("SHA-256 unavailable", ex);
-        }
+        return Hashing.sha256Hex(bytes);
     }
 }

@@ -65,18 +65,7 @@ public class WorkerLlmConfig {
                     String model = settingsRepo.load().reviewerModel();
                     return (model == null || model.isBlank()) ? fallbackReviewerModel : model;
                 },
-                () -> parseEffort(settingsRepo.load().reviewerReasoningEffort()),
+                () -> ReasoningEffort.parseOrDefault(settingsRepo.load().reviewerReasoningEffort(), ReasoningEffort.NONE),
                 mapper);
-    }
-
-    private static ReasoningEffort parseEffort(String raw) {
-        if (raw == null || raw.isBlank() || "off".equalsIgnoreCase(raw) || "none".equalsIgnoreCase(raw)) {
-            return ReasoningEffort.NONE;
-        }
-        try {
-            return ReasoningEffort.fromWire(raw.trim().toLowerCase(Locale.ROOT));
-        } catch (IllegalArgumentException ex) {
-            return ReasoningEffort.NONE;
-        }
     }
 }
