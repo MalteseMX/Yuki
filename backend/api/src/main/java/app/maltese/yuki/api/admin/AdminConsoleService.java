@@ -1,9 +1,9 @@
 package app.maltese.yuki.api.admin;
 
 import app.maltese.yuki.common.id.UuidV7;
-import app.maltese.yuki.api.cache.CacheInvalidationPublisher;
-import app.maltese.yuki.api.cache.CachedAssistantTemplateRepository;
-import app.maltese.yuki.api.cache.CachedModelCatalogRepository;
+import app.maltese.yuki.runtime.cache.CacheInvalidationPublisher;
+import app.maltese.yuki.runtime.cache.CachedAssistantTemplateRepository;
+import app.maltese.yuki.runtime.cache.CachedModelCatalogRepository;
 import app.maltese.yuki.api.error.ApiException;
 import app.maltese.yuki.api.error.ErrorCode;
 import app.maltese.yuki.common.crypto.CredentialCipher;

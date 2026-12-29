@@ -3,7 +3,8 @@ package app.maltese.yuki.api.ws;
 import app.maltese.yuki.api.auth.AuthService;
 import app.maltese.yuki.api.auth.JwtService;
 import app.maltese.yuki.api.auth.PasswordHasher;
-import app.maltese.yuki.api.ratelimit.RedisRpmTpmRateLimiter;
+import app.maltese.yuki.runtime.ratelimit.RedisRpmTpmRateLimiter;
+import app.maltese.yuki.runtime.stream.RedisWsEventPublisher;
 import app.maltese.yuki.common.redis.RedisKeys;
 import app.maltese.yuki.domain.agent.WsEventType;
 import app.maltese.yuki.domain.llm.RateLimitPort;
@@ -113,7 +114,7 @@ class RedisWsPubSubAndTicketIntegrationTest {
         // Brief pause for Redis SUBSCRIBE ack before publishing
         Thread.sleep(150);
 
-        ApiWsEventPublisher publisher = new ApiWsEventPublisher(redis, keys, mapper, clock);
+        RedisWsEventPublisher publisher = new RedisWsEventPublisher(redis, keys, mapper, clock);
         publisher.publishToUser(userId, assistantId, WsEventType.MESSAGE_CREATED,
                 "{\"assistantId\":\"" + assistantId + "\",\"contentText\":\"Hello over Redis Pub/Sub\"}");
 

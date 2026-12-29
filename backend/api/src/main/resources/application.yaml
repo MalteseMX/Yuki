@@ -74,6 +74,8 @@ yuki:
       key-prefix: ${YUKI_BROWSER_RESTIC_KEY_PREFIX:browser-backups}
   workspace:
     storage: ${YUKI_WORKSPACE_STORAGE:s3}
+  ptc:
+    enabled: ${YUKI_PTC_ENABLED:false}
   media:
     part-bytes: ${YUKI_MEDIA_PART_BYTES:5242880}
     upload-part-ttl-seconds: ${YUKI_MEDIA_UPLOAD_PART_TTL_SECONDS:900}

@@ -1,8 +1,8 @@
 package app.maltese.yuki.api.admin;
 
 import app.maltese.yuki.api.analytics.AdminOverviewService;
-import app.maltese.yuki.api.cache.CacheInvalidationPublisher;
-import app.maltese.yuki.api.cache.CachedAssistantTemplateRepository;
+import app.maltese.yuki.runtime.cache.CacheInvalidationPublisher;
+import app.maltese.yuki.runtime.cache.CachedAssistantTemplateRepository;
 import app.maltese.yuki.api.error.ApiException;
 import app.maltese.yuki.domain.admin.AdminConsoleRepository;
 import app.maltese.yuki.domain.admin.AdminOperationalStats;

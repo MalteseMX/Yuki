@@ -1,8 +1,8 @@
 package app.maltese.yuki.api.analytics;
 
-import app.maltese.yuki.api.cache.CacheInvalidationPublisher;
-import app.maltese.yuki.api.cache.CachedAssistantTemplateRepository;
-import app.maltese.yuki.api.cache.CachedModelCatalogRepository;
+import app.maltese.yuki.runtime.cache.CacheInvalidationPublisher;
+import app.maltese.yuki.runtime.cache.CachedAssistantTemplateRepository;
+import app.maltese.yuki.runtime.cache.CachedModelCatalogRepository;
 import app.maltese.yuki.api.error.ApiException;
 import app.maltese.yuki.api.risk.RiskPolicyService;
 import app.maltese.yuki.audit.PolicyCache;

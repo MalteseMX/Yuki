@@ -2,11 +2,14 @@ package app.maltese.yuki.api.assistant;
 
 import app.maltese.yuki.api.auth.AuthPrincipal;
 import app.maltese.yuki.api.auth.AuthService;
-import app.maltese.yuki.domain.tool.ToolRegistry;
+import app.maltese.yuki.execution.browser.BrowserConfig;
 import app.maltese.yuki.execution.mcp.HttpMcpClient;
+import app.maltese.yuki.execution.tool.BuiltinToolCatalog;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -32,17 +35,21 @@ public final class AssistantController {
 
     private final AuthService authService;
     private final AssistantService assistantService;
-    private final ToolRegistry toolRegistry;
+    private final boolean browserEnabled;
+    private final boolean ptcEnabled;
     private final HttpMcpClient mcpClient;
 
     public AssistantController(
             AuthService authService,
             AssistantService assistantService,
-            ToolRegistry toolRegistry,
-            org.springframework.beans.factory.ObjectProvider<HttpMcpClient> mcpClientProvider) {
+            ObjectProvider<BrowserConfig> browserConfigProvider,
+            @Value("${yuki.ptc.enabled:false}") boolean ptcEnabled,
+            ObjectProvider<HttpMcpClient> mcpClientProvider) {
         this.authService = authService;
         this.assistantService = assistantService;
-        this.toolRegistry = toolRegistry;
+        BrowserConfig browserConfig = browserConfigProvider == null ? null : browserConfigProvider.getIfAvailable();
+        this.browserEnabled = browserConfig != null && browserConfig.enabled();
+        this.ptcEnabled = ptcEnabled;
         this.mcpClient = mcpClientProvider == null ? null : mcpClientProvider.getIfAvailable();
     }
 
@@ -250,11 +257,9 @@ public final class AssistantController {
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
         AuthPrincipal principal = authService.authenticateBearer(authHeader);
         List<ToolSpecView> items = new ArrayList<>();
-        if (toolRegistry != null) {
-            toolRegistry.listSpecs().stream()
-                    .map(s -> new ToolSpecView(s.name(), s.description(), s.risk().wireValue(), "builtin"))
-                    .forEach(items::add);
-        }
+        BuiltinToolCatalog.listSpecs(browserEnabled, ptcEnabled).stream()
+                .map(s -> new ToolSpecView(s.name(), s.description(), s.risk().wireValue(), "builtin"))
+                .forEach(items::add);
         if (mcpClient != null) {
             mcpClient.listUserToolSpecs(principal.subjectId()).stream()
                     .map(s -> new ToolSpecView(s.name(), s.description(), s.risk().wireValue(), "mcp"))
