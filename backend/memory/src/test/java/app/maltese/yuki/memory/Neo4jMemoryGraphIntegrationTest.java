@@ -181,4 +181,100 @@ class Neo4jMemoryGraphIntegrationTest {
         assertThat(mergedSearch.entities()).anyMatch(e -> "上海".equals(e.name()) && e.identifiers().contains("021"));
         assertThat(mergedSearch.edges()).anyMatch(e -> "Gateway-A".equals(e.targetEntityName()));
     }
+
+    @Test
+    void filtersOrthogonalVectorNoiseAndMaintainsRecallUnderMultiTenantHnswSaturation() {
+        UUID uid = UUID.randomUUID();
+        UUID targetAid = UUID.randomUUID();
+        UUID runId = UUID.randomUUID();
+
+        // Seed target assistant with 1 semantically matching entity/edge ("上海集群", zero English text -> pure vector match)
+        // and 1 orthogonal unrelated entity/edge ("无关文档")
+        GraphUpsertResult targetUpsert = repo.upsertFacts(uid, targetAid, List.of(
+                new GraphFactUpsert(
+                        "李雷", "person", List.of(), List.of(), "运维负责人",
+                        "manages",
+                        "上海集群", "location", List.of(), List.of("node-09"), "主核心机房",
+                        "李雷负责维护上海集群",
+                        Instant.parse("2026-12-20T00:00:00Z"),
+                        List.of()),
+                new GraphFactUpsert(
+                        "无关文档", "artifact", List.of(), List.of(), "杂记",
+                        "mentions",
+                        "咖啡豆", "concept", List.of(), List.of(), "烘焙笔记",
+                        "无关文档记录了咖啡豆烘焙温度",
+                        Instant.parse("2026-12-22T00:00:00Z"),
+                        List.of())),
+                runId, 1, 10L);
+        GraphEdge targetShanghaiEdge = targetUpsert.edges().get(0);
+        GraphEdge unrelatedEdge = targetUpsert.edges().get(1);
+
+        // Saturate global HNSW index with 300 identical-vector distractor entities & edges from other assistants (> MAX_HNSW_EXPANDED_K=256)
+        try (var session = driver.session()) {
+            session.executeWrite(tx -> {
+                tx.run("""
+                        UNWIND range(1, 300) AS idx
+                        CREATE (s:Entity {
+                          id: randomUUID(),
+                          user_id: 'other-user',
+                          assistant_id: 'other-aid-' + toString(idx % 50),
+                          name: 'DistractorSrc-' + toString(idx),
+                          normalized_name: 'distractorsrc-' + toString(idx),
+                          entity_type: 'concept',
+                          aliases: [],
+                          identifiers: [],
+                          summary: 'Shanghai distractor',
+                          embedding: [1.0, 0.0, 0.0, 0.0],
+                          created_at: '2026-12-23T11:00:00.000Z',
+                          updated_at: '2026-12-23T11:00:00.000Z'
+                        })
+                        CREATE (o:Entity {
+                          id: randomUUID(),
+                          user_id: 'other-user',
+                          assistant_id: 'other-aid-' + toString(idx % 50),
+                          name: 'DistractorDst-' + toString(idx),
+                          normalized_name: 'distractordst-' + toString(idx),
+                          entity_type: 'location',
+                          aliases: [],
+                          identifiers: [],
+                          summary: 'Shanghai distractor target',
+                          embedding: [1.0, 0.0, 0.0, 0.0],
+                          created_at: '2026-12-23T11:00:00.000Z',
+                          updated_at: '2026-12-23T11:00:00.000Z'
+                        })
+                        CREATE (s)-[r:RELATES_TO {
+                          id: randomUUID(),
+                          user_id: 'other-user',
+                          assistant_id: 'other-aid-' + toString(idx % 50),
+                          predicate: 'located_in',
+                          fact: 'Distractor shanghai fact ' + toString(idx),
+                          embedding: [1.0, 0.0, 0.0, 0.0],
+                          valid_at: '2026-12-23T11:00:00.000Z',
+                          invalid_at: null,
+                          created_at: '2026-12-23T11:00:00.000Z',
+                          expired_at: null,
+                          invalidation_reason: '',
+                          source_run_id: '',
+                          source_epoch: 1,
+                          source_item_id: idx
+                        }]->(o)
+                        """).consume();
+                return null;
+            });
+        }
+
+        // Cross-lingual query ("cn-east" -> vector [1,0,0,0], no lexical match on "上海集群" name or "李雷负责维护上海集群" fact)
+        // Must still recall target assistant's entity & edge despite 300+ global HNSW distractors, AND exclude orthogonal unrelated edge!
+        GraphSearchResult result = repo.search(uid, targetAid,
+                new GraphSearchRequest("shanghai", List.of(), 1, false, null, null, 10));
+
+        assertThat(result.entities())
+                .extracting(GraphEntity::name)
+                .contains("上海集群")
+                .doesNotContain("无关文档", "咖啡豆");
+        assertThat(result.edges())
+                .extracting(GraphEdge::id)
+                .contains(targetShanghaiEdge.id())
+                .doesNotContain(unrelatedEdge.id());
+    }
 }

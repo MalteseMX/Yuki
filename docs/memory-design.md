@@ -53,10 +53,13 @@ flowchart TB
    - 核心属性：`id`（UUIDv7）、`user_id`、`assistant_id`、`title`、`summary`、`embedding`（`FLOAT[]`）、`started_at`、`ended_at`、PG 回表范围指针 `epoch` / `start_item_id` / `end_item_id` / `start_seq` / `end_seq` / `run_ids`。
    - 关系：`(:Episode)-[:NEXT]->(:Episode)` 按时间顺序串联对话脉络；`(:Episode)-[:MENTIONS]->(:Entity)` 打通里程碑与实体。
 
-### 3.2 Neo4j 索引策略（不依赖词典分词）
+### 3.2 Neo4j 索引与融合检索策略（不依赖词典分词）
 
-- **唯一 / 精确 Range 索引**：`(assistant_id, normalized_name)`、`(assistant_id, id)`、`(:Episode)` 上 `(assistant_id, ended_at)`。
-- **原生 HNSW 向量索引**（Neo4j 5.11+）：分别建在 `:Entity(embedding)`、`:RELATES_TO(embedding)`、`:Episode(embedding)` 上（cosine 相似度），实现跨语种语义召回。
+- **唯一 / 精确 Range 索引**：`:Entity` 上 `(assistant_id, normalized_name)` 与 `(assistant_id, id)`、`:RELATES_TO` 上 `(assistant_id)`、`:Episode` 上 `(assistant_id, ended_at)` 与 `(assistant_id, id)`。
+- **两阶段多租户安全向量召回**：
+  - **阶段 1（快路径）**：查询 Neo4j 5.11+ 原生 HNSW 向量索引（`:Entity(embedding)`、`:RELATES_TO(embedding)`、`:Episode(embedding)`，cosine 相似度），渐进扩 `k` 并按 `(user_id, assistant_id)` 与最低相似度阈值（`score >= 0.62`）过滤，直接剔除正交无关噪音；
+  - **阶段 2（兜底路径）**：当全局 HNSW top-256 被其他租户占满导致当前助手命中不足 `limit` 时，自动回落至按 `assistant_id` 索引限定的单助手 `vector.similarity.cosine` 精确计算（带维度一致性校验与单助手扫描上限 `5,000`），彻底消除多租户向量召回悬崖。
+- **多路 RRF 融合 + 近因加权排序**：将精确/别名/标识符匹配（精确高于子串）、两阶段向量召回、按跳数衰减的 1–3 跳图遍历（仅从高分种子实体展开）与 `:MENTIONS` 关联通过 RRF（`k=60`）统一融合，并叠加有界指数近因加权（半衰期 30 天）；纯时间线浏览（无 `query` 且无 `entityNames`）保持 `ended_at DESC` 倒序。
 
 ---
 

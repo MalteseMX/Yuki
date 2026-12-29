@@ -41,7 +41,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import static app.maltese.yuki.memory.Neo4jMemoryMapper.buildEntityEmbedText;
 import static app.maltese.yuki.memory.Neo4jMemoryMapper.buildLookupTerms;
-import static app.maltese.yuki.memory.Neo4jMemoryMapper.cap;
 import static app.maltese.yuki.memory.Neo4jMemoryMapper.formatTimestamp;
 import static app.maltese.yuki.memory.Neo4jMemoryMapper.mapEdge;
 import static app.maltese.yuki.memory.Neo4jMemoryMapper.mapEntity;
@@ -416,6 +415,18 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
         }
     }
 
+    private static final double W_ENTITY_LEXICAL = 1.6;
+    private static final double W_ENTITY_VECTOR = 1.3;
+    private static final double W_ENTITY_HOP = 0.7;
+
+    private static final double W_EDGE_VECTOR = 1.4;
+    private static final double W_EDGE_LEXICAL = 1.2;
+    private static final double W_EDGE_HOP = 1.0;
+
+    private static final double W_EPISODE_VECTOR = 1.4;
+    private static final double W_EPISODE_MENTIONS = 1.1;
+    private static final double W_EPISODE_LEXICAL = 0.9;
+
     @Override
     public GraphSearchResult search(UUID userId, UUID assistantId, GraphSearchRequest request) {
         DomainPreconditions.requireNonNull(userId, "userId");
@@ -425,21 +436,24 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
         }
         ensureSchema();
 
+        Instant now = clock.instant();
         String uid = userId.toString();
         String aid = assistantId.toString();
         int limit = request.limit();
+        int channelLimit = Math.min(60, Math.max(limit * 2, 20));
         double[] queryVector = request.query().isBlank() ? null : embedText(request.query());
         List<String> lookupTerms = buildLookupTerms(request.query(), request.entityNames());
         String timeFromIso = request.timeFrom() == null ? null : formatTimestamp(request.timeFrom());
         String timeToIso = request.timeTo() == null ? null : formatTimestamp(request.timeTo());
+        boolean pureTimelineBrowse = request.query().isBlank() && request.entityNames().isEmpty();
 
         try (Session session = openSession()) {
             return session.executeRead(tx -> {
-                Map<UUID, GraphEntity> entities = new LinkedHashMap<>();
-                Map<UUID, GraphEdge> edges = new LinkedHashMap<>();
-                Map<UUID, GraphEpisode> episodes = new LinkedHashMap<>();
+                MemorySearchRanker<GraphEntity> entityRanker = new MemorySearchRanker<>(now);
+                MemorySearchRanker<GraphEdge> edgeRanker = new MemorySearchRanker<>(now);
+                MemorySearchRanker<GraphEpisode> episodeRanker = new MemorySearchRanker<>(now);
 
-                // 1. Exact / alias / identifier / substring entity match
+                // 1. Exact / alias / identifier / substring entity match (tiered: exact=2 > substring=1)
                 if (!lookupTerms.isEmpty()) {
                     List<Record> matchedEntities = tx.run("""
                             MATCH (e:Entity {user_id: $uid, assistant_id: $aid})
@@ -449,27 +463,65 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
                                 OR any(idv IN coalesce(e.identifiers, []) WHERE toLower(idv) CONTAINS term)
                                 OR e.normalized_name CONTAINS term
                                 OR toLower(coalesce(e.summary, '')) CONTAINS term)
-                            RETURN e
-                            ORDER BY e.updated_at DESC
+                            WITH e,
+                                 CASE
+                                   WHEN any(term IN $terms WHERE
+                                       e.normalized_name = term
+                                       OR any(a IN coalesce(e.aliases, []) WHERE toLower(a) = term)
+                                       OR any(idv IN coalesce(e.identifiers, []) WHERE toLower(idv) = term)) THEN 2
+                                   ELSE 1
+                                 END AS matchTier
+                            RETURN e, matchTier
+                            ORDER BY matchTier DESC, e.updated_at DESC
                             LIMIT $limit
-                            """, Map.of("uid", uid, "aid", aid, "terms", lookupTerms, "limit", limit)).list();
+                            """, Map.of("uid", uid, "aid", aid, "terms", lookupTerms, "limit", channelLimit)).list();
+                    List<MemorySearchRanker.RankedItem<GraphEntity>> lexicalEntityHits = new ArrayList<>(matchedEntities.size());
                     for (Record r : matchedEntities) {
                         GraphEntity ge = mapEntity(r.get("e"));
-                        entities.putIfAbsent(ge.id(), ge);
+                        double tierWeight = r.get("matchTier").asInt(1) >= 2 ? 1.0 : 0.65;
+                        lexicalEntityHits.add(new MemorySearchRanker.RankedItem<>(
+                                ge.id(), ge, ge.updatedAt(), tierWeight));
                     }
+                    entityRanker.addChannel(lexicalEntityHits, W_ENTITY_LEXICAL);
                 }
 
-                // 2. Native Neo4j HNSW vector kNN search (gracefully skipped if vector unavailable or index absent)
+                // 2. Two-stage tenant-safe Neo4j vector search (HNSW fast path + tenant exact cosine fallback)
                 if (queryVector != null) {
-                    int candidateK = Math.min(100, Math.max(limit * 4, 20));
-                    queryVectorEntities(tx, uid, aid, queryVector, candidateK, limit, entities);
-                    queryVectorEdges(tx, uid, aid, queryVector, candidateK, limit, request.includeExpired(),
-                            timeFromIso, timeToIso, edges);
-                    queryVectorEpisodes(tx, uid, aid, queryVector, candidateK, limit, timeFromIso, timeToIso, episodes);
+                    int candidateK = Math.min(100, Math.max(limit * 4, 32));
+                    double minScore = MemorySearchRanker.MIN_VECTOR_SCORE;
+
+                    var vecEntities = Neo4jVectorQueryHelper.queryVectorEntities(
+                            tx, uid, aid, queryVector, candidateK, channelLimit, minScore);
+                    entityRanker.addChannel(
+                            vecEntities.stream()
+                                    .map(h -> new MemorySearchRanker.RankedItem<>(
+                                            h.id(), h.value(), h.value().updatedAt(), h.score()))
+                                    .toList(),
+                            W_ENTITY_VECTOR);
+
+                    var vecEdges = Neo4jVectorQueryHelper.queryVectorEdges(
+                            tx, uid, aid, queryVector, candidateK, channelLimit, minScore,
+                            request.includeExpired(), timeFromIso, timeToIso);
+                    edgeRanker.addChannel(
+                            vecEdges.stream()
+                                    .map(h -> new MemorySearchRanker.RankedItem<>(
+                                            h.id(), h.value(), edgeTimestamp(h.value()), h.score()))
+                                    .toList(),
+                            W_EDGE_VECTOR);
+
+                    var vecEpisodes = Neo4jVectorQueryHelper.queryVectorEpisodes(
+                            tx, uid, aid, queryVector, candidateK, channelLimit, minScore,
+                            timeFromIso, timeToIso);
+                    episodeRanker.addChannel(
+                            vecEpisodes.stream()
+                                    .map(h -> new MemorySearchRanker.RankedItem<>(
+                                            h.id(), h.value(), h.value().endedAt(), h.score()))
+                                    .toList(),
+                            W_EPISODE_VECTOR);
                 }
 
-                // 3. Direct edge fact/predicate substring search (fallback / complement to vector)
-                if (!lookupTerms.isEmpty() && edges.size() < limit) {
+                // 3. Direct edge fact/predicate lexical match
+                if (!lookupTerms.isEmpty()) {
                     Map<String, Object> edgeSearchParams = new LinkedHashMap<>();
                     edgeSearchParams.put("uid", uid);
                     edgeSearchParams.put("aid", aid);
@@ -477,7 +529,7 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
                     edgeSearchParams.put("includeExpired", request.includeExpired());
                     edgeSearchParams.put("timeFrom", timeFromIso);
                     edgeSearchParams.put("timeTo", timeToIso);
-                    edgeSearchParams.put("limit", limit);
+                    edgeSearchParams.put("limit", channelLimit);
                     List<Record> edgeRecs = tx.run("""
                             MATCH (s:Entity {user_id: $uid, assistant_id: $aid})
                                   -[r:RELATES_TO {user_id: $uid, assistant_id: $aid}]->
@@ -492,15 +544,19 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
                             ORDER BY r.created_at DESC
                             LIMIT $limit
                             """, edgeSearchParams).list();
+                    List<MemorySearchRanker.RankedItem<GraphEdge>> lexicalEdgeHits = new ArrayList<>(edgeRecs.size());
                     for (Record r : edgeRecs) {
                         GraphEdge ge = mapEdge(r);
-                        edges.putIfAbsent(ge.id(), ge);
+                        lexicalEdgeHits.add(new MemorySearchRanker.RankedItem<>(
+                                ge.id(), ge, edgeTimestamp(ge), 1.0));
                     }
+                    edgeRanker.addChannel(lexicalEdgeHits, W_EDGE_LEXICAL);
                 }
 
-                // 4. Multi-hop graph traversal (1..3 hops) from matched seed entities
-                if (!entities.isEmpty()) {
-                    List<String> seedIds = entities.keySet().stream().map(UUID::toString).toList();
+                // 4. Multi-hop graph traversal (1..3 hops) gated to top-ranked seed entities
+                List<GraphEntity> seedEntities = entityRanker.top(Math.min(limit, 8));
+                if (!seedEntities.isEmpty()) {
+                    List<String> seedIds = seedEntities.stream().map(e -> e.id().toString()).toList();
                     String hopQuery = """
                             MATCH (seed:Entity {user_id: $uid, assistant_id: $aid})
                             WHERE seed.id IN $seedIds
@@ -509,11 +565,11 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
                                 AND ($includeExpired OR (rel.invalid_at IS NULL AND rel.expired_at IS NULL))
                                 AND ($timeFrom IS NULL OR rel.valid_at >= $timeFrom)
                                 AND ($timeTo IS NULL OR rel.valid_at <= $timeTo))
-                            UNWIND rels AS r
-                            WITH DISTINCT r
+                            UNWIND range(0, size(rels) - 1) AS idx
+                            WITH rels[idx] AS r, min(idx + 1) AS minHop
                             MATCH (s:Entity)-[r]->(o:Entity)
-                            RETURN r, s, o, s.id AS srcId, s.name AS srcName, o.id AS dstId, o.name AS dstName
-                            ORDER BY r.created_at DESC
+                            RETURN r, s, o, s.id AS srcId, s.name AS srcName, o.id AS dstId, o.name AS dstName, minHop
+                            ORDER BY minHop ASC, r.created_at DESC
                             LIMIT $limit
                             """.formatted(request.hops());
                     Map<String, Object> hopParams = new LinkedHashMap<>();
@@ -523,128 +579,112 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
                     hopParams.put("includeExpired", request.includeExpired());
                     hopParams.put("timeFrom", timeFromIso);
                     hopParams.put("timeTo", timeToIso);
-                    hopParams.put("limit", limit);
+                    hopParams.put("limit", channelLimit);
 
+                    List<MemorySearchRanker.RankedItem<GraphEdge>> hopEdgeHits = new ArrayList<>();
+                    List<MemorySearchRanker.RankedItem<GraphEntity>> hopEntityHits = new ArrayList<>();
                     for (Record r : tx.run(hopQuery, hopParams).list()) {
+                        int minHop = Math.max(1, r.get("minHop").asInt(1));
+                        double hopDecay = 1.0 / minHop;
                         GraphEdge edge = mapEdge(r);
-                        edges.putIfAbsent(edge.id(), edge);
+                        hopEdgeHits.add(new MemorySearchRanker.RankedItem<>(
+                                edge.id(), edge, edgeTimestamp(edge), hopDecay));
                         GraphEntity src = mapEntity(r.get("s"));
                         GraphEntity dst = mapEntity(r.get("o"));
-                        entities.putIfAbsent(src.id(), src);
-                        entities.putIfAbsent(dst.id(), dst);
+                        hopEntityHits.add(new MemorySearchRanker.RankedItem<>(
+                                src.id(), src, src.updatedAt(), hopDecay));
+                        hopEntityHits.add(new MemorySearchRanker.RankedItem<>(
+                                dst.id(), dst, dst.updatedAt(), hopDecay));
                     }
+                    edgeRanker.addChannel(hopEdgeHits, W_EDGE_HOP);
+                    entityRanker.addChannel(hopEntityHits, W_ENTITY_HOP);
 
-                    // 5. Episodes linked to matched entities via :MENTIONS
+                    // 5. Episodes linked to top seed entities via :MENTIONS
                     Map<String, Object> epMentionParams = new LinkedHashMap<>();
                     epMentionParams.put("uid", uid);
                     epMentionParams.put("aid", aid);
                     epMentionParams.put("seedIds", seedIds);
                     epMentionParams.put("timeFrom", timeFromIso);
                     epMentionParams.put("timeTo", timeToIso);
-                    epMentionParams.put("limit", limit);
+                    epMentionParams.put("limit", channelLimit);
                     List<Record> mentionedEps = tx.run("""
                             MATCH (ep:Episode {user_id: $uid, assistant_id: $aid})-[:MENTIONS]->(e:Entity)
                             WHERE e.id IN $seedIds
                               AND ($timeFrom IS NULL OR ep.ended_at >= $timeFrom)
                               AND ($timeTo IS NULL OR ep.started_at <= $timeTo)
-                            WITH DISTINCT ep
+                            WITH ep, count(DISTINCT e) AS matchedSeeds
+                            OPTIONAL MATCH (ep)-[:MENTIONS]->(me:Entity)
+                            RETURN ep, collect(DISTINCT me.name) AS mentioned, matchedSeeds
+                            ORDER BY matchedSeeds DESC, ep.ended_at DESC
+                            LIMIT $limit
+                            """, epMentionParams).list();
+                    List<MemorySearchRanker.RankedItem<GraphEpisode>> mentionEpHits = new ArrayList<>(mentionedEps.size());
+                    for (Record r : mentionedEps) {
+                        GraphEpisode ep = mapEpisode(r);
+                        int matchedSeeds = Math.max(1, r.get("matchedSeeds").asInt(1));
+                        mentionEpHits.add(new MemorySearchRanker.RankedItem<>(
+                                ep.id(), ep, ep.endedAt(), Math.min(2.0, 0.8 + 0.2 * matchedSeeds)));
+                    }
+                    episodeRanker.addChannel(mentionEpHits, W_EPISODE_MENTIONS);
+                }
+
+                // 6. Episode lexical / timeline channel (answers "what did we discuss recently/yesterday?")
+                Map<String, Object> epParams = new LinkedHashMap<>();
+                epParams.put("uid", uid);
+                epParams.put("aid", aid);
+                epParams.put("terms", lookupTerms);
+                epParams.put("timeFrom", timeFromIso);
+                epParams.put("timeTo", timeToIso);
+                epParams.put("limit", channelLimit);
+                List<Record> epRecs;
+                if (!lookupTerms.isEmpty()) {
+                    epRecs = tx.run("""
+                            MATCH (ep:Episode {user_id: $uid, assistant_id: $aid})
+                            WHERE ($timeFrom IS NULL OR ep.ended_at >= $timeFrom)
+                              AND ($timeTo IS NULL OR ep.started_at <= $timeTo)
+                              AND any(term IN $terms WHERE
+                                  toLower(ep.title) CONTAINS term
+                                  OR toLower(ep.summary) CONTAINS term)
                             OPTIONAL MATCH (ep)-[:MENTIONS]->(me:Entity)
                             RETURN ep, collect(DISTINCT me.name) AS mentioned
                             ORDER BY ep.ended_at DESC
                             LIMIT $limit
-                            """, epMentionParams).list();
-                    for (Record r : mentionedEps) {
-                        GraphEpisode ep = mapEpisode(r);
-                        episodes.putIfAbsent(ep.id(), ep);
-                    }
+                            """, epParams).list();
+                } else {
+                    epRecs = tx.run("""
+                            MATCH (ep:Episode {user_id: $uid, assistant_id: $aid})
+                            WHERE ($timeFrom IS NULL OR ep.ended_at >= $timeFrom)
+                              AND ($timeTo IS NULL OR ep.started_at <= $timeTo)
+                            OPTIONAL MATCH (ep)-[:MENTIONS]->(me:Entity)
+                            RETURN ep, collect(DISTINCT me.name) AS mentioned
+                            ORDER BY ep.ended_at DESC
+                            LIMIT $limit
+                            """, epParams).list();
                 }
-
-                // 6. Episode substring / timeline fallback (answers "what did we discuss recently/yesterday?")
-                if (episodes.size() < limit) {
-                    Map<String, Object> epParams = new LinkedHashMap<>();
-                    epParams.put("uid", uid);
-                    epParams.put("aid", aid);
-                    epParams.put("terms", lookupTerms);
-                    epParams.put("timeFrom", timeFromIso);
-                    epParams.put("timeTo", timeToIso);
-                    epParams.put("limit", limit);
-                    List<Record> epRecs;
-                    if (!lookupTerms.isEmpty() && timeFromIso == null && timeToIso == null) {
-                        epRecs = tx.run("""
-                                MATCH (ep:Episode {user_id: $uid, assistant_id: $aid})
-                                WHERE any(term IN $terms WHERE
-                                    toLower(ep.title) CONTAINS term
-                                    OR toLower(ep.summary) CONTAINS term)
-                                OPTIONAL MATCH (ep)-[:MENTIONS]->(me:Entity)
-                                RETURN ep, collect(DISTINCT me.name) AS mentioned
-                                ORDER BY ep.ended_at DESC
-                                LIMIT $limit
-                                """, epParams).list();
-                    } else if (timeFromIso != null || timeToIso != null || lookupTerms.isEmpty()) {
-                        epRecs = tx.run("""
-                                MATCH (ep:Episode {user_id: $uid, assistant_id: $aid})
-                                WHERE ($timeFrom IS NULL OR ep.ended_at >= $timeFrom)
-                                  AND ($timeTo IS NULL OR ep.started_at <= $timeTo)
-                                OPTIONAL MATCH (ep)-[:MENTIONS]->(me:Entity)
-                                RETURN ep, collect(DISTINCT me.name) AS mentioned
-                                ORDER BY ep.ended_at DESC
-                                LIMIT $limit
-                                """, epParams).list();
-                    } else {
-                        epRecs = List.of();
-                    }
-                    for (Record r : epRecs) {
-                        GraphEpisode ep = mapEpisode(r);
-                        episodes.putIfAbsent(ep.id(), ep);
-                    }
+                List<MemorySearchRanker.RankedItem<GraphEpisode>> lexicalEpHits = new ArrayList<>(epRecs.size());
+                for (Record r : epRecs) {
+                    GraphEpisode ep = mapEpisode(r);
+                    lexicalEpHits.add(new MemorySearchRanker.RankedItem<>(
+                            ep.id(), ep, ep.endedAt(), 1.0));
                 }
+                episodeRanker.addChannel(lexicalEpHits, W_EPISODE_LEXICAL);
 
-                return new GraphSearchResult(
-                        cap(entities.values(), limit),
-                        cap(edges.values(), limit),
-                        cap(episodes.values(), limit));
+                List<GraphEntity> rankedEntities = entityRanker.top(limit);
+                List<GraphEdge> rankedEdges = edgeRanker.top(limit);
+                List<GraphEpisode> rankedEpisodes = pureTimelineBrowse
+                        ? episodeRanker.topByRecency(limit)
+                        : episodeRanker.top(limit);
+
+                return new GraphSearchResult(rankedEntities, rankedEdges, rankedEpisodes);
             });
         }
     }
 
-    private void queryVectorEntities(
-            TransactionContext tx,
-            String uid,
-            String aid,
-            double[] queryVector,
-            int candidateK,
-            int limit,
-            Map<UUID, GraphEntity> out) {
-        Neo4jVectorQueryHelper.queryVectorEntities(tx, uid, aid, queryVector, candidateK, limit, out);
-    }
-
-    private void queryVectorEdges(
-            TransactionContext tx,
-            String uid,
-            String aid,
-            double[] queryVector,
-            int candidateK,
-            int limit,
-            boolean includeExpired,
-            String timeFromIso,
-            String timeToIso,
-            Map<UUID, GraphEdge> out) {
-        Neo4jVectorQueryHelper.queryVectorEdges(
-                tx, uid, aid, queryVector, candidateK, limit, includeExpired, timeFromIso, timeToIso, out);
-    }
-
-    private void queryVectorEpisodes(
-            TransactionContext tx,
-            String uid,
-            String aid,
-            double[] queryVector,
-            int candidateK,
-            int limit,
-            String timeFromIso,
-            String timeToIso,
-            Map<UUID, GraphEpisode> out) {
-        Neo4jVectorQueryHelper.queryVectorEpisodes(
-                tx, uid, aid, queryVector, candidateK, limit, timeFromIso, timeToIso, out);
+    private static Instant edgeTimestamp(GraphEdge edge) {
+        if (edge.validAt() != null) {
+            return edge.validAt();
+        }
+        return edge.createdAt();
     }
 
     private GraphEntity mergeEntity(

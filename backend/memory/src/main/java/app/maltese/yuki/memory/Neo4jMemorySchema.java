@@ -22,6 +22,8 @@ final class Neo4jMemorySchema {
                     + "FOR (e:Entity) REQUIRE (e.assistant_id, e.normalized_name) IS UNIQUE",
             "CREATE INDEX yuki_entity_assistant_id_idx IF NOT EXISTS "
                     + "FOR (e:Entity) ON (e.assistant_id, e.id)",
+            "CREATE INDEX yuki_edge_assistant_idx IF NOT EXISTS "
+                    + "FOR ()-[r:RELATES_TO]-() ON (r.assistant_id)",
             "CREATE INDEX yuki_episode_assistant_ended_idx IF NOT EXISTS "
                     + "FOR (ep:Episode) ON (ep.assistant_id, ep.ended_at)",
             "CREATE INDEX yuki_episode_assistant_id_idx IF NOT EXISTS "
