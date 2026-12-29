@@ -52,7 +52,7 @@ export function GroupedInputRow({
   return (
     <div
       className={cn(
-        'yuki-focus-ring w-full px-4 pt-3.5',
+        'yuki-input-shell yuki-grouped-row w-full px-4 pt-3.5',
         multiline ? 'pb-3.5' : isLast ? 'pb-4' : 'pb-3',
       )}
     >
@@ -157,7 +157,7 @@ export function GlassInput({
       ) : null}
       <div
         className={cn(
-          'yuki-focus-ring flex w-full gap-2.5 overflow-hidden px-3.5',
+          'yuki-input-shell yuki-field-ring flex w-full gap-2.5 overflow-hidden px-3.5',
           multiline ? 'items-start py-3' : 'min-h-[46px] items-center',
         )}
         style={{

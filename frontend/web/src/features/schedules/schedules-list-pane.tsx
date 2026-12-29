@@ -167,48 +167,77 @@ export function SchedulesListPane() {
 
   return (
     <div
-      className="flex min-h-full flex-col gap-3 px-4 pt-3"
+      className={
+        isRegular
+          ? 'flex min-h-full flex-col gap-3 px-3 pt-3'
+          : 'flex min-h-full flex-col gap-3 px-4 pt-3'
+      }
       style={{ paddingBottom: isRegular ? 24 : DOCK_RESERVED_HEIGHT + 24 }}
     >
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <h1 className="text-[30px] font-bold tracking-[-0.5px] text-[var(--text-primary)]">
-            {t('tabs.schedules')}
-          </h1>
-          {enabledCount > 0 ? (
-            <span
-              className="tabular-nums rounded-full px-2.5 py-1 text-[12px] font-semibold"
-              style={{
-                backgroundColor: 'var(--accent-soft)',
-                color: 'var(--accent)',
-              }}
+      {/* Header: compact mobile shows 30px large title; regular desktop integrates view mode + add cleanly */}
+      {isRegular ? (
+        activeAssistants.length > 0 ? (
+          <div className="flex items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <SegmentedPills
+                options={viewModeOptions}
+                value={viewMode}
+                onChange={setViewMode}
+                outerRadius={10}
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => openCreate()}
+              aria-label={t('schedule.new')}
+              className="yuki-pressable flex size-[36px] shrink-0 items-center justify-center rounded-[10px] border-0 bg-[var(--card-surface)] transition-colors hover:bg-[var(--fill-subtle)]"
             >
-              {t('schedule.active')} {enabledCount}
-            </span>
+              <AppIcon name="plus" size={18} color="var(--accent)" />
+            </button>
+          </div>
+        ) : null
+      ) : (
+        <>
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <h1 className="text-[30px] font-bold tracking-[-0.5px] text-[var(--text-primary)]">
+                {t('tabs.schedules')}
+              </h1>
+              {enabledCount > 0 ? (
+                <span
+                  className="tabular-nums rounded-full px-2.5 py-1 text-[12px] font-semibold"
+                  style={{
+                    backgroundColor: 'var(--accent-soft)',
+                    color: 'var(--accent)',
+                  }}
+                >
+                  {t('schedule.active')} {enabledCount}
+                </span>
+              ) : null}
+            </div>
+
+            {activeAssistants.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => openCreate()}
+                aria-label={t('schedule.new')}
+                className="yuki-pressable yuki-touch-target flex size-[40px] items-center justify-center rounded-full border-0 bg-[var(--card-surface)]"
+              >
+                <AppIcon name="plus" size={20} color="var(--accent)" />
+              </button>
+            ) : null}
+          </div>
+
+          {activeAssistants.length > 0 ? (
+            <SegmentedPills
+              options={viewModeOptions}
+              value={viewMode}
+              onChange={setViewMode}
+              outerRadius={Radii.control}
+            />
           ) : null}
-        </div>
-
-        {activeAssistants.length > 0 ? (
-          <button
-            type="button"
-            onClick={() => openCreate()}
-            aria-label={t('schedule.new')}
-            className="yuki-pressable yuki-touch-target flex size-[40px] items-center justify-center rounded-full border-0 bg-[var(--card-surface)]"
-          >
-            <AppIcon name="plus" size={20} color="var(--accent)" />
-          </button>
-        ) : null}
-      </div>
-
-      {activeAssistants.length > 0 ? (
-        <SegmentedPills
-          options={viewModeOptions}
-          value={viewMode}
-          onChange={setViewMode}
-          outerRadius={Radii.control}
-        />
-      ) : null}
+        </>
+      )}
 
       {/* Assistant filter strip */}
       {activeAssistants.length > 1 ? (
@@ -256,25 +285,33 @@ export function SchedulesListPane() {
           <Loader2 className="size-6 animate-spin text-[var(--accent)]" />
         </div>
       ) : activeAssistants.length === 0 ? (
-        <div className="flex flex-col items-center gap-3.5 pt-[52px]">
-          <div
-            className="flex size-[60px] items-center justify-center rounded-full"
-            style={{ backgroundColor: 'var(--warning-soft)' }}
-          >
-            <AppIcon name="clock" size={28} color="var(--warning)" />
+        isRegular ? (
+          <div className="flex flex-col items-center gap-2 pt-16 text-center">
+            <p className="text-[14px] font-medium text-[var(--text-secondary)]">
+              {t('schedule.empty')}
+            </p>
           </div>
-          <p className="text-[16px] font-semibold text-[var(--text-primary)]">
-            {t('assistant.createRequired')}
-          </p>
-          <button
-            type="button"
-            onClick={() => navigate('/assistant/new')}
-            className="yuki-pressable mt-1 flex h-[44px] items-center justify-center border-0 px-5 text-[14.5px] font-semibold text-white"
-            style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent-fill)' }}
-          >
-            {t('assistant.create')}
-          </button>
-        </div>
+        ) : (
+          <div className="flex flex-col items-center gap-3.5 pt-[52px]">
+            <div
+              className="flex size-[60px] items-center justify-center rounded-full"
+              style={{ backgroundColor: 'var(--warning-soft)' }}
+            >
+              <AppIcon name="clock" size={28} color="var(--warning)" />
+            </div>
+            <p className="text-[16px] font-semibold text-[var(--text-primary)]">
+              {t('assistant.createRequired')}
+            </p>
+            <button
+              type="button"
+              onClick={() => navigate('/assistant/new')}
+              className="yuki-pressable mt-1 flex h-[44px] items-center justify-center border-0 px-5 text-[14.5px] font-semibold text-white"
+              style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent-fill)' }}
+            >
+              {t('assistant.create')}
+            </button>
+          </div>
+        )
       ) : (
         <>
           {viewMode === 'calendar' ? (

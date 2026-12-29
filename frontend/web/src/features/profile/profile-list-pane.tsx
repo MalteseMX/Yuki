@@ -294,7 +294,11 @@ export function ProfileListPane() {
 
   return (
     <div
-      className="flex min-h-full flex-col gap-5 px-4 pt-6"
+      className={
+        isRegular
+          ? 'flex min-h-full flex-col gap-5 px-3 pt-4'
+          : 'flex min-h-full flex-col gap-5 px-4 pt-6'
+      }
       style={{ paddingBottom: isRegular ? 28 : DOCK_RESERVED_HEIGHT + 28 }}
     >
       <input

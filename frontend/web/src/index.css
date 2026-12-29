@@ -23,6 +23,9 @@
   }
 
   --canvas-base: light-dark(#F2F2F7, #000000);
+  --sidebar-surface: light-dark(#EAEAEF, #111113);
+  --desktop-toolbar-bg: light-dark(rgba(242, 242, 247, 0.84), rgba(0, 0, 0, 0.80));
+  --desktop-sidebar-bar-bg: light-dark(rgba(234, 234, 239, 0.88), rgba(17, 17, 19, 0.88));
   --card-surface: light-dark(#FFFFFF, #1C1C1E);
   --fill-subtle: light-dark(rgba(118, 118, 128, 0.12), rgba(118, 118, 128, 0.24));
   --fill-secondary: light-dark(rgba(118, 118, 128, 0.08), rgba(118, 118, 128, 0.16));
@@ -75,11 +78,13 @@
   --bubble-peer-bg: var(--card-surface);
   --bubble-peer-text: var(--text-primary);
 
-  /* Scrollbar thumb (>= 3:1 contrast against canvas/card in both schemes) */
-  --scrollbar-thumb: light-dark(rgba(60, 60, 67, 0.48), rgba(235, 235, 245, 0.46));
+  /* Subtle desktop scrollbar thumb (stronger in prefers-contrast: more) */
+  --scrollbar-thumb: light-dark(rgba(60, 60, 67, 0.22), rgba(235, 235, 245, 0.22));
+  --scrollbar-thumb-hover: light-dark(rgba(60, 60, 67, 0.42), rgba(235, 235, 245, 0.40));
   --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
 
   accent-color: var(--accent-fill);
+  caret-color: var(--accent);
   scrollbar-width: thin;
   scrollbar-color: var(--scrollbar-thumb) transparent;
 }
@@ -102,53 +107,93 @@
     --purple-fill: #6B1FB1;
     --glass-island-tint: var(--card-surface);
     --glass-sheet-tint: var(--card-surface);
+    --desktop-toolbar-bg: var(--canvas-base);
+    --desktop-sidebar-bar-bg: var(--sidebar-surface);
     --glass-rim: light-dark(rgba(0, 0, 0, 0.28), rgba(255, 255, 255, 0.30));
     --split-divider: light-dark(rgba(0, 0, 0, 0.28), rgba(255, 255, 255, 0.28));
     --scrollbar-thumb: light-dark(#48484A, #AEAEB2);
+    --scrollbar-thumb-hover: light-dark(#2C2C2E, #D1D1D6);
   }
 }
 
-html,
-body,
-#root {
-  height: 100%;
-  margin: 0;
-  padding: 0;
-  background-color: var(--canvas-base);
-  color: var(--text-primary);
-  font-family:
-    -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Roboto,
-    "Helvetica Neue", "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
-  font-size: 16px;
-  line-height: 1.45;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  text-rendering: optimizeLegibility;
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    background-color: var(--canvas-base);
+    color: var(--text-primary);
+    font-family:
+      -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Roboto,
+      "Helvetica Neue", "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+    font-size: 16px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    overflow-wrap: break-word;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p,
+  li {
+    text-wrap: pretty;
+  }
+
+  :where(a, code) {
+    overflow-wrap: anywhere;
+  }
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  :where(button, [role="button"]) {
+    cursor: pointer;
+  }
+
+  :where(button:disabled, [aria-disabled="true"]) {
+    cursor: not-allowed;
+  }
 }
 
-body {
-  overflow-wrap: break-word;
+/* Mobile visual-viewport shell locking (keeps header & composer inside visible area when virtual keyboard opens) */
+.yuki-app-shell {
+  height: var(--app-vh, 100dvh);
 }
 
-h1,
-h2,
-h3 {
-  text-wrap: balance;
+@media (max-width: 839px) {
+  html[data-keyboard-open="true"] .yuki-app-shell {
+    position: fixed;
+    inset-inline: 0;
+    top: var(--app-vtop, 0px);
+    height: var(--app-vh, 100dvh);
+  }
 }
 
-p,
-li {
-  text-wrap: pretty;
+.yuki-composer-pad {
+  padding-bottom: max(14px, env(safe-area-inset-bottom, 14px));
 }
 
-:where(a, code) {
-  overflow-wrap: anywhere;
-}
-
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
+html[data-keyboard-open="true"] .yuki-composer-pad {
+  padding-bottom: 8px;
 }
 
 .yuki-scroll {
@@ -166,44 +211,97 @@ li {
   scroll-padding-bottom: calc(108px + env(safe-area-inset-bottom, 0px));
 }
 
-@supports not (scrollbar-color: auto) {
-  :root,
-  .yuki-scroll {
-    scrollbar-width: auto;
+.yuki-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.yuki-scroll::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border: 2px solid transparent;
+  background-clip: content-box;
+  border-radius: 9999px;
+}
+
+.yuki-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+.yuki-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Unified input shell: never show double inner browser outlines on text fields */
+.yuki-input-shell :is(input, textarea, select):focus,
+.yuki-input-shell :is(input, textarea, select):focus-visible {
+  outline: none;
+}
+
+/* Standalone rounded fields (search bars, modal GlassInput): subtle concentric accent rim */
+.yuki-field-ring {
+  transition: box-shadow 150ms ease, background-color 150ms ease;
+}
+
+.yuki-field-ring:focus-within {
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+/* Floating chat composer pill: refined glass rim lift on focus (no harsh blue box on tap/click) */
+.yuki-composer-shell {
+  transition: box-shadow 160ms ease;
+}
+
+.yuki-composer-shell:focus-within {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 44%, var(--glass-rim)),
+    0 8px 24px var(--island-shadow-key),
+    0 1px 4px var(--island-shadow-ambient);
+}
+
+/* Stacked rows inside rounded BentoCard: clean row highlight + accent label, never clipped at corners */
+.yuki-grouped-row {
+  transition: background-color 150ms ease;
+}
+
+.yuki-grouped-row:focus-within {
+  background-color: color-mix(in srgb, var(--accent) 5%, transparent);
+}
+
+.yuki-grouped-row:focus-within > label {
+  color: var(--accent);
+}
+
+@media (prefers-contrast: more) {
+  .yuki-field-ring:focus-within {
+    box-shadow: inset 0 0 0 2px var(--accent);
   }
 
-  .yuki-scroll::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+  .yuki-composer-shell:focus-within {
+    box-shadow:
+      inset 0 0 0 2px var(--accent),
+      0 8px 24px var(--island-shadow-key);
   }
 
-  .yuki-scroll::-webkit-scrollbar-thumb {
-    background: var(--scrollbar-thumb);
-    border-radius: 9999px;
-  }
-
-  .yuki-scroll::-webkit-scrollbar-track {
-    background: transparent;
+  .yuki-grouped-row:focus-within {
+    box-shadow: inset 3px 0 0 var(--accent);
   }
 }
 
-:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+/* Unified macOS / iPadOS Regular-width translucent top toolbar (zero floating drop shadows) */
+.yuki-desktop-toolbar {
+  background-color: var(--desktop-toolbar-bg);
+  border-bottom: 0.5px solid var(--split-divider);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
 }
 
-/* Input containers delegate visible focus ring cleanly to their rounded box */
-.yuki-focus-ring:focus-within {
-  outline: 2px solid var(--accent);
-  outline-offset: -1px;
-}
-
-:where(button, [role="button"]) {
-  cursor: pointer;
-}
-
-:where(button:disabled, [aria-disabled="true"]) {
-  cursor: not-allowed;
+.yuki-desktop-sidebar-bar {
+  background-color: var(--desktop-sidebar-bar-bg);
+  border-bottom: 0.5px solid var(--split-divider);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
 }
 
 .tabular-nums {
@@ -261,6 +359,8 @@ li {
 
   .yuki-glass-island,
   .yuki-glass-sheet,
+  .yuki-desktop-toolbar,
+  .yuki-desktop-sidebar-bar,
   dialog.yuki-glass-dialog::backdrop {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;

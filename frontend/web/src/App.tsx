@@ -1,6 +1,10 @@
+import { Radii, type AppIconName } from '@yuki/core';
 import { Loader2 } from 'lucide-react';
 import { lazy, Suspense, useEffect } from 'react';
-import { Navigate, Route, Routes, useLocation } from 'react-router';
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router';
+import type { MainTabKey } from '@/components/glass/dock-constants.ts';
+import { AppIcon } from '@/components/ui/app-icon.tsx';
+import { useVisualViewportSync } from '@/hooks/use-visual-viewport.ts';
 import { AssistantDetailPage } from '@/features/assistant/assistant-detail-page.tsx';
 import { AssistantEditPage } from '@/features/assistant/assistant-edit-page.tsx';
 import { AssistantMemoryPage } from '@/features/assistant/assistant-memory-page.tsx';
@@ -23,7 +27,7 @@ import { SchedulesListPane } from '@/features/schedules/schedules-list-pane.tsx'
 import { AdaptiveSplitShell } from '@/layouts/adaptive-shell.tsx';
 import { resolveActiveTab } from '@/layouts/shell-utils.ts';
 import { useAuth } from '@/stores/auth-context.tsx';
-import { ChatProvider } from '@/stores/chat-context.tsx';
+import { ChatProvider, useChat } from '@/stores/chat-context.tsx';
 import { useAppTranslation } from '@/stores/i18n-context.tsx';
 
 const AssistantBrowserPage = lazy(
@@ -61,12 +65,108 @@ function DocumentTitleSync() {
   return null;
 }
 
-function EmptyDetailStage() {
+function EmptyDetailStage({ activeTab }: { activeTab: MainTabKey }) {
   const { t } = useAppTranslation();
+  const navigate = useNavigate();
+  const { assistants } = useChat();
+  const activeAssistants = assistants.filter((a) => !a.archived);
+
+  if (activeTab === 'schedules') {
+    const hasAssistants = activeAssistants.length > 0;
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center select-none">
+        <div
+          className="flex size-[60px] items-center justify-center rounded-full"
+          style={{ backgroundColor: 'var(--warning-soft)' }}
+        >
+          <AppIcon name="clock" size={28} color="var(--warning)" />
+        </div>
+        <h1 className="m-0 text-[18px] font-bold text-[var(--text-primary)]">
+          {t('tabs.schedules')}
+        </h1>
+        <p className="max-w-[320px] text-[14px] text-[var(--text-secondary)]">
+          {hasAssistants ? t('schedule.empty') : t('assistant.createRequired')}
+        </p>
+        <button
+          type="button"
+          onClick={() =>
+            navigate(
+              hasAssistants
+                ? `/schedule/editor?assistantId=${activeAssistants[0].id}`
+                : '/assistant/new',
+            )
+          }
+          className="yuki-pressable mt-1 flex h-[40px] items-center justify-center border-0 px-5 text-[14px] font-semibold text-white"
+          style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent-fill)' }}
+        >
+          {hasAssistants ? t('schedule.new') : t('assistant.create')}
+        </button>
+      </div>
+    );
+  }
+
+  if (activeTab === 'profile') {
+    const quickLinks: readonly {
+      icon: AppIconName;
+      color: string;
+      label: string;
+      path: string;
+    }[] = [
+      { icon: 'wallet', color: 'var(--success-fill)', label: t('credits.title'), path: '/credits' },
+      { icon: 'extension', color: 'var(--purple-fill)', label: t('profile.customMcp'), path: '/mcp' },
+      { icon: 'lock', color: 'var(--accent-fill)', label: t('security.title'), path: '/security' },
+      { icon: 'globe', color: 'var(--warning-fill)', label: t('auth.serverAddress'), path: '/server' },
+    ];
+
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-5 px-6 select-none">
+        <div className="flex flex-col items-center gap-2 text-center">
+          <img src="/icon.png" alt="Yuki" className="size-[56px] rounded-[16px] opacity-90" />
+          <h1 className="m-0 text-[18px] font-bold text-[var(--text-primary)]">
+            {t('tabs.profile')}
+          </h1>
+        </div>
+        <div className="grid w-full max-w-[380px] grid-cols-2 gap-2.5">
+          {quickLinks.map((item) => (
+            <button
+              key={item.path}
+              type="button"
+              onClick={() => navigate(item.path)}
+              className="yuki-pressable flex items-center gap-2.5 border-0 bg-[var(--card-surface)] px-3.5 py-3 text-left transition-colors hover:bg-[var(--fill-secondary)]"
+              style={{ borderRadius: 16 }}
+            >
+              <span
+                className="flex size-[30px] shrink-0 items-center justify-center rounded-[9px]"
+                style={{ backgroundColor: item.color }}
+              >
+                <AppIcon name={item.icon} size={16} color="#FFFFFF" />
+              </span>
+              <span className="truncate text-[14px] font-semibold text-[var(--text-primary)]">
+                {item.label}
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center select-none">
       <img src="/icon.png" alt="Yuki" className="size-[64px] rounded-[18px] opacity-85" />
-      <p className="text-[15px] font-medium text-[var(--text-secondary)]">{t('chat.start')}</p>
+      <h1 className="m-0 text-[17px] font-semibold text-[var(--text-primary)]">
+        {activeAssistants.length === 0 ? t('chats.empty') : t('chat.start')}
+      </h1>
+      {activeAssistants.length === 0 ? (
+        <button
+          type="button"
+          onClick={() => navigate('/assistant/new')}
+          className="yuki-pressable mt-1 flex h-[40px] items-center justify-center border-0 px-5 text-[14px] font-semibold text-white"
+          style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent-fill)' }}
+        >
+          {t('chats.createFirst')}
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -117,7 +217,7 @@ function AuthenticatedShell() {
       <Route path="/mcp" element={<McpPage />} />
       <Route path="/credits" element={<CreditsPage />} />
       <Route path="/server" element={<ServerConfigPage />} />
-      <Route path="*" element={<EmptyDetailStage />} />
+      <Route path="*" element={<EmptyDetailStage activeTab={activeTab} />} />
     </Routes>
   );
 
@@ -125,6 +225,7 @@ function AuthenticatedShell() {
 }
 
 export default function App() {
+  useVisualViewportSync();
   const { user, loading } = useAuth();
 
   if (loading) {

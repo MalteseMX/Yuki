@@ -123,21 +123,42 @@ export function ChatsListPane() {
     }
   };
 
+  const showPinnedStrip = pinnedList.length > 0 && visibleList.length > (isRegular ? 3 : 2);
+
   return (
     <div
-      className="min-h-full px-4 pt-3"
+      className={cn('min-h-full', isRegular ? 'px-3 pt-3' : 'px-4 pt-3')}
       style={{ paddingBottom: isRegular ? 24 : DOCK_RESERVED_HEIGHT + 24 }}
     >
-      {/* Header: 30px title + reconnecting chip + circular + button */}
-      <div className="mb-3.5 flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-[30px] font-bold tracking-[-0.5px] text-[var(--text-primary)]">
-              {t('tabs.messages')}
-            </h1>
+      {/* Header: compact mobile shows 30px large title; regular desktop sidebar keeps search + new inline */}
+      <div className="mb-3 flex flex-col gap-2.5">
+        {isRegular ? (
+          <div className="flex items-center gap-2">
+            <div className="yuki-input-shell yuki-field-ring flex h-[36px] min-w-0 flex-1 items-center gap-2 rounded-[10px] bg-[var(--fill-subtle)] px-2.5">
+              <AppIcon name="search" size={15} color="var(--text-tertiary)" />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={t('chats.search')}
+                aria-label={t('chats.search')}
+                className="h-full min-w-0 flex-1 border-0 bg-transparent text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none"
+              />
+              {query ? (
+                <button
+                  type="button"
+                  onClick={() => setQuery('')}
+                  aria-label={t('common.close')}
+                  className="yuki-pressable flex size-5 items-center justify-center rounded-full border-0 bg-transparent"
+                >
+                  <AppIcon name="close" size={14} color="var(--text-tertiary)" />
+                </button>
+              ) : null}
+            </div>
+
             {wsState === 'reconnecting' ? (
               <span
-                className="rounded-full px-2.5 py-1 text-[12px] font-semibold"
+                className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold"
                 style={{
                   backgroundColor: 'var(--warning-soft)',
                   color: 'var(--warning)',
@@ -146,49 +167,79 @@ export function ChatsListPane() {
                 {t('chats.reconnecting')}
               </span>
             ) : null}
-          </div>
 
-          <button
-            type="button"
-            onClick={() => navigate('/assistant/new')}
-            aria-label={t('assistant.new')}
-            className="yuki-pressable yuki-touch-target flex size-[40px] items-center justify-center rounded-full border-0 bg-[var(--card-surface)]"
-          >
-            <AppIcon name="plus" size={20} color="var(--accent)" />
-          </button>
-        </div>
-
-        {/* Search box */}
-        <div
-          className="yuki-focus-ring flex h-[40px] items-center gap-2 px-3"
-          style={{
-            backgroundColor: 'var(--fill-subtle)',
-            borderRadius: Radii.control,
-          }}
-        >
-          <AppIcon name="search" size={17} color="var(--text-tertiary)" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t('chats.search')}
-            aria-label={t('chats.search')}
-            className="h-full min-w-0 flex-1 border-0 bg-transparent text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none"
-          />
-          {query ? (
             <button
               type="button"
-              onClick={() => setQuery('')}
-              aria-label={t('common.close')}
-              className="yuki-pressable flex size-6 items-center justify-center rounded-full border-0 bg-transparent"
+              onClick={() => navigate('/assistant/new')}
+              aria-label={t('assistant.new')}
+              className="yuki-pressable flex size-[36px] shrink-0 items-center justify-center rounded-[10px] border-0 bg-[var(--card-surface)] transition-colors hover:bg-[var(--fill-subtle)]"
             >
-              <AppIcon name="close" size={16} color="var(--text-tertiary)" />
+              <AppIcon name="plus" size={18} color="var(--accent)" />
             </button>
-          ) : null}
-        </div>
+          </div>
+        ) : (
+          <>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <h1 className="text-[30px] font-bold tracking-[-0.5px] text-[var(--text-primary)]">
+                  {t('tabs.messages')}
+                </h1>
+                {wsState === 'reconnecting' ? (
+                  <span
+                    className="rounded-full px-2.5 py-1 text-[12px] font-semibold"
+                    style={{
+                      backgroundColor: 'var(--warning-soft)',
+                      color: 'var(--warning)',
+                    }}
+                  >
+                    {t('chats.reconnecting')}
+                  </span>
+                ) : null}
+              </div>
 
-        {/* Horizontal Pinned Assistants Strip */}
-        {pinnedList.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => navigate('/assistant/new')}
+                aria-label={t('assistant.new')}
+                className="yuki-pressable yuki-touch-target flex size-[40px] items-center justify-center rounded-full border-0 bg-[var(--card-surface)]"
+              >
+                <AppIcon name="plus" size={20} color="var(--accent)" />
+              </button>
+            </div>
+
+            {/* Search box */}
+            <div
+              className="yuki-input-shell yuki-field-ring flex h-[40px] items-center gap-2 px-3"
+              style={{
+                backgroundColor: 'var(--fill-subtle)',
+                borderRadius: Radii.control,
+              }}
+            >
+              <AppIcon name="search" size={17} color="var(--text-tertiary)" />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={t('chats.search')}
+                aria-label={t('chats.search')}
+                className="h-full min-w-0 flex-1 border-0 bg-transparent text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none"
+              />
+              {query ? (
+                <button
+                  type="button"
+                  onClick={() => setQuery('')}
+                  aria-label={t('common.close')}
+                  className="yuki-pressable flex size-6 items-center justify-center rounded-full border-0 bg-transparent"
+                >
+                  <AppIcon name="close" size={16} color="var(--text-tertiary)" />
+                </button>
+              ) : null}
+            </div>
+          </>
+        )}
+
+        {/* Horizontal Pinned Assistants Strip (shown only when list is long enough to avoid duplicating 1-2 rows) */}
+        {showPinnedStrip ? (
           <div className="yuki-snap-x flex gap-3.5 overflow-x-auto px-0.5 py-1">
             {pinnedList.map((item) => {
               const busy = Boolean(

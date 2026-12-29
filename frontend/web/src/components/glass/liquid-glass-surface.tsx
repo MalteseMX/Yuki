@@ -1,9 +1,18 @@
 import { Radii } from '@yuki/core';
-import type { CSSProperties, MouseEventHandler, ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  type CSSProperties,
+  type MouseEventHandler,
+  type ReactNode,
+} from 'react';
 import { AppIcon } from '@/components/ui/app-icon.tsx';
 import { useSplitShell } from '@/layouts/shell-utils.ts';
 import { cn } from '@/lib/cn.ts';
 import { useAppTranslation } from '@/stores/i18n-context.tsx';
+
+type TopBarAppearance = 'floating' | 'desktop-bar';
+const TopBarAppearanceContext = createContext<TopBarAppearance>('floating');
 
 export type GlassVariant = 'island' | 'bento' | 'chip' | 'sheet';
 
@@ -139,6 +148,25 @@ export function FloatingNavCircle({
   className,
   children,
 }: FloatingNavCircleProps) {
+  const appearance = useContext(TopBarAppearanceContext);
+
+  if (appearance === 'desktop-bar' && tone !== 'dark') {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={disabled}
+        aria-label={ariaLabel}
+        className={cn(
+          'yuki-pressable flex size-[34px] shrink-0 items-center justify-center rounded-[10px] border-0 bg-transparent transition-colors hover:bg-[var(--fill-subtle)] disabled:opacity-45',
+          className,
+        )}
+      >
+        {children}
+      </button>
+    );
+  }
+
   return (
     <button
       type="button"
@@ -164,7 +192,7 @@ interface FloatingTopBarProps {
   withScrollEdge?: boolean;
   /** When embedded inside an outer fixed/absolute wrapper (e.g. ChatRoom top overlay), stays in normal flow */
   embedded?: boolean;
-  /** Include desktop split-view sidebar toggle in the leading group automatically (never overlaps Back) */
+  /** Include desktop split-view sidebar restore button when sidebar is hidden */
   showSidebarToggle?: boolean;
   /** Semantic heading level for string center title (defaults to h1; pass 'span' if page renders its own h1) */
   headingLevel?: 'h1' | 'span';
@@ -172,10 +200,10 @@ interface FloatingTopBarProps {
 }
 
 /**
- * 1:1 Web mirror of App's floating topOverlay (circular glass buttons + floating center pill).
- * Respects safe-area insets, keeps leading/trailing groups non-shrinking, constrains center content
- * cleanly down to 320px without ever overlapping side buttons, and integrates the desktop sidebar
- * toggle into the leading group.
+ * Adaptive top navigation bar:
+ * - Compact (< 840px) & standalone routes: 1:1 mirror of App's Liquid Glass floating pills + scroll-edge fade.
+ * - Regular (>= 840px) inside Split View: unified 56px macOS/iPadOS translucent toolbar with inline title
+ *   and borderless monochrome icon controls (zero per-button drop shadows or stacked floating islands).
  */
 export function FloatingTopBar({
   left,
@@ -189,9 +217,52 @@ export function FloatingTopBar({
 }: FloatingTopBarProps) {
   const splitShell = useSplitShell();
   const { t } = useAppTranslation();
-  const renderSidebarBtn = Boolean(showSidebarToggle && splitShell?.isRegular);
-
+  const isDesktopBar = Boolean(splitShell?.isRegular);
   const TitleTag = headingLevel;
+
+  if (isDesktopBar && splitShell) {
+    const showRestoreSidebar = showSidebarToggle && splitShell.sidebarHidden;
+
+    return (
+      <TopBarAppearanceContext.Provider value="desktop-bar">
+        <header
+          className={cn(
+            'yuki-desktop-toolbar pointer-events-auto flex h-[56px] w-full shrink-0 items-center justify-between gap-3 px-4',
+            embedded ? 'relative' : 'absolute inset-x-0 top-0 z-20',
+            className,
+          )}
+        >
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            {showRestoreSidebar || left ? (
+              <div className="flex shrink-0 items-center gap-1">
+                {showRestoreSidebar ? (
+                  <FloatingNavCircle
+                    onClick={splitShell.toggleSidebar}
+                    ariaLabel={t('common.toggleSidebar')}
+                  >
+                    <AppIcon name="sidebar" size={18} color="var(--accent)" />
+                  </FloatingNavCircle>
+                ) : null}
+                {left}
+              </div>
+            ) : null}
+
+            {typeof center === 'string' ? (
+              <TitleTag className="m-0 min-w-0 truncate text-[15.5px] font-semibold tracking-[-0.2px] text-[var(--text-primary)]">
+                {center}
+              </TitleTag>
+            ) : (
+              <div className="flex min-w-0 flex-1 items-center">{center}</div>
+            )}
+          </div>
+
+          {right ? (
+            <div className="flex shrink-0 items-center justify-end gap-1">{right}</div>
+          ) : null}
+        </header>
+      </TopBarAppearanceContext.Provider>
+    );
+  }
 
   return (
     <header
@@ -205,20 +276,7 @@ export function FloatingTopBar({
       )}
     >
       <div className="pointer-events-auto flex shrink-0 items-center justify-start gap-2">
-        {renderSidebarBtn && splitShell ? (
-          <FloatingNavCircle
-            onClick={splitShell.toggleSidebar}
-            ariaLabel={t('common.toggleSidebar')}
-            size={44}
-          >
-            <AppIcon
-              name="sidebar"
-              size={18}
-              color={splitShell.sidebarHidden ? 'var(--accent)' : 'var(--text-primary)'}
-            />
-          </FloatingNavCircle>
-        ) : null}
-        {left ?? (!renderSidebarBtn ? <div className="size-[44px]" aria-hidden="true" /> : null)}
+        {left ?? <div className="size-[44px]" aria-hidden="true" />}
       </div>
 
       <div className="pointer-events-auto flex min-w-0 flex-1 items-center justify-center">

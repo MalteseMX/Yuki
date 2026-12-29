@@ -39,12 +39,12 @@ describe('FloatingTopBar layout and accessibility', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Assistant Details' })).toBeTruthy();
   });
 
-  it('places desktop sidebar toggle inside the leading group alongside Back without overlapping', () => {
+  it('renders unified desktop toolbar and places sidebar restore button alongside Back when sidebar is hidden', () => {
     const toggleSidebar = vi.fn();
-    render(
+    const { container } = render(
       <I18nProvider>
         <SplitShellContext.Provider
-          value={{ isRegular: true, sidebarHidden: false, toggleSidebar }}
+          value={{ isRegular: true, sidebarHidden: true, toggleSidebar }}
         >
           <FloatingTopBar
             left={<FloatingNavCircle ariaLabel="Back">B</FloatingNavCircle>}
@@ -54,10 +54,31 @@ describe('FloatingTopBar layout and accessibility', () => {
       </I18nProvider>,
     );
 
+    const header = container.querySelector('header');
+    expect(header?.className).toContain('yuki-desktop-toolbar');
     const backBtn = screen.getByRole('button', { name: 'Back' });
     const toggleBtn = screen.getByRole('button', { name: /展开或收起侧栏|Toggle sidebar/i });
-    // Both buttons share the exact same leading flex container, preventing z-index overlap
+    // Both buttons share the exact same leading flex container, borderless without floating island shadows
     expect(backBtn.parentElement).toBe(toggleBtn.parentElement);
     expect(backBtn.parentElement?.className).toContain('shrink-0');
+    expect(backBtn.className).not.toContain('yuki-glass-island');
+  });
+
+  it('omits duplicate sidebar toggle in detail toolbar while desktop sidebar is visible', () => {
+    render(
+      <I18nProvider>
+        <SplitShellContext.Provider
+          value={{ isRegular: true, sidebarHidden: false, toggleSidebar: vi.fn() }}
+        >
+          <FloatingTopBar
+            left={<FloatingNavCircle ariaLabel="Back">B</FloatingNavCircle>}
+            center="Settings"
+          />
+        </SplitShellContext.Provider>
+      </I18nProvider>,
+    );
+
+    expect(screen.getByRole('button', { name: 'Back' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /展开或收起侧栏|Toggle sidebar/i })).toBeNull();
   });
 });

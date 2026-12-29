@@ -304,7 +304,7 @@ export function GlassComposer({
   };
 
   return (
-    <div className="flex flex-col gap-2 pr-[max(14px,env(safe-area-inset-right,14px))] pb-[max(16px,env(safe-area-inset-bottom,16px))] pl-[max(14px,env(safe-area-inset-left,14px))]">
+    <div className="yuki-composer-pad flex flex-col gap-2 pr-[max(14px,env(safe-area-inset-right,14px))] pl-[max(14px,env(safe-area-inset-left,14px))]">
       {/* Hidden file pickers */}
       <input
         ref={imageInputRef}
@@ -575,7 +575,7 @@ export function GlassComposer({
         variant="island"
         radius={COMPOSER_OUTER_RADIUS}
         floating
-        className="yuki-focus-ring flex items-end gap-2"
+        className="yuki-input-shell yuki-composer-shell flex items-end gap-2"
         style={{ padding: COMPOSER_PAD }}
       >
         <button
