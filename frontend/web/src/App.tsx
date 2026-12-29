@@ -14,7 +14,13 @@ import { RegisterPage } from '@/features/auth/register-page.tsx';
 import { ServerConfigPage } from '@/features/auth/server-page.tsx';
 import { ChatRoomPage } from '@/features/chats/chat-room-page.tsx';
 import { ChatsListPane } from '@/features/chats/chats-list-pane.tsx';
-import { AdaptiveSplitShell } from '@/layouts/adaptive-shell.tsx';
+import { CreditsPage } from '@/features/profile/credits-page.tsx';
+import { McpPage } from '@/features/profile/mcp-page.tsx';
+import { ProfileListPane } from '@/features/profile/profile-list-pane.tsx';
+import { SecurityPage } from '@/features/profile/security-page.tsx';
+import { ScheduleEditorPage } from '@/features/schedules/schedule-editor-page.tsx';
+import { SchedulesListPane } from '@/features/schedules/schedules-list-pane.tsx';
+import { AdaptiveSplitShell, resolveActiveTab } from '@/layouts/adaptive-shell.tsx';
 import { useAuth } from '@/stores/auth-context.tsx';
 import { ChatProvider } from '@/stores/chat-context.tsx';
 import { useAppTranslation } from '@/stores/i18n-context.tsx';
@@ -41,7 +47,15 @@ function AuthenticatedShell() {
     return <OnboardingPage />;
   }
 
-  const primaryPane = <ChatsListPane />;
+  const activeTab = resolveActiveTab(pathname);
+  const primaryPane =
+    activeTab === 'schedules' ? (
+      <SchedulesListPane />
+    ) : activeTab === 'profile' ? (
+      <ProfileListPane />
+    ) : (
+      <ChatsListPane />
+    );
 
   const detailPane = (
     <Routes>
@@ -66,6 +80,10 @@ function AuthenticatedShell() {
           </Suspense>
         }
       />
+      <Route path="/schedule/editor" element={<ScheduleEditorPage />} />
+      <Route path="/security" element={<SecurityPage />} />
+      <Route path="/mcp" element={<McpPage />} />
+      <Route path="/credits" element={<CreditsPage />} />
       <Route path="/server" element={<ServerConfigPage />} />
       <Route path="*" element={<EmptyDetailStage />} />
     </Routes>
