@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router';
 import type { MainTabKey } from '@/components/glass/dock-constants.ts';
 import { AppIcon } from '@/components/ui/app-icon.tsx';
+import { DesktopWindowControls } from '@/components/ui/window-controls.tsx';
 import { useVisualViewportSync } from '@/hooks/use-visual-viewport.ts';
 import { AssistantDetailPage } from '@/features/assistant/assistant-detail-page.tsx';
 import { AssistantEditPage } from '@/features/assistant/assistant-edit-page.tsx';
@@ -261,7 +262,6 @@ function DesktopBridgeSync() {
     return () => {
       offOAuth();
       offCmd();
-      document.documentElement.removeAttribute('data-desktop-platform');
     };
   }, [navigate]);
 
@@ -276,6 +276,7 @@ export default function App() {
     return (
       <main className="relative flex min-h-dvh items-center justify-center bg-[var(--canvas-base)]">
         <div className="yuki-window-drag absolute inset-x-0 top-0 h-[48px]" aria-hidden="true" />
+        <DesktopWindowControls />
         <Loader2 className="size-7 animate-spin text-[var(--accent)]" aria-hidden="true" />
       </main>
     );
@@ -285,6 +286,7 @@ export default function App() {
     <>
       <DocumentTitleSync />
       <DesktopBridgeSync />
+      <DesktopWindowControls />
       <Routes>
         <Route path="/auth/oauth-callback" element={<OAuthCallbackPage />} />
         {!user ? (

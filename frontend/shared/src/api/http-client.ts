@@ -189,6 +189,10 @@ export class YukiHttpClient {
     return qs ? `${base}?${qs}` : base;
   }
 
+  rawFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+    return this.fetchImpl(input, init);
+  }
+
   private async fetchWithTimeout(
     url: string,
     init: RequestInit,

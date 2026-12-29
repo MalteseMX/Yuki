@@ -330,24 +330,8 @@ html[data-keyboard-open="true"] .yuki-composer-pad {
   }
 }
 
-/* Native Electron titlebar drag region & OS window-control clearance (zero effect in browser Web) */
-html[data-desktop-platform] .yuki-window-drag,
-html[data-desktop-platform] .yuki-topbar,
-html[data-desktop-platform] .yuki-sidebar-topbar,
-html[data-desktop-platform] .yuki-desktop-rail-head {
-  -webkit-app-region: drag;
-  app-region: drag;
-}
-
-html[data-desktop-platform] .yuki-window-drag :is(button, a, input, textarea, [role="button"]),
-html[data-desktop-platform] .yuki-topbar :is(button, a, input, textarea, [role="button"]),
-html[data-desktop-platform] .yuki-sidebar-topbar :is(button, a, input, textarea, [role="button"]),
-html[data-desktop-platform] .yuki-desktop-rail-head :is(button, a) {
-  -webkit-app-region: no-drag;
-  app-region: no-drag;
-}
-
-html[data-desktop-platform="win32"] .yuki-topbar-clearance {
+/* Native Tauri titlebar drag cursor & OS window-control clearance (zero effect in browser Web) */
+html[data-custom-window-controls="true"] .yuki-topbar-clearance {
   padding-right: 148px;
 }
 

@@ -2,11 +2,16 @@ import {
   createYukiApi,
   DEFAULT_API_BASE_URL,
   normalizeApiBaseUrl,
-  testApiConnection,
+  testApiConnection as coreTestApiConnection,
   YukiHttpClient,
   type DeviceInfoProvider,
 } from '@yuki/core';
 import { webAuthStorage } from './auth-storage.ts';
+
+function desktopAwareFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const impl = typeof window !== 'undefined' ? window.yukiDesktop?.fetch : undefined;
+  return impl ? impl(input, init) : globalThis.fetch(input, init);
+}
 
 const KEY_API_BASE_URL = 'yuki_client_api_base_url';
 
@@ -47,7 +52,12 @@ export function getDefaultApiBaseUrl(): string {
 export function getDefaultDisplayApiBaseUrl(): string {
   const def = getDefaultApiBaseUrl();
   if (def) return def;
-  if (typeof window !== 'undefined' && window.location?.origin && window.location.protocol !== 'app:') {
+  if (
+    typeof window !== 'undefined' &&
+    window.location?.origin &&
+    window.location.protocol !== 'tauri:' &&
+    window.location.hostname !== 'tauri.localhost'
+  ) {
     return window.location.origin;
   }
   return DEFAULT_API_BASE_URL;
@@ -111,7 +121,11 @@ export function saveCustomApiBaseUrl(raw: string | null): string {
   return getDisplayApiBaseUrl();
 }
 
-export { normalizeApiBaseUrl, testApiConnection };
+export { normalizeApiBaseUrl };
+
+export function testApiConnection(rawUrl: string) {
+  return coreTestApiConnection(rawUrl, desktopAwareFetch);
+}
 
 /**
  * Rewrites backend-issued loopback gateway URLs (ws://127.0.0.1:8085/ws/...)
@@ -142,7 +156,10 @@ export function resolveGatewayWsUrl(rawUrl: string): string {
       return rawUrl;
     }
 
-    if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+    if (
+      (window.location.protocol === 'http:' || window.location.protocol === 'https:') &&
+      window.location.hostname !== 'tauri.localhost'
+    ) {
       const wsProto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       return `${wsProto}//${window.location.host}${parsed.pathname}${parsed.search}`;
     }
@@ -181,6 +198,7 @@ const webDeviceInfo: DeviceInfoProvider = {
 export const httpClient = new YukiHttpClient({
   getApiBaseUrl,
   storage: webAuthStorage,
+  fetchImpl: desktopAwareFetch,
 });
 
 export const yukiApi = createYukiApi(httpClient, webDeviceInfo);

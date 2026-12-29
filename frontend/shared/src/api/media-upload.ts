@@ -105,7 +105,7 @@ export async function uploadBlobMedia(
             signal,
           });
           throwIfAborted(signal);
-          const response = await fetch(signed.url, {
+          const response = await client.rawFetch(signed.url, {
             method: 'PUT',
             headers: signed.headers,
             body: chunk,
