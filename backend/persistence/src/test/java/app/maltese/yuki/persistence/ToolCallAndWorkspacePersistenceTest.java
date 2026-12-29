@@ -79,7 +79,7 @@ class ToolCallAndWorkspacePersistenceTest {
         JooqWorkspaceNodeRepository ws = new JooqWorkspaceNodeRepository(dsl);
 
         UserAccount user = users.create(new NewUserAccount(
-                "phase4@yuki.dev", "phase4user", "hash", "Phase4", "", JsonObject.EMPTY_OBJECT));
+                "workspace@yuki.dev", "workspace_user", "hash", "Workspace User", "", JsonObject.EMPTY_OBJECT));
         Assistant assistant = assistants.create(new NewAssistant(
                 user.id(), "Workspace Demo", null, "", "", "gpt-5.2",
                 JsonObject.EMPTY_OBJECT, JsonObject.EMPTY_OBJECT));

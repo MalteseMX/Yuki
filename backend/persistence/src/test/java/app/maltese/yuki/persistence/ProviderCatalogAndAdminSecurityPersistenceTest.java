@@ -69,7 +69,7 @@ class ProviderCatalogAndAdminSecurityPersistenceTest {
         JooqAdminAccountRepository adminRepo = new JooqAdminAccountRepository(dsl);
         JooqAdminSessionRepository sessionRepo = new JooqAdminSessionRepository(dsl);
 
-        // V2 seeds OpenAI (llm, unconfigured) + Tavily (search, unconfigured) + 2 models
+        // Initial migration seeds OpenAI (llm, unconfigured) + Tavily (search, unconfigured) + 2 models
         assertThat(catalog.listAllProvidersByCategory("llm")).hasSize(1);
         assertThat(catalog.listAllProvidersByCategory("search")).hasSize(1);
         // Unconfigured seeded providers must NOT be returned as enabled for live routing
