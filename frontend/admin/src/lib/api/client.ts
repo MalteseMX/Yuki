@@ -52,9 +52,14 @@ export interface RequestOptions {
   signal?: AbortSignal
 }
 
+function resolveApiPrefix(): string {
+  const raw = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim()
+  return raw ? raw.replace(/\/+$/, '') : ''
+}
+
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = 'GET', auth = true, body, query, signal } = options
-  const url = buildUrl(`/api/v1${path}`, query)
+  const url = buildUrl(`${resolveApiPrefix()}/api/v1${path}`, query)
 
   const headers: Record<string, string> = {
     Accept: 'application/json',
