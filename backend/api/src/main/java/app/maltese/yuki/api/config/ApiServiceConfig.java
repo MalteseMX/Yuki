@@ -219,14 +219,12 @@ public class ApiServiceConfig {
             RiskPolicyRepository policyRepository,
             AuditEventRepository auditRepository,
             ObjectProvider<AnalyticsQueryRepository> analyticsProvider,
-            ObjectProvider<AdminConsoleRepository> adminConsoleRepositoryProvider,
             PolicyCache policyCache,
             StringRedisTemplate redis,
             RedisKeys keys,
             ObjectMapper mapper) {
         return new RiskPolicyService(
                 policyRepository, auditRepository, analyticsProvider.getIfAvailable(),
-                adminConsoleRepositoryProvider.getIfAvailable(),
                 policyCache, redis, keys, mapper);
     }
 }

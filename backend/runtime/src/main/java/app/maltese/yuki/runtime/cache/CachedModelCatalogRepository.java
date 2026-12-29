@@ -7,6 +7,8 @@ import app.maltese.yuki.domain.catalog.NewModelPrice;
 import app.maltese.yuki.domain.catalog.NewModelProvider;
 import app.maltese.yuki.domain.catalog.NewProviderModel;
 import app.maltese.yuki.domain.catalog.ProviderModel;
+import app.maltese.yuki.domain.catalog.ProviderModelUpdate;
+import app.maltese.yuki.domain.catalog.ProviderUpdate;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
@@ -109,6 +111,24 @@ public final class CachedModelCatalogRepository implements ModelCatalogRepositor
     }
 
     @Override
+    public Optional<ModelProvider> updateProvider(UUID id, ProviderUpdate update) {
+        Optional<ModelProvider> updated = delegate.updateProvider(id, update);
+        if (updated.isPresent()) {
+            invalidateAndBroadcast();
+        }
+        return updated;
+    }
+
+    @Override
+    public boolean deleteProvider(UUID id) {
+        boolean deleted = delegate.deleteProvider(id);
+        if (deleted) {
+            invalidateAndBroadcast();
+        }
+        return deleted;
+    }
+
+    @Override
     public List<ProviderModel> listModels(UUID providerId, String modelType, Boolean enabledOnly) {
         return delegate.listModels(providerId, modelType, enabledOnly);
     }
@@ -126,26 +146,8 @@ public final class CachedModelCatalogRepository implements ModelCatalogRepositor
     }
 
     @Override
-    public Optional<ProviderModel> updateModel(
-            UUID id,
-            UUID providerId,
-            String modelId,
-            String displayName,
-            String modelType,
-            Integer maxInputTokens,
-            Integer maxOutputTokens,
-            Integer embeddingDimensions,
-            Boolean supportsReasoning,
-            Boolean supportsVision,
-            String defaultReasoningEffort,
-            Boolean isDefault,
-            Boolean enabled,
-            Integer sortOrder) {
-        Optional<ProviderModel> updated = delegate.updateModel(
-                id, providerId, modelId, displayName, modelType,
-                maxInputTokens, maxOutputTokens, embeddingDimensions,
-                supportsReasoning, supportsVision, defaultReasoningEffort,
-                isDefault, enabled, sortOrder);
+    public Optional<ProviderModel> updateModel(UUID id, ProviderModelUpdate update) {
+        Optional<ProviderModel> updated = delegate.updateModel(id, update);
         if (updated.isPresent()) {
             invalidateAndBroadcast();
         }
@@ -166,6 +168,11 @@ public final class CachedModelCatalogRepository implements ModelCatalogRepositor
         ModelPrice created = delegate.createPrice(price);
         invalidateAndBroadcast();
         return created;
+    }
+
+    @Override
+    public List<ModelPrice> listPrices(String modelName, int limit) {
+        return delegate.listPrices(modelName, limit);
     }
 
     @Override

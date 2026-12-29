@@ -9,6 +9,8 @@ import app.maltese.yuki.domain.catalog.ModelProvider;
 import app.maltese.yuki.domain.catalog.NewModelProvider;
 import app.maltese.yuki.domain.catalog.NewProviderModel;
 import app.maltese.yuki.domain.catalog.ProviderModel;
+import app.maltese.yuki.domain.catalog.ProviderModelUpdate;
+import app.maltese.yuki.domain.catalog.ProviderUpdate;
 import app.maltese.yuki.domain.settings.SystemSettings;
 import app.maltese.yuki.domain.shared.JsonObject;
 import com.zaxxer.hikari.HikariConfig;
@@ -63,7 +65,6 @@ class ProviderCatalogAndAdminSecurityPersistenceTest {
     @Test
     void supportsSearchProvidersProviderModelsSystemSettingsAndAdminSecurity() {
         JooqModelCatalogRepository catalog = new JooqModelCatalogRepository(dsl);
-        JooqAdminConsoleRepository adminConsole = new JooqAdminConsoleRepository(dsl);
         JooqSystemSettingsRepository settingsRepo = new JooqSystemSettingsRepository(dsl);
         JooqAdminAccountRepository adminRepo = new JooqAdminAccountRepository(dsl);
         JooqAdminSessionRepository sessionRepo = new JooqAdminSessionRepository(dsl);
@@ -77,11 +78,13 @@ class ProviderCatalogAndAdminSecurityPersistenceTest {
 
         // Configure Tavily search provider API key & cache TTL
         ModelProvider tavilySeed = catalog.listAllProvidersByCategory("search").getFirst();
-        ModelProvider tavilyUpdated = adminConsole.updateProvider(
-                tavilySeed.id(), null, "https://api.tavily.com",
-                "enc-tvly", "tvly…9999", "v1", false,
-                null, null, true, null, null,
-                new JsonObject("{\"timeoutSeconds\":25,\"cacheTtlSeconds\":900}"), true).orElseThrow();
+        ModelProvider tavilyUpdated = catalog.updateProvider(
+                tavilySeed.id(),
+                new ProviderUpdate(
+                        null, "https://api.tavily.com",
+                        "enc-tvly", "tvly…9999", "v1", false,
+                        null, null, true, null, null,
+                        new JsonObject("{\"timeoutSeconds\":25,\"cacheTtlSeconds\":900}"), true)).orElseThrow();
         assertThat(tavilyUpdated.hasApiKey()).isTrue();
         assertThat(tavilyUpdated.apiKeyHint()).isEqualTo("tvly…9999");
         assertThat(catalog.findDefaultEnabledProvider("search")).isPresent();
@@ -107,8 +110,10 @@ class ProviderCatalogAndAdminSecurityPersistenceTest {
         assertThat(defaultChatCount).isEqualTo(1);
 
         ProviderModel edited = catalog.updateModel(
-                customModel.id(), null, null, "GPT-5.4 Pro Max", null,
-                null, null, null, null, null, "xhigh", null, false, 1).orElseThrow();
+                customModel.id(),
+                new ProviderModelUpdate(
+                        null, null, "GPT-5.4 Pro Max", null,
+                        null, null, null, null, null, "xhigh", null, false, 1)).orElseThrow();
         assertThat(edited.displayName()).isEqualTo("GPT-5.4 Pro Max");
         assertThat(edited.enabled()).isFalse();
         assertThat(catalog.deleteModel(customModel.id())).isTrue();

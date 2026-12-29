@@ -1,6 +1,5 @@
 package app.maltese.yuki.persistence;
 
-import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.domain.admin.AdminApprovalSummary;
 import app.maltese.yuki.domain.admin.AdminConsoleRepository;
 import app.maltese.yuki.domain.admin.AdminCreditAccountSummary;
@@ -10,16 +9,7 @@ import app.maltese.yuki.domain.admin.AdminRunTrace;
 import app.maltese.yuki.domain.admin.AdminToolCallSummary;
 import app.maltese.yuki.domain.admin.AdminUserSummary;
 import app.maltese.yuki.domain.admin.AdminWebhookSummary;
-import app.maltese.yuki.domain.assistant.AssistantTemplate;
-import app.maltese.yuki.domain.audit.RiskPolicy;
-import app.maltese.yuki.domain.catalog.ModelPrice;
-import app.maltese.yuki.domain.catalog.ModelProvider;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
-import app.maltese.yuki.domain.shared.JsonObject;
-import app.maltese.yuki.persistence.jooq.tables.records.AssistantTemplatesRecord;
-import app.maltese.yuki.persistence.jooq.tables.records.ModelPricesRecord;
-import app.maltese.yuki.persistence.jooq.tables.records.ModelProvidersRecord;
-import app.maltese.yuki.persistence.jooq.tables.records.RiskPoliciesRecord;
 import org.jooq.Condition;
 import org.jooq.DSLContext;
 import org.jooq.Field;
@@ -35,13 +25,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static app.maltese.yuki.persistence.jooq.tables.AgentRuns.AGENT_RUNS;
-import static app.maltese.yuki.persistence.jooq.tables.AssistantTemplates.ASSISTANT_TEMPLATES;
 import static app.maltese.yuki.persistence.jooq.tables.AssistantWebhooks.ASSISTANT_WEBHOOKS;
 import static app.maltese.yuki.persistence.jooq.tables.Assistants.ASSISTANTS;
 import static app.maltese.yuki.persistence.jooq.tables.CreditAccounts.CREDIT_ACCOUNTS;
-import static app.maltese.yuki.persistence.jooq.tables.ModelPrices.MODEL_PRICES;
-import static app.maltese.yuki.persistence.jooq.tables.ModelProviders.MODEL_PROVIDERS;
-import static app.maltese.yuki.persistence.jooq.tables.RiskPolicies.RISK_POLICIES;
 import static app.maltese.yuki.persistence.jooq.tables.ToolApprovals.TOOL_APPROVALS;
 import static app.maltese.yuki.persistence.jooq.tables.ToolCalls.TOOL_CALLS;
 import static app.maltese.yuki.persistence.jooq.tables.UserAccounts.USER_ACCOUNTS;
@@ -248,99 +234,6 @@ public final class JooqAdminConsoleRepository implements AdminConsoleRepository 
     }
 
     @Override
-    public List<AssistantTemplate> listAllTemplates() {
-        return dsl.selectFrom(ASSISTANT_TEMPLATES)
-                .orderBy(ASSISTANT_TEMPLATES.SORT_ORDER.asc(), ASSISTANT_TEMPLATES.CREATED_AT.asc())
-                .fetch(JooqAdminConsoleRepository::mapTemplate);
-    }
-
-    @Override
-    public AssistantTemplate createTemplate(
-            String name,
-            String avatarUrl,
-            String bio,
-            String systemPrompt,
-            String defaultModelName,
-            JsonObject defaultModelConfig,
-            JsonObject defaultToolConfig,
-            int sortOrder,
-            boolean enabled) {
-        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-        AssistantTemplatesRecord rec = dsl.insertInto(ASSISTANT_TEMPLATES)
-                .set(ASSISTANT_TEMPLATES.ID, UuidV7.next())
-                .set(ASSISTANT_TEMPLATES.NAME, DomainPreconditions.requireNonBlank(name, "name").trim())
-                .set(ASSISTANT_TEMPLATES.AVATAR_URL, avatarUrl == null ? "" : avatarUrl.trim())
-                .set(ASSISTANT_TEMPLATES.BIO, bio == null ? "" : bio.trim())
-                .set(ASSISTANT_TEMPLATES.SYSTEM_PROMPT, systemPrompt == null ? "" : systemPrompt)
-                .set(ASSISTANT_TEMPLATES.DEFAULT_MODEL_NAME,
-                        defaultModelName == null ? "" : defaultModelName.trim())
-                .set(ASSISTANT_TEMPLATES.DEFAULT_MODEL_CONFIG, JooqSupport.toJsonb(defaultModelConfig))
-                .set(ASSISTANT_TEMPLATES.DEFAULT_TOOL_CONFIG, JooqSupport.toJsonb(defaultToolConfig))
-                .set(ASSISTANT_TEMPLATES.SORT_ORDER, sortOrder)
-                .set(ASSISTANT_TEMPLATES.ENABLED, enabled)
-                .set(ASSISTANT_TEMPLATES.CREATED_AT, now)
-                .set(ASSISTANT_TEMPLATES.UPDATED_AT, now)
-                .returning()
-                .fetchSingle();
-        return mapTemplate(rec);
-    }
-
-    @Override
-    public Optional<AssistantTemplate> updateTemplate(
-            UUID templateId,
-            String name,
-            String avatarUrl,
-            String bio,
-            String systemPrompt,
-            String defaultModelName,
-            JsonObject defaultModelConfig,
-            JsonObject defaultToolConfig,
-            Integer sortOrder,
-            Boolean enabled) {
-        DomainPreconditions.requireNonNull(templateId, "templateId");
-        var step = dsl.update(ASSISTANT_TEMPLATES)
-                .set(ASSISTANT_TEMPLATES.UPDATED_AT, OffsetDateTime.now(ZoneOffset.UTC));
-        if (name != null && !name.isBlank()) {
-            step = step.set(ASSISTANT_TEMPLATES.NAME, name.trim());
-        }
-        if (avatarUrl != null) {
-            step = step.set(ASSISTANT_TEMPLATES.AVATAR_URL, avatarUrl.trim());
-        }
-        if (bio != null) {
-            step = step.set(ASSISTANT_TEMPLATES.BIO, bio.trim());
-        }
-        if (systemPrompt != null) {
-            step = step.set(ASSISTANT_TEMPLATES.SYSTEM_PROMPT, systemPrompt);
-        }
-        if (defaultModelName != null) {
-            step = step.set(ASSISTANT_TEMPLATES.DEFAULT_MODEL_NAME, defaultModelName.trim());
-        }
-        if (defaultModelConfig != null) {
-            step = step.set(ASSISTANT_TEMPLATES.DEFAULT_MODEL_CONFIG, JooqSupport.toJsonb(defaultModelConfig));
-        }
-        if (defaultToolConfig != null) {
-            step = step.set(ASSISTANT_TEMPLATES.DEFAULT_TOOL_CONFIG, JooqSupport.toJsonb(defaultToolConfig));
-        }
-        if (sortOrder != null) {
-            step = step.set(ASSISTANT_TEMPLATES.SORT_ORDER, sortOrder);
-        }
-        if (enabled != null) {
-            step = step.set(ASSISTANT_TEMPLATES.ENABLED, enabled);
-        }
-        return step.where(ASSISTANT_TEMPLATES.ID.eq(templateId))
-                .returning()
-                .fetchOptional(JooqAdminConsoleRepository::mapTemplate);
-    }
-
-    @Override
-    public boolean deleteTemplate(UUID templateId) {
-        DomainPreconditions.requireNonNull(templateId, "templateId");
-        return dsl.deleteFrom(ASSISTANT_TEMPLATES)
-                .where(ASSISTANT_TEMPLATES.ID.eq(templateId))
-                .execute() > 0;
-    }
-
-    @Override
     public List<AdminRunSummary> listRuns(String status, Integer minSteps, int limit, int offset) {
         List<Condition> conds = new ArrayList<>();
         if (notBlank(status)) {
@@ -452,117 +345,6 @@ public final class JooqAdminConsoleRepository implements AdminConsoleRepository 
         return selectWebhookSummaries()
                 .where(ASSISTANT_WEBHOOKS.ID.eq(webhookId))
                 .fetchOptional(JooqAdminConsoleRepository::mapWebhookSummary);
-    }
-
-    @Override
-    public List<ModelPrice> listModelPrices(String modelName, int limit) {
-        List<Condition> conds = new ArrayList<>();
-        if (notBlank(modelName)) {
-            conds.add(MODEL_PRICES.MODEL_NAME.likeIgnoreCase("%" + modelName.trim() + "%"));
-        }
-        return dsl.selectFrom(MODEL_PRICES)
-                .where(conds)
-                .orderBy(MODEL_PRICES.EFFECTIVE_FROM.desc(), MODEL_PRICES.CREATED_AT.desc())
-                .limit(clampLimit(limit))
-                .fetch(JooqAdminConsoleRepository::mapModelPrice);
-    }
-
-    @Override
-    public Optional<ModelProvider> updateProvider(
-            UUID providerId,
-            String name,
-            String baseUrl,
-            String apiKeyEnc,
-            String apiKeyHint,
-            String keyVersion,
-            boolean clearApiKey,
-            Integer weight,
-            Integer priority,
-            Boolean enabled,
-            Integer rpmLimit,
-            Long tpmLimit,
-            JsonObject extraConfig,
-            Boolean isDefault) {
-        DomainPreconditions.requireNonNull(providerId, "providerId");
-        return dsl.transactionResult(cfg -> {
-            DSLContext tx = cfg.dsl();
-            String category = tx.select(MODEL_PROVIDERS.CATEGORY)
-                    .from(MODEL_PROVIDERS)
-                    .where(MODEL_PROVIDERS.ID.eq(providerId))
-                    .fetchOne(MODEL_PROVIDERS.CATEGORY);
-            if (category == null) {
-                return Optional.empty();
-            }
-            if (Boolean.TRUE.equals(isDefault)) {
-                tx.update(MODEL_PROVIDERS)
-                        .set(MODEL_PROVIDERS.IS_DEFAULT, false)
-                        .set(MODEL_PROVIDERS.UPDATED_AT, OffsetDateTime.now(ZoneOffset.UTC))
-                        .where(MODEL_PROVIDERS.CATEGORY.eq(category)
-                                .and(MODEL_PROVIDERS.IS_DEFAULT.isTrue())
-                                .and(MODEL_PROVIDERS.ID.ne(providerId)))
-                        .execute();
-            }
-            var step = tx.update(MODEL_PROVIDERS)
-                    .set(MODEL_PROVIDERS.UPDATED_AT, OffsetDateTime.now(ZoneOffset.UTC));
-            if (notBlank(name)) {
-                step = step.set(MODEL_PROVIDERS.NAME, name.trim());
-            }
-            if (notBlank(baseUrl)) {
-                step = step.set(MODEL_PROVIDERS.BASE_URL, baseUrl.trim());
-            }
-            if (clearApiKey) {
-                step = step.set(MODEL_PROVIDERS.API_KEY_ENC, "")
-                        .set(MODEL_PROVIDERS.API_KEY_HINT, "");
-            } else if (notBlank(apiKeyEnc)) {
-                step = step.set(MODEL_PROVIDERS.API_KEY_ENC, apiKeyEnc);
-                if (apiKeyHint != null) {
-                    step = step.set(MODEL_PROVIDERS.API_KEY_HINT, apiKeyHint);
-                }
-                if (notBlank(keyVersion)) {
-                    step = step.set(MODEL_PROVIDERS.KEY_VERSION, keyVersion);
-                }
-            }
-            if (weight != null && weight > 0) {
-                step = step.set(MODEL_PROVIDERS.WEIGHT, weight);
-            }
-            if (priority != null) {
-                step = step.set(MODEL_PROVIDERS.PRIORITY, priority);
-            }
-            if (enabled != null) {
-                step = step.set(MODEL_PROVIDERS.ENABLED, enabled);
-            }
-            if (rpmLimit != null && rpmLimit >= 0) {
-                step = step.set(MODEL_PROVIDERS.RPM_LIMIT, rpmLimit);
-            }
-            if (tpmLimit != null && tpmLimit >= 0) {
-                step = step.set(MODEL_PROVIDERS.TPM_LIMIT, tpmLimit);
-            }
-            if (extraConfig != null) {
-                step = step.set(MODEL_PROVIDERS.EXTRA_CONFIG, org.jooq.JSONB.jsonb(extraConfig.raw()));
-            }
-            if (isDefault != null) {
-                step = step.set(MODEL_PROVIDERS.IS_DEFAULT, isDefault);
-            }
-            return step.where(MODEL_PROVIDERS.ID.eq(providerId))
-                    .returning()
-                    .fetchOptional(JooqModelCatalogRepository::mapProvider);
-        });
-    }
-
-    @Override
-    public boolean deleteProvider(UUID providerId) {
-        DomainPreconditions.requireNonNull(providerId, "providerId");
-        return dsl.deleteFrom(MODEL_PROVIDERS)
-                .where(MODEL_PROVIDERS.ID.eq(providerId))
-                .execute() > 0;
-    }
-
-    @Override
-    public List<RiskPolicy> listRiskPolicyHistory(int limit) {
-        return dsl.selectFrom(RISK_POLICIES)
-                .orderBy(RISK_POLICIES.VERSION.desc())
-                .limit(clampLimit(limit))
-                .fetch(JooqAdminConsoleRepository::mapRiskPolicy);
     }
 
     private org.jooq.SelectOnConditionStep<? extends org.jooq.Record> selectRunSummaries() {
@@ -704,22 +486,6 @@ public final class JooqAdminConsoleRepository implements AdminConsoleRepository 
                 JooqSupport.toInstant(r.get(CREDIT_ACCOUNTS.UPDATED_AT)));
     }
 
-    private static AssistantTemplate mapTemplate(AssistantTemplatesRecord r) {
-        return new AssistantTemplate(
-                r.getId(),
-                r.getName(),
-                r.getAvatarUrl(),
-                r.getBio(),
-                r.getSystemPrompt(),
-                r.getDefaultModelName(),
-                JooqSupport.fromJsonb(r.getDefaultModelConfig(), JsonObject.EMPTY_OBJECT),
-                JooqSupport.fromJsonb(r.getDefaultToolConfig(), JsonObject.EMPTY_OBJECT),
-                r.getSortOrder(),
-                Boolean.TRUE.equals(r.getEnabled()),
-                JooqSupport.toInstant(r.getCreatedAt()),
-                JooqSupport.toInstant(r.getUpdatedAt()));
-    }
-
     private static AdminRunSummary mapRunSummary(Record r) {
         org.jooq.JSONB err = r.get(AGENT_RUNS.ERROR_JSON);
         return new AdminRunSummary(
@@ -811,31 +577,6 @@ public final class JooqAdminConsoleRepository implements AdminConsoleRepository 
                 r.get(ASSISTANT_WEBHOOKS.LAST_ERROR),
                 JooqSupport.toInstant(r.get(ASSISTANT_WEBHOOKS.CREATED_AT)),
                 JooqSupport.toInstant(r.get(ASSISTANT_WEBHOOKS.UPDATED_AT)));
-    }
-
-    private static ModelPrice mapModelPrice(ModelPricesRecord r) {
-        return new ModelPrice(
-                r.getId(),
-                r.getModelName(),
-                r.getInputMicrosPer_1m(),
-                r.getCachedInputMicrosPer_1m(),
-                r.getOutputMicrosPer_1m(),
-                JooqSupport.toInstant(r.getEffectiveFrom()),
-                JooqSupport.toInstant(r.getCreatedAt()));
-    }
-
-    private static ModelProvider mapProvider(ModelProvidersRecord r) {
-        return JooqModelCatalogRepository.mapProvider(r);
-    }
-
-    private static RiskPolicy mapRiskPolicy(RiskPoliciesRecord r) {
-        return new RiskPolicy(
-                r.getVersion(),
-                Boolean.TRUE.equals(r.getActive()),
-                r.getSpecJson() == null ? "{}" : r.getSpecJson().data(),
-                r.getNote(),
-                r.getCreatedBy(),
-                JooqSupport.toInstant(r.getCreatedAt()));
     }
 
     private static long countLong(Long v) {

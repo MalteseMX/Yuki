@@ -8,6 +8,8 @@ import app.maltese.yuki.domain.admin.AdminConsoleRepository;
 import app.maltese.yuki.domain.admin.AdminOperationalStats;
 import app.maltese.yuki.domain.admin.AdminUserSummary;
 import app.maltese.yuki.domain.assistant.AssistantTemplate;
+import app.maltese.yuki.domain.assistant.AssistantTemplateUpdate;
+import app.maltese.yuki.domain.assistant.NewAssistantTemplate;
 import app.maltese.yuki.domain.assistant.AssistantTemplateRepository;
 import app.maltese.yuki.domain.audit.AuditEventRepository;
 import app.maltese.yuki.domain.shared.JsonObject;
@@ -25,8 +27,6 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -39,9 +39,9 @@ class AdminConsoleServiceTest {
         AdminConsoleRepository adminRepo = mock(AdminConsoleRepository.class);
         AuditEventRepository auditRepo = mock(AuditEventRepository.class);
         AssistantTemplateRepository tplDelegate = mock(AssistantTemplateRepository.class);
-        CachedAssistantTemplateRepository cachedTemplates =
-                new CachedAssistantTemplateRepository(tplDelegate, Duration.ofMinutes(5));
         CacheInvalidationPublisher publisher = mock(CacheInvalidationPublisher.class);
+        CachedAssistantTemplateRepository cachedTemplates =
+                new CachedAssistantTemplateRepository(tplDelegate, publisher, Duration.ofMinutes(5));
         ObjectMapper mapper = new ObjectMapper();
 
         AdminConsoleService svc = new AdminConsoleService(
@@ -62,7 +62,7 @@ class AdminConsoleServiceTest {
         verify(auditRepo).record(any());
 
         UUID tplId = UUID.randomUUID();
-        when(adminRepo.createTemplate(any(), any(), any(), any(), any(), any(), any(), anyInt(), anyBoolean()))
+        when(tplDelegate.create(any(NewAssistantTemplate.class)))
                 .thenReturn(new AssistantTemplate(
                         tplId, "Analyst", "", "Bio", "Prompt", "gpt-5",
                         JsonObject.EMPTY_OBJECT, JsonObject.EMPTY_OBJECT, 1, true, Instant.now(), Instant.now()));

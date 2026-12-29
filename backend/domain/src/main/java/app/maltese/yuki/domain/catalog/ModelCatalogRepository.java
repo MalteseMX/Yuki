@@ -43,6 +43,14 @@ public interface ModelCatalogRepository {
 
     ModelProvider updateProviderEnabled(UUID id, boolean enabled);
 
+    default Optional<ModelProvider> updateProvider(UUID id, ProviderUpdate update) {
+        throw new UnsupportedOperationException("updateProvider not supported");
+    }
+
+    default boolean deleteProvider(UUID id) {
+        throw new UnsupportedOperationException("deleteProvider not supported");
+    }
+
     default List<ProviderModel> listModels(UUID providerId, String modelType, Boolean enabledOnly) {
         return List.of();
     }
@@ -55,21 +63,7 @@ public interface ModelCatalogRepository {
         throw new UnsupportedOperationException("createModel not supported");
     }
 
-    default Optional<ProviderModel> updateModel(
-            UUID id,
-            UUID providerId,
-            String modelId,
-            String displayName,
-            String modelType,
-            Integer maxInputTokens,
-            Integer maxOutputTokens,
-            Integer embeddingDimensions,
-            Boolean supportsReasoning,
-            Boolean supportsVision,
-            String defaultReasoningEffort,
-            Boolean isDefault,
-            Boolean enabled,
-            Integer sortOrder) {
+    default Optional<ProviderModel> updateModel(UUID id, ProviderModelUpdate update) {
         throw new UnsupportedOperationException("updateModel not supported");
     }
 
@@ -78,6 +72,10 @@ public interface ModelCatalogRepository {
     }
 
     ModelPrice createPrice(NewModelPrice price);
+
+    default List<ModelPrice> listPrices(String modelName, int limit) {
+        return List.of();
+    }
 
     Optional<ModelPrice> findActivePrice(String modelName, Instant asOf);
 }

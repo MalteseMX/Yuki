@@ -8,6 +8,8 @@ import app.maltese.yuki.domain.catalog.NewModelPrice;
 import app.maltese.yuki.domain.catalog.NewModelProvider;
 import app.maltese.yuki.domain.catalog.NewProviderModel;
 import app.maltese.yuki.domain.catalog.ProviderModel;
+import app.maltese.yuki.domain.catalog.ProviderModelUpdate;
+import app.maltese.yuki.domain.catalog.ProviderUpdate;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 import app.maltese.yuki.domain.shared.JsonObject;
 import app.maltese.yuki.persistence.jooq.tables.records.ModelPricesRecord;
@@ -249,22 +251,86 @@ public final class JooqModelCatalogRepository implements ModelCatalogRepository 
     }
 
     @Override
-    public Optional<ProviderModel> updateModel(
-            UUID id,
-            UUID providerId,
-            String modelId,
-            String displayName,
-            String modelType,
-            Integer maxInputTokens,
-            Integer maxOutputTokens,
-            Integer embeddingDimensions,
-            Boolean supportsReasoning,
-            Boolean supportsVision,
-            String defaultReasoningEffort,
-            Boolean isDefault,
-            Boolean enabled,
-            Integer sortOrder) {
+    public Optional<ModelProvider> updateProvider(UUID id, ProviderUpdate update) {
         DomainPreconditions.requireNonNull(id, "id");
+        DomainPreconditions.requireNonNull(update, "update");
+        return dsl.transactionResult(cfg -> {
+            DSLContext tx = cfg.dsl();
+            String category = tx.select(MODEL_PROVIDERS.CATEGORY)
+                    .from(MODEL_PROVIDERS)
+                    .where(MODEL_PROVIDERS.ID.eq(id))
+                    .fetchOne(MODEL_PROVIDERS.CATEGORY);
+            if (category == null) {
+                return Optional.empty();
+            }
+            if (Boolean.TRUE.equals(update.isDefault())) {
+                tx.update(MODEL_PROVIDERS)
+                        .set(MODEL_PROVIDERS.IS_DEFAULT, false)
+                        .set(MODEL_PROVIDERS.UPDATED_AT, OffsetDateTime.now(ZoneOffset.UTC))
+                        .where(MODEL_PROVIDERS.CATEGORY.eq(category)
+                                .and(MODEL_PROVIDERS.IS_DEFAULT.isTrue())
+                                .and(MODEL_PROVIDERS.ID.ne(id)))
+                        .execute();
+            }
+            var step = tx.update(MODEL_PROVIDERS)
+                    .set(MODEL_PROVIDERS.UPDATED_AT, OffsetDateTime.now(ZoneOffset.UTC));
+            if (update.name() != null && !update.name().isBlank()) {
+                step = step.set(MODEL_PROVIDERS.NAME, update.name().trim());
+            }
+            if (update.baseUrl() != null && !update.baseUrl().isBlank()) {
+                step = step.set(MODEL_PROVIDERS.BASE_URL, update.baseUrl().trim());
+            }
+            if (update.clearApiKey()) {
+                step = step.set(MODEL_PROVIDERS.API_KEY_ENC, "")
+                        .set(MODEL_PROVIDERS.API_KEY_HINT, "");
+            } else if (update.apiKeyEnc() != null && !update.apiKeyEnc().isBlank()) {
+                step = step.set(MODEL_PROVIDERS.API_KEY_ENC, update.apiKeyEnc());
+                if (update.apiKeyHint() != null) {
+                    step = step.set(MODEL_PROVIDERS.API_KEY_HINT, update.apiKeyHint());
+                }
+                if (update.keyVersion() != null && !update.keyVersion().isBlank()) {
+                    step = step.set(MODEL_PROVIDERS.KEY_VERSION, update.keyVersion());
+                }
+            }
+            if (update.weight() != null && update.weight() > 0) {
+                step = step.set(MODEL_PROVIDERS.WEIGHT, update.weight());
+            }
+            if (update.priority() != null) {
+                step = step.set(MODEL_PROVIDERS.PRIORITY, update.priority());
+            }
+            if (update.enabled() != null) {
+                step = step.set(MODEL_PROVIDERS.ENABLED, update.enabled());
+            }
+            if (update.rpmLimit() != null && update.rpmLimit() >= 0) {
+                step = step.set(MODEL_PROVIDERS.RPM_LIMIT, update.rpmLimit());
+            }
+            if (update.tpmLimit() != null && update.tpmLimit() >= 0) {
+                step = step.set(MODEL_PROVIDERS.TPM_LIMIT, update.tpmLimit());
+            }
+            if (update.extraConfig() != null) {
+                step = step.set(MODEL_PROVIDERS.EXTRA_CONFIG, JooqSupport.toJsonb(update.extraConfig()));
+            }
+            if (update.isDefault() != null) {
+                step = step.set(MODEL_PROVIDERS.IS_DEFAULT, update.isDefault());
+            }
+            return step.where(MODEL_PROVIDERS.ID.eq(id))
+                    .returning()
+                    .fetchOptional(JooqModelCatalogRepository::mapProvider);
+        });
+    }
+
+    @Override
+    public boolean deleteProvider(UUID id) {
+        DomainPreconditions.requireNonNull(id, "id");
+        return dsl.deleteFrom(MODEL_PROVIDERS)
+                .where(MODEL_PROVIDERS.ID.eq(id))
+                .execute() > 0;
+    }
+
+    @Override
+    public Optional<ProviderModel> updateModel(UUID id, ProviderModelUpdate update) {
+        DomainPreconditions.requireNonNull(id, "id");
+        DomainPreconditions.requireNonNull(update, "update");
         boolean updated = dsl.transactionResult(cfg -> {
             DSLContext tx = cfg.dsl();
             String existingType = tx.select(PROVIDER_MODELS.MODEL_TYPE)
@@ -274,8 +340,10 @@ public final class JooqModelCatalogRepository implements ModelCatalogRepository 
             if (existingType == null) {
                 return false;
             }
-            String effectiveType = (modelType != null && !modelType.isBlank()) ? modelType.trim() : existingType;
-            if (Boolean.TRUE.equals(isDefault)) {
+            String effectiveType = (update.modelType() != null && !update.modelType().isBlank())
+                    ? update.modelType().trim()
+                    : existingType;
+            if (Boolean.TRUE.equals(update.isDefault())) {
                 tx.update(PROVIDER_MODELS)
                         .set(PROVIDER_MODELS.IS_DEFAULT, false)
                         .set(PROVIDER_MODELS.UPDATED_AT, OffsetDateTime.now(ZoneOffset.UTC))
@@ -286,44 +354,44 @@ public final class JooqModelCatalogRepository implements ModelCatalogRepository 
             }
             var step = tx.update(PROVIDER_MODELS)
                     .set(PROVIDER_MODELS.UPDATED_AT, OffsetDateTime.now(ZoneOffset.UTC));
-            if (providerId != null) {
-                step = step.set(PROVIDER_MODELS.PROVIDER_ID, providerId);
+            if (update.providerId() != null) {
+                step = step.set(PROVIDER_MODELS.PROVIDER_ID, update.providerId());
             }
-            if (modelId != null && !modelId.isBlank()) {
-                step = step.set(PROVIDER_MODELS.MODEL_ID, modelId.trim());
+            if (update.modelId() != null && !update.modelId().isBlank()) {
+                step = step.set(PROVIDER_MODELS.MODEL_ID, update.modelId().trim());
             }
-            if (displayName != null && !displayName.isBlank()) {
-                step = step.set(PROVIDER_MODELS.DISPLAY_NAME, displayName.trim());
+            if (update.displayName() != null && !update.displayName().isBlank()) {
+                step = step.set(PROVIDER_MODELS.DISPLAY_NAME, update.displayName().trim());
             }
-            if (modelType != null && !modelType.isBlank()) {
-                step = step.set(PROVIDER_MODELS.MODEL_TYPE, modelType.trim());
+            if (update.modelType() != null && !update.modelType().isBlank()) {
+                step = step.set(PROVIDER_MODELS.MODEL_TYPE, update.modelType().trim());
             }
-            if (maxInputTokens != null && maxInputTokens >= 0) {
-                step = step.set(PROVIDER_MODELS.MAX_INPUT_TOKENS, maxInputTokens);
+            if (update.maxInputTokens() != null && update.maxInputTokens() >= 0) {
+                step = step.set(PROVIDER_MODELS.MAX_INPUT_TOKENS, update.maxInputTokens());
             }
-            if (maxOutputTokens != null && maxOutputTokens >= 0) {
-                step = step.set(PROVIDER_MODELS.MAX_OUTPUT_TOKENS, maxOutputTokens);
+            if (update.maxOutputTokens() != null && update.maxOutputTokens() >= 0) {
+                step = step.set(PROVIDER_MODELS.MAX_OUTPUT_TOKENS, update.maxOutputTokens());
             }
-            if (embeddingDimensions != null && embeddingDimensions >= 0) {
-                step = step.set(PROVIDER_MODELS.EMBEDDING_DIMENSIONS, embeddingDimensions);
+            if (update.embeddingDimensions() != null && update.embeddingDimensions() >= 0) {
+                step = step.set(PROVIDER_MODELS.EMBEDDING_DIMENSIONS, update.embeddingDimensions());
             }
-            if (supportsReasoning != null) {
-                step = step.set(PROVIDER_MODELS.SUPPORTS_REASONING, supportsReasoning);
+            if (update.supportsReasoning() != null) {
+                step = step.set(PROVIDER_MODELS.SUPPORTS_REASONING, update.supportsReasoning());
             }
-            if (supportsVision != null) {
-                step = step.set(PROVIDER_MODELS.SUPPORTS_VISION, supportsVision);
+            if (update.supportsVision() != null) {
+                step = step.set(PROVIDER_MODELS.SUPPORTS_VISION, update.supportsVision());
             }
-            if (defaultReasoningEffort != null && !defaultReasoningEffort.isBlank()) {
-                step = step.set(PROVIDER_MODELS.DEFAULT_REASONING_EFFORT, defaultReasoningEffort.trim());
+            if (update.defaultReasoningEffort() != null && !update.defaultReasoningEffort().isBlank()) {
+                step = step.set(PROVIDER_MODELS.DEFAULT_REASONING_EFFORT, update.defaultReasoningEffort().trim());
             }
-            if (isDefault != null) {
-                step = step.set(PROVIDER_MODELS.IS_DEFAULT, isDefault);
+            if (update.isDefault() != null) {
+                step = step.set(PROVIDER_MODELS.IS_DEFAULT, update.isDefault());
             }
-            if (enabled != null) {
-                step = step.set(PROVIDER_MODELS.ENABLED, enabled);
+            if (update.enabled() != null) {
+                step = step.set(PROVIDER_MODELS.ENABLED, update.enabled());
             }
-            if (sortOrder != null) {
-                step = step.set(PROVIDER_MODELS.SORT_ORDER, sortOrder);
+            if (update.sortOrder() != null) {
+                step = step.set(PROVIDER_MODELS.SORT_ORDER, update.sortOrder());
             }
             return step.where(PROVIDER_MODELS.ID.eq(id)).execute() > 0;
         });
@@ -351,6 +419,24 @@ public final class JooqModelCatalogRepository implements ModelCatalogRepository 
                 .returning()
                 .fetchSingle();
         return mapPrice(record);
+    }
+
+    @Override
+    public List<ModelPrice> listPrices(String modelName, int limit) {
+        int bounded = Math.max(1, Math.min(limit <= 0 ? 50 : limit, 200));
+        List<Condition> conds = new ArrayList<>();
+        if (modelName != null && !modelName.isBlank()) {
+            String escaped = modelName.trim()
+                    .replace("\\", "\\\\")
+                    .replace("%", "\\%")
+                    .replace("_", "\\_");
+            conds.add(MODEL_PRICES.MODEL_NAME.likeIgnoreCase("%" + escaped + "%", '\\'));
+        }
+        return dsl.selectFrom(MODEL_PRICES)
+                .where(conds)
+                .orderBy(MODEL_PRICES.EFFECTIVE_FROM.desc(), MODEL_PRICES.CREATED_AT.desc())
+                .limit(bounded)
+                .fetch(JooqModelCatalogRepository::mapPrice);
     }
 
     @Override

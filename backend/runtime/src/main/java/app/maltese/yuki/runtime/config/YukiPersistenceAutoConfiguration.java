@@ -258,9 +258,11 @@ public class YukiPersistenceAutoConfiguration {
     @ConditionalOnMissingBean(AssistantTemplateRepository.class)
     public CachedAssistantTemplateRepository assistantTemplateRepository(
             DSLContext dsl,
+            ObjectProvider<CacheInvalidationPublisher> invalidationPublisherProvider,
             ObjectProvider<MeterRegistry> meterRegistryProvider) {
         CachedAssistantTemplateRepository cached = new CachedAssistantTemplateRepository(
                 new JooqAssistantTemplateRepository(dsl),
+                invalidationPublisherProvider.getIfAvailable(),
                 Duration.ofMinutes(5));
         cached.bindMetrics(meterRegistryProvider.getIfAvailable());
         return cached;

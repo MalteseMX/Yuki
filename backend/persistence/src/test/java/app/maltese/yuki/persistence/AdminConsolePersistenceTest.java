@@ -10,12 +10,15 @@ import app.maltese.yuki.domain.agent.NewAgentRun;
 import app.maltese.yuki.domain.agent.TriggerType;
 import app.maltese.yuki.domain.assistant.Assistant;
 import app.maltese.yuki.domain.assistant.AssistantTemplate;
+import app.maltese.yuki.domain.assistant.AssistantTemplateUpdate;
 import app.maltese.yuki.domain.assistant.NewAssistant;
+import app.maltese.yuki.domain.assistant.NewAssistantTemplate;
 import app.maltese.yuki.domain.assistant.NewAssistantWebhook;
 import app.maltese.yuki.domain.catalog.ModelPrice;
 import app.maltese.yuki.domain.catalog.ModelProvider;
 import app.maltese.yuki.domain.catalog.NewModelPrice;
 import app.maltese.yuki.domain.catalog.NewModelProvider;
+import app.maltese.yuki.domain.catalog.ProviderUpdate;
 import app.maltese.yuki.domain.shared.JsonObject;
 import app.maltese.yuki.domain.tool.NewToolApproval;
 import app.maltese.yuki.domain.tool.NewToolCall;
@@ -127,16 +130,18 @@ class AdminConsolePersistenceTest {
         assertThat(frozen.frozenReason()).isEqualTo("manual review");
         admin.updateCreditAccountStatus(u.id(), "active", "");
 
-        // 4. Templates CRUD
-        AssistantTemplate tpl = admin.createTemplate(
+        // 4. Templates CRUD (owned by AssistantTemplateRepository)
+        JooqAssistantTemplateRepository templates = new JooqAssistantTemplateRepository(dsl);
+        AssistantTemplate tpl = templates.create(new NewAssistantTemplate(
                 "Coder", "", "Code helper", "Write clean Java", "gpt-5",
-                JsonObject.EMPTY_OBJECT, JsonObject.EMPTY_OBJECT, 10, true);
-        assertThat(admin.listAllTemplates()).extracting(AssistantTemplate::id).contains(tpl.id());
-        AssistantTemplate updatedTpl = admin.updateTemplate(
-                tpl.id(), "Senior Coder", null, null, null, null, null, null, 5, false).orElseThrow();
+                JsonObject.EMPTY_OBJECT, JsonObject.EMPTY_OBJECT, 10, true));
+        assertThat(templates.listAll()).extracting(AssistantTemplate::id).contains(tpl.id());
+        AssistantTemplate updatedTpl = templates.update(
+                tpl.id(), new AssistantTemplateUpdate(
+                        "Senior Coder", null, null, null, null, null, null, 5, false)).orElseThrow();
         assertThat(updatedTpl.name()).isEqualTo("Senior Coder");
         assertThat(updatedTpl.enabled()).isFalse();
-        assertThat(admin.deleteTemplate(tpl.id())).isTrue();
+        assertThat(templates.delete(tpl.id())).isTrue();
 
         // 5. Runs, Trace, Tool calls, Approvals
         assertThat(admin.listRuns("running", null, 20, 0)).hasSize(1);
@@ -151,21 +156,23 @@ class AdminConsolePersistenceTest {
         var disabledWh = admin.updateWebhookAdminDisabled(wh.id(), true).orElseThrow();
         assertThat(disabledWh.disabledByAdmin()).isTrue();
 
-        // 7. Model providers update/delete + model prices list + risk policy history
+        // 7. Model providers update/delete + model prices list + risk policy history (owned by domain repos)
         ModelProvider provider = catalog.createProvider(new NewModelProvider(
                 "openai-admin-test", "openai_responses", "https://api.openai.com/v1",
                 "enc", "v1", 100, 1, true, 60, 100_000));
-        ModelProvider updatedProv = admin.updateProvider(
-                provider.id(), "openai-renamed", null, null, null, 200, 2, false, 120, 200_000L).orElseThrow();
+        ModelProvider updatedProv = catalog.updateProvider(
+                provider.id(), new ProviderUpdate(
+                        "openai-renamed", null, null, null, null, false,
+                        200, 2, false, 120, 200_000L, null, null)).orElseThrow();
         assertThat(updatedProv.name()).isEqualTo("openai-renamed");
         assertThat(updatedProv.weight()).isEqualTo(200);
-        assertThat(admin.deleteProvider(provider.id())).isTrue();
+        assertThat(catalog.deleteProvider(provider.id())).isTrue();
 
         catalog.createPrice(new NewModelPrice("gpt-5", 1_250_000L, 125_000L, 10_000_000L, Instant.now()));
-        List<ModelPrice> prices = admin.listModelPrices("gpt-5", 20);
+        List<ModelPrice> prices = catalog.listPrices("gpt-5", 20);
         assertThat(prices).hasSize(1);
 
         policies.publish("{\"rules\":[]}", "v1 test", null);
-        assertThat(admin.listRiskPolicyHistory(10)).isNotEmpty();
+        assertThat(policies.listRecent(10)).isNotEmpty();
     }
 }

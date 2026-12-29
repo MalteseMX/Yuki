@@ -18,6 +18,8 @@ import app.maltese.yuki.domain.admin.AdminToolCallSummary;
 import app.maltese.yuki.domain.admin.AdminUserSummary;
 import app.maltese.yuki.domain.admin.AdminWebhookSummary;
 import app.maltese.yuki.domain.assistant.AssistantTemplate;
+import app.maltese.yuki.domain.assistant.AssistantTemplateUpdate;
+import app.maltese.yuki.domain.assistant.NewAssistantTemplate;
 import app.maltese.yuki.domain.audit.AuditEventRepository;
 import app.maltese.yuki.domain.audit.NewAuditEvent;
 import app.maltese.yuki.domain.billing.CreditLedgerEntry;
@@ -26,6 +28,8 @@ import app.maltese.yuki.domain.catalog.ModelPrice;
 import app.maltese.yuki.domain.catalog.ModelProvider;
 import app.maltese.yuki.domain.catalog.NewProviderModel;
 import app.maltese.yuki.domain.catalog.ProviderModel;
+import app.maltese.yuki.domain.catalog.ProviderModelUpdate;
+import app.maltese.yuki.domain.catalog.ProviderUpdate;
 import app.maltese.yuki.domain.settings.SystemSettings;
 import app.maltese.yuki.domain.settings.SystemSettingsRepository;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
@@ -185,7 +189,10 @@ public final class AdminConsoleService {
     }
 
     public List<TemplateView> listAllTemplates() {
-        return adminRepository.listAllTemplates().stream().map(this::toTemplateView).toList();
+        if (cachedTemplates == null) {
+            return List.of();
+        }
+        return cachedTemplates.listAll().stream().map(this::toTemplateView).toList();
     }
 
     public TemplateView createTemplate(
@@ -199,10 +206,13 @@ public final class AdminConsoleService {
             JsonNode defaultToolConfig,
             int sortOrder,
             boolean enabled) {
+        if (cachedTemplates == null) {
+            throw new ApiException(ErrorCode.INTERNAL_ERROR, "assistant template store unavailable");
+        }
         if (name == null || name.isBlank()) {
             throw new ApiException(ErrorCode.VALIDATION_ERROR, "name must not be blank");
         }
-        AssistantTemplate created = adminRepository.createTemplate(
+        AssistantTemplate created = cachedTemplates.create(new NewAssistantTemplate(
                 name.trim(),
                 avatarUrl,
                 bio,
@@ -211,8 +221,7 @@ public final class AdminConsoleService {
                 toJsonObject(defaultModelConfig),
                 toJsonObject(defaultToolConfig),
                 sortOrder,
-                enabled);
-        invalidateTemplates();
+                enabled));
         recordAdminAudit(adminId, null, "general", "admin.template.created", "info",
                 "assistant_template", created.id().toString(), Map.of("name", created.name()));
         return toTemplateView(created);
@@ -230,29 +239,31 @@ public final class AdminConsoleService {
             JsonNode defaultToolConfig,
             Integer sortOrder,
             Boolean enabled) {
-        AssistantTemplate updated = adminRepository.updateTemplate(
+        if (cachedTemplates == null) {
+            throw new ApiException(ErrorCode.INTERNAL_ERROR, "assistant template store unavailable");
+        }
+        AssistantTemplate updated = cachedTemplates.update(
                         templateId,
-                        name,
-                        avatarUrl,
-                        bio,
-                        systemPrompt,
-                        defaultModelName,
-                        defaultModelConfig == null ? null : toJsonObject(defaultModelConfig),
-                        defaultToolConfig == null ? null : toJsonObject(defaultToolConfig),
-                        sortOrder,
-                        enabled)
+                        new AssistantTemplateUpdate(
+                                name,
+                                avatarUrl,
+                                bio,
+                                systemPrompt,
+                                defaultModelName,
+                                defaultModelConfig == null ? null : toJsonObject(defaultModelConfig),
+                                defaultToolConfig == null ? null : toJsonObject(defaultToolConfig),
+                                sortOrder,
+                                enabled))
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "assistant template not found"));
-        invalidateTemplates();
         recordAdminAudit(adminId, null, "general", "admin.template.updated", "info",
                 "assistant_template", updated.id().toString(), Map.of("name", updated.name()));
         return toTemplateView(updated);
     }
 
     public void deleteTemplate(UUID adminId, UUID templateId) {
-        if (!adminRepository.deleteTemplate(templateId)) {
+        if (cachedTemplates == null || !cachedTemplates.delete(templateId)) {
             throw new ApiException(ErrorCode.NOT_FOUND, "assistant template not found");
         }
-        invalidateTemplates();
         recordAdminAudit(adminId, null, "general", "admin.template.deleted", "warn",
                 "assistant_template", templateId.toString(), Map.of());
     }
@@ -291,7 +302,10 @@ public final class AdminConsoleService {
     }
 
     public List<ModelPrice> listModelPrices(String modelName, int limit) {
-        return adminRepository.listModelPrices(modelName, limit);
+        if (cachedCatalog == null) {
+            return List.of();
+        }
+        return cachedCatalog.listPrices(modelName, limit);
     }
 
     public ModelProvider updateProvider(
@@ -308,6 +322,9 @@ public final class AdminConsoleService {
             Long tpmLimit,
             JsonNode extraConfig,
             Boolean isDefault) {
+        if (cachedCatalog == null) {
+            throw new ApiException(ErrorCode.INTERNAL_ERROR, "model catalog unavailable");
+        }
         if (clearApiKey && apiKey != null && !apiKey.isBlank()) {
             throw new ApiException(ErrorCode.VALIDATION_ERROR, "cannot set apiKey and clearApiKey together");
         }
@@ -324,12 +341,13 @@ public final class AdminConsoleService {
             keyHint = TotpCodec.maskApiKey(trimmed);
             keyVersion = secret.keyVersion();
         }
-        ModelProvider updated = adminRepository.updateProvider(
-                        providerId, name, baseUrl, encKey, keyHint, keyVersion, clearApiKey,
-                        weight, priority, enabled, rpmLimit, tpmLimit,
-                        extraConfig == null ? null : toJsonObject(extraConfig), isDefault)
+        ModelProvider updated = cachedCatalog.updateProvider(
+                        providerId,
+                        new ProviderUpdate(
+                                name, baseUrl, encKey, keyHint, keyVersion, clearApiKey,
+                                weight, priority, enabled, rpmLimit, tpmLimit,
+                                extraConfig == null ? null : toJsonObject(extraConfig), isDefault))
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "provider not found"));
-        invalidateCatalog();
         recordAdminAudit(adminId, null, "general", "admin.provider.updated", "info",
                 "provider", providerId.toString(), Map.of("name", updated.name(), "enabled", updated.enabled()));
         return updated;
@@ -500,12 +518,14 @@ public final class AdminConsoleService {
             throw new ApiException(ErrorCode.VALIDATION_ERROR, "invalid defaultReasoningEffort");
         }
         ProviderModel updated = cachedCatalog.updateModel(
-                        id, providerId, modelId, displayName,
-                        modelType == null ? null : modelType.trim().toLowerCase(),
-                        maxInputTokens, maxOutputTokens, embeddingDimensions,
-                        supportsReasoning, supportsVision,
-                        defaultReasoningEffort == null ? null : defaultReasoningEffort.trim().toLowerCase(),
-                        isDefault, enabled, sortOrder)
+                        id,
+                        new ProviderModelUpdate(
+                                providerId, modelId, displayName,
+                                modelType == null ? null : modelType.trim().toLowerCase(),
+                                maxInputTokens, maxOutputTokens, embeddingDimensions,
+                                supportsReasoning, supportsVision,
+                                defaultReasoningEffort == null ? null : defaultReasoningEffort.trim().toLowerCase(),
+                                isDefault, enabled, sortOrder))
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "model not found"));
         recordAdminAudit(adminId, null, "general", "admin.model.updated", "info",
                 "provider_model", updated.id().toString(),
@@ -612,30 +632,11 @@ public final class AdminConsoleService {
     }
 
     public void deleteProvider(UUID adminId, UUID providerId) {
-        if (!adminRepository.deleteProvider(providerId)) {
+        if (cachedCatalog == null || !cachedCatalog.deleteProvider(providerId)) {
             throw new ApiException(ErrorCode.NOT_FOUND, "provider not found");
         }
-        invalidateCatalog();
         recordAdminAudit(adminId, null, "general", "admin.provider.deleted", "high",
                 "provider", providerId.toString(), Map.of());
-    }
-
-    private void invalidateTemplates() {
-        if (cachedTemplates != null) {
-            cachedTemplates.invalidateLocal();
-        }
-        if (invalidationPublisher != null) {
-            invalidationPublisher.publish(CacheInvalidationPublisher.SCOPE_ASSISTANT_TEMPLATES);
-        }
-    }
-
-    private void invalidateCatalog() {
-        if (cachedCatalog != null) {
-            cachedCatalog.invalidateLocal();
-        }
-        if (invalidationPublisher != null) {
-            invalidationPublisher.publish(CacheInvalidationPublisher.SCOPE_MODEL_CATALOG);
-        }
     }
 
     private void recordAdminAudit(
