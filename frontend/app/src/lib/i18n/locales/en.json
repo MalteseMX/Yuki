@@ -215,7 +215,7 @@
   "browser.resetZoom": "Reset zoom",
   "browser.resizeLandscape": "Requested landscape resolution (1440×900)",
   "browser.resizePortrait": "Requested portrait resolution (900×1440)",
-  "browser.startingVm": "Waking up browser sandbox…",
+  "browser.startingSandbox": "Waking up browser sandbox…",
   "browser.toggleIme": "Toggle system keyboard",
   "browser.toggleKeyboard": "Toggle extra keys bar",
   "browser.togglePointerMode": "Toggle Touchpad / Direct mode",

@@ -1,11 +1,9 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SQLite from 'expo-sqlite';
 import { Platform } from 'react-native';
 import type { Assistant, Message, MessagePart } from '@/lib/types/api';
 import type { OutboxRecord } from '@/lib/chat-outbox';
 import { buildFts5Query, escapeSqlLikePattern, extractSearchSnippet } from '@/lib/chat-search';
 
-const LEGACY_CACHE_PREFIX = 'yuki_chat_cache_v1:';
 const HEX_64_RE = /^[0-9a-fA-F]{64}$/;
 
 export const DEFAULT_LOCAL_PAGE_SIZE = 40;
@@ -46,7 +44,6 @@ let activeDb: SQLite.SQLiteDatabase | null = null;
 let activeUserId: string | null = null;
 let activeHexKey: string | null = null;
 let fts5Available = false;
-let legacyCleaned = false;
 let opQueue: Promise<unknown> = Promise.resolve();
 
 function enqueue<T>(task: () => Promise<T>): Promise<T> {
@@ -92,20 +89,6 @@ function sanitizeConfirmedMessages(messages: Message[]): Message[] {
   return messages.filter(
     (msg) => !msg._optimistic && !msg._failed && typeof msg.seq === 'number' && msg.seq > 0,
   );
-}
-
-async function cleanupLegacyAsyncStorageCache(): Promise<void> {
-  if (legacyCleaned) return;
-  legacyCleaned = true;
-  try {
-    const allKeys = await AsyncStorage.getAllKeys();
-    const legacyKeys = allKeys.filter((k) => k.startsWith(LEGACY_CACHE_PREFIX));
-    if (legacyKeys.length > 0) {
-      await AsyncStorage.multiRemove(legacyKeys);
-    }
-  } catch {
-    // ignore cleanup failures
-  }
 }
 
 async function initSchema(db: SQLite.SQLiteDatabase): Promise<void> {
@@ -285,7 +268,6 @@ async function ensureOpenInternal(
   activeDb = db;
   activeUserId = userId;
   activeHexKey = hexKey;
-  void cleanupLegacyAsyncStorageCache();
   return db;
 }
 

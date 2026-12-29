@@ -110,7 +110,7 @@ class AgentLoopEngineTest {
         assertThat(h.contextItems).extracting(ContextItem::itemType)
                 .contains(ContextItemType.REASONING, ContextItemType.FUNCTION_CALL,
                         ContextItemType.FUNCTION_CALL_OUTPUT, ContextItemType.ASSISTANT_MESSAGE);
-        // Verify Memory V2 search_text blacklist: reasoning & system_reminder are empty, tool outputs are preserved.
+        // Verify search_text blacklist: reasoning & system_reminder are empty, tool outputs are preserved.
         assertThat(h.contextItems).filteredOn(ci -> ci.itemType() == ContextItemType.REASONING)
                 .allSatisfy(ci -> assertThat(ci.searchText()).isEmpty());
         assertThat(h.contextItems).filteredOn(ci -> ci.itemType() == ContextItemType.SYSTEM_REMINDER)

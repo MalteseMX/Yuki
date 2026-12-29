@@ -829,7 +829,7 @@ export default function AssistantBrowserScreen() {
                   <ActivityIndicator size="small" color={HUD.accent} />
                 </View>
                 <Text style={[styles.statusTitle, { color: HUD.text }]}>
-                  {phase === 'starting' ? t('browser.startingVm') : t('browser.connectingRfb')}
+                  {phase === 'starting' ? t('browser.startingSandbox') : t('browser.connectingRfb')}
                 </Text>
                 <Text style={[styles.statusSubtitle, { color: HUD.textSecondary }]}>
                   {assistant?.name ?? t('assistant.browser')}

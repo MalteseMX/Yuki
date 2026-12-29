@@ -6,7 +6,7 @@ Yuki 是一个可自部署、长期在线的多助手（Multi-Assistant）个人
 
 - **多 Assistant 独立体**：每个用户可基于内置模板或自定义人设创建多个独立助手（`Assistant`），各自拥有独立人格（`system_prompt`）、模型与推理配置、消息时间线、分层长期记忆、定时日程、入站 Webhook 与持久化工作区。
 - **事件驱动 IM 交互模型**：客户端通过长连接 WebSocket（`/api/v1/ws`）与增量同步（`/sync/bootstrap`、`/sync/delta`）实时收发气泡消息；助手在认知循环内通过内置 `send_message` 工具主动向用户发送消息（支持文本、多模态图片/文件、网页来源卡片、浏览器入口卡片与上下文分隔标记），无须局限在一问一答。
-- **按助手隔离的记忆 V2 架构（L0–L2 + 原始上下文回表）**（详见 [memory-v2-design.md](./memory-v2-design.md)）：
+- **按助手隔离的记忆架构（L0–L2 + 原始上下文回表）**（详见 [memory-design.md](./memory-design.md)）：
   - **L0（工作记忆）**：当前 Epoch 的活跃上下文窗口（严格按 `assistant_id` 隔离，80% 同步 Compact）；
   - **L1（Core Memory）**：结构化常驻热记忆章节树，按 `core_memory_rev` 做单向增量 Delta 注入；
   - **L2（Neo4j 5.x 双层时序知识图谱）**：由主助手自主调用 `memory_graph_upsert` / `memory_graph_invalidate` / `memory_record_episode` 写入与维护的 `:Entity` 节点、双时态 `:RELATES_TO` 事实边（`valid_at`/`invalid_at` + PG 锚点）与时间线 `:Episode` 里程碑节点（`:NEXT` / `:MENTIONS`），通过原生 HNSW 多语言向量索引 + 精确/别名/标识符匹配 + 多跳图遍历实现零词典分词检索；
@@ -69,7 +69,7 @@ Yuki 是一个可自部署、长期在线的多助手（Multi-Assistant）个人
 | `persistence` | `domain` + jOOQ + PG + Jackson 3 | `persistence/jooq`（真实 PG 反向生成，提交入库）+ `Jooq*Repository` 实现 + PostgreSQL Testcontainers 集成测试 |
 | `memory` | `domain` + Neo4j Driver + OpenAI SDK | 按 `assistant_id` 隔离的 L1 Core Memory Delta 服务、OpenAI Embedding 缓存客户端与 Neo4j 5.x 双层时序知识图谱实现（`Neo4jMemoryGraphRepository`） |
 | `audit` | `domain` + ClickHouse + S3 | 内存读写锁 `PolicyCache`（静态 AVC）+ Redis Pub/Sub 热同步、ClickHouse 批量写入、RustFS Gzip 原始归档 |
-| `execution` | `domain` + gRPC + S3 + MCP | **全部工具调度与执行**：`DefaultToolDispatcher`、Schema/AVC/Review 门控、内置 `send_message`、工作区文件工具、L1 `core_memory_*` 与 V2 图记忆/上下文回表工具（`memory_graph_*`、`memory_record_episode`、`context_history_fetch`、`context_item_read`、`context_grep`）、`spawn_subagent` 编排工具、PTC `ProgramJournal` + `sandbox/js_runtime` gRPC 双向流、MCP/Tavily、`BrowserDaemonClient` / `E2bBrowserProvider` / `DisabledBrowserProvider` 与 `BrowserTools`（`browser_*` + `sandbox_shell` + `sandbox_sync`） |
+| `execution` | `domain` + gRPC + S3 + MCP | **全部工具调度与执行**：`DefaultToolDispatcher`、Schema/AVC/Review 门控、内置 `send_message`、工作区文件工具、L1 `core_memory_*` 与图记忆/上下文回表工具（`memory_graph_*`、`memory_record_episode`、`context_history_fetch`、`context_item_read`、`context_grep`）、`spawn_subagent` 编排工具、PTC `ProgramJournal` + `sandbox/js_runtime` gRPC 双向流、MCP/Tavily、`BrowserDaemonClient` / `E2bBrowserProvider` / `DisabledBrowserProvider` 与 `BrowserTools`（`browser_*` + `sandbox_shell` + `sandbox_sync`） |
 | `agent` | `domain` + Resilience4j | **纯认知循环与 LLM 层**：6 步 `AgentLoopEngine`、`ContextAssembler`、`ReminderBuilder`、`ContextCompactor`、LLM Gateway（Responses SSE + 熔断/降级 + RPM/TPM 限流 + TCC 计费装饰器）、`LlmToolReviewer` |
 | `runtime` | 能力模块 + Spring Boot + Redis + Caffeine | `api` 与 `worker` 共享的 Spring 胶水与自动装配层：`Yuki*Properties` 强类型配置绑定、jOOQ Repository 与 L1 Caffeine 缓存装饰器、`RedisRpmTpmRateLimiter`、`RedisWsEventPublisher`、`RedisRunCancellationPort`、`RedisBrowserTicketStore`、`PolicyCache` 热同步与对象存储/浏览器控制面工厂 |
 | `api` | `runtime` + Spring Web + WebSocket | 独立持有 `error`/`exception`/`web`；认证安全（JWT/MFA/OAuth/Session/WS Ticket）、全部业务 REST API、增量同步接口、**用户级文本事件 WebSocket Hub（`/api/v1/ws`）**、浏览器沙箱控制面（`BrowserControlService`） |
@@ -89,12 +89,12 @@ Yuki 是一个可自部署、长期在线的多助手（Multi-Assistant）个人
 2. Debezium PostgreSQL 连接器（`pgoutput`）毫秒级捕获该事件，经 Outbox `EventRouter` SMT 路由至 Kafka `yuki.assistant.dispatch`（按 `assistant_id` 分区有序）；`worker` 消费并幂等调用 Temporal `SignalWithStart(WorkflowID = assistant-loop:{uid}:{assistantId})`。
 3. `AssistantLoopWorkflow` 按助手配置执行短窗消息合并（`coalesce_ms`），推送 `assistant.status = typing` 与 `run.started`，随后循环执行 6 步认知步骤：
    - 助手需要回复用户时，显式调用内置 `send_message` 工具，将结构化气泡消息落库 `messages`、更新未读数并通过 Redis Pub/Sub 推送 `message.created` 到在线设备；若用户离线，经 Outbox → `yuki.push.outbound` 发送移动端推送。
-   - 用户发送新消息或取消指令时，通过 Signal 实时进入运行中的工作流（插话注入下一轮 Step 2，或立即终止当前 Run）。
+   - 用户发送新消息或取消指令时，通过 Signal 实时进入运行中的工作流（插话注入下一轮系统提醒，或立即终止当前 Run）。
    - 单次 Workflow 执行每 80 步自动 `ContinueAsNew` 防止历史膨胀，空闲 15 分钟自动休眠。
 4. 客户端断线重连后通过 `POST /api/v1/auth/ws-ticket` 重建 `/api/v1/ws` 连接，并调用 `GET /api/v1/sync/delta?cursors=aid:seq,...` 追平断线期间全部漏收消息。
 
 ### 4.2 轻量 Sub-Agent 派生与分级审批（Temporal Child Workflow + Signal）
-- 主 Assistant 在 Step 5 发出 `spawn_subagent(mode=parallel|sequential, tasks=[...])` 并为每个子任务签发最小权限范围；
+- 主 Assistant 在工具执行阶段发出 `spawn_subagent(mode=parallel|sequential, tasks=[...])` 并为每个子任务签发最小权限范围；
 - `AssistantLoopWorkflow` 识别待派发子任务，通过 Temporal `ChildWorkflow`（`SubAgentWorkflow`）执行并行扇出与 `Promise.allOf` 扇入汇聚；
 - 每个子分身运行在临时隔离上下文中（仅携带精简 Task Brief + 授权范围，硬禁止 `spawn_subagent`、`send_message` 与长期记忆写入，`depth = 1` 禁止二次派生）；
 - **分级审批**：

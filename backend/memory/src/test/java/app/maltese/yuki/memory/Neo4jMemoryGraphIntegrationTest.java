@@ -143,7 +143,7 @@ class Neo4jMemoryGraphIntegrationTest {
                 Instant.parse("2026-12-20T11:00:00Z"),
                 2, 100L, 118L, 10L, 15L, List.of(runId.toString())));
         GraphEpisode ep2 = repo.recordEpisode(uid, aid1, new GraphEpisodeRecordRequest(
-                "记忆架构 V2 重构",
+                "长期记忆图谱架构",
                 "退役 ES，改用 Neo4j 时序图谱与 PG 上下文回表",
                 List.of("Yuki"),
                 Instant.parse("2026-12-23T10:00:00Z"),

@@ -215,7 +215,7 @@
   "browser.resetZoom": "重置缩放",
   "browser.resizeLandscape": "已请求横屏分辨率 (1440×900)",
   "browser.resizePortrait": "已请求竖屏分辨率 (900×1440)",
-  "browser.startingVm": "正在唤醒浏览器沙箱…",
+  "browser.startingSandbox": "正在唤醒浏览器沙箱…",
   "browser.toggleIme": "切换系统键盘",
   "browser.toggleKeyboard": "显示或隐藏快捷键盘条",
   "browser.togglePointerMode": "切换触控板/直触模式",

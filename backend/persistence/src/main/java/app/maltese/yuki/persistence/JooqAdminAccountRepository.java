@@ -65,10 +65,10 @@ public final class JooqAdminAccountRepository implements AdminAccountRepository 
     }
 
     @Override
-    public List<AdminAccount> listAll(String q, int limit, int offset) {
+    public List<AdminAccount> listAll(String query, int limit, int offset) {
         List<Condition> conds = new ArrayList<>();
-        if (q != null && !q.isBlank()) {
-            String pattern = "%" + q.trim() + "%";
+        if (query != null && !query.isBlank()) {
+            String pattern = "%" + query.trim() + "%";
             conds.add(ADMIN_ACCOUNTS.EMAIL.likeIgnoreCase(pattern)
                     .or(ADMIN_ACCOUNTS.DISPLAY_NAME.likeIgnoreCase(pattern)));
         }

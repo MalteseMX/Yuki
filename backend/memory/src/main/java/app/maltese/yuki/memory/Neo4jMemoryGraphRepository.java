@@ -182,8 +182,8 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
         ensureSchema();
 
         Instant now = clock.instant();
-        String uid = userId.toString();
-        String aid = assistantId.toString();
+        String userIdStr = userId.toString();
+        String assistantIdStr = assistantId.toString();
         String nowIso = now.toString();
         String runIdStr = sourceRunId == null ? "" : sourceRunId.toString();
 
@@ -191,10 +191,12 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
         List<double[]> subjectVectors = new ArrayList<>(facts.size());
         List<double[]> objectVectors = new ArrayList<>(facts.size());
         List<double[]> factVectors = new ArrayList<>(facts.size());
-        for (GraphFactUpsert f : facts) {
-            subjectVectors.add(embedText(buildEntityEmbedText(f.subject(), f.subjectAliases(), f.subjectSummary())));
-            objectVectors.add(embedText(buildEntityEmbedText(f.object(), f.objectAliases(), f.objectSummary())));
-            factVectors.add(embedText(f.fact()));
+        for (GraphFactUpsert factUpsert : facts) {
+            subjectVectors.add(embedText(buildEntityEmbedText(
+                    factUpsert.subject(), factUpsert.subjectAliases(), factUpsert.subjectSummary())));
+            objectVectors.add(embedText(buildEntityEmbedText(
+                    factUpsert.object(), factUpsert.objectAliases(), factUpsert.objectSummary())));
+            factVectors.add(embedText(factUpsert.fact()));
         }
 
         try (Session session = openSession()) {
@@ -204,23 +206,23 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
                 int invalidatedTotal = 0;
 
                 for (int i = 0; i < facts.size(); i++) {
-                    GraphFactUpsert f = facts.get(i);
+                    GraphFactUpsert factUpsert = facts.get(i);
                     GraphEntity subject = mergeEntity(
-                            tx, uid, aid, f.subject(), f.subjectType(),
-                            f.subjectAliases(), f.subjectIdentifiers(), f.subjectSummary(),
+                            tx, userIdStr, assistantIdStr, factUpsert.subject(), factUpsert.subjectType(),
+                            factUpsert.subjectAliases(), factUpsert.subjectIdentifiers(), factUpsert.subjectSummary(),
                             subjectVectors.get(i), nowIso);
                     GraphEntity object = mergeEntity(
-                            tx, uid, aid, f.object(), f.objectType(),
-                            f.objectAliases(), f.objectIdentifiers(), f.objectSummary(),
+                            tx, userIdStr, assistantIdStr, factUpsert.object(), factUpsert.objectType(),
+                            factUpsert.objectAliases(), factUpsert.objectIdentifiers(), factUpsert.objectSummary(),
                             objectVectors.get(i), nowIso);
                     savedEntities.put(subject.id(), subject);
                     savedEntities.put(object.id(), object);
 
-                    if (!f.supersedesEdgeIds().isEmpty()) {
-                        List<String> ids = f.supersedesEdgeIds().stream().map(UUID::toString).toList();
-                        Record invRec = tx.run("""
+                    if (!factUpsert.supersedesEdgeIds().isEmpty()) {
+                        List<String> supersededIds = factUpsert.supersedesEdgeIds().stream().map(UUID::toString).toList();
+                        Record invalidatedRecord = tx.run("""
                                 MATCH (:Entity)-[r:RELATES_TO]->(:Entity)
-                                WHERE r.user_id = $uid AND r.assistant_id = $aid
+                                WHERE r.user_id = $userId AND r.assistant_id = $assistantId
                                   AND r.id IN $edgeIds
                                   AND r.invalid_at IS NULL
                                 SET r.invalid_at = $now,
@@ -228,20 +230,21 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
                                     r.invalidation_reason = 'superseded'
                                 RETURN count(r) AS cnt
                                 """,
-                                Map.of("uid", uid, "aid", aid, "edgeIds", ids, "now", nowIso)).single();
-                        invalidatedTotal += invRec.get("cnt").asInt(0);
+                                Map.of("userId", userIdStr, "assistantId", assistantIdStr,
+                                        "edgeIds", supersededIds, "now", nowIso)).single();
+                        invalidatedTotal += invalidatedRecord.get("cnt").asInt(0);
                     }
 
                     UUID edgeId = UuidV7.next();
-                    String validAtIso = (f.validAt() == null ? now : f.validAt()).toString();
+                    String validAtIso = (factUpsert.validAt() == null ? now : factUpsert.validAt()).toString();
                     Map<String, Object> edgeParams = new LinkedHashMap<>();
-                    edgeParams.put("uid", uid);
-                    edgeParams.put("aid", aid);
+                    edgeParams.put("userId", userIdStr);
+                    edgeParams.put("assistantId", assistantIdStr);
                     edgeParams.put("subjectId", subject.id().toString());
                     edgeParams.put("objectId", object.id().toString());
                     edgeParams.put("edgeId", edgeId.toString());
-                    edgeParams.put("predicate", f.predicate());
-                    edgeParams.put("fact", f.fact());
+                    edgeParams.put("predicate", factUpsert.predicate());
+                    edgeParams.put("fact", factUpsert.fact());
                     edgeParams.put("validAt", validAtIso);
                     edgeParams.put("createdAt", nowIso);
                     edgeParams.put("sourceRunId", runIdStr);
@@ -249,13 +252,13 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
                     edgeParams.put("sourceItemId", sourceItemId);
                     edgeParams.put("embedding", factVectors.get(i));
 
-                    Record edgeRec = tx.run("""
-                            MATCH (s:Entity {id: $subjectId, assistant_id: $aid, user_id: $uid})
-                            MATCH (o:Entity {id: $objectId, assistant_id: $aid, user_id: $uid})
+                    Record edgeRecord = tx.run("""
+                            MATCH (s:Entity {id: $subjectId, assistant_id: $assistantId, user_id: $userId})
+                            MATCH (o:Entity {id: $objectId, assistant_id: $assistantId, user_id: $userId})
                             CREATE (s)-[r:RELATES_TO {
                               id: $edgeId,
-                              user_id: $uid,
-                              assistant_id: $aid,
+                              user_id: $userId,
+                              assistant_id: $assistantId,
                               predicate: $predicate,
                               fact: $fact,
                               valid_at: $validAt,
@@ -272,7 +275,7 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
                             )
                             RETURN r, s.id AS srcId, s.name AS srcName, o.id AS dstId, o.name AS dstName
                             """, edgeParams).single();
-                    savedEdges.add(mapEdge(edgeRec));
+                    savedEdges.add(mapEdge(edgeRecord));
                 }
 
                 return new GraphUpsertResult(
@@ -292,8 +295,8 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
         }
         ensureSchema();
 
-        String uid = userId.toString();
-        String aid = assistantId.toString();
+        String userIdStr = userId.toString();
+        String assistantIdStr = assistantId.toString();
         String nowIso = clock.instant().toString();
         String reason = request.reason();
 
@@ -303,46 +306,48 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
                 int merged = 0;
 
                 if (!request.edgeIds().isEmpty()) {
-                    List<String> ids = request.edgeIds().stream().map(UUID::toString).toList();
-                    Record r = tx.run("""
+                    List<String> edgeIdStrings = request.edgeIds().stream().map(UUID::toString).toList();
+                    Record countRecord = tx.run("""
                             MATCH (:Entity)-[rel:RELATES_TO]->(:Entity)
-                            WHERE rel.user_id = $uid AND rel.assistant_id = $aid
+                            WHERE rel.user_id = $userId AND rel.assistant_id = $assistantId
                               AND rel.id IN $edgeIds
                               AND rel.invalid_at IS NULL
                             SET rel.invalid_at = $now,
                                 rel.expired_at = $now,
                                 rel.invalidation_reason = $reason
                             RETURN count(rel) AS cnt
-                            """, Map.of("uid", uid, "aid", aid, "edgeIds", ids, "now", nowIso, "reason", reason)).single();
-                    invalidated += r.get("cnt").asInt(0);
+                            """, Map.of("userId", userIdStr, "assistantId", assistantIdStr,
+                            "edgeIds", edgeIdStrings, "now", nowIso, "reason", reason)).single();
+                    invalidated += countRecord.get("cnt").asInt(0);
                 }
 
                 for (GraphTripleMatcher triple : request.triples()) {
-                    String sNorm = normalizeName(triple.subject());
-                    String oNorm = normalizeName(triple.object());
-                    String predLower = triple.predicate().toLowerCase(Locale.ROOT);
-                    Record r = tx.run("""
-                            MATCH (s:Entity {user_id: $uid, assistant_id: $aid})
-                                  -[rel:RELATES_TO {user_id: $uid, assistant_id: $aid}]->
-                                  (o:Entity {user_id: $uid, assistant_id: $aid})
-                            WHERE (s.normalized_name = $sNorm OR any(a IN coalesce(s.aliases, []) WHERE toLower(a) = $sNorm))
-                              AND (o.normalized_name = $oNorm OR any(a IN coalesce(o.aliases, []) WHERE toLower(a) = $oNorm))
-                              AND toLower(rel.predicate) = $pred
+                    String normalizedSubject = normalizeName(triple.subject());
+                    String normalizedObject = normalizeName(triple.object());
+                    String predicateLower = triple.predicate().toLowerCase(Locale.ROOT);
+                    Record countRecord = tx.run("""
+                            MATCH (s:Entity {user_id: $userId, assistant_id: $assistantId})
+                                  -[rel:RELATES_TO {user_id: $userId, assistant_id: $assistantId}]->
+                                  (o:Entity {user_id: $userId, assistant_id: $assistantId})
+                            WHERE (s.normalized_name = $subjectNorm OR any(a IN coalesce(s.aliases, []) WHERE toLower(a) = $subjectNorm))
+                              AND (o.normalized_name = $objectNorm OR any(a IN coalesce(o.aliases, []) WHERE toLower(a) = $objectNorm))
+                              AND toLower(rel.predicate) = $predicate
                               AND rel.invalid_at IS NULL
                             SET rel.invalid_at = $now,
                                 rel.expired_at = $now,
                                 rel.invalidation_reason = $reason
                             RETURN count(rel) AS cnt
                             """, Map.of(
-                            "uid", uid, "aid", aid,
-                            "sNorm", sNorm, "oNorm", oNorm, "pred", predLower,
+                            "userId", userIdStr, "assistantId", assistantIdStr,
+                            "subjectNorm", normalizedSubject, "objectNorm", normalizedObject,
+                            "predicate", predicateLower,
                             "now", nowIso, "reason", reason)).single();
-                    invalidated += r.get("cnt").asInt(0);
+                    invalidated += countRecord.get("cnt").asInt(0);
                 }
 
                 GraphEntityMergeSpec mergeSpec = request.mergeEntities();
                 if (mergeSpec != null && !mergeSpec.merge().isEmpty()) {
-                    merged = executeEntityMerge(tx, uid, aid, mergeSpec, nowIso);
+                    merged = executeEntityMerge(tx, userIdStr, assistantIdStr, mergeSpec, nowIso);
                 }
 
                 return new GraphInvalidateResult(invalidated, merged);

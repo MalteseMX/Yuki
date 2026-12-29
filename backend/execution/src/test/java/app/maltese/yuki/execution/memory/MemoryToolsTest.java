@@ -40,7 +40,7 @@ import static org.mockito.Mockito.when;
 class MemoryToolsTest {
 
     @Test
-    void memoryV2ToolsEnforceSubAgentBoundariesInjectAnchorsAndRecallProgressively() {
+    void memoryToolsEnforceSubAgentBoundariesInjectAnchorsAndRecallProgressively() {
         UUID uid = UUID.randomUUID();
         UUID aid = UUID.randomUUID();
         UUID runId = UUID.randomUUID();

@@ -98,7 +98,7 @@ public final class OpenAiEmbeddingClient implements EmbeddingPort, AutoCloseable
             cache.put(cacheKey, vector);
             return Optional.of(vector);
         } catch (RuntimeException ex) {
-            log.warn("OpenAI embedding request failed (falling back to BM25): {}", ex.getMessage());
+            log.warn("OpenAI embedding request failed (falling back to exact/keyword graph search): {}", ex.getMessage());
             return Optional.empty();
         }
     }

@@ -215,7 +215,7 @@
   "browser.resetZoom": "Сбросить масштаб",
   "browser.resizeLandscape": "Запрошено альбомное разрешение (1440×900)",
   "browser.resizePortrait": "Запрошено портретное разрешение (900×1440)",
-  "browser.startingVm": "Запуск браузерной песочницы…",
+  "browser.startingSandbox": "Запуск браузерной песочницы…",
   "browser.toggleIme": "Системная клавиатура",
   "browser.toggleKeyboard": "Дополнительные клавиши",
   "browser.togglePointerMode": "Переключить режим: тачпад / прямое касание",

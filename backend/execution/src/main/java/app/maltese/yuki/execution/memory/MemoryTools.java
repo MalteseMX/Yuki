@@ -46,7 +46,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Registers the per-assistant Memory V2 tools into {@link ToolRegistry}:
+ * Registers the per-assistant memory and history recall tools into {@link ToolRegistry}:
  * <ul>
  *   <li>L1 Core Memory (main assistant only): {@code core_memory_upsert}, {@code core_memory_delete}</li>
  *   <li>L2 Neo4j Temporal Graph: {@code memory_graph_search} (read), {@code memory_graph_upsert} (main only),
@@ -81,7 +81,7 @@ public final class MemoryTools {
     }
 
     /**
-     * Registers L1 Core Memory + Memory V2 Graph & Progressive Context Recall tools.
+     * Registers L1 Core Memory, Temporal Graph Memory, and Progressive Context Recall tools.
      */
     public static void registerAll(
             ToolRegistry registry,
@@ -259,9 +259,9 @@ public final class MemoryTools {
             int hops = intOrDefault(args, "hops", 1);
             boolean includeExpired = args.has("includeExpired") && args.get("includeExpired").asBoolean(false);
             int limit = intOrDefault(args, "limit", 12);
-            JsonNode tr = args.get("timeRange");
-            Instant from = tr == null ? null : parseInstantOrNull(text(tr, "from"));
-            Instant to = tr == null ? null : parseInstantOrNull(text(tr, "to"));
+            JsonNode timeRange = args.get("timeRange");
+            Instant from = timeRange == null ? null : parseInstantOrNull(text(timeRange, "from"));
+            Instant to = timeRange == null ? null : parseInstantOrNull(text(timeRange, "to"));
 
             GraphSearchResult result = graph.search(
                     ctx.userId(),
@@ -345,25 +345,25 @@ public final class MemoryTools {
                 return ToolResult.failed("facts must be a non-empty array");
             }
             List<GraphFactUpsert> upserts = new ArrayList<>(factsNode.size());
-            for (JsonNode fn : factsNode) {
+            for (JsonNode factNode : factsNode) {
                 List<UUID> supersedes = new ArrayList<>();
-                for (String rawId : stringArray(fn.get("supersedesEdgeIds"))) {
+                for (String rawId : stringArray(factNode.get("supersedesEdgeIds"))) {
                     supersedes.add(UUID.fromString(rawId));
                 }
                 upserts.add(new GraphFactUpsert(
-                        text(fn, "subject"),
-                        text(fn, "subjectType"),
-                        stringArray(fn.get("subjectAliases")),
-                        stringArray(fn.get("subjectIdentifiers")),
-                        text(fn, "subjectSummary"),
-                        text(fn, "predicate"),
-                        text(fn, "object"),
-                        text(fn, "objectType"),
-                        stringArray(fn.get("objectAliases")),
-                        stringArray(fn.get("objectIdentifiers")),
-                        text(fn, "objectSummary"),
-                        text(fn, "fact"),
-                        parseInstantOrNull(text(fn, "validAt")),
+                        text(factNode, "subject"),
+                        text(factNode, "subjectType"),
+                        stringArray(factNode.get("subjectAliases")),
+                        stringArray(factNode.get("subjectIdentifiers")),
+                        text(factNode, "subjectSummary"),
+                        text(factNode, "predicate"),
+                        text(factNode, "object"),
+                        text(factNode, "objectType"),
+                        stringArray(factNode.get("objectAliases")),
+                        stringArray(factNode.get("objectIdentifiers")),
+                        text(factNode, "objectSummary"),
+                        text(factNode, "fact"),
+                        parseInstantOrNull(text(factNode, "validAt")),
                         supersedes));
             }
             Long latestItemId = contexts == null
@@ -446,9 +446,11 @@ public final class MemoryTools {
             List<GraphTripleMatcher> triples = new ArrayList<>();
             JsonNode triplesNode = args.get("triples");
             if (triplesNode != null && triplesNode.isArray()) {
-                for (JsonNode tn : triplesNode) {
+                for (JsonNode tripleNode : triplesNode) {
                     triples.add(new GraphTripleMatcher(
-                            text(tn, "subject"), text(tn, "predicate"), text(tn, "object")));
+                            text(tripleNode, "subject"),
+                            text(tripleNode, "predicate"),
+                            text(tripleNode, "object")));
                 }
             }
             GraphEntityMergeSpec mergeSpec = null;

@@ -200,7 +200,7 @@ go run .                               # 浏览器画面与控制流转发网关
 ## 技术文档
 
 - [系统架构与模块边界](docs/architecture.md)
-- [长期记忆架构设计](docs/memory-v2-design.md)
+- [长期记忆架构设计](docs/memory-design.md)
 - [数据库表结构设计](docs/schema-design.md)
 - [API 与 WebSocket 契约](docs/api-contracts.md)
 - [事件与 Outbox 契约](docs/event-contracts.md)

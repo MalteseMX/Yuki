@@ -62,7 +62,7 @@ feat(execution): add managed workspace file system
 
 Store directory metadata in PostgreSQL and object bytes in RustFS with
 optimistic ETag concurrency control so workspace trees load without a
-running cloud desktop.
+running browser sandbox.
 ```
 
 ```text

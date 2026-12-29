@@ -13,9 +13,9 @@ import java.time.format.DateTimeFormatter;
 import java.util.Optional;
 
 /**
- * Step 2 of the 6-step Agent Loop: builds a compact {@code <system_reminder>} carrying
- * local user time, incremental user-global L1 Core Memory delta, schedule trigger context,
- * mid-loop steering messages, and soft step-limit warnings (Platform Invariants #5 and #6).
+ * Builds a compact {@code <system_reminder>} carrying local user time, incremental
+ * per-assistant L1 Core Memory delta, schedule trigger context, mid-loop steering messages,
+ * and soft step-limit warnings (Platform Invariants #5 and #6).
  */
 public final class ReminderBuilder {
 

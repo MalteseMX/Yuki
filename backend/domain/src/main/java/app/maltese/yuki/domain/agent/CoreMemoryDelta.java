@@ -3,7 +3,7 @@ package app.maltese.yuki.domain.agent;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 
 /**
- * Delta or baseline rendering of user-global L1 Core Memory for Step 2 reminder injection.
+ * Delta or baseline rendering of per-assistant L1 Core Memory for dynamic reminder injection.
  */
 public record CoreMemoryDelta(
         long fromRev,

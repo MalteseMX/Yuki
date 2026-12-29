@@ -13,11 +13,11 @@ public interface AdminConsoleRepository {
 
     AdminOperationalStats loadOperationalStats();
 
-    List<AdminUserSummary> listUsers(String q, String status, int limit, int offset);
+    List<AdminUserSummary> listUsers(String query, String status, int limit, int offset);
 
     Optional<AdminUserSummary> updateUser(UUID userId, String status, String displayName);
 
-    List<AdminCreditAccountSummary> listCreditAccounts(String q, String status, int limit, int offset);
+    List<AdminCreditAccountSummary> listCreditAccounts(String query, String status, int limit, int offset);
 
     Optional<AdminCreditAccountSummary> updateCreditAccountStatus(UUID userId, String status, String frozenReason);
 
@@ -34,7 +34,7 @@ public interface AdminConsoleRepository {
 
     List<AdminApprovalSummary> listApprovals(String status, int limit, int offset);
 
-    List<AdminWebhookSummary> listWebhooks(String q, int limit, int offset);
+    List<AdminWebhookSummary> listWebhooks(String query, int limit, int offset);
 
     Optional<AdminWebhookSummary> updateWebhookAdminDisabled(UUID webhookId, boolean disabledByAdmin);
 }

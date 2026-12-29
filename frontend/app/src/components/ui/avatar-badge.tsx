@@ -64,7 +64,7 @@ export function AvatarBadge({
 
   const effectiveUrl =
     imageUrl || (assetId && fetched?.assetId === assetId ? fetched.url : null) || cachedUrl;
-  const initial = (name.trim().charAt(0) || 'D').toUpperCase();
+  const initial = (name.trim().charAt(0) || 'Y').toUpperCase();
   const gradient = pickAvatarGradient(seed || name || 'yuki');
 
   return (

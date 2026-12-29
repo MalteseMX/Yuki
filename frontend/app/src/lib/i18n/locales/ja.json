@@ -215,7 +215,7 @@
   "browser.resetZoom": "ズームをリセット",
   "browser.resizeLandscape": "横向き解像度 (1440×900) を要求しました",
   "browser.resizePortrait": "縦向き解像度 (900×1440) を要求しました",
-  "browser.startingVm": "ブラウザサンドボックスを起動中…",
+  "browser.startingSandbox": "ブラウザサンドボックスを起動中…",
   "browser.toggleIme": "システムキーボード切替",
   "browser.toggleKeyboard": "拡張キーバー切替",
   "browser.togglePointerMode": "タッチパッド/直触モード切替",

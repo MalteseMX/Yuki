@@ -7,7 +7,7 @@ import app.maltese.yuki.domain.llm.LlmInputItem;
 import java.util.List;
 
 /**
- * Result of Step 1 context assembly for a single conversation epoch.
+ * Result of context assembly for a single assistant epoch.
  */
 public record AssembledContext(
         int epoch,

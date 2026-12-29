@@ -5,8 +5,8 @@ import java.util.Optional;
 
 /**
  * Vector embedding port backed by the official OpenAI Java SDK ({@code com.openai:openai-java})
- * with optional Redis SHA-256 caching. Returns empty when embeddings are disabled so hybrid search
- * gracefully falls back to pure BM25.
+ * with optional Redis SHA-256 caching. Returns empty when embeddings are disabled so graph search
+ * gracefully falls back to exact and keyword matching.
  */
 public interface EmbeddingPort {
 

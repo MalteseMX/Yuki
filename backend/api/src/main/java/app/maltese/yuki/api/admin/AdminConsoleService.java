@@ -140,8 +140,8 @@ public final class AdminConsoleService {
         this.httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
     }
 
-    public List<AdminUserSummary> listUsers(String q, String status, int limit, int offset) {
-        return adminRepository.listUsers(q, status, limit, offset);
+    public List<AdminUserSummary> listUsers(String query, String status, int limit, int offset) {
+        return adminRepository.listUsers(query, status, limit, offset);
     }
 
     public AdminUserSummary updateUser(UUID adminId, UUID userId, String status, String displayName) {
@@ -158,8 +158,8 @@ public final class AdminConsoleService {
         return updated;
     }
 
-    public List<AdminCreditAccountSummary> listCreditAccounts(String q, String status, int limit, int offset) {
-        return adminRepository.listCreditAccounts(q, status, limit, offset);
+    public List<AdminCreditAccountSummary> listCreditAccounts(String query, String status, int limit, int offset) {
+        return adminRepository.listCreditAccounts(query, status, limit, offset);
     }
 
     public List<CreditLedgerView> listUserCreditLedger(UUID userId, Long beforeId, int limit) {
@@ -286,8 +286,8 @@ public final class AdminConsoleService {
         return adminRepository.listApprovals(status, limit, offset);
     }
 
-    public List<AdminWebhookSummary> listWebhooks(String q, int limit, int offset) {
-        return adminRepository.listWebhooks(q, limit, offset);
+    public List<AdminWebhookSummary> listWebhooks(String query, int limit, int offset) {
+        return adminRepository.listWebhooks(query, limit, offset);
     }
 
     public AdminWebhookSummary updateWebhookAdminDisabled(UUID adminId, UUID webhookId, boolean disabledByAdmin) {

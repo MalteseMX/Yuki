@@ -576,8 +576,8 @@ public final class AuthService {
         adminSessions.revoke(session.id(), clock.instant());
     }
 
-    public List<AdminAccountView> listAdmins(String q, int limit, int offset) {
-        return admins.listAll(q, limit, offset).stream()
+    public List<AdminAccountView> listAdmins(String query, int limit, int offset) {
+        return admins.listAll(query, limit, offset).stream()
                 .map(AdminAccountView::from)
                 .toList();
     }

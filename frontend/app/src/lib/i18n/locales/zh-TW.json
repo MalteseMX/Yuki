@@ -215,7 +215,7 @@
   "browser.resetZoom": "重設縮放",
   "browser.resizeLandscape": "已請求橫向解析度 (1440×900)",
   "browser.resizePortrait": "已請求直向解析度 (900×1440)",
-  "browser.startingVm": "正在喚醒瀏覽器沙箱…",
+  "browser.startingSandbox": "正在喚醒瀏覽器沙箱…",
   "browser.toggleIme": "切換系統鍵盤",
   "browser.toggleKeyboard": "顯示或隱藏快捷鍵盤列",
   "browser.togglePointerMode": "切換觸控板/直觸模式",

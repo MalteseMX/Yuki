@@ -14,7 +14,7 @@ public interface AdminAccountRepository {
 
     long countAll();
 
-    default List<AdminAccount> listAll(String q, int limit, int offset) {
+    default List<AdminAccount> listAll(String query, int limit, int offset) {
         return List.of();
     }
 

@@ -66,7 +66,7 @@ import java.util.concurrent.Future;
  * Core 6-step cognitive loop engine executing one durable iteration at a time for a personal Assistant:
  * <ol>
  *   <li>Assemble active per-assistant L0 context window (preserving encrypted reasoning & Base64 images).</li>
- *   <li>Build Step 2 reminder (local time, per-assistant L1 delta, schedule notice, steering, soft step warn).</li>
+ *   <li>Build dynamic system reminder (local time, per-assistant L1 delta, schedule notice, steering, soft step warn).</li>
  *   <li>Run synchronous 80% compaction if needed and reload the new epoch window.</li>
  *   <li>Call stateless OpenAI Responses API with activity heartbeats & fast-path cancellation checks.</li>
  *   <li>Execute tool calls concurrently on Java 21 virtual threads via {@link ToolDispatcher} (including {@code send_message}).</li>
@@ -189,10 +189,10 @@ public final class AgentLoopEngine {
                     AgentStepOutcome.CANCELLED, req.stepNo(), epoch, "RUN_CANCELLED", "Cancelled before step");
         }
 
-        // Step 1: Assemble active per-assistant L0 context window.
+        // Assemble active per-assistant L0 context window.
         AssembledContext assembled = contextAssembler.assemble(req.userId(), req.assistantId(), epoch);
 
-        // Step 2: Build dynamic system reminder (time, per-assistant L1 delta, schedule, steering, soft step warn).
+        // Build dynamic system reminder (time, per-assistant L1 delta, schedule, steering, soft step warn).
         String timezone = extractUserTimezone(userAccountRepository.findById(req.userId()).orElse(null));
         long lastInjectedCoreRev = findLatestInjectedCoreRev(assembled);
         ReminderOutput reminder = reminderBuilder.build(new ReminderInput(
@@ -206,7 +206,7 @@ public final class AgentLoopEngine {
                 req.steeringMessages(),
                 req.scheduleNotice()));
 
-        // Step 3: Synchronous 80% self-compaction if over threshold.
+        // Run synchronous 80% self-compaction if over threshold.
         int projectedTokens = assembled.estimatedTokens() + reminder.estimatedTokens();
         AssembledContext projected = new AssembledContext(
                 assembled.epoch(),
@@ -230,7 +230,7 @@ public final class AgentLoopEngine {
             assembled = contextAssembler.assemble(req.userId(), req.assistantId(), epoch);
         }
 
-        // Step 4: Call stateless LLM via streaming Responses API.
+        // Call stateless LLM via streaming Responses API.
         publishStatus(req, AssistantStatus.TYPING);
         List<LlmInputItem> inputItems = new ArrayList<>(assembled.llmInputItems().size() + 1);
         inputItems.addAll(assembled.llmInputItems());
@@ -319,7 +319,7 @@ public final class AgentLoopEngine {
             }
         }
 
-        // Step 5: Execute tool calls concurrently on Java 21 virtual threads, preserving declaration order.
+        // Execute tool calls concurrently on Java 21 virtual threads, preserving declaration order.
         List<ExecutedToolCall> executedTools = List.of();
         if (!functionCalls.isEmpty()) {
             publishStatus(req, AssistantStatus.RUNNING_TOOL);
@@ -331,7 +331,7 @@ public final class AgentLoopEngine {
             }
         }
 
-        // Step 6: Persist context items, fallback bubble if needed, and run progress.
+        // Persist context items, fallback bubble if needed, and run progress.
         List<NewContextItem> toPersist = new ArrayList<>();
         if (shouldPersistReminder(req, reminder)) {
             String reminderPayload = codec.encode(reminder.inputItem());

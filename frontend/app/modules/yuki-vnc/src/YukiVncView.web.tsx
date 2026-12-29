@@ -18,7 +18,7 @@ export const YukiVncView = forwardRef<YukiVncViewRef, YukiVncViewProps>(
     useEffect(() => {
       onError?.({
         nativeEvent: {
-          message: 'Native RFB desktop viewer is only supported on Android and iOS.',
+          message: 'Native RFB browser viewer is only supported on Android and iOS.',
         },
       });
     }, [onError]);

@@ -15,8 +15,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Step 1 of the 6-step Agent Loop: assembles the active L0 window from PostgreSQL,
- * replays {@code reasoning.encrypted_content} verbatim, and hydrates {@code input_image}
+ * Assembles the active L0 context window from PostgreSQL, replays
+ * {@code reasoning.encrypted_content} verbatim, and hydrates {@code input_image}
  * asset references into Base64 {@code data:image/...} URIs (Platform Invariants #2 and #4).
  */
 public final class ContextAssembler {

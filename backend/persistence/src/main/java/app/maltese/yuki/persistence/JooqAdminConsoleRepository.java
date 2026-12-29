@@ -74,7 +74,7 @@ public final class JooqAdminConsoleRepository implements AdminConsoleRepository 
     }
 
     @Override
-    public List<AdminUserSummary> listUsers(String q, String status, int limit, int offset) {
+    public List<AdminUserSummary> listUsers(String query, String status, int limit, int offset) {
         Field<Integer> assistantCountField = DSL.selectCount()
                 .from(ASSISTANTS)
                 .where(ASSISTANTS.USER_ID.eq(USER_ACCOUNTS.ID).and(ASSISTANTS.DELETED_AT.isNull()))
@@ -85,8 +85,8 @@ public final class JooqAdminConsoleRepository implements AdminConsoleRepository 
         if (notBlank(status)) {
             conds.add(USER_ACCOUNTS.STATUS.eq(status.trim()));
         }
-        if (notBlank(q)) {
-            String pattern = "%" + q.trim() + "%";
+        if (notBlank(query)) {
+            String pattern = "%" + query.trim() + "%";
             conds.add(USER_ACCOUNTS.EMAIL.likeIgnoreCase(pattern)
                     .or(USER_ACCOUNTS.USERNAME.likeIgnoreCase(pattern))
                     .or(USER_ACCOUNTS.DISPLAY_NAME.likeIgnoreCase(pattern)));
@@ -166,14 +166,14 @@ public final class JooqAdminConsoleRepository implements AdminConsoleRepository 
     }
 
     @Override
-    public List<AdminCreditAccountSummary> listCreditAccounts(String q, String status, int limit, int offset) {
+    public List<AdminCreditAccountSummary> listCreditAccounts(String query, String status, int limit, int offset) {
         List<Condition> conds = new ArrayList<>();
         conds.add(USER_ACCOUNTS.DELETED_AT.isNull());
         if (notBlank(status)) {
             conds.add(CREDIT_ACCOUNTS.STATUS.eq(status.trim()));
         }
-        if (notBlank(q)) {
-            String pattern = "%" + q.trim() + "%";
+        if (notBlank(query)) {
+            String pattern = "%" + query.trim() + "%";
             conds.add(USER_ACCOUNTS.EMAIL.likeIgnoreCase(pattern)
                     .or(USER_ACCOUNTS.USERNAME.likeIgnoreCase(pattern))
                     .or(USER_ACCOUNTS.DISPLAY_NAME.likeIgnoreCase(pattern)));
@@ -313,11 +313,11 @@ public final class JooqAdminConsoleRepository implements AdminConsoleRepository 
     }
 
     @Override
-    public List<AdminWebhookSummary> listWebhooks(String q, int limit, int offset) {
+    public List<AdminWebhookSummary> listWebhooks(String query, int limit, int offset) {
         List<Condition> conds = new ArrayList<>();
         conds.add(ASSISTANT_WEBHOOKS.DELETED_AT.isNull());
-        if (notBlank(q)) {
-            String pattern = "%" + q.trim() + "%";
+        if (notBlank(query)) {
+            String pattern = "%" + query.trim() + "%";
             conds.add(ASSISTANT_WEBHOOKS.NAME.likeIgnoreCase(pattern)
                     .or(ASSISTANTS.NAME.likeIgnoreCase(pattern))
                     .or(USER_ACCOUNTS.EMAIL.likeIgnoreCase(pattern))

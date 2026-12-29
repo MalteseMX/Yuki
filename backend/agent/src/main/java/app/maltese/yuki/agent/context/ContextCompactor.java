@@ -33,7 +33,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Step 3 of the 6-step Agent Loop: synchronous 80% threshold context compaction.
+ * Synchronous 80%-threshold context compaction for the Agent Loop.
  *
  * <p>Enforces Platform Invariants #2 and #3:
  * <ul>
@@ -42,7 +42,7 @@ import java.util.UUID;
  *       {@code function_call}/{@code function_call_output} pair.</li>
  *   <li>Skips opaque encrypted reasoning content when building the plaintext summary prompt.</li>
  *   <li>Persists a new {@code context_checkpoints} row, copies retained items into {@code epoch + 1},
- *       and optimistically advances {@code conversations.current_epoch}.</li>
+ *       and optimistically advances {@code assistants.current_epoch}.</li>
  * </ul>
  */
 public final class ContextCompactor {
