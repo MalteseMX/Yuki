@@ -91,32 +91,39 @@ Yuki 支持按需分级部署——核心模式不需要任何沙箱环境，JS 
 | **+ 代码执行沙箱** | 新增隔离 JavaScript 运行与程序化工具编排（`run_code`） | Rust（或直接拉取 GHCR 镜像） |
 | **+ 浏览器沙箱** | 新增每助手专属 Chromium 自动化、实时画面观看、Shell 数据处理与加密快照 | E2B API Key 或本地 Docker + Go |
 
-### 1. 准备配置
+### 1. 服务器一键生产部署（推荐：`docker compose up -d`）
+
+在服务器上拉取仓库后，一键生成高强度随机密钥 `.env` 并直接启动全部前后端与中间件（含自动创建 Kafka Topic、Flyway 数据库迁移、Debezium Outbox 注册、RustFS Bucket 初始化与初始管理员引导）：
+
+```bash
+# 1. 生成生产级随机密钥 .env（填写你的实际域名）
+./scripts/init-env.sh --domain yuki.example.com --admin-email admin@example.com
+
+# 2. 一键启动全栈（前后端 + 中间件 + 自动初始化）
+docker compose up -d
+
+# 如尚未拉取预构建镜像或修改了本地源码，可加 --build 从源码构建启动：
+# docker compose up -d --build
+```
+
+启动完成后，所有应用入口默认仅绑定 `127.0.0.1`（中间件全内网隔离无公网端口），参考 [infra/nginx/yuki.host.conf.example](infra/nginx/yuki.host.conf.example) 在宿主机 Nginx 配置域名与 HTTPS 证书即可上线：
+- Web 端：`127.0.0.1:3000`（内置 `/api/`、`/api/v1/ws`、`/ws/` 反代）
+- 管理后台：`127.0.0.1:3001`（内置 `/api/` 反代）
+- API 直连（移动端 / 桌面端）：`127.0.0.1:8080`
+- RustFS S3 公网入口：`127.0.0.1:9000`
+
+### 2. 本地源码开发模式
+
+本地开发仅拉起中间件时使用 `docker-compose.dev.yaml`：
 
 ```bash
 cp .env.example .env
-```
-
-公网部署前请先修改 `.env` 中的关键配置：
-- `YUKI_JWT_SECRET`：强随机密钥（至少 64 位十六进制）
-- `YUKI_CREDENTIAL_KEY`：Base64 编码的 32 字节加密主密钥（`api` 与 `worker` 共用，请勿随意更换）
-- `YUKI_BOOTSTRAP_ADMIN_EMAIL` / `YUKI_BOOTSTRAP_ADMIN_PASSWORD`：初始管理员账号与密码
-- `RUSTFS_PUBLIC_ENDPOINT`：媒体文件预签名公网访问地址
-- `YUKI_CORS_ALLOWED_ORIGINS`：管理后台 / Web 端访问域名
-
-模型（OpenAI 兼容）与搜索（Tavily）的 API Key 无需写进 `.env`，部署完成后可直接在管理后台动态配置与测试。
-
-### 2. 启动基础设施
-
-```bash
-docker compose up -d
+docker compose -f docker-compose.dev.yaml up -d
 set -a && source .env && set +a
 ./infra/debezium/register-connector.sh
 ```
 
-将自动拉起 PostgreSQL 17（带 `pg_bigm`）、Redis 7、Kafka、Debezium、ClickHouse、RustFS（`:9000` / `:9001`）、Temporal（`:7233` / `:8233`）与 Neo4j 5（`:7474` / `:7687`）。
-
-### 3. 启动后端服务
+随后分别启动本地 `api`、`worker` 与前端开发服务器：
 
 加载环境变量后启动 `api` 与 `worker`（首次启动自动建表并初始化管理员）：
 
