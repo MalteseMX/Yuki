@@ -35,7 +35,7 @@ import { AppIcon } from '@/components/ui/app-icon.tsx';
 import { AvatarBadge } from '@/components/ui/avatar-badge.tsx';
 import { AppleSwitch, GlassInput, SegmentedPills } from '@/components/ui/glass-input.tsx';
 import { useAuth } from '@/stores/auth-context.tsx';
-import { useChat } from '@/stores/chat-context.tsx';
+import { useChatAssistants } from '@/stores/chat-context.tsx';
 import { useAppTranslation, useLanguageSettings } from '@/stores/i18n-context.tsx';
 import { useAppTheme } from '@/stores/theme-context.tsx';
 
@@ -95,7 +95,7 @@ export function ProfileListPane() {
   const { palette, preference, setPreference } = useAppTheme();
   const navigate = useNavigate();
   const { user, logout, updateProfile } = useAuth();
-  const { assistants } = useChat();
+  const { assistants } = useChatAssistants();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const serverUrl = useSyncExternalStore(

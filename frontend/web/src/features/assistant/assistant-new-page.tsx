@@ -22,7 +22,7 @@ import {
 import { AppIcon } from '@/components/ui/app-icon.tsx';
 import { AvatarBadge } from '@/components/ui/avatar-badge.tsx';
 import { AppleSwitch, GroupedInputRow, SegmentedPills } from '@/components/ui/glass-input.tsx';
-import { useChat } from '@/stores/chat-context.tsx';
+import { useChatActions } from '@/stores/chat-context.tsx';
 import { useAppTranslation } from '@/stores/i18n-context.tsx';
 
 const CARD_PAD = 14;
@@ -80,7 +80,7 @@ const PERSONA_STARTERS: readonly PersonaStarter[] = [
 export function AssistantNewPage() {
   const { t } = useAppTranslation();
   const navigate = useNavigate();
-  const { upsertAssistantLocal } = useChat();
+  const { upsertAssistantLocal } = useChatActions();
 
   const [templates, setTemplates] = useState<AssistantTemplate[]>([]);
   const [creatingTplId, setCreatingTplId] = useState<string | null>(null);

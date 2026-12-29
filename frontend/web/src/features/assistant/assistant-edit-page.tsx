@@ -21,7 +21,7 @@ import {
 import { AppIcon } from '@/components/ui/app-icon.tsx';
 import { AvatarBadge } from '@/components/ui/avatar-badge.tsx';
 import { GroupedInputRow, SegmentedPills } from '@/components/ui/glass-input.tsx';
-import { useChat } from '@/stores/chat-context.tsx';
+import { useChatActions, useChatAssistants } from '@/stores/chat-context.tsx';
 import { useAppTranslation } from '@/stores/i18n-context.tsx';
 
 const CARD_PAD = 14;
@@ -31,7 +31,8 @@ export function AssistantEditPage() {
   const { t } = useAppTranslation();
   const { id: assistantId } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { assistants, upsertAssistantLocal } = useChat();
+  const { assistants } = useChatAssistants();
+  const { upsertAssistantLocal } = useChatActions();
 
   const existing = assistants.find((a) => a.id === assistantId);
   const fileInputRef = useRef<HTMLInputElement>(null);

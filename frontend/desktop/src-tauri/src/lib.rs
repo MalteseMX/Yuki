@@ -46,6 +46,7 @@ impl Default for WindowState {
 struct AppState {
     theme_source: Mutex<String>,
     pending_oauth_code: Mutex<Option<String>>,
+    secure_store_lock: Mutex<()>,
     is_quitting: AtomicBool,
 }
 
@@ -155,6 +156,14 @@ fn read_secure_map(app: &AppHandle) -> BTreeMap<String, String> {
         .unwrap_or_default()
 }
 
+fn is_valid_secure_key(key: &str) -> bool {
+    !key.is_empty()
+        && key.len() <= 128
+        && key
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | ':'))
+}
+
 fn write_secure_map(app: &AppHandle, map: &BTreeMap<String, String>) -> Result<(), String> {
     let path = app_data_file(app, "secure-store.json")
         .ok_or_else(|| "Failed to resolve app data directory".to_string())?;
@@ -162,12 +171,17 @@ fn write_secure_map(app: &AppHandle, map: &BTreeMap<String, String>) -> Result<(
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
     let json = serde_json::to_string_pretty(map).map_err(|e| e.to_string())?;
-    fs::write(&path, json).map_err(|e| e.to_string())?;
+    let tmp_path = path.with_extension("json.tmp");
+    fs::write(&tmp_path, json).map_err(|e| e.to_string())?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o600));
+        let _ = fs::set_permissions(&tmp_path, fs::Permissions::from_mode(0o600));
     }
+    fs::rename(&tmp_path, &path).map_err(|e| {
+        let _ = fs::remove_file(&tmp_path);
+        e.to_string()
+    })?;
     Ok(())
 }
 
@@ -229,28 +243,46 @@ fn take_pending_oauth_code(state: tauri::State<'_, AppState>) -> Option<String> 
 }
 
 #[tauri::command]
-fn secure_get(app: AppHandle, key: String) -> Option<String> {
-    if key.is_empty() {
+fn secure_get(app: AppHandle, state: tauri::State<'_, AppState>, key: String) -> Option<String> {
+    if !is_valid_secure_key(&key) {
         return None;
     }
+    let _guard = state.secure_store_lock.lock().ok()?;
     read_secure_map(&app).get(&key).cloned()
 }
 
 #[tauri::command]
-fn secure_set(app: AppHandle, key: String, value: String) -> Result<(), String> {
-    if key.is_empty() {
-        return Ok(());
+fn secure_set(
+    app: AppHandle,
+    state: tauri::State<'_, AppState>,
+    key: String,
+    value: String,
+) -> Result<(), String> {
+    if !is_valid_secure_key(&key) {
+        return Err("Invalid secure store key".to_string());
     }
+    let _guard = state
+        .secure_store_lock
+        .lock()
+        .map_err(|_| "Secure store lock poisoned".to_string())?;
     let mut map = read_secure_map(&app);
     map.insert(key, value);
     write_secure_map(&app, &map)
 }
 
 #[tauri::command]
-fn secure_delete(app: AppHandle, key: String) -> Result<(), String> {
-    if key.is_empty() {
+fn secure_delete(
+    app: AppHandle,
+    state: tauri::State<'_, AppState>,
+    key: String,
+) -> Result<(), String> {
+    if !is_valid_secure_key(&key) {
         return Ok(());
     }
+    let _guard = state
+        .secure_store_lock
+        .lock()
+        .map_err(|_| "Secure store lock poisoned".to_string())?;
     let mut map = read_secure_map(&app);
     if map.remove(&key).is_some() {
         write_secure_map(&app, &map)?;
@@ -401,6 +433,7 @@ pub fn run() {
         .manage(AppState {
             theme_source: Mutex::new("system".to_string()),
             pending_oauth_code: Mutex::new(None),
+            secure_store_lock: Mutex::new(()),
             is_quitting: AtomicBool::new(false),
         })
         .plugin(tauri_plugin_opener::init())

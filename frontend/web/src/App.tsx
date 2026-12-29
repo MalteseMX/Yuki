@@ -28,7 +28,7 @@ import { SchedulesListPane } from '@/features/schedules/schedules-list-pane.tsx'
 import { AdaptiveSplitShell } from '@/layouts/adaptive-shell.tsx';
 import { resolveActiveTab } from '@/layouts/shell-utils.ts';
 import { useAuth } from '@/stores/auth-context.tsx';
-import { ChatProvider, useChat } from '@/stores/chat-context.tsx';
+import { ChatProvider, useChatAssistants } from '@/stores/chat-context.tsx';
 import { useAppTranslation } from '@/stores/i18n-context.tsx';
 
 const AssistantBrowserPage = lazy(
@@ -69,7 +69,7 @@ function DocumentTitleSync() {
 function EmptyDetailStage({ activeTab }: { activeTab: MainTabKey }) {
   const { t } = useAppTranslation();
   const navigate = useNavigate();
-  const { assistants } = useChat();
+  const { assistants } = useChatAssistants();
   const activeAssistants = assistants.filter((a) => !a.archived);
 
   if (activeTab === 'schedules') {

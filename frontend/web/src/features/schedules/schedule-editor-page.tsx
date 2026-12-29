@@ -33,7 +33,7 @@ import {
 import { AppIcon } from '@/components/ui/app-icon.tsx';
 import { AvatarBadge } from '@/components/ui/avatar-badge.tsx';
 import { GroupedInputRow, SegmentedPills } from '@/components/ui/glass-input.tsx';
-import { useChat } from '@/stores/chat-context.tsx';
+import { useChatAssistants } from '@/stores/chat-context.tsx';
 import { useAppTranslation } from '@/stores/i18n-context.tsx';
 
 const CARD_PAD = 14;
@@ -145,7 +145,7 @@ export function ScheduleEditorPage() {
   const { t, locale } = useAppTranslation();
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const { assistants } = useChat();
+  const { assistants } = useChatAssistants();
   const intervalInputId = useId();
 
   const scheduleId = params.get('scheduleId') || undefined;

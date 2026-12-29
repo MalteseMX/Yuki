@@ -24,7 +24,12 @@ import { ApprovalCard } from '@/features/chats/approval-card.tsx';
 import { GlassComposer } from '@/features/chats/glass-composer.tsx';
 import { MessageBubble } from '@/features/chats/message-bubble.tsx';
 import { useIsRegularWidth } from '@/layouts/shell-utils.ts';
-import { useChat } from '@/stores/chat-context.tsx';
+import {
+  useChatActions,
+  useChatAssistants,
+  useChatDrafts,
+  useChatTimeline,
+} from '@/stores/chat-context.tsx';
 import { useAppTranslation } from '@/stores/i18n-context.tsx';
 
 const QUICK_STARTERS = [
@@ -141,13 +146,10 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
   const navigate = useNavigate();
   const isRegular = useIsRegularWidth();
 
+  const { assistants, wsState } = useChatAssistants();
+  const { messagesByAssistant, activeRuns, approvalsByAssistant } = useChatTimeline();
+  const { draftsByAssistant } = useChatDrafts();
   const {
-    assistants,
-    wsState,
-    messagesByAssistant,
-    draftsByAssistant,
-    activeRuns,
-    approvalsByAssistant,
     loadMessages,
     loadPendingApprovals,
     decideApproval,
@@ -162,7 +164,7 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
     cancelActiveRun,
     upsertAssistantLocal,
     setActiveChatId,
-  } = useChat();
+  } = useChatActions();
 
   const [fallbackAssistant, setFallbackAssistant] = useState<Assistant | null>(null);
   const [loadingInitial, setLoadingInitial] = useState(true);

@@ -58,15 +58,24 @@ export interface ActiveRunMeta {
   cancelling?: boolean;
 }
 
-interface ChatContextValue {
+export interface ChatAssistantsValue {
   assistants: Assistant[];
   bootstrapping: boolean;
   wsState: WsConnectionState;
   totalUnread: number;
+}
+
+export interface ChatTimelineValue {
   messagesByAssistant: Record<string, Message[]>;
-  draftsByAssistant: Record<string, ChatDraft>;
   activeRuns: Record<string, ActiveRunMeta>;
   approvalsByAssistant: Record<string, ToolApproval[]>;
+}
+
+export interface ChatDraftsValue {
+  draftsByAssistant: Record<string, ChatDraft>;
+}
+
+export interface ChatActionsValue {
   refreshBootstrap: () => Promise<void>;
   loadMessages: (assistantId: string, beforeSeq?: number) => Promise<Message[]>;
   loadPendingApprovals: (assistantId: string) => Promise<ToolApproval[]>;
@@ -102,7 +111,15 @@ interface ChatContextValue {
   setActiveChatId: (assistantId: string | null) => void;
 }
 
-const ChatContext = createContext<ChatContextValue | null>(null);
+export type ChatContextValue = ChatAssistantsValue &
+  ChatTimelineValue &
+  ChatDraftsValue &
+  ChatActionsValue;
+
+const ChatAssistantsContext = createContext<ChatAssistantsValue | null>(null);
+const ChatTimelineContext = createContext<ChatTimelineValue | null>(null);
+const ChatDraftsContext = createContext<ChatDraftsValue | null>(null);
+const ChatActionsContext = createContext<ChatActionsValue | null>(null);
 
 function makeClientMsgId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -131,6 +148,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const userIdRef = useRef<string | null>(null);
   const assistantsRef = useRef<Assistant[]>([]);
   const messagesRef = useRef<Record<string, Message[]>>({});
+  const activeRunsRef = useRef<Record<string, ActiveRunMeta>>({});
   const outboxRef = useRef<OutboxRecord[]>([]);
   const flushingOutboxRef = useRef(false);
 
@@ -145,6 +163,10 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     messagesRef.current = messagesByAssistant;
   }, [messagesByAssistant]);
+
+  useEffect(() => {
+    activeRunsRef.current = activeRuns;
+  }, [activeRuns]);
 
   const setActiveChatId = useCallback((assistantId: string | null) => {
     activeChatRef.current = assistantId;
@@ -858,7 +880,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
   const cancelActiveRun = useCallback(
     async (assistantId: string) => {
-      const run = activeRuns[assistantId];
+      const run = activeRunsRef.current[assistantId];
       if (!run?.runId || run.cancelling) return;
       setActiveRuns((prev) => ({
         ...prev,
@@ -879,7 +901,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         );
       }
     },
-    [activeRuns, t],
+    [t],
   );
 
   const totalUnread = useMemo(
@@ -888,16 +910,23 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     [assistants],
   );
 
-  const value = useMemo<ChatContextValue>(
+  const assistantsValue = useMemo<ChatAssistantsValue>(
+    () => ({ assistants, bootstrapping, wsState, totalUnread }),
+    [assistants, bootstrapping, wsState, totalUnread],
+  );
+
+  const timelineValue = useMemo<ChatTimelineValue>(
+    () => ({ messagesByAssistant, activeRuns, approvalsByAssistant }),
+    [messagesByAssistant, activeRuns, approvalsByAssistant],
+  );
+
+  const draftsValue = useMemo<ChatDraftsValue>(
+    () => ({ draftsByAssistant }),
+    [draftsByAssistant],
+  );
+
+  const actionsValue = useMemo<ChatActionsValue>(
     () => ({
-      assistants,
-      bootstrapping,
-      wsState,
-      totalUnread,
-      messagesByAssistant,
-      draftsByAssistant,
-      activeRuns,
-      approvalsByAssistant,
       refreshBootstrap,
       loadMessages,
       loadPendingApprovals,
@@ -916,14 +945,6 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       setActiveChatId,
     }),
     [
-      assistants,
-      bootstrapping,
-      wsState,
-      totalUnread,
-      messagesByAssistant,
-      draftsByAssistant,
-      activeRuns,
-      approvalsByAssistant,
       refreshBootstrap,
       loadMessages,
       loadPendingApprovals,
@@ -943,12 +964,53 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     ],
   );
 
-  return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
+  return (
+    <ChatActionsContext.Provider value={actionsValue}>
+      <ChatAssistantsContext.Provider value={assistantsValue}>
+        <ChatTimelineContext.Provider value={timelineValue}>
+          <ChatDraftsContext.Provider value={draftsValue}>{children}</ChatDraftsContext.Provider>
+        </ChatTimelineContext.Provider>
+      </ChatAssistantsContext.Provider>
+    </ChatActionsContext.Provider>
+  );
+}
+
+// oxlint-disable-next-line react/only-export-components
+export function useChatAssistants(): ChatAssistantsValue {
+  const ctx = useContext(ChatAssistantsContext);
+  if (!ctx) throw new Error('useChatAssistants must be used inside ChatProvider');
+  return ctx;
+}
+
+// oxlint-disable-next-line react/only-export-components
+export function useChatTimeline(): ChatTimelineValue {
+  const ctx = useContext(ChatTimelineContext);
+  if (!ctx) throw new Error('useChatTimeline must be used inside ChatProvider');
+  return ctx;
+}
+
+// oxlint-disable-next-line react/only-export-components
+export function useChatDrafts(): ChatDraftsValue {
+  const ctx = useContext(ChatDraftsContext);
+  if (!ctx) throw new Error('useChatDrafts must be used inside ChatProvider');
+  return ctx;
+}
+
+// oxlint-disable-next-line react/only-export-components
+export function useChatActions(): ChatActionsValue {
+  const ctx = useContext(ChatActionsContext);
+  if (!ctx) throw new Error('useChatActions must be used inside ChatProvider');
+  return ctx;
 }
 
 // oxlint-disable-next-line react/only-export-components
 export function useChat(): ChatContextValue {
-  const ctx = useContext(ChatContext);
-  if (!ctx) throw new Error('useChat must be used inside ChatProvider');
-  return ctx;
+  const assistants = useChatAssistants();
+  const timeline = useChatTimeline();
+  const drafts = useChatDrafts();
+  const actions = useChatActions();
+  return useMemo(
+    () => ({ ...assistants, ...timeline, ...drafts, ...actions }),
+    [assistants, timeline, drafts, actions],
+  );
 }

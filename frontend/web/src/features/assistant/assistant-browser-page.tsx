@@ -13,7 +13,7 @@ import {
 import { AppIcon } from '@/components/ui/app-icon.tsx';
 import { useSplitShell } from '@/layouts/shell-utils.ts';
 import { cn } from '@/lib/cn.ts';
-import { useChat } from '@/stores/chat-context.tsx';
+import { useChatAssistants } from '@/stores/chat-context.tsx';
 import { useAppTranslation } from '@/stores/i18n-context.tsx';
 
 type ConnectionPhase = 'starting' | 'connecting' | 'connected' | 'error';
@@ -30,7 +30,7 @@ export default function AssistantBrowserPage() {
   const { id: assistantId } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const splitShell = useSplitShell();
-  const { assistants } = useChat();
+  const { assistants } = useChatAssistants();
   const assistant = assistants.find((a) => a.id === assistantId);
 
   const stageRef = useRef<HTMLDivElement>(null);

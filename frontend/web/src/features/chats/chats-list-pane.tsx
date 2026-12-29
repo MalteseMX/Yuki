@@ -15,7 +15,12 @@ import { GlassConfirmModal, GlassModal } from '@/components/glass/glass-modal.ts
 import { AppIcon } from '@/components/ui/app-icon.tsx';
 import { AvatarBadge } from '@/components/ui/avatar-badge.tsx';
 import { cn } from '@/lib/cn.ts';
-import { useChat } from '@/stores/chat-context.tsx';
+import {
+  useChatActions,
+  useChatAssistants,
+  useChatDrafts,
+  useChatTimeline,
+} from '@/stores/chat-context.tsx';
 import { useAppTranslation } from '@/stores/i18n-context.tsx';
 
 /**
@@ -26,16 +31,10 @@ export function ChatsListPane() {
   const { t, locale } = useAppTranslation();
   const navigate = useNavigate();
   const location = useLocation();
-  const {
-    assistants,
-    bootstrapping,
-    wsState,
-    draftsByAssistant,
-    activeRuns,
-    searchMessages,
-    upsertAssistantLocal,
-    removeAssistantLocal,
-  } = useChat();
+  const { assistants, bootstrapping, wsState } = useChatAssistants();
+  const { activeRuns } = useChatTimeline();
+  const { draftsByAssistant } = useChatDrafts();
+  const { searchMessages, upsertAssistantLocal, removeAssistantLocal } = useChatActions();
 
   const [query, setQuery] = useState('');
   const [messageHits, setMessageHits] = useState<MessageSearchHit[]>([]);

@@ -17,7 +17,7 @@ import {
 import { AppIcon } from '@/components/ui/app-icon.tsx';
 import { AvatarBadge } from '@/components/ui/avatar-badge.tsx';
 import { AppleSwitch } from '@/components/ui/glass-input.tsx';
-import { useChat } from '@/stores/chat-context.tsx';
+import { useChatActions, useChatAssistants } from '@/stores/chat-context.tsx';
 import { useAppTranslation } from '@/stores/i18n-context.tsx';
 
 const CARD_PAD = 14;
@@ -33,7 +33,8 @@ export function AssistantDetailPage() {
   const { t } = useAppTranslation();
   const { id: assistantId } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { assistants, upsertAssistantLocal, removeAssistantLocal } = useChat();
+  const { assistants } = useChatAssistants();
+  const { upsertAssistantLocal, removeAssistantLocal } = useChatActions();
 
   const [scheduleCount, setScheduleCount] = useState(0);
   const [webhookCount, setWebhookCount] = useState(0);

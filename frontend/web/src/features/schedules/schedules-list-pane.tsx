@@ -23,7 +23,7 @@ import { AppIcon } from '@/components/ui/app-icon.tsx';
 import { AvatarBadge } from '@/components/ui/avatar-badge.tsx';
 import { AppleSwitch, SegmentedPills } from '@/components/ui/glass-input.tsx';
 import { useIsRegularWidth } from '@/layouts/shell-utils.ts';
-import { useChat } from '@/stores/chat-context.tsx';
+import { useChatAssistants } from '@/stores/chat-context.tsx';
 import { useAppTranslation } from '@/stores/i18n-context.tsx';
 
 type ScheduleViewMode = 'calendar' | 'list';
@@ -35,7 +35,7 @@ export function SchedulesListPane() {
   const { t, locale } = useAppTranslation();
   const navigate = useNavigate();
   const isRegular = useIsRegularWidth();
-  const { assistants } = useChat();
+  const { assistants } = useChatAssistants();
 
   const viewModeOptions: readonly { value: ScheduleViewMode; label: string }[] = [
     { value: 'calendar', label: t('schedule.calendar') },

@@ -10,7 +10,7 @@ import {
   SplitShellContext,
   useIsRegularWidth,
 } from '@/layouts/shell-utils.ts';
-import { useChat } from '@/stores/chat-context.tsx';
+import { useChatAssistants } from '@/stores/chat-context.tsx';
 
 interface AdaptiveSplitShellProps {
   primaryPane: ReactNode;
@@ -27,7 +27,7 @@ export function AdaptiveSplitShell({ primaryPane, detailPane }: AdaptiveSplitShe
   const isRegular = useIsRegularWidth();
   const location = useLocation();
   const navigate = useNavigate();
-  const { totalUnread } = useChat();
+  const { totalUnread } = useChatAssistants();
   const [sidebarHidden, setSidebarHidden] = useState(false);
 
   const activeTab = resolveActiveTab(location.pathname);
