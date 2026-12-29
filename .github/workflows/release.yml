@@ -15,9 +15,9 @@ on:
           - release
           - debug
       api_url:
-        description: "Default EXPO_PUBLIC_API_URL (leave empty for app default)"
+        description: "Default backend API URL for mobile & desktop clients"
         required: false
-        default: ""
+        default: "https://yuki-api.maltese.app"
         type: string
       architectures:
         description: "React Native Android ABIs (comma-separated)"
@@ -686,8 +686,75 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
+  desktop-release:
+    name: Desktop (${{ matrix.platform }}) Electron installer build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows
+            os: windows-latest
+            script: build:win
+          - platform: macos
+            os: macos-latest
+            script: build:mac
+          - platform: linux
+            os: ubuntu-24.04
+            script: build:linux
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Setup Node.js with pnpm cache
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Cache Electron & electron-builder downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/electron
+            ~/.cache/electron-builder
+          key: electron-cache-v1-${{ runner.os }}-${{ hashFiles('frontend/pnpm-lock.yaml') }}
+          restore-keys: |
+            electron-cache-v1-${{ runner.os }}-
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile --prefer-offline --filter @yuki/desktop... --filter @yuki/web...
+
+      - name: Build desktop installer (${{ matrix.platform }})
+        env:
+          VITE_API_BASE_URL: ${{ inputs.api_url || 'https://yuki-api.maltese.app' }}
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: pnpm --filter @yuki/desktop run ${{ matrix.script }}
+
+      - name: Upload desktop installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: yuki-desktop-${{ matrix.platform }}
+          path: |
+            frontend/desktop/dist/*.exe
+            frontend/desktop/dist/*.dmg
+            frontend/desktop/dist/*.AppImage
+            frontend/desktop/dist/*.deb
+          retention-days: 30
+          if-no-files-found: error
+
   publish-release:
-    name: Create or update GitHub Release with APKs
+    name: Create or update GitHub Release with APKs & Desktop installers
     if: startsWith(github.ref, 'refs/tags/v')
     needs:
       - js-runtime
@@ -697,6 +764,7 @@ jobs:
       - sandbox-daemon
       - admin-verify
       - android-apk
+      - desktop-release
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -705,12 +773,24 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           pattern: yuki-android-*
-          path: ${{ runner.temp }}/release-apks
+          path: ${{ runner.temp }}/release-assets
           merge-multiple: true
 
-      - name: Attach APK to GitHub Release
+      - name: Download built desktop installers
+        uses: actions/download-artifact@v4
+        with:
+          pattern: yuki-desktop-*
+          path: ${{ runner.temp }}/release-assets
+          merge-multiple: true
+
+      - name: Attach release assets to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-') }}
-          files: ${{ runner.temp }}/release-apks/*.apk
+          files: |
+            ${{ runner.temp }}/release-assets/*.apk
+            ${{ runner.temp }}/release-assets/*.exe
+            ${{ runner.temp }}/release-assets/*.dmg
+            ${{ runner.temp }}/release-assets/*.AppImage
+            ${{ runner.temp }}/release-assets/*.deb
