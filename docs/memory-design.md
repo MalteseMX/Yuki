@@ -73,9 +73,9 @@ flowchart TB
 
 ## 5. 零词典分词检索：`pg_bigm` 与跨语种处理
 
-- **写入侧**：`ContextItemCodec.extractSearchText` 对 `reasoning` 返回 `""`；`AgentLoopEngine` 持久化 `SYSTEM_REMINDER` 及记忆/回表工具输出时 `search_text` 写 `""`。
-- **查询侧**：所有上下文回表与 `context_grep` SQL 硬编码 `AND item_type NOT IN ('reasoning', 'system_reminder')`，完整保留 `user_message`、`assistant_message`、`function_call`、`function_call_output`。
-- **索引**：通过 `infra/postgres/Dockerfile` 在 `postgres:17` 中编译安装 `pg_bigm` 扩展，并建立部分 GIN 索引（`lower(search_text) gin_bigm_ops WHERE item_type NOT IN ('reasoning', 'system_reminder') AND search_text <> ''`），确保 2 字中日韩词（如 `%上海%`）与带符号路径/代码均可直接命中 GIN 索引。
+- **写入侧**：`ContextItemCodec.extractSearchText` 对 `reasoning` 返回 `""`；`AgentLoopEngine` 持久化 `SYSTEM_REMINDER` 及记忆/回表工具的调用参数与输出时 `search_text` 写 `""`（避免检索自回声污染），单条 `search_text` 限制 32 KiB 防止超大网页快照撑肥 GIN。
+- **查询侧**：所有上下文回表与 `context_grep` SQL 硬编码 `AND item_type NOT IN ('reasoning', 'system_reminder')`，完整保留 `user_message`、`assistant_message`、`function_call`、`function_call_output`；多模式 `context_grep` 按命中 pattern 数量降序优先再按时间倒序，正则模式下围绕真实正则匹配偏移截取摘要，`context_history_fetch` 自动跨页回填 `toolName`。
+- **索引**：通过 `infra/postgres/Dockerfile` 在 `postgres:17` 中编译安装 `pg_bigm` 扩展，并在 `V3__memory_context_indexes.sql` 中启用 `btree_gin` 建立复合部分 GIN 索引（`(assistant_id, lower(search_text) gin_bigm_ops) WHERE item_type NOT IN ('reasoning', 'system_reminder') AND search_text <> ''`），确保 2 字中日韩词与带符号路径/代码按助手隔离直接命中 GIN 索引。
 - **跨语种错配（`上海` ↔ `shanghai` / `cn-sh-01`）三层解法**：Neo4j 多语言向量 kNN + 显式多语言 `aliases`；`context_grep(patterns: string[])` 多词 OR 扩检（PG `BitmapOr`）；`Episode` 区间锚点直接回表。
 
 ---
