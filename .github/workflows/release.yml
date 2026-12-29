@@ -6,6 +6,15 @@ on:
       - "v*"
   workflow_dispatch:
     inputs:
+      scope:
+        description: "Release scope (all, server images only, or mobile+desktop clients only)"
+        required: true
+        default: "all"
+        type: choice
+        options:
+          - all
+          - server
+          - clients
       build_type:
         description: "Android Gradle build variant"
         required: true
@@ -35,6 +44,7 @@ permissions:
 jobs:
   js-runtime:
     name: Rust js_runtime (full test, cache & GHCR image)
+    if: github.event_name != 'workflow_dispatch' || inputs.scope == 'all' || inputs.scope == 'server'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
@@ -115,6 +125,7 @@ jobs:
 
   java-backend:
     name: Java api & worker (full test, cache & GHCR images)
+    if: github.event_name != 'workflow_dispatch' || inputs.scope == 'all' || inputs.scope == 'server'
     needs: js-runtime
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -243,6 +254,7 @@ jobs:
 
   postgres-image:
     name: PostgreSQL 17 + pg_bigm (GHCR image)
+    if: github.event_name != 'workflow_dispatch' || inputs.scope == 'all' || inputs.scope == 'server'
     needs: java-backend
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -291,6 +303,7 @@ jobs:
 
   browser-gateway:
     name: Go browser-gateway (fmt, test & GHCR image)
+    if: github.event_name != 'workflow_dispatch' || inputs.scope == 'all' || inputs.scope == 'server'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -356,6 +369,7 @@ jobs:
 
   sandbox-daemon:
     name: Go sandbox/daemon (fmt, vet, test & build)
+    if: github.event_name != 'workflow_dispatch' || inputs.scope == 'all' || inputs.scope == 'server'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -379,6 +393,7 @@ jobs:
 
   frontend-images:
     name: Frontend Web & Admin (lint, test, build & GHCR images)
+    if: github.event_name != 'workflow_dispatch' || inputs.scope == 'all' || inputs.scope == 'server'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -503,6 +518,7 @@ jobs:
 
   android-prepare:
     name: Android APK inputs & app tests
+    if: github.event_name != 'workflow_dispatch' || inputs.scope == 'all' || inputs.scope == 'clients'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
@@ -568,6 +584,7 @@ jobs:
 
   android-apk:
     name: Build Android APK (${{ matrix.abi }})
+    if: github.event_name != 'workflow_dispatch' || inputs.scope == 'all' || inputs.scope == 'clients'
     needs: android-prepare
     strategy:
       fail-fast: false
@@ -783,6 +800,7 @@ jobs:
 
   desktop-release:
     name: Desktop (${{ matrix.platform }}) Tauri v2 installer build
+    if: github.event_name != 'workflow_dispatch' || inputs.scope == 'all' || inputs.scope == 'clients'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:

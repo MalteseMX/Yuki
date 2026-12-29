@@ -95,6 +95,7 @@ jobs:
           bash -n infra/debezium/register-connector.sh
           bash -n sandbox/browser/start-browser.sh
           bash -n scripts/init-env.sh
+          bash -n scripts/bump-version.sh
           python3 -m py_compile infra/debezium/init-connector.py
 
           python3 - <<'PYTHON'
