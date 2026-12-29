@@ -205,12 +205,7 @@ export function AdminShell() {
           sidebarCollapsed ? 'w-[68px]' : 'w-[248px]',
         )}
       >
-        <div
-          className={cn(
-            'flex h-[56px] shrink-0 items-center',
-            sidebarCollapsed ? 'justify-center px-0' : 'px-5',
-          )}
-        >
+        <div className="flex h-[56px] shrink-0 items-center px-4">
           {sidebarCollapsed ? (
             <Tooltip>
               <TooltipTrigger
@@ -218,11 +213,11 @@ export function AdminShell() {
                   <Link
                     to="/"
                     aria-label="Yuki 管理后台"
-                    className="flex size-10 items-center justify-center rounded-[10px] transition-opacity hover:opacity-90"
+                    className="flex size-9 shrink-0 items-center justify-center rounded-[10px] transition-opacity hover:opacity-90"
                   />
                 }
               >
-                <img src="/favicon.svg" alt="" className="size-10 shrink-0 rounded-[10px] shadow-xs" />
+                <img src="/favicon.svg" alt="" className="size-9 shrink-0 rounded-[10px] shadow-xs" />
               </TooltipTrigger>
               <TooltipContent side="right" sideOffset={10}>
                 Yuki 管理后台
@@ -230,7 +225,7 @@ export function AdminShell() {
             </Tooltip>
           ) : (
             <Link to="/" className="flex items-center gap-2.5 rounded-[10px] py-1">
-              <img src="/favicon.svg" alt="" className="size-8 shrink-0 rounded-[9px] shadow-xs" />
+              <img src="/favicon.svg" alt="" className="size-9 shrink-0 rounded-[10px] shadow-xs" />
               <div className="min-w-0 leading-tight">
                 <div className="truncate text-[15px] font-semibold tracking-tight text-foreground">
                   Yuki
