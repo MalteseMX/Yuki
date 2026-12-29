@@ -6,48 +6,28 @@ import app.maltese.yuki.domain.mcp.McpServer;
 import app.maltese.yuki.domain.mcp.McpServerUpdate;
 import app.maltese.yuki.domain.mcp.NewMcpServer;
 import app.maltese.yuki.domain.shared.RawJson;
-import com.zaxxer.hikari.HikariConfig;
-import com.zaxxer.hikari.HikariDataSource;
-import org.flywaydb.core.Flyway;
 import org.jooq.DSLContext;
-import org.jooq.SQLDialect;
-import org.jooq.impl.DSL;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@Testcontainers
 class McpServerPersistenceTest {
 
-    @Container
-    static final PostgreSQLContainer<?> POSTGRES = PostgresTestContainerSupport.newContainer()
-            .withDatabaseName("yuki_test")
-            .withUsername("yuki")
-            .withPassword("yuki");
-
-    private static HikariDataSource dataSource;
+    private static PostgresTestContainerSupport.IsolatedDatabase db;
     private static DSLContext dsl;
 
     @BeforeAll
     static void setUp() {
-        HikariConfig config = new HikariConfig();
-        config.setJdbcUrl(POSTGRES.getJdbcUrl());
-        config.setUsername(POSTGRES.getUsername());
-        config.setPassword(POSTGRES.getPassword());
-        dataSource = new HikariDataSource(config);
-        Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").load().migrate();
-        dsl = DSL.using(dataSource, SQLDialect.POSTGRES);
+        db = PostgresTestContainerSupport.openIsolatedDatabase("mcp_server");
+        dsl = db.dsl();
     }
 
     @AfterAll
     static void tearDown() {
-        if (dataSource != null) {
-            dataSource.close();
+        if (db != null) {
+            db.close();
         }
     }
 

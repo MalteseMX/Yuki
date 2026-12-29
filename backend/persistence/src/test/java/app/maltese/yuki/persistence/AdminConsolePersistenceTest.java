@@ -23,18 +23,10 @@ import app.maltese.yuki.domain.shared.RawJson;
 import app.maltese.yuki.domain.tool.NewToolApproval;
 import app.maltese.yuki.domain.tool.NewToolCall;
 import app.maltese.yuki.domain.tool.RiskLevel;
-import com.zaxxer.hikari.HikariConfig;
-import com.zaxxer.hikari.HikariDataSource;
-import org.flywaydb.core.Flyway;
 import org.jooq.DSLContext;
-import org.jooq.SQLDialect;
-import org.jooq.impl.DSL;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.time.Instant;
 import java.util.List;
@@ -42,33 +34,21 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@Testcontainers
 class AdminConsolePersistenceTest {
 
-    @Container
-    static final PostgreSQLContainer<?> PG = PostgresTestContainerSupport.newContainer()
-            .withDatabaseName("yuki_admin_test")
-            .withUsername("yuki")
-            .withPassword("yuki");
-
-    private static HikariDataSource dataSource;
+    private static PostgresTestContainerSupport.IsolatedDatabase db;
     private static DSLContext dsl;
 
     @BeforeAll
     static void setUp() {
-        HikariConfig cfg = new HikariConfig();
-        cfg.setJdbcUrl(PG.getJdbcUrl());
-        cfg.setUsername(PG.getUsername());
-        cfg.setPassword(PG.getPassword());
-        dataSource = new HikariDataSource(cfg);
-        Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").load().migrate();
-        dsl = DSL.using(dataSource, SQLDialect.POSTGRES);
+        db = PostgresTestContainerSupport.openIsolatedDatabase("admin_console");
+        dsl = db.dsl();
     }
 
     @AfterAll
     static void tearDown() {
-        if (dataSource != null) {
-            dataSource.close();
+        if (db != null) {
+            db.close();
         }
     }
 

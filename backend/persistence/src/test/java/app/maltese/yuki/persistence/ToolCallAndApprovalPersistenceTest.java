@@ -15,19 +15,9 @@ import app.maltese.yuki.domain.tool.ToolApproval;
 import app.maltese.yuki.domain.tool.ToolApprovalStatus;
 import app.maltese.yuki.domain.tool.ToolCallRecord;
 import app.maltese.yuki.domain.tool.ToolCallStatus;
-import app.maltese.yuki.domain.workspace.WorkspaceNode;
-import com.zaxxer.hikari.HikariConfig;
-import com.zaxxer.hikari.HikariDataSource;
-import org.flywaydb.core.Flyway;
-import org.jooq.DSLContext;
-import org.jooq.SQLDialect;
-import org.jooq.impl.DSL;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.time.Instant;
 import java.util.List;
@@ -35,53 +25,34 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@Testcontainers
-class ToolCallAndWorkspacePersistenceTest {
+class ToolCallAndApprovalPersistenceTest {
 
-    @Container
-    static final PostgreSQLContainer<?> POSTGRES = PostgresTestContainerSupport.newContainer()
-            .withDatabaseName("yuki")
-            .withUsername("yuki")
-            .withPassword("yukipassword");
-
-    private static HikariDataSource dataSource;
-    private static DSLContext dsl;
+    private static PostgresTestContainerSupport.IsolatedDatabase db;
 
     @BeforeAll
-    static void initDb() {
-        HikariConfig config = new HikariConfig();
-        config.setJdbcUrl(POSTGRES.getJdbcUrl());
-        config.setUsername(POSTGRES.getUsername());
-        config.setPassword(POSTGRES.getPassword());
-        dataSource = new HikariDataSource(config);
-
-        Flyway.configure()
-                .dataSource(dataSource)
-                .locations("classpath:db/migration")
-                .load()
-                .migrate();
-        dsl = DSL.using(dataSource, SQLDialect.POSTGRES);
+    static void setUp() {
+        db = PostgresTestContainerSupport.openIsolatedDatabase("tool_approvals");
     }
 
     @AfterAll
-    static void closeDb() {
-        if (dataSource != null) {
-            dataSource.close();
+    static void tearDown() {
+        if (db != null) {
+            db.close();
         }
     }
 
     @Test
-    void toolCallsAndPerAssistantWorkspaceSearchMoveWork() {
-        JooqUserAccountRepository users = new JooqUserAccountRepository(dsl);
-        JooqAssistantRepository assistants = new JooqAssistantRepository(dsl);
-        JooqAgentRunRepository runs = new JooqAgentRunRepository(dsl);
-        JooqToolCallRepository toolCalls = new JooqToolCallRepository(dsl);
-        JooqWorkspaceNodeRepository ws = new JooqWorkspaceNodeRepository(dsl);
+    void tracksToolCallCompletionAndApprovalDecisionAndExpiryLifecycle() {
+        JooqUserAccountRepository users = new JooqUserAccountRepository(db.dsl());
+        JooqAssistantRepository assistants = new JooqAssistantRepository(db.dsl());
+        JooqAgentRunRepository runs = new JooqAgentRunRepository(db.dsl());
+        JooqToolCallRepository toolCalls = new JooqToolCallRepository(db.dsl());
+        JooqToolApprovalRepository approvals = new JooqToolApprovalRepository(db.dsl());
 
         UserAccount user = users.create(new NewUserAccount(
-                "workspace@yuki.dev", "workspace_user", "hash", "Workspace User", "", RawJson.EMPTY_OBJECT));
+                "tools@yuki.dev", "tools_user", "hash", "Tools User", "", RawJson.EMPTY_OBJECT));
         Assistant assistant = assistants.create(new NewAssistant(
-                user.id(), "Workspace Demo", null, "", "", "gpt-5.2",
+                user.id(), "Tool Assistant", null, "", "", "gpt-5.2",
                 RawJson.EMPTY_OBJECT, RawJson.EMPTY_OBJECT));
         UUID runId = UUID.randomUUID();
         runs.create(new NewAgentRun(runId, user.id(), assistant.id(), runId, null, 0, "main",
@@ -99,8 +70,6 @@ class ToolCallAndWorkspacePersistenceTest {
         assertThat(listed.get(0).status()).isEqualTo(ToolCallStatus.SUCCEEDED);
         assertThat(listed.get(0).durationMs()).isEqualTo(18);
 
-        // User-in-the-loop tool approvals lifecycle (approve + expire)
-        JooqToolApprovalRepository approvals = new JooqToolApprovalRepository(dsl);
         Instant now = Instant.now();
         ToolApproval pending = approvals.create(new NewToolApproval(
                 null, user.id(), assistant.id(), runId, callId,
@@ -129,20 +98,5 @@ class ToolCallAndWorkspacePersistenceTest {
         assertThat(approvals.expirePending(now.plusSeconds(120), 10)).isEqualTo(1);
         assertThat(approvals.findById(user.id(), expiring.id()).orElseThrow().status())
                 .isEqualTo(ToolApprovalStatus.EXPIRED);
-
-        // Per-assistant workspace subtree move + search
-        ws.upsertDirectory(user.id(), assistant.id(), "notes");
-        ws.upsertFile(user.id(), assistant.id(), "notes/plan.md", "text/markdown", 12, "e1", null, "k1", "Deep work mornings");
-        ws.upsertFile(user.id(), assistant.id(), "reading-list.csv", "text/csv", 20, "e2", null, "k2", "title,author");
-
-        assertThat(ws.searchByPathOrPreview(user.id(), assistant.id(), "deep work", 10))
-                .extracting(WorkspaceNode::path)
-                .containsExactly("notes/plan.md");
-
-        WorkspaceNode moved = ws.moveSubtree(user.id(), assistant.id(), "notes", "daily-planner");
-        assertThat(moved.path()).isEqualTo("daily-planner");
-        assertThat(ws.findActiveByPath(user.id(), assistant.id(), "daily-planner/plan.md")).isPresent();
-        assertThat(ws.findActiveByPath(user.id(), assistant.id(), "notes/plan.md")).isEmpty();
-        assertThat(ws.listSubtree(user.id(), assistant.id(), "daily-planner")).hasSize(2);
     }
 }

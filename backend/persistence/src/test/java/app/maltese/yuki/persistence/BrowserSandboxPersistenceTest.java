@@ -7,18 +7,10 @@ import app.maltese.yuki.domain.assistant.NewAssistant;
 import app.maltese.yuki.domain.browser.BrowserSandbox;
 import app.maltese.yuki.domain.browser.BrowserStatus;
 import app.maltese.yuki.domain.shared.RawJson;
-import com.zaxxer.hikari.HikariConfig;
-import com.zaxxer.hikari.HikariDataSource;
-import org.flywaydb.core.Flyway;
 import org.jooq.DSLContext;
-import org.jooq.SQLDialect;
-import org.jooq.impl.DSL;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.time.Instant;
 import java.util.List;
@@ -26,37 +18,21 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@Testcontainers
 class BrowserSandboxPersistenceTest {
 
-    @Container
-    static final PostgreSQLContainer<?> POSTGRES = PostgresTestContainerSupport.newContainer()
-            .withDatabaseName("yuki")
-            .withUsername("yuki")
-            .withPassword("yukipassword");
-
-    private static HikariDataSource dataSource;
+    private static PostgresTestContainerSupport.IsolatedDatabase db;
     private static DSLContext dsl;
 
     @BeforeAll
     static void initDatabase() {
-        Flyway.configure()
-                .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
-                .locations("classpath:db/migration")
-                .load()
-                .migrate();
-        HikariConfig cfg = new HikariConfig();
-        cfg.setJdbcUrl(POSTGRES.getJdbcUrl());
-        cfg.setUsername(POSTGRES.getUsername());
-        cfg.setPassword(POSTGRES.getPassword());
-        dataSource = new HikariDataSource(cfg);
-        dsl = DSL.using(dataSource, SQLDialect.POSTGRES);
+        db = PostgresTestContainerSupport.openIsolatedDatabase("browser_sandbox");
+        dsl = db.dsl();
     }
 
     @AfterAll
     static void closeDatabase() {
-        if (dataSource != null) {
-            dataSource.close();
+        if (db != null) {
+            db.close();
         }
     }
 
