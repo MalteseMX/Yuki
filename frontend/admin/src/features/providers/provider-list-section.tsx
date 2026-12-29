@@ -152,7 +152,7 @@ export function ProviderListSection({
                           {p.name}
                           {p.isDefault ? <StatusBadge label="默认" tone="default" /> : null}
                         </span>
-                        <span className="max-w-64 truncate font-mono text-[11px] text-muted-foreground">
+                        <span className="max-w-52 truncate font-mono text-[11px] text-muted-foreground">
                           {p.baseUrl}
                         </span>
                       </div>

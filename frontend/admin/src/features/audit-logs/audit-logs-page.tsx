@@ -317,7 +317,7 @@ export function AuditLogsPage() {
                 <SheetTitle>{formatAuditAction(selected.category, selected.action)}</SheetTitle>
               </SheetHeader>
 
-              <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
+              <div className="flex-1 space-y-5 overflow-y-auto px-6 py-4">
                 <dl className="space-y-3 text-sm">
                   <DetailRow label="发生时间" value={formatDateTime(selected.occurredAt)} tabular />
                   <DetailRow label="操作主体" value={formatActorType(selected.actorType)} />

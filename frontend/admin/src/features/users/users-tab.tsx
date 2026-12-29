@@ -304,7 +304,7 @@ export function UsersTab() {
                 <SheetDescription>{selectedUser.email || `@${selectedUser.username}`}</SheetDescription>
               </SheetHeader>
 
-              <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
+              <div className="flex-1 space-y-5 overflow-y-auto px-6 py-4">
                 <div className="grid grid-cols-2 gap-3">
                   <div className="rounded-[14px] bg-(--bg-grouped) p-3.5">
                     <div className="text-xs text-muted-foreground">可用余额</div>

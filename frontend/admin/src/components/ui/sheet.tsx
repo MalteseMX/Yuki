@@ -50,7 +50,7 @@ function SheetContent({
         data-slot="sheet-content"
         data-side={side}
         className={cn(
-          'fixed z-50 flex flex-col border-0 bg-popover bg-clip-padding text-sm text-popover-foreground shadow-(--shadow-modal) transition-all duration-300 ease-(--ease-sheet) data-ending-style:opacity-0 data-starting-style:opacity-0 data-[side=bottom]:inset-x-0 data-[side=bottom]:bottom-0 data-[side=bottom]:h-auto data-[side=bottom]:rounded-t-[22px] data-[side=bottom]:data-ending-style:translate-y-8 data-[side=bottom]:data-starting-style:translate-y-8 data-[side=left]:inset-y-0 data-[side=left]:left-0 data-[side=left]:h-full data-[side=left]:w-72 data-[side=left]:data-ending-style:-translate-x-8 data-[side=left]:data-starting-style:-translate-x-8 data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:h-full data-[side=right]:w-full data-[side=right]:data-ending-style:translate-x-8 data-[side=right]:data-starting-style:translate-x-8 data-[side=top]:inset-x-0 data-[side=top]:top-0 data-[side=top]:h-auto data-[side=right]:sm:max-w-lg',
+          'fixed z-50 flex flex-col overflow-hidden border-0 bg-popover bg-clip-padding text-sm text-popover-foreground shadow-(--shadow-modal) transition-all duration-300 ease-(--ease-sheet) data-ending-style:opacity-0 data-starting-style:opacity-0 data-[side=bottom]:inset-x-0 data-[side=bottom]:bottom-0 data-[side=bottom]:h-auto data-[side=bottom]:rounded-t-[22px] data-[side=bottom]:data-ending-style:translate-y-8 data-[side=bottom]:data-starting-style:translate-y-8 data-[side=left]:inset-y-0 data-[side=left]:left-0 data-[side=left]:h-full data-[side=left]:w-72 data-[side=left]:data-ending-style:-translate-x-8 data-[side=left]:data-starting-style:-translate-x-8 data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:h-full data-[side=right]:w-full data-[side=right]:sm:inset-y-2.5 data-[side=right]:sm:right-2.5 data-[side=right]:sm:h-[calc(100dvh-1.25rem)] data-[side=right]:sm:max-w-lg data-[side=right]:sm:rounded-[22px] data-[side=right]:data-ending-style:translate-x-8 data-[side=right]:data-starting-style:translate-x-8 data-[side=top]:inset-x-0 data-[side=top]:top-0 data-[side=top]:h-auto',
           className,
         )}
         {...props}
@@ -80,7 +80,7 @@ function SheetHeader({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       data-slot="sheet-header"
-      className={cn('flex flex-col gap-1 px-6 pt-5 pb-3 pr-14', className)}
+      className={cn('flex shrink-0 flex-col gap-1 px-6 pt-5 pb-3 pr-14', className)}
       {...props}
     />
   )
@@ -90,7 +90,10 @@ function SheetFooter({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       data-slot="sheet-footer"
-      className={cn('mt-auto flex items-center justify-end gap-2 bg-(--bg-grouped)/60 px-6 py-4', className)}
+      className={cn(
+        'mt-auto flex shrink-0 items-center justify-end gap-2 bg-(--bg-grouped)/75 px-6 py-4',
+        className,
+      )}
       {...props}
     />
   )

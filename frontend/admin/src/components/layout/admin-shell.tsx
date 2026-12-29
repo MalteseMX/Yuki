@@ -23,16 +23,27 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatAdminRole } from '@/lib/formatters/labels'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/stores/auth-context'
+
+const SIDEBAR_STORAGE_KEY = 'yuki.admin.sidebar.collapsed'
+
+function readInitialCollapsed(): boolean {
+  try {
+    return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1'
+  } catch {
+    return false
+  }
+}
 
 export function AdminShell() {
   const location = useLocation()
   const navigate = useNavigate()
   const { identifier, admin, isReadOnly, updateAdminLocal, logout } = useAuth()
 
-  const [sidebarOpen, setSidebarOpen] = useState(true)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(readInitialCollapsed)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [commandOpen, setCommandOpen] = useState(false)
   const [securityOpen, setSecurityOpen] = useState(false)
@@ -55,60 +66,130 @@ export function AdminShell() {
     return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
+  const toggleSidebar = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev
+      try {
+        window.localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? '1' : '0')
+      } catch {
+        // Ignore storage errors in private browsing mode.
+      }
+      return next
+    })
+  }
+
   const handleLogout = () => {
     setLogoutOpen(false)
     logout()
     navigate('/login', { replace: true })
   }
 
-  const renderNavSections = (onNavigate?: () => void) => (
-    <nav aria-label="主导航" className="flex-1 space-y-5 overflow-y-auto px-3.5 pt-2 pb-6">
-      {NAV_GROUPS.map((group) => {
-        const items = NAV_ITEMS.filter((item) => item.group === group)
-        return (
-          <div key={group} className="space-y-1">
-            <div className="px-3 text-[11px] font-semibold tracking-wider text-muted-foreground/85 uppercase">
-              {group}
-            </div>
-            <ul className="space-y-0.5">
-              {items.map((item) => {
-                const Icon = item.icon
-                const active =
-                  item.path === '/'
-                    ? location.pathname === '/'
-                    : location.pathname.startsWith(item.path)
-                return (
-                  <li key={item.path}>
-                    <Link
-                      to={item.path}
-                      aria-current={active ? 'page' : undefined}
-                      onClick={onNavigate}
-                      className={cn(
-                        'flex min-h-[38px] items-center gap-2.5 rounded-[10px] px-3 py-1.5 text-[14px] transition-all duration-150',
-                        active
-                          ? 'bg-card font-semibold text-(--accent-text) shadow-(--shadow-control)'
-                          : 'font-normal text-foreground/85 hover:bg-(--fill-2) hover:text-foreground',
-                      )}
-                    >
-                      <Icon
+  const renderNavSections = (options?: { collapsed?: boolean; onNavigate?: () => void }) => {
+    const collapsed = options?.collapsed ?? false
+    const onNavigate = options?.onNavigate
+
+    return (
+      <nav
+        aria-label="主导航"
+        className={cn(
+          'flex-1 overflow-y-auto pt-2 pb-6',
+          collapsed ? 'space-y-2 px-2' : 'space-y-5 px-3.5',
+        )}
+      >
+        {NAV_GROUPS.map((group, groupIdx) => {
+          const items = NAV_ITEMS.filter((item) => item.group === group)
+          return (
+            <div key={group} className="space-y-1">
+              {collapsed ? (
+                groupIdx > 0 ? (
+                  <div
+                    className="mx-auto my-2 h-px w-6 bg-(--separator)"
+                    aria-hidden="true"
+                  />
+                ) : null
+              ) : (
+                <div className="px-3 text-[11px] font-semibold tracking-wider text-muted-foreground/85 uppercase">
+                  {group}
+                </div>
+              )}
+              <ul className="space-y-0.5">
+                {items.map((item) => {
+                  const Icon = item.icon
+                  const active =
+                    item.path === '/'
+                      ? location.pathname === '/'
+                      : location.pathname.startsWith(item.path)
+
+                  if (collapsed) {
+                    return (
+                      <li key={item.path} className="flex justify-center">
+                        <Tooltip>
+                          <TooltipTrigger
+                            render={
+                              <Link
+                                to={item.path}
+                                aria-label={item.label}
+                                aria-current={active ? 'page' : undefined}
+                                onClick={onNavigate}
+                                className={cn(
+                                  'flex size-10 items-center justify-center rounded-[10px] transition-all duration-150',
+                                  active
+                                    ? 'bg-card text-(--accent-text) shadow-(--shadow-control)'
+                                    : 'text-foreground/80 hover:bg-(--fill-2) hover:text-foreground',
+                                )}
+                              />
+                            }
+                          >
+                            <Icon
+                              className={cn(
+                                'size-[18px] shrink-0',
+                                active ? 'text-(--accent-text)' : 'text-(--accent)',
+                              )}
+                              strokeWidth={active ? 2 : 1.75}
+                              aria-hidden="true"
+                            />
+                          </TooltipTrigger>
+                          <TooltipContent side="right" sideOffset={10}>
+                            {item.label}
+                          </TooltipContent>
+                        </Tooltip>
+                      </li>
+                    )
+                  }
+
+                  return (
+                    <li key={item.path}>
+                      <Link
+                        to={item.path}
+                        aria-current={active ? 'page' : undefined}
+                        onClick={onNavigate}
                         className={cn(
-                          'size-[17px] shrink-0',
-                          active ? 'text-(--accent-text)' : 'text-(--accent)',
+                          'flex min-h-[38px] items-center gap-2.5 rounded-[10px] px-3 py-1.5 text-[14px] transition-all duration-150',
+                          active
+                            ? 'bg-card font-semibold text-(--accent-text) shadow-(--shadow-control)'
+                            : 'font-normal text-foreground/85 hover:bg-(--fill-2) hover:text-foreground',
                         )}
-                        strokeWidth={active ? 2 : 1.75}
-                        aria-hidden="true"
-                      />
-                      <span className="truncate">{item.label}</span>
-                    </Link>
-                  </li>
-                )
-              })}
-            </ul>
-          </div>
-        )
-      })}
-    </nav>
-  )
+                      >
+                        <Icon
+                          className={cn(
+                            'size-[17px] shrink-0',
+                            active ? 'text-(--accent-text)' : 'text-(--accent)',
+                          )}
+                          strokeWidth={active ? 2 : 1.75}
+                          aria-hidden="true"
+                        />
+                        <span className="truncate">{item.label}</span>
+                      </Link>
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          )
+        })}
+      </nav>
+    )
+  }
 
   return (
     <div className="flex min-h-dvh w-full bg-(--bg-grouped) text-foreground">
@@ -116,26 +197,50 @@ export function AdminShell() {
         跳至主内容
       </a>
 
-      {/* Borderless macOS Sidebar (>= 900px): separated by surface luminance, zero hard vertical line */}
+      {/* Borderless macOS Sidebar (>= 900px): collapses cleanly to a 68px Icon Rail instead of disappearing */}
       <aside
         aria-label="侧边导航栏"
         className={cn(
-          'sticky top-0 hidden h-dvh shrink-0 flex-col bg-(--bg-sidebar) transition-[width,opacity] duration-200 min-[900px]:flex',
-          sidebarOpen ? 'w-[256px] opacity-100' : 'w-0 overflow-hidden opacity-0',
+          'sticky top-0 hidden h-dvh shrink-0 flex-col bg-(--bg-sidebar) transition-[width] duration-200 min-[900px]:flex',
+          sidebarCollapsed ? 'w-[68px]' : 'w-[248px]',
         )}
       >
-        <div className="flex h-[56px] shrink-0 items-center px-5">
-          <Link to="/" className="flex items-center gap-2.5 rounded-[10px] py-1">
-            <img src="/favicon.svg" alt="" className="size-7 shrink-0 rounded-[8px] shadow-xs" />
-            <div className="min-w-0 leading-tight">
-              <div className="truncate text-[15px] font-semibold tracking-tight text-foreground">
-                Yuki
+        <div
+          className={cn(
+            'flex h-[56px] shrink-0 items-center',
+            sidebarCollapsed ? 'justify-center px-0' : 'px-5',
+          )}
+        >
+          {sidebarCollapsed ? (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Link
+                    to="/"
+                    aria-label="Yuki 管理后台"
+                    className="flex size-10 items-center justify-center rounded-[10px] transition-colors hover:bg-(--fill-2)"
+                  />
+                }
+              >
+                <img src="/favicon.svg" alt="" className="size-7 shrink-0 rounded-[8px] shadow-xs" />
+              </TooltipTrigger>
+              <TooltipContent side="right" sideOffset={10}>
+                Yuki 管理后台
+              </TooltipContent>
+            </Tooltip>
+          ) : (
+            <Link to="/" className="flex items-center gap-2.5 rounded-[10px] py-1">
+              <img src="/favicon.svg" alt="" className="size-7 shrink-0 rounded-[8px] shadow-xs" />
+              <div className="min-w-0 leading-tight">
+                <div className="truncate text-[15px] font-semibold tracking-tight text-foreground">
+                  Yuki
+                </div>
+                <div className="truncate text-[11px] text-muted-foreground">管理后台</div>
               </div>
-              <div className="truncate text-[11px] text-muted-foreground">管理后台</div>
-            </div>
-          </Link>
+            </Link>
+          )}
         </div>
-        {renderNavSections()}
+        {renderNavSections({ collapsed: sidebarCollapsed })}
       </aside>
 
       {/* Main Column */}
@@ -163,15 +268,15 @@ export function AdminShell() {
               type="button"
               variant="ghost"
               size="icon-sm"
-              aria-label={sidebarOpen ? '收起侧边栏' : '展开侧边栏'}
-              aria-expanded={sidebarOpen}
+              aria-label={sidebarCollapsed ? '展开侧边栏' : '折叠为图标导轨'}
+              aria-expanded={!sidebarCollapsed}
               className="hidden min-[900px]:inline-flex"
-              onClick={() => setSidebarOpen((v) => !v)}
+              onClick={toggleSidebar}
             >
-              {sidebarOpen ? (
-                <PanelLeftClose className="size-4 text-muted-foreground" strokeWidth={1.75} />
-              ) : (
+              {sidebarCollapsed ? (
                 <PanelLeftOpen className="size-4 text-muted-foreground" strokeWidth={1.75} />
+              ) : (
+                <PanelLeftClose className="size-4 text-muted-foreground" strokeWidth={1.75} />
               )}
             </Button>
 
@@ -281,7 +386,7 @@ export function AdminShell() {
               <span>Yuki 管理后台</span>
             </SheetTitle>
           </SheetHeader>
-          {renderNavSections(() => setMobileNavOpen(false))}
+          {renderNavSections({ onNavigate: () => setMobileNavOpen(false) })}
         </SheetContent>
       </Sheet>
 

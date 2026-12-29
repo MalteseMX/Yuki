@@ -334,7 +334,7 @@ export function CreditsPage() {
                 </SheetDescription>
               </SheetHeader>
 
-              <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+              <div className="flex-1 space-y-4 overflow-y-auto px-6 py-4">
                 {ledgerQuery.isLoading ? (
                   <div className="space-y-2.5">
                     <Skeleton className="h-14 w-full rounded-[12px]" />

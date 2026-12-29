@@ -8,13 +8,13 @@ import { z } from 'zod'
 import { FormField } from '@/components/common/form-field'
 import { Button } from '@/components/ui/button'
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
@@ -174,24 +174,25 @@ export function ProviderEditorDialog({
   const isLlm = category === 'llm'
 
   return (
-    <Dialog open={open} onOpenChange={handleDialogOpenChange}>
-      <DialogContent className="max-h-[88dvh] overflow-y-auto sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>
+    <Sheet open={open} onOpenChange={handleDialogOpenChange}>
+      <SheetContent className="flex flex-col sm:max-w-lg">
+        <SheetHeader>
+          <SheetTitle>
             {editing
               ? `编辑${isLlm ? '模型' : '搜索'}服务商`
               : `新增${isLlm ? '模型' : '搜索'}服务商`}
-          </DialogTitle>
-          <DialogDescription>
+          </SheetTitle>
+          <SheetDescription>
             {isLlm
               ? '支持 OpenAI Responses 兼容协议，密钥将以 AES-GCM 加密存储。'
               : '配置 Tavily 联网检索服务商，供助手执行实时搜索。'}
-          </DialogDescription>
-        </DialogHeader>
+          </SheetDescription>
+        </SheetHeader>
 
         <form
+          id="provider-editor-form"
           onSubmit={form.handleSubmit((data) => saveMutation.mutate(data))}
-          className="space-y-4"
+          className="flex-1 space-y-4 overflow-y-auto px-6 py-4"
           noValidate
         >
           <FormField
@@ -387,17 +388,18 @@ export function ProviderEditorDialog({
             </div>
           </div>
 
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              取消
-            </Button>
-            <Button type="submit" disabled={saveMutation.isPending}>
-              {saveMutation.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
-              {editing ? '保存修改' : '创建服务商'}
-            </Button>
-          </DialogFooter>
         </form>
-      </DialogContent>
-    </Dialog>
+
+        <SheetFooter>
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            取消
+          </Button>
+          <Button type="submit" form="provider-editor-form" disabled={saveMutation.isPending}>
+            {saveMutation.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
+            {editing ? '保存修改' : '创建服务商'}
+          </Button>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
   )
 }

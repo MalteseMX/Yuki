@@ -440,7 +440,7 @@ export function TemplatesPage() {
           <form
             id="template-editor-form"
             onSubmit={form.handleSubmit(handleSubmit)}
-            className="flex-1 space-y-4 overflow-y-auto px-5 py-4"
+            className="flex-1 space-y-4 overflow-y-auto px-6 py-4"
             noValidate
           >
             <FormField

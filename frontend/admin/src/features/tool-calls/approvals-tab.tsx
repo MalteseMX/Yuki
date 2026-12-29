@@ -195,7 +195,7 @@ export function ApprovalsTab() {
                   {selected.assistantName || '未命名助手'} · {selected.userDisplayName || '未知用户'}
                 </SheetDescription>
               </SheetHeader>
-              <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4 text-xs">
+              <div className="flex-1 space-y-4 overflow-y-auto px-6 py-4 text-xs">
                 <div className="flex flex-wrap items-center gap-2">
                   <StatusBadge
                     label={formatSeverity(selected.riskLevel).label}

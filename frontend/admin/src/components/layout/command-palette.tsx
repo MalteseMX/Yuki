@@ -121,7 +121,11 @@ export function CommandPalette({ open, onOpenChange, onOpenSecurity }: CommandPa
           </kbd>
         </div>
 
-        <ul role="listbox" aria-label="匹配命令" className="max-h-80 overflow-y-auto p-2">
+        <ul
+          role="listbox"
+          aria-label="匹配命令"
+          className="max-h-[min(62dvh,480px)] overflow-y-auto p-2"
+        >
           {commands.length === 0 ? (
             <li className="px-3 py-10 text-center text-sm text-muted-foreground">
               未找到匹配的页面或命令

@@ -62,7 +62,7 @@ export function AdminSecurityDrawer({
           </SheetDescription>
         </SheetHeader>
 
-        <div className="flex-1 space-y-6 overflow-y-auto px-5 py-4">
+        <div className="flex-1 space-y-6 overflow-y-auto px-6 py-4">
           <TotpSection admin={admin} onAdminUpdated={onAdminUpdated} />
           <Separator />
           <PasswordSection />

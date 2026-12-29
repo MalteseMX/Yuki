@@ -84,7 +84,7 @@ function TableHead({
       scope={scope}
       data-slot="table-head"
       className={cn(
-        'h-10 px-4 text-left align-middle text-[12px] font-medium whitespace-nowrap text-muted-foreground first:pl-5 last:pr-5',
+        'h-10 px-3.5 text-left align-middle text-[12px] font-medium whitespace-nowrap text-muted-foreground first:pl-5 last:pr-5',
         className,
       )}
       {...props}
@@ -97,7 +97,7 @@ function TableCell({ className, ...props }: React.ComponentProps<'td'>) {
     <td
       data-slot="table-cell"
       className={cn(
-        'px-4 py-3 align-middle text-[13.5px] whitespace-nowrap first:pl-5 last:pr-5',
+        'px-3.5 py-3 align-middle text-[13.5px] whitespace-nowrap first:pl-5 last:pr-5',
         className,
       )}
       {...props}

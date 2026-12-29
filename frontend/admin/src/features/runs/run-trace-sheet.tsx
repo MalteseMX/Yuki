@@ -76,7 +76,7 @@ export function RunTraceSheet({ runId, onClose, onSelectRun }: RunTraceSheetProp
           </SheetDescription>
         </SheetHeader>
 
-        <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
+        <div className="flex-1 space-y-5 overflow-y-auto px-6 py-4">
           {traceQuery.isLoading ? (
             <div className="space-y-3">
               <Skeleton className="h-20 w-full rounded-[12px]" />

@@ -269,7 +269,7 @@ export function ToolCallsTab() {
                   {selected.assistantName || '未命名助手'} · {selected.userDisplayName || '未知用户'}
                 </SheetDescription>
               </SheetHeader>
-              <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+              <div className="flex-1 space-y-4 overflow-y-auto px-6 py-4">
                 <div className="flex flex-wrap items-center gap-2">
                   <StatusBadge
                     label={formatToolCallStatus(selected.status).label}

@@ -3,13 +3,13 @@ import type { FormEvent } from 'react'
 import { FormField } from '@/components/common/form-field'
 import { Button } from '@/components/ui/button'
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet'
 import { Input } from '@/components/ui/input'
 import {
   Select,
@@ -89,8 +89,8 @@ export function RuleEditorDialog({
   onSave,
 }: RuleEditorDialogProps) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent className="flex flex-col sm:max-w-lg">
         {open ? (
           <RuleEditorForm
             key={initialRule?.id ?? '__new__'}
@@ -99,8 +99,8 @@ export function RuleEditorDialog({
             onSave={onSave}
           />
         ) : null}
-      </DialogContent>
-    </Dialog>
+      </SheetContent>
+    </Sheet>
   )
 }
 
@@ -157,12 +157,17 @@ function RuleEditorForm({
 
   return (
     <>
-      <DialogHeader>
-        <DialogTitle>{initialRule ? '编辑风控规则' : '新增风控规则'}</DialogTitle>
-        <DialogDescription>规则按列表顺序自上而下匹配，命中首条即执行对应动作。</DialogDescription>
-      </DialogHeader>
+      <SheetHeader>
+        <SheetTitle>{initialRule ? '编辑风控规则' : '新增风控规则'}</SheetTitle>
+        <SheetDescription>规则按列表顺序自上而下匹配，命中首条即执行对应动作。</SheetDescription>
+      </SheetHeader>
 
-      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+      <form
+        id="rule-editor-form"
+        onSubmit={handleSubmit}
+        className="flex-1 space-y-4 overflow-y-auto px-6 py-4"
+        noValidate
+      >
         <div className="grid gap-3 sm:grid-cols-2">
           <FormField htmlFor="rule-action" label="处置动作" required>
             <Select
@@ -280,13 +285,16 @@ function RuleEditorForm({
           />
         </FormField>
 
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose}>
-            取消
-          </Button>
-          <Button type="submit">{initialRule ? '更新规则' : '加入草稿'}</Button>
-        </DialogFooter>
       </form>
+
+      <SheetFooter>
+        <Button type="button" variant="outline" onClick={onClose}>
+          取消
+        </Button>
+        <Button type="submit" form="rule-editor-form">
+          {initialRule ? '更新规则' : '加入草稿'}
+        </Button>
+      </SheetFooter>
     </>
   )
 }

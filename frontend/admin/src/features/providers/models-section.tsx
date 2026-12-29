@@ -14,12 +14,13 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -322,14 +323,16 @@ export function ModelsSection({ models, llmProviders, isLoading }: ModelsSection
         </CardContent>
       </Card>
 
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-h-[88dvh] overflow-y-auto sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>{editing ? '编辑模型配置' : '新增可用模型'}</DialogTitle>
-          </DialogHeader>
+      <Sheet open={dialogOpen} onOpenChange={setDialogOpen}>
+        <SheetContent className="flex flex-col sm:max-w-lg">
+          <SheetHeader>
+            <SheetTitle>{editing ? '编辑模型配置' : '新增可用模型'}</SheetTitle>
+            <SheetDescription>配置上游模型标识、上下文容量与默认思考深度。</SheetDescription>
+          </SheetHeader>
           <form
+            id="model-editor-form"
             onSubmit={form.handleSubmit((data) => saveMutation.mutate(data))}
-            className="space-y-4"
+            className="flex-1 space-y-4 overflow-y-auto px-6 py-4"
             noValidate
           >
             <div className="grid gap-3 sm:grid-cols-2">
@@ -529,18 +532,19 @@ export function ModelsSection({ models, llmProviders, isLoading }: ModelsSection
               </div>
             </div>
 
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
-                取消
-              </Button>
-              <Button type="submit" disabled={saveMutation.isPending}>
-                {saveMutation.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
-                {editing ? '保存修改' : '添加模型'}
-              </Button>
-            </DialogFooter>
           </form>
-        </DialogContent>
-      </Dialog>
+
+          <SheetFooter>
+            <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
+              取消
+            </Button>
+            <Button type="submit" form="model-editor-form" disabled={saveMutation.isPending}>
+              {saveMutation.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
+              {editing ? '保存修改' : '添加模型'}
+            </Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}

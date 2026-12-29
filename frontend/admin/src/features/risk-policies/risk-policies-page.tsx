@@ -398,7 +398,7 @@ export function RiskPoliciesPage() {
             <SheetTitle>策略版本历史</SheetTitle>
             <SheetDescription>查看历史发布记录，可将任意版本载入草稿进行回滚。</SheetDescription>
           </SheetHeader>
-          <div className="flex-1 space-y-2.5 overflow-y-auto px-5 py-4">
+          <div className="flex-1 space-y-2.5 overflow-y-auto px-6 py-4">
             {historyQuery.isLoading ? (
               <Skeleton className="h-20 w-full rounded-[12px]" />
             ) : historyItems.length === 0 ? (

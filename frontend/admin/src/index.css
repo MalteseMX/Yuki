@@ -65,6 +65,10 @@
   --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.16), 0 4px 16px rgba(0, 0, 0, 0.06);
   --shadow-scroll-edge: 0 1px 0 rgba(0, 0, 0, 0.06), 0 6px 20px rgba(0, 0, 0, 0.04);
 
+  /* Scrollbar tokens (WCAG 1.4.11 >= 3:1 non-text contrast against cell & grouped surfaces) */
+  --scrollbar-thumb: #86868b;
+  --scrollbar-track: transparent;
+
   /* Radii & motion */
   --radius: 0.75rem;
   --radius-sm: 10px;
@@ -152,6 +156,9 @@
     --shadow-modal: 0 28px 72px rgba(0, 0, 0, 0.7);
     --shadow-scroll-edge: 0 1px 0 rgba(255, 255, 255, 0.07), 0 8px 24px rgba(0, 0, 0, 0.45);
 
+    --scrollbar-thumb: #7c7c84;
+    --scrollbar-track: transparent;
+
     --chart-1: #3f9eff;
     --chart-2: #0a84ff;
     --chart-3: #30d158;
@@ -166,12 +173,16 @@
     --label-2: rgba(60, 60, 67, 0.86);
     --label-3: rgba(60, 60, 67, 0.7);
     --separator: rgba(60, 60, 67, 0.55);
+    --scrollbar-thumb: #000000;
+    --scrollbar-track: #ffffff;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --label-2: rgba(235, 235, 245, 0.88);
       --label-3: rgba(235, 235, 245, 0.7);
       --separator: rgba(235, 235, 245, 0.45);
+      --scrollbar-thumb: #ffffff;
+      --scrollbar-track: #1c1c1e;
     }
   }
 }
@@ -239,6 +250,28 @@
 @layer base {
   * {
     @apply border-border;
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  }
+
+  @supports not (scrollbar-color: auto) {
+    * {
+      scrollbar-width: auto;
+    }
+    *::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    *::-webkit-scrollbar-button {
+      display: none;
+    }
+    *::-webkit-scrollbar-thumb {
+      background: var(--scrollbar-thumb);
+      border-radius: 9999px;
+    }
+    *::-webkit-scrollbar-track {
+      background: var(--scrollbar-track);
+    }
   }
 
   html {
