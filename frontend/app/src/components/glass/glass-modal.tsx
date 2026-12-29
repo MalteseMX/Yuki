@@ -1,21 +1,27 @@
 import { useEffect, useId, useMemo, type ReactNode } from 'react';
 import { BackHandler, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   FadeIn,
   FadeOut,
+  SlideInDown,
+  SlideOutDown,
   useAnimatedStyle,
   useReducedMotion,
-  ZoomIn,
+  useSharedValue,
+  withSpring,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { scheduleOnRN } from 'react-native-worklets';
 import { JellyPressable } from '@/components/glass/jelly-pressable';
 import { LiquidGlassSurface } from '@/components/glass/liquid-glass-surface';
 import { useModalPortal } from '@/components/glass/modal-portal';
 import { AppText as Text } from '@/components/ui/app-text';
 import { useIme } from '@/components/ui/ime-provider';
+import { useAppTranslation } from '@/lib/i18n/provider';
+import { SPRING_JELLY_PRESS } from '@/theme/motion';
 import { useAppTheme } from '@/theme/theme-provider';
 import { concentric, Radii } from '@/theme/tokens';
-import { useAppTranslation } from '@/lib/i18n/provider';
 
 export const MODAL_PADDING = 16;
 export const MODAL_INNER_RADIUS = concentric(Radii.modal, MODAL_PADDING);
@@ -37,9 +43,11 @@ interface GlassModalOverlayProps {
 
 function GlassModalOverlay({ onClose, position, dismissible, children }: GlassModalOverlayProps) {
   const insets = useSafeAreaInsets();
+  const { palette } = useAppTheme();
   const { height: keyboardHeight } = useIme();
   const reducedMotion = useReducedMotion();
   const restBottom = position === 'bottom' ? Math.max(insets.bottom, 16) + 8 : 0;
+  const dragY = useSharedValue(0);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -62,8 +70,50 @@ function GlassModalOverlay({ onClose, position, dismissible, children }: GlassMo
     return { paddingBottom: kb };
   });
 
+  // Swipe-down-to-dismiss gesture for bottom sheets (Apple HIG sheets.md)
+  const panDismiss = useMemo(
+    () =>
+      Gesture.Pan()
+        .enabled(position === 'bottom' && dismissible)
+        .activeOffsetY(10)
+        .failOffsetY(-10)
+        .onUpdate((e) => {
+          dragY.set(Math.max(0, e.translationY));
+        })
+        .onEnd((e) => {
+          if (dragY.get() > 72 || e.velocityY > 650) {
+            scheduleOnRN(onClose);
+          } else {
+            dragY.set(withSpring(0, SPRING_JELLY_PRESS));
+          }
+        })
+        .onFinalize((_, success) => {
+          if (!success) {
+            dragY.set(withSpring(0, SPRING_JELLY_PRESS));
+          }
+        }),
+    [dismissible, dragY, onClose, position],
+  );
+
+  const dragStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: dragY.value }],
+  }));
+
+  const enteringAnim = reducedMotion
+    ? FadeIn.duration(140)
+    : position === 'bottom'
+      ? SlideInDown.duration(220)
+      : FadeIn.duration(160);
+
+  const exitingAnim = reducedMotion
+    ? FadeOut.duration(120)
+    : position === 'bottom'
+      ? SlideOutDown.duration(180)
+      : FadeOut.duration(130);
+
   return (
     <Animated.View
+      accessibilityViewIsModal
       style={[
         styles.backdrop,
         { paddingTop: insets.top + 12 },
@@ -76,26 +126,38 @@ function GlassModalOverlay({ onClose, position, dismissible, children }: GlassMo
         exiting={FadeOut.duration(140)}
         style={styles.dimLayer}
       >
-        <Pressable style={StyleSheet.absoluteFill} onPress={dismissible ? onClose : undefined} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Dismiss"
+          style={StyleSheet.absoluteFill}
+          onPress={dismissible ? onClose : undefined}
+        />
       </Animated.View>
 
-      <Animated.View
-        entering={
-          reducedMotion
-            ? FadeIn.duration(160)
-            : ZoomIn.springify().damping(16).stiffness(280).mass(0.85)
-        }
-        style={position === 'center' ? styles.centerCardWrap : styles.bottomSheetWrap}
-      >
-        <LiquidGlassSurface
-          variant="sheet"
-          radius={Radii.modal}
-          floating
-          contentStyle={styles.sheetContent}
+      <GestureDetector gesture={panDismiss}>
+        <Animated.View
+          entering={enteringAnim}
+          exiting={exitingAnim}
+          style={[
+            position === 'center' ? styles.centerCardWrap : styles.bottomSheetWrap,
+            dragStyle,
+          ]}
         >
-          {children}
-        </LiquidGlassSurface>
-      </Animated.View>
+          <LiquidGlassSurface
+            variant="sheet"
+            radius={Radii.modal}
+            floating
+            contentStyle={styles.sheetContent}
+          >
+            {position === 'bottom' ? (
+              <View style={styles.grabberRow} pointerEvents="none">
+                <View style={[styles.grabber, { backgroundColor: palette.fillSubtle }]} />
+              </View>
+            ) : null}
+            {children}
+          </LiquidGlassSurface>
+        </Animated.View>
+      </GestureDetector>
     </Animated.View>
   );
 }
@@ -203,7 +265,7 @@ export function GlassConfirmModal({
           <View
             style={[
               styles.actionBtn,
-              { backgroundColor: danger ? palette.danger : palette.accent },
+              { backgroundColor: danger ? palette.dangerFill : palette.accentFill },
             ]}
           >
             <Text style={[styles.actionBtnText, { color: '#FFFFFF' }]}>
@@ -246,11 +308,20 @@ const styles = StyleSheet.create({
   },
   bottomSheetWrap: {
     width: '100%',
-    maxWidth: 520,
+    maxWidth: 460,
     alignSelf: 'center',
   },
   sheetContent: {
     padding: MODAL_PADDING,
+  },
+  grabberRow: {
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  grabber: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
   },
   confirmTitle: {
     fontSize: 18,
@@ -272,7 +343,9 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   actionBtn: {
-    height: 46,
+    minHeight: 46,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
     borderRadius: MODAL_INNER_RADIUS,
     alignItems: 'center',
     justifyContent: 'center',

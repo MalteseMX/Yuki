@@ -111,7 +111,7 @@ export default function InterestOnboardingScreen() {
                       style={[
                         styles.topicCard,
                         {
-                          backgroundColor: isSelected ? palette.accent : palette.cardSurface,
+                          backgroundColor: isSelected ? palette.accentFill : palette.cardSurface,
                         },
                       ]}
                     >
@@ -192,7 +192,7 @@ export default function InterestOnboardingScreen() {
             onPress={() => void handleFinish(false)}
             haptic="none"
           >
-            <View style={[styles.primaryBtn, { backgroundColor: palette.accent }]}>
+            <View style={[styles.primaryBtn, { backgroundColor: palette.accentFill }]}>
               <Text style={styles.primaryBtnText}>
                 {saving
                   ? t('common.saving')

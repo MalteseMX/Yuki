@@ -1,17 +1,24 @@
 import { Tabs, usePathname, useRouter } from 'expo-router';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import {
   FloatingIslandDock,
   type MainTabKey,
 } from '@/components/glass/floating-island-dock';
 import { GlassStage } from '@/components/glass/glass-stage';
-import { useChat } from '@/stores/chat-store';
 import { useAppTranslation } from '@/lib/i18n/provider';
+import { useChat } from '@/stores/chat-store';
+import { YUKI_LAYOUT } from '@/theme/tokens';
 
 export default function TabsLayout() {
   const { t } = useAppTranslation();
   const { totalUnread } = useChat();
   const pathname = usePathname();
   const router = useRouter();
+  const { width } = useWindowDimensions();
+
+  // Size-class adaptation matching Web 1:1 (tab-bars.md › Tablet):
+  // Regular (>= 840pt) places the Liquid Glass tab bar at the top and constrains readable column width.
+  const isRegular = width >= YUKI_LAYOUT.splitBreakpointPx;
 
   const activeTab: MainTabKey = pathname.endsWith('/schedules')
     ? 'schedules'
@@ -35,22 +42,42 @@ export default function TabsLayout() {
         <FloatingIslandDock
           activeTab={activeTab}
           totalUnread={totalUnread}
+          placement={isRegular ? 'top' : 'bottom'}
           onSelect={handleSelect}
         />
       }
     >
-      <Tabs
-        screenOptions={{
-          headerShown: false,
-          tabBarStyle: { display: 'none' },
-          sceneStyle: { backgroundColor: 'transparent' },
-        }}
-        tabBar={() => null}
+      <View
+        style={[
+          styles.sceneWrap,
+          isRegular ? styles.sceneRegular : null,
+        ]}
       >
-        <Tabs.Screen name="index" options={{ title: t('tabs.messages') }} />
-        <Tabs.Screen name="schedules" options={{ title: t('tabs.schedules') }} />
-        <Tabs.Screen name="profile" options={{ title: t('tabs.profile') }} />
-      </Tabs>
+        <Tabs
+          screenOptions={{
+            headerShown: false,
+            tabBarStyle: { display: 'none' },
+            sceneStyle: { backgroundColor: 'transparent' },
+          }}
+          tabBar={() => null}
+        >
+          <Tabs.Screen name="index" options={{ title: t('tabs.messages') }} />
+          <Tabs.Screen name="schedules" options={{ title: t('tabs.schedules') }} />
+          <Tabs.Screen name="profile" options={{ title: t('tabs.profile') }} />
+        </Tabs>
+      </View>
     </GlassStage>
   );
 }
+
+const styles = StyleSheet.create({
+  sceneWrap: {
+    flex: 1,
+  },
+  sceneRegular: {
+    width: '100%',
+    maxWidth: YUKI_LAYOUT.detailMaxWidthPx,
+    alignSelf: 'center',
+    paddingTop: 68,
+  },
+});

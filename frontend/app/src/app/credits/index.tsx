@@ -691,7 +691,7 @@ export default function CreditsLedgerScreen() {
                       style={[
                         styles.filterPill,
                         {
-                          backgroundColor: selected ? palette.accent : palette.fillSubtle,
+                          backgroundColor: selected ? palette.accentFill : palette.fillSubtle,
                         },
                       ]}
                     >
@@ -806,7 +806,7 @@ export default function CreditsLedgerScreen() {
               onPress={() => setBalanceModalOpen(false)}
               style={[
                 styles.modalPrimaryBtn,
-                { backgroundColor: palette.accent, borderRadius: MODAL_INNER_RADIUS },
+                { backgroundColor: palette.accentFill, borderRadius: MODAL_INNER_RADIUS },
               ]}
             >
               <Text style={[styles.modalPrimaryBtnText, { color: palette.textInverse }]}>

@@ -289,7 +289,7 @@ export default function NewAssistantScreen() {
                       style={[
                         styles.starterChip,
                         {
-                          backgroundColor: active ? palette.accent : palette.cardSurface,
+                          backgroundColor: active ? palette.accentFill : palette.cardSurface,
                         },
                       ]}
                     >
@@ -399,7 +399,7 @@ export default function NewAssistantScreen() {
             haptic="medium"
             style={styles.submitWrap}
           >
-            <View style={[styles.submitBtn, { backgroundColor: palette.accent }]}>
+            <View style={[styles.submitBtn, { backgroundColor: palette.accentFill }]}>
               <Text style={styles.submitText}>{saving ? t('assistant.creating') : t('assistant.createAndChat')}</Text>
             </View>
           </JellyPressable>

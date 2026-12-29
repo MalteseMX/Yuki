@@ -55,15 +55,6 @@ function resolveAndroidFontPatch(style: StyleProp<TextStyle>): TextStyle {
   return ANDROID_REGULAR;
 }
 
-/**
- * 为 Android TextInput 构建标准化样式：
- * 1. 显式写入四向 padding，彻底阻止 Fabric `AndroidTextInputComponentDescriptor` 注入原生主题 9-patch 隐形内边距；
- * 2. 剥离 `lineHeight`：RN Android `ReactEditText.setLineHeight` 不调用 `super.setLineHeight()`，仅通过
- *    `CustomLineHeightSpan` 作用在已提交的 Spannable 上，会与 `hint` 及中文 IME 组合态产生行高落差（在 HyperOS MiSans 下
- *    还会触发负 leading 挤压基线导致文字上下偏移）；省略 `lineHeight` 后由原生字体度量统一渲染占位、输入与光标；
- * 3. 结合原生 `styles.xml`（关闭 `elegantTextHeight` / `useLocalePreferredLineHeightForMinimum` / `fallbackLineSpacing`），
- *    保证 `TextLayoutManager` 与 `ReactEditText` 的真实行高严格一致。
- */
 const OMITTED_ANDROID_INPUT_KEYS = new Set([
   'lineHeight',
   'padding',
@@ -97,15 +88,10 @@ function buildAndroidInputStyle(style: StyleProp<TextStyle>): TextStyle {
 }
 
 /**
- * 统一跨平台文本原语（彻底规避小米 HyperOS / MIUI 等国产 ROM 的字体测量异常）：
- *
- * 1. **统一测量与渲染字体族**：RN 0.88 Fabric 在未指定 `fontFamily` 时使用 `Typeface.DEFAULT`
- *    及动态可变字重测量，而 HyperOS / MIUI 绘制阶段应用 MiSans 可变字形与全局字重，导致测得宽度偏窄、
- *    尾部字符被截断或异常换行；显式映射 `sans-serif` / `sans-serif-medium` + `normal`/`bold`，
- *    确保 `TextLayoutManager` 与 `ReactTextView` 通过 `ReactFontManager` 使用完全一致的缓存 `Typeface`。
- * 2. **消除 ROM 纵向留白偏差**：统一 `includeFontPadding: false`，使圆按钮、日历数字与胶囊严格居中。
- * 3. **贪心换行策略**：默认 `textBreakStrategy="simple"`，避免 `highQuality` 与 CJK 可变字宽冲突。
- * 4. **系统字号上限保护**：默认 `maxFontSizeMultiplier={1.2}`，防止系统大字体挤破固定高度胶囊。
+ * Unified cross-platform text primitive:
+ * - Fixes Android HyperOS / MIUI font measurement mismatches via explicit sans-serif typeface mapping.
+ * - Preserves full Dynamic Type / accessibility text scaling (no global maxFontSizeMultiplier clamp;
+ *   only tight chrome labels pass an explicit cap when necessary).
  */
 export function AppText({
   style,
@@ -119,7 +105,7 @@ export function AppText({
       <RNText
         {...rest}
         textBreakStrategy={textBreakStrategy ?? 'simple'}
-        maxFontSizeMultiplier={maxFontSizeMultiplier ?? 1.2}
+        maxFontSizeMultiplier={maxFontSizeMultiplier}
         style={[style, patch]}
       />
     );
@@ -129,7 +115,7 @@ export function AppText({
     <RNText
       {...rest}
       textBreakStrategy={textBreakStrategy}
-      maxFontSizeMultiplier={maxFontSizeMultiplier ?? 1.25}
+      maxFontSizeMultiplier={maxFontSizeMultiplier}
       style={style}
     />
   );
@@ -142,8 +128,7 @@ export interface AppTextInputProps extends Omit<TextInputProps, 'ref'> {
 }
 
 /**
- * 统一跨平台输入框原语（彻底修复 Android 15/16 & HyperOS 输入框字体高度偏差与文字偏移）。
- * 全站所有输入框必须通过 `<AppTextInput>` 渲染，禁止裸用 React Native `<TextInput>`。
+ * Unified cross-platform text input primitive supporting full system Dynamic Type scaling.
  */
 export function AppTextInput({
   ref,
@@ -164,7 +149,7 @@ export function AppTextInput({
         underlineColorAndroid={underlineColorAndroid ?? 'transparent'}
         textAlignVertical={textAlignVertical ?? (multiline ? 'top' : 'center')}
         textBreakStrategy={textBreakStrategy ?? 'simple'}
-        maxFontSizeMultiplier={maxFontSizeMultiplier ?? 1.2}
+        maxFontSizeMultiplier={maxFontSizeMultiplier}
         style={buildAndroidInputStyle(style)}
       />
     );
@@ -177,15 +162,12 @@ export function AppTextInput({
       multiline={multiline}
       textAlignVertical={textAlignVertical}
       textBreakStrategy={textBreakStrategy}
-      maxFontSizeMultiplier={maxFontSizeMultiplier ?? 1.25}
+      maxFontSizeMultiplier={maxFontSizeMultiplier}
       style={style}
     />
   );
 }
 
-/**
- * 供历史调用或特殊场景复用的 Android HyperOS 字体标准化样式。
- */
 export const ANDROID_INPUT_FONT_STYLE: TextStyle | undefined = Platform.select({
   android: ANDROID_REGULAR,
   default: undefined,

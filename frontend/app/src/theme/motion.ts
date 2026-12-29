@@ -1,36 +1,36 @@
 import type { WithSpringConfig } from 'react-native-reanimated';
 
-/** 果冻按压/回弹：轻微 Q 弹过冲，用于按钮、Bento 卡片、胶囊切换 */
+/** Critically damped press feedback: crisp, tactile, zero rubber bounce */
 export const SPRING_JELLY_PRESS: WithSpringConfig = {
-  damping: 12,
-  stiffness: 320,
-  mass: 0.75,
+  damping: 26,
+  stiffness: 380,
+  mass: 0.8,
 };
 
-/** 岛屿形变展开：灵动干脆、柔和过冲，用于顶部灵动岛与玻璃浮层 */
+/** Floating island & sheet morphing: smooth, settled without overshoot */
 export const SPRING_ISLAND_MORPH: WithSpringConfig = {
-  damping: 16,
-  stiffness: 260,
+  damping: 28,
+  stiffness: 320,
   mass: 0.9,
 };
 
-/** 原子短气泡入场：轻快弹入 */
+/** New message bubble entrance: brief, light settle */
 export const SPRING_BUBBLE_POP: WithSpringConfig = {
-  damping: 14,
-  stiffness: 280,
-  mass: 0.7,
+  damping: 24,
+  stiffness: 340,
+  mass: 0.75,
 };
 
-/** 按压瞬间果冻形变（快速压扁） */
+/** Press-in deceleration */
 export const SPRING_JELLY_SQUISH: WithSpringConfig = {
-  damping: 18,
-  stiffness: 420,
-  mass: 0.6,
+  damping: 28,
+  stiffness: 460,
+  mass: 0.65,
 };
 
-/** 滚轮磁吸刻度回弹 */
+/** Time picker wheel detent snap */
 export const SPRING_WHEEL: WithSpringConfig = {
-  damping: 22,
-  stiffness: 280,
-  mass: 0.72,
+  damping: 26,
+  stiffness: 300,
+  mass: 0.75,
 };

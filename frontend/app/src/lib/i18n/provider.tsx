@@ -81,7 +81,7 @@ export function AppLanguageProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <I18nextProvider i18n={appI18n}>
+    <I18nextProvider i18n={appI18n as unknown as Parameters<typeof I18nextProvider>[0]['i18n']}>
       <LanguageSettingsContext.Provider value={{ preference, setPreference: updatePreference }}>
         {children}
       </LanguageSettingsContext.Provider>

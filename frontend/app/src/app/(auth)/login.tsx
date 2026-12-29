@@ -313,7 +313,7 @@ export default function LoginScreen() {
               disabled={submitting}
               haptic="medium"
             >
-              <View style={[styles.submitBtn, { backgroundColor: palette.accent }]}>
+              <View style={[styles.submitBtn, { backgroundColor: palette.accentFill }]}>
                 <Text style={styles.submitText}>
                   {submitting ? t('auth.signingIn') : t('auth.login')}
                 </Text>
@@ -406,7 +406,7 @@ export default function LoginScreen() {
             disabled={mfaSubmitting}
             haptic="medium"
           >
-            <View style={[styles.modalPrimaryBtn, { backgroundColor: palette.accent }]}>
+            <View style={[styles.modalPrimaryBtn, { backgroundColor: palette.accentFill }]}>
               <Text style={styles.submitText}>
                 {mfaSubmitting ? t('auth.signingIn') : t('common.confirm')}
               </Text>
@@ -450,7 +450,7 @@ export default function LoginScreen() {
                 disabled={resetBusy}
                 haptic="medium"
               >
-                <View style={[styles.modalPrimaryBtn, { backgroundColor: palette.accent }]}>
+                <View style={[styles.modalPrimaryBtn, { backgroundColor: palette.accentFill }]}>
                   <Text style={styles.submitText}>
                     {resetBusy ? t('error.processing') : t('auth.sendResetCode')}
                   </Text>
@@ -485,7 +485,7 @@ export default function LoginScreen() {
                 disabled={resetBusy}
                 haptic="medium"
               >
-                <View style={[styles.modalPrimaryBtn, { backgroundColor: palette.accent }]}>
+                <View style={[styles.modalPrimaryBtn, { backgroundColor: palette.accentFill }]}>
                   <Text style={styles.submitText}>
                     {resetBusy ? t('error.processing') : t('auth.resetPasswordSubmit')}
                   </Text>

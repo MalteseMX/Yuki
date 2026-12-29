@@ -206,7 +206,7 @@ export default function ServerConfigScreen() {
                 disabled={saving || status.kind === 'testing'}
                 haptic="medium"
               >
-                <View style={[styles.primaryBtn, { backgroundColor: palette.accent }]}>
+                <View style={[styles.primaryBtn, { backgroundColor: palette.accentFill }]}>
                   <Text style={styles.primaryBtnText}>{saving ? t('common.saving') : t('common.save')}</Text>
                 </View>
               </JellyPressable>

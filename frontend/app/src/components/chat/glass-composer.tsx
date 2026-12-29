@@ -60,6 +60,8 @@ interface GlassComposerProps {
   initialAttachments?: PendingAttachment[];
   replyTarget?: Message | null;
   replySenderName?: string;
+  isRunning?: boolean;
+  onCancelRun?: () => void;
   onCancelReply?: () => void;
   onDraftChange?: (text: string, attachments: PendingAttachment[]) => void;
   onSend: (text: string, parts: MessagePart[], replyToSeq?: number) => Promise<void>;
@@ -73,6 +75,8 @@ export function GlassComposer({
   initialAttachments = [],
   replyTarget,
   replySenderName,
+  isRunning = false,
+  onCancelRun,
   onCancelReply,
   onDraftChange,
   onSend,
@@ -378,8 +382,8 @@ export function GlassComposer({
                     style={[
                       styles.qualityRadio,
                       {
-                        borderColor: originalQuality ? palette.accent : palette.textTertiary,
-                        backgroundColor: originalQuality ? palette.accent : 'transparent',
+                        borderColor: originalQuality ? palette.accentFill : palette.textTertiary,
+                        backgroundColor: originalQuality ? palette.accentFill : 'transparent',
                       },
                     ]}
                   >
@@ -429,7 +433,7 @@ export function GlassComposer({
                 {formatMessagePreview(replyTarget, t)}
               </Text>
             </View>
-            <JellyPressable compact onPress={onCancelReply}>
+            <JellyPressable compact accessibilityLabel={t('common.cancel')} onPress={onCancelReply}>
               <AppIcon name="close" size={16} color={palette.textSecondary} />
             </JellyPressable>
           </LiquidGlassSurface>
@@ -460,7 +464,7 @@ export function GlassComposer({
               />
             </View>
           </View>
-          <JellyPressable compact onPress={cancelUploads}>
+          <JellyPressable compact accessibilityLabel={t('common.cancel')} onPress={cancelUploads}>
             <AppIcon name="close" size={16} color={palette.textSecondary} />
           </JellyPressable>
         </LiquidGlassSurface>
@@ -490,6 +494,7 @@ export function GlassComposer({
               </Text>
               <JellyPressable
                 compact
+                accessibilityLabel={t('common.delete')}
                 onPress={() => {
                   const nextAtts = latestAttachmentsRef.current.filter(
                     (item) => item.assetId !== att.assetId,
@@ -515,6 +520,8 @@ export function GlassComposer({
       >
         <JellyPressable
           compact
+          accessibilityLabel={t('chat.attach')}
+          accessibilityState={{ expanded: menuOpen }}
           onPress={() => {
             setMenuOpen((prev) => {
               const next = !prev;
@@ -546,6 +553,7 @@ export function GlassComposer({
 
         <AppTextInput
           ref={inputRef}
+          accessibilityLabel={t('chat.placeholder')}
           placeholder={t('chat.placeholder')}
           placeholderTextColor={palette.textTertiary}
           multiline
@@ -560,26 +568,40 @@ export function GlassComposer({
           style={[styles.input, { color: palette.text }]}
         />
 
-        <JellyPressable
-          compact
-          disabled={!canSend}
-          onPress={() => void handleSubmit()}
-          haptic="medium"
-        >
-          <View
-            key={canSend ? 'active' : 'idle'}
-            style={[
-              styles.sendCircle,
-              { backgroundColor: canSend ? palette.accent : palette.fillSubtle },
-            ]}
+        {isRunning && !canSend && onCancelRun ? (
+          <JellyPressable
+            compact
+            accessibilityLabel={t('chat.stop')}
+            onPress={onCancelRun}
+            haptic="medium"
           >
-            <AppIcon
-              name="send"
-              size={18}
-              color={canSend ? '#FFFFFF' : palette.textTertiary}
-            />
-          </View>
-        </JellyPressable>
+            <View style={[styles.sendCircle, { backgroundColor: palette.dangerFill }]}>
+              <AppIcon name="stop" size={16} color="#FFFFFF" />
+            </View>
+          </JellyPressable>
+        ) : (
+          <JellyPressable
+            compact
+            accessibilityLabel={t('chat.send')}
+            disabled={!canSend}
+            onPress={() => void handleSubmit()}
+            haptic="medium"
+          >
+            <View
+              key={canSend ? 'active' : 'idle'}
+              style={[
+                styles.sendCircle,
+                { backgroundColor: canSend ? palette.accentFill : palette.fillSubtle },
+              ]}
+            >
+              <AppIcon
+                name="send"
+                size={18}
+                color={canSend ? '#FFFFFF' : palette.textTertiary}
+              />
+            </View>
+          </JellyPressable>
+        )}
       </LiquidGlassSurface>
     </View>
   );

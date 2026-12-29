@@ -171,7 +171,7 @@ export function CalendarMonthPicker({
                     style={[
                       styles.dayCircleFill,
                       {
-                        backgroundColor: isSelected ? palette.accent : palette.accentSoft,
+                        backgroundColor: isSelected ? palette.accentFill : palette.accentSoft,
                       },
                     ]}
                   />
@@ -249,7 +249,7 @@ export function MonthDayGridPicker({ selectedDay, onSelectDay }: MonthDayGridPic
                   style={[
                     styles.domCircleFill,
                     {
-                      backgroundColor: active ? palette.accent : palette.fillSecondary,
+                      backgroundColor: active ? palette.accentFill : palette.fillSecondary,
                     },
                   ]}
                 />

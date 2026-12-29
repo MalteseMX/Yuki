@@ -71,7 +71,7 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
             style={({ pressed }) => [
               styles.reloadBtn,
               {
-                backgroundColor: palette.accent,
+                backgroundColor: palette.accentFill,
                 opacity: pressed ? 0.82 : 1,
               },
             ]}

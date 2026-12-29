@@ -284,7 +284,7 @@ export default function McpServersScreen() {
             </View>
             <Text style={[styles.emptyTitle, { color: palette.text }]}>{t('mcp.empty')}</Text>
             <JellyPressable onPress={openCreate}>
-              <View style={[styles.emptyBtn, { backgroundColor: palette.accent }]}>
+              <View style={[styles.emptyBtn, { backgroundColor: palette.accentFill }]}>
                 <Text style={styles.emptyBtnText}>{t('mcp.add')}</Text>
               </View>
             </JellyPressable>
@@ -303,7 +303,7 @@ export default function McpServersScreen() {
                         swipeable.close();
                         setDeleteTarget(srv);
                       }}
-                      style={[styles.swipeDeleteBtn, { backgroundColor: palette.danger }]}
+                      style={[styles.swipeDeleteBtn, { backgroundColor: palette.dangerFill }]}
                     >
                       <AppIcon name="trash" size={19} color="#FFFFFF" />
                       <Text style={styles.swipeDeleteText}>{t('common.delete')}</Text>
@@ -438,7 +438,7 @@ export default function McpServersScreen() {
           ) : null}
 
           <JellyPressable onPress={() => void handleSave()} disabled={saving} haptic="medium">
-            <View style={[styles.saveBtn, { backgroundColor: palette.accent }]}>
+            <View style={[styles.saveBtn, { backgroundColor: palette.accentFill }]}>
               <Text style={styles.saveBtnText}>{saving ? t('common.saving') : t('common.save')}</Text>
             </View>
           </JellyPressable>

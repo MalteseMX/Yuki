@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { AppText as Text } from '@/components/ui/app-text';
+import { formatUsdMicros } from '@/lib/formatters/chat';
 import { hapticTap } from '@/lib/haptics';
 import type { CreditDailyBucket } from '@/lib/types/api';
 import { useAppTheme } from '@/theme/theme-provider';
@@ -18,23 +19,23 @@ const METRIC_LEVELS: Record<
   Record<'light' | 'dark', readonly [string, string, string, string]>
 > = {
   spend: {
-    light: ['#FDE68A', '#FBBF24', '#F97316', '#EA580C'],
-    dark: ['#5C3B0B', '#92540A', '#D97706', '#FF9F0A'],
+    light: ['#FDE68A', '#FBBF24', '#C2410C', '#9A3412'],
+    dark: ['#5C3B0B', '#92540A', '#B45309', '#D97706'],
   },
   tokens: {
-    light: ['#BFDBFE', '#60A5FA', '#2563EB', '#007AFF'],
-    dark: ['#12335C', '#1D569E', '#0A74EB', '#389BFF'],
+    light: ['#DBEAFE', '#93C5FD', '#1D4ED8', '#0052AD'],
+    dark: ['#12335C', '#1D569E', '#0066D6', '#2563EB'],
   },
   sandbox: {
-    light: ['#BBF7D0', '#4ADE80', '#10B981', '#059669'],
-    dark: ['#103D27', '#176640', '#1FA862', '#30D158'],
+    light: ['#DCFCE7', '#86EFAC', '#15803D', '#166534'],
+    dark: ['#103D27', '#166534', '#15803D', '#16A34A'],
   },
 };
 
 export const METRIC_ACCENT: Record<HeatmapMetric, { light: string; dark: string }> = {
-  spend: { light: '#EA580C', dark: '#FF9F0A' },
-  tokens: { light: '#007AFF', dark: '#0A84FF' },
-  sandbox: { light: '#10B981', dark: '#30D158' },
+  spend: { light: '#B25000', dark: '#FFB340' },
+  tokens: { light: '#0066D6', dark: '#409CFF' },
+  sandbox: { light: '#157F3D', dark: '#30D158' },
 };
 
 export function getDailyMetricValue(day: CreditDailyBucket, metric: HeatmapMetric): number {
@@ -45,6 +46,17 @@ export function getDailyMetricValue(day: CreditDailyBucket, metric: HeatmapMetri
       return day.totalTokens;
     case 'sandbox':
       return day.sandboxSeconds;
+  }
+}
+
+function formatCellAccessibilityLabel(bucket: CreditDailyBucket, metric: HeatmapMetric): string {
+  switch (metric) {
+    case 'spend':
+      return `${bucket.date}: ${formatUsdMicros(bucket.spendUsdMicros)}`;
+    case 'tokens':
+      return `${bucket.date}: ${bucket.totalTokens.toLocaleString()} tokens`;
+    case 'sandbox':
+      return `${bucket.date}: ${bucket.sandboxSeconds}s`;
   }
 }
 
@@ -175,16 +187,19 @@ export function MonthlyHeatmap({
               }
               const bg = cell.level === 0 ? emptyBg : levelColors[cell.level - 1];
               const isSelected = selectedDate === cell.bucket.date;
-              const isHighContrast = cell.level >= 3 || (isDark && cell.level >= 2);
-              const textColor = isHighContrast
+              const isDarkBg = cell.level >= 3 || (isDark && cell.level >= 1);
+              const textColor = isDarkBg
                 ? '#FFFFFF'
                 : cell.level === 0
-                  ? palette.textTertiary
-                  : palette.text;
+                  ? palette.textSecondary
+                  : '#000000';
 
               return (
                 <Pressable
                   key={cell.key}
+                  accessibilityRole="button"
+                  accessibilityLabel={formatCellAccessibilityLabel(cell.bucket, metric)}
+                  accessibilityState={{ selected: isSelected }}
                   onPress={() => {
                     hapticTap();
                     onSelectDate(isSelected ? null : cell.bucket);
@@ -252,17 +267,17 @@ const styles = StyleSheet.create({
   },
   cellPlaceholder: {
     flex: 1,
-    height: 24,
+    height: 34,
   },
   dayCell: {
     flex: 1,
-    height: 24,
-    borderRadius: 7,
+    height: 34,
+    borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
   },
   dayText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '600',
   },
   legendRow: {
@@ -273,7 +288,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 2,
   },
   legendHint: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '600',
   },
   legendScale: {
@@ -282,7 +297,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   legendText: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '500',
   },
   legendSwatch: {

@@ -2,7 +2,6 @@ import { BlurView } from 'expo-blur';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import type { ReactNode } from 'react';
 import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import { useGlassTarget } from '@/components/glass/glass-stage';
 import { useAppTheme } from '@/theme/theme-provider';
 import { PALETTES, Radii } from '@/theme/tokens';
 
@@ -12,9 +11,9 @@ interface LiquidGlassSurfaceProps {
   variant?: GlassVariant;
   radius?: number;
   interactive?: boolean;
-  /** 仅悬浮于 BlurTargetView 之上（即 overlay 层）时开启实时背景模糊；普通内容卡走无边框纯净实体卡 */
+  /** Floating overlay surfaces only; content cards remain opaque borderless Bento surfaces */
   floating?: boolean;
-  /** 沉浸式深色舞台（如云桌面 HUD）强制使用深色液态玻璃 */
+  /** Immersive dark stage (e.g. cloud browser HUD) forces dark glass tone */
   tone?: 'auto' | 'dark';
   style?: StyleProp<ViewStyle>;
   contentStyle?: StyleProp<ViewStyle>;
@@ -38,14 +37,13 @@ export function LiquidGlassSurface({
   contentStyle,
   children,
 }: LiquidGlassSurfaceProps) {
-  const { palette: themePalette, mode: themeMode } = useAppTheme();
+  const { palette: themePalette, mode: themeMode, reduceTransparency } = useAppTheme();
   const palette = tone === 'dark' ? PALETTES.dark : themePalette;
   const mode = tone === 'dark' ? 'dark' : themeMode;
-  const blurTarget = useGlassTarget();
   const preset = VARIANT_DEFAULTS[variant];
   const borderRadius = radius ?? preset.radius;
 
-  // 非悬浮的普通 Bento 卡片：无边框纯净苹果实体卡片层（靠画布与卡片色阶差建立层级）
+  // Content layer: pure opaque borderless card
   if (!floating && variant === 'bento') {
     return (
       <View
@@ -65,8 +63,31 @@ export function LiquidGlassSurface({
   }
 
   const boxShadow = variant === 'sheet' ? palette.sheetShadow : palette.islandShadow;
+  const rimStyle = {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: palette.glassRim,
+  };
 
-  // iOS 26+ 悬浮岛屿自动升级为原生 Liquid Glass（无边框）
+  // Accessibility: Reduce Transparency always gets an opaque, high-legibility surface
+  if (reduceTransparency) {
+    return (
+      <View
+        style={[
+          {
+            borderRadius,
+            boxShadow,
+            backgroundColor: palette.cardSurface,
+          },
+          rimStyle,
+          style,
+        ]}
+      >
+        <View style={[styles.clipLayer, { borderRadius }, contentStyle]}>{children}</View>
+      </View>
+    );
+  }
+
+  // iOS 26+ floating islands adopt native Liquid Glass automatically
   if (Platform.OS === 'ios' && floating && isLiquidGlassAvailable()) {
     return (
       <GlassView
@@ -85,12 +106,19 @@ export function LiquidGlassSurface({
     );
   }
 
+  // Android avoids expensive real-time BlurView over scrolling lists per Apple HIG cross-platform notes,
+  // using a crisp high-opacity floating pill with subtle rim + diffused shadow matching Web.
   const tintColor =
-    variant === 'sheet' ? palette.glassSheetTint : palette.glassIslandTint;
+    Platform.OS === 'android'
+      ? variant === 'sheet'
+        ? palette.cardSurface
+        : mode === 'dark'
+          ? 'rgba(36, 36, 40, 0.95)'
+          : 'rgba(255, 255, 255, 0.94)'
+      : variant === 'sheet'
+        ? palette.glassSheetTint
+        : palette.glassIslandTint;
 
-  const canAndroidBlur = Platform.OS === 'android' && floating && blurTarget != null;
-
-  // 无边框悬浮岛屿：外层承载柔和弥散阴影，内层负责圆角裁切与实时毛玻璃折射
   return (
     <View
       style={[
@@ -101,17 +129,8 @@ export function LiquidGlassSurface({
         style,
       ]}
     >
-      <View style={[styles.clipLayer, { borderRadius }]}>
-        {canAndroidBlur ? (
-          <BlurView
-            blurTarget={blurTarget}
-            blurMethod="dimezisBlurViewSdk31Plus"
-            intensity={preset.intensity}
-            blurReductionFactor={4}
-            tint={mode === 'dark' ? 'dark' : 'light'}
-            style={StyleSheet.absoluteFill}
-          />
-        ) : Platform.OS === 'ios' && floating ? (
+      <View style={[styles.clipLayer, { borderRadius }, rimStyle]}>
+        {Platform.OS === 'ios' && floating ? (
           <BlurView
             intensity={preset.intensity}
             tint={mode === 'dark' ? 'systemChromeMaterialDark' : 'systemChromeMaterialLight'}

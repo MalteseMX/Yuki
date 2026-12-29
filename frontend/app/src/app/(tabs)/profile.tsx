@@ -380,7 +380,7 @@ export default function ProfileScreen() {
               imageUrl={avatarLocalUri}
               size={84}
             />
-            <View style={[styles.avatarCameraBadge, { backgroundColor: palette.accent }]}>
+            <View style={[styles.avatarCameraBadge, { backgroundColor: palette.accentFill }]}>
               {uploadingAvatar ? (
                 <ActivityIndicator size="small" color="#FFFFFF" />
               ) : (
@@ -417,8 +417,8 @@ export default function ProfileScreen() {
               icon="wallet"
               badgeColor={
                 creditAccount.status === 'frozen' || creditAccount.availableUsdMicros <= 0
-                  ? palette.danger
-                  : palette.success
+                  ? palette.dangerFill
+                  : palette.successFill
               }
               title={t('profile.credits')}
               value={
@@ -431,28 +431,28 @@ export default function ProfileScreen() {
           ) : null}
           <SettingsLinkRow
             icon="extension"
-            badgeColor={palette.purple}
+            badgeColor={palette.purpleFill}
             title={t('profile.customMcp')}
             value={t('profile.mcpEnabled', { count: mcpEnabledCount })}
             onPress={() => router.push('/mcp')}
           />
           <SettingsLinkRow
             icon="clock"
-            badgeColor={palette.warning}
+            badgeColor={palette.warningFill}
             title={t('schedule.title')}
             value={t('profile.activeSchedules', { count: activeSchedulesCount })}
             onPress={() => router.replace('/(tabs)/schedules')}
           />
           <SettingsLinkRow
             icon="chat-filled"
-            badgeColor={palette.accent}
+            badgeColor={palette.accentFill}
             title={t('profile.assistants')}
             value={t('profile.assistantCount', { count: activeAssistantsCount })}
             onPress={() => router.replace('/(tabs)')}
           />
           <SettingsLinkRow
             icon="lock"
-            badgeColor={palette.success}
+            badgeColor={palette.successFill}
             title={t('security.title')}
             value={user?.totpEnabled ? t('security.totpOn') : undefined}
             onPress={() => router.push('/security')}
@@ -466,14 +466,14 @@ export default function ProfileScreen() {
         <BentoCard padding={0} radius={Radii.card} contentStyle={styles.groupCardInner}>
           <SettingsLinkRow
             icon="sparkles"
-            badgeColor={palette.accent}
+            badgeColor={palette.accentFill}
             title={t('profile.interests')}
             value={selectedInterestsCount > 0 ? t('profile.selected', { count: selectedInterestsCount }) : t('profile.pickInterests')}
             onPress={openInterestsModal}
           />
 
           <View style={styles.listRow}>
-            <View style={[styles.iconBadge, { backgroundColor: palette.purple }]}>
+            <View style={[styles.iconBadge, { backgroundColor: palette.purpleFill }]}>
               <AppIcon name="chat" size={17} color="#FFFFFF" />
             </View>
             <Text style={[styles.rowTitle, { color: palette.text }]}>{t('profile.proactive')}</Text>
@@ -481,13 +481,13 @@ export default function ProfileScreen() {
               value={proactiveEnabled}
               disabled={proactiveBusy}
               onValueChange={(val) => void handleToggleProactive(val)}
-              trackColor={{ false: palette.fillSubtle, true: palette.success }}
+              trackColor={{ false: palette.fillSubtle, true: palette.successFill }}
               thumbColor="#FFFFFF"
             />
           </View>
 
           <View style={styles.listRow}>
-            <View style={[styles.iconBadge, { backgroundColor: palette.success }]}>
+            <View style={[styles.iconBadge, { backgroundColor: palette.successFill }]}>
               <AppIcon name="bell" size={17} color="#FFFFFF" />
             </View>
             <Text style={[styles.rowTitle, { color: palette.text }]}>{t('profile.notifications')}</Text>
@@ -495,14 +495,14 @@ export default function ProfileScreen() {
               value={pushEnabled}
               disabled={pushBusy}
               onValueChange={(val) => void handleTogglePush(val)}
-              trackColor={{ false: palette.fillSubtle, true: palette.success }}
+              trackColor={{ false: palette.fillSubtle, true: palette.successFill }}
               thumbColor="#FFFFFF"
             />
           </View>
 
           <View style={styles.appearanceBlock}>
             <View style={styles.appearanceHeader}>
-              <View style={[styles.iconBadge, { backgroundColor: palette.accent }]}>
+              <View style={[styles.iconBadge, { backgroundColor: palette.accentFill }]}>
                 <AppIcon name="contrast" size={17} color="#FFFFFF" />
               </View>
               <Text style={[styles.rowTitle, { color: palette.text }]}>{t('profile.appearance')}</Text>
@@ -516,7 +516,7 @@ export default function ProfileScreen() {
           </View>
           <SettingsLinkRow
             icon="globe"
-            badgeColor={palette.accent}
+            badgeColor={palette.accentFill}
             title={t('profile.language')}
             value={
               language.preference === 'system'
@@ -527,7 +527,7 @@ export default function ProfileScreen() {
           />
           <SettingsLinkRow
             icon="document"
-            badgeColor={palette.warning}
+            badgeColor={palette.warningFill}
             title={t('profile.storageCache')}
             value={formatByteSize(cacheBytes)}
             onPress={() => setClearCacheOpen(true)}
@@ -594,7 +594,7 @@ export default function ProfileScreen() {
                   imageUrl={avatarLocalUri}
                   size={74}
                 />
-                <View style={[styles.avatarCameraBadge, { backgroundColor: palette.accent }]}>
+                <View style={[styles.avatarCameraBadge, { backgroundColor: palette.accentFill }]}>
                   {uploadingAvatar ? (
                     <ActivityIndicator size="small" color="#FFFFFF" />
                   ) : (
@@ -615,7 +615,7 @@ export default function ProfileScreen() {
             disabled={savingProfile}
             haptic="medium"
           >
-            <View style={[styles.saveBtn, { backgroundColor: palette.accent }]}>
+            <View style={[styles.saveBtn, { backgroundColor: palette.accentFill }]}>
               <Text style={styles.saveBtnText}>{savingProfile ? t('common.saving') : t('common.save')}</Text>
             </View>
           </JellyPressable>
@@ -645,7 +645,7 @@ export default function ProfileScreen() {
                     style={[
                       styles.interestChip,
                       {
-                        backgroundColor: selected ? palette.accent : palette.fillSecondary,
+                        backgroundColor: selected ? palette.accentFill : palette.fillSecondary,
                       },
                     ]}
                   >
@@ -672,7 +672,7 @@ export default function ProfileScreen() {
             disabled={savingInterests}
             haptic="none"
           >
-            <View style={[styles.saveBtn, { backgroundColor: palette.accent }]}>
+            <View style={[styles.saveBtn, { backgroundColor: palette.accentFill }]}>
               <Text style={styles.saveBtnText}>
                 {savingInterests ? t('common.saving') : t('common.save')}
               </Text>

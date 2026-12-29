@@ -153,7 +153,7 @@ export default function RegisterScreen() {
               disabled={submitting}
               haptic="medium"
             >
-              <View style={[styles.submitBtn, { backgroundColor: palette.accent }]}>
+              <View style={[styles.submitBtn, { backgroundColor: palette.accentFill }]}>
                 <Text style={styles.submitText}>{submitting ? t('auth.signingUp') : t('auth.join')}</Text>
               </View>
             </JellyPressable>

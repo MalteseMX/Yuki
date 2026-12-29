@@ -167,7 +167,7 @@ export default function ChatsScreen() {
                 swipeable.close();
                 void handleTogglePin(item);
               }}
-              style={[styles.swipeBtn, { backgroundColor: palette.accent }]}
+              style={[styles.swipeBtn, { backgroundColor: palette.accentFill }]}
             >
               <AppIcon name={item.pinned ? 'pin-filled' : 'pin'} size={19} color="#FFFFFF" />
               <Text style={styles.swipeBtnText}>{item.pinned ? t('chats.unpin') : t('chats.pin')}</Text>
@@ -183,7 +183,7 @@ export default function ChatsScreen() {
                     params: { id: item.id },
                   });
                 }}
-                style={[styles.swipeBtn, { backgroundColor: palette.warning }]}
+                style={[styles.swipeBtn, { backgroundColor: palette.warningFill }]}
               >
                 <AppIcon name="clock" size={19} color="#FFFFFF" />
                 <Text style={styles.swipeBtnText}>{t('tabs.schedules')}</Text>
@@ -193,7 +193,7 @@ export default function ChatsScreen() {
                   swipeable.close();
                   setDeleteTarget(item);
                 }}
-                style={[styles.swipeBtn, { backgroundColor: palette.danger }]}
+                style={[styles.swipeBtn, { backgroundColor: palette.dangerFill }]}
               >
                 <AppIcon name="trash" size={19} color="#FFFFFF" />
                 <Text style={styles.swipeBtnText}>{t('common.delete')}</Text>
@@ -251,8 +251,8 @@ export default function ChatsScreen() {
                       )}
                     </Text>
                     {item.unreadCount > 0 ? (
-                      <View style={[styles.unreadPill, { backgroundColor: palette.accent }]}>
-                        <Text style={styles.unreadText}>
+                      <View style={[styles.unreadPill, { backgroundColor: palette.accentFill }]}>
+                        <Text maxFontSizeMultiplier={1.2} style={styles.unreadText}>
                           {item.unreadCount > 99 ? '99+' : item.unreadCount}
                         </Text>
                       </View>
@@ -279,7 +279,11 @@ export default function ChatsScreen() {
           ) : null}
         </View>
 
-        <JellyPressable compact onPress={() => router.push('/assistant/new')}>
+        <JellyPressable
+          compact
+          accessibilityLabel={t('assistant.new')}
+          onPress={() => router.push('/assistant/new')}
+        >
           <View style={[styles.addBtn, { backgroundColor: palette.cardSurface }]}>
             <AppIcon name="plus" size={20} color={palette.accent} />
           </View>
@@ -289,6 +293,7 @@ export default function ChatsScreen() {
       <View style={[styles.searchBox, { backgroundColor: palette.fillSubtle }]}>
         <AppIcon name="search" size={17} color={palette.textTertiary} />
         <AppTextInput
+          accessibilityLabel={t('chats.search')}
           placeholder={t('chats.search')}
           placeholderTextColor={palette.textTertiary}
           textAlignVertical="center"
@@ -297,7 +302,7 @@ export default function ChatsScreen() {
           style={[styles.searchInput, { color: palette.text }]}
         />
         {query ? (
-          <JellyPressable compact onPress={() => setQuery('')}>
+          <JellyPressable compact accessibilityLabel={t('common.close')} onPress={() => setQuery('')}>
             <AppIcon name="close" size={16} color={palette.textTertiary} />
           </JellyPressable>
         ) : null}
@@ -330,7 +335,7 @@ export default function ChatsScreen() {
                       dotColor={palette.accent}
                     />
                     {item.unreadCount > 0 ? (
-                      <View style={[styles.pinnedBadge, { backgroundColor: palette.danger }]}>
+                      <View style={[styles.pinnedBadge, { backgroundColor: palette.dangerFill }]}>
                         <Text style={styles.pinnedBadgeText}>
                           {item.unreadCount > 9 ? '9+' : item.unreadCount}
                         </Text>
@@ -434,7 +439,7 @@ export default function ChatsScreen() {
               </Text>
               {!query ? (
                 <JellyPressable onPress={() => router.push('/assistant/new')}>
-                  <View style={[styles.emptyPrimaryBtn, { backgroundColor: palette.accent }]}>
+                  <View style={[styles.emptyPrimaryBtn, { backgroundColor: palette.accentFill }]}>
                     <Text style={styles.emptyPrimaryText}>{t('chats.createFirst')}</Text>
                   </View>
                 </JellyPressable>

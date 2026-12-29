@@ -404,7 +404,7 @@ export default function AccountSecurityScreen() {
                 <View
                   style={[
                     styles.iconBadge,
-                    { backgroundColor: user?.emailVerified ? palette.success : palette.warning },
+                    { backgroundColor: user?.emailVerified ? palette.successFill : palette.warningFill },
                   ]}
                 >
                   <AppIcon name="mail" size={16} color="#FFFFFF" />
@@ -442,7 +442,7 @@ export default function AccountSecurityScreen() {
               }}
             >
               <View style={styles.listRow}>
-                <View style={[styles.iconBadge, { backgroundColor: palette.accent }]}>
+                <View style={[styles.iconBadge, { backgroundColor: palette.accentFill }]}>
                   <AppIcon name="key" size={16} color="#FFFFFF" />
                 </View>
                 <View style={styles.rowCol}>
@@ -472,7 +472,7 @@ export default function AccountSecurityScreen() {
                 <View
                   style={[
                     styles.iconBadge,
-                    { backgroundColor: user?.totpEnabled ? palette.success : palette.purple },
+                    { backgroundColor: user?.totpEnabled ? palette.successFill : palette.purpleFill },
                   ]}
                 >
                   <AppIcon name="lock" size={16} color="#FFFFFF" />
@@ -514,7 +514,7 @@ export default function AccountSecurityScreen() {
                   <View
                     style={[
                       styles.iconBadge,
-                      { backgroundColor: provider === 'github' ? '#24292F' : palette.accent },
+                      { backgroundColor: provider === 'github' ? '#24292F' : palette.accentFill },
                     ]}
                   >
                     <AppIcon name={provider === 'github' ? 'code' : 'globe'} size={16} color="#FFFFFF" />
@@ -585,7 +585,7 @@ export default function AccountSecurityScreen() {
                   <View
                     style={[
                       styles.iconBadge,
-                      { backgroundColor: sess.isCurrent ? palette.success : palette.fillSecondary },
+                      { backgroundColor: sess.isCurrent ? palette.successFill : palette.fillSecondary },
                     ]}
                   >
                     <AppIcon
@@ -692,7 +692,7 @@ export default function AccountSecurityScreen() {
               haptic="medium"
               style={styles.flex1}
             >
-              <View style={[styles.primaryBtn, { backgroundColor: palette.accent }]}>
+              <View style={[styles.primaryBtn, { backgroundColor: palette.accentFill }]}>
                 <Text style={styles.primaryBtnText}>
                   {verifyBusy ? t('error.processing') : t('common.confirm')}
                 </Text>
@@ -745,7 +745,7 @@ export default function AccountSecurityScreen() {
             disabled={pwdBusy}
             haptic="medium"
           >
-            <View style={[styles.primaryBtn, { backgroundColor: palette.accent }]}>
+            <View style={[styles.primaryBtn, { backgroundColor: palette.accentFill }]}>
               <Text style={styles.primaryBtnText}>
                 {pwdBusy ? t('common.saving') : t('common.save')}
               </Text>
@@ -820,7 +820,7 @@ export default function AccountSecurityScreen() {
             disabled={totpBusy}
             haptic="medium"
           >
-            <View style={[styles.primaryBtn, { backgroundColor: palette.accent }]}>
+            <View style={[styles.primaryBtn, { backgroundColor: palette.accentFill }]}>
               <Text style={styles.primaryBtnText}>
                 {totpBusy ? t('error.processing') : t('security.enableTotp')}
               </Text>
@@ -868,7 +868,7 @@ export default function AccountSecurityScreen() {
               onPress={() => setRecoveryCodes(null)}
               haptic="medium"
             >
-              <View style={[styles.primaryBtn, { backgroundColor: palette.accent }]}>
+              <View style={[styles.primaryBtn, { backgroundColor: palette.accentFill }]}>
                 <Text style={styles.primaryBtnText}>{t('security.savedCodes')}</Text>
               </View>
             </JellyPressable>
@@ -912,7 +912,7 @@ export default function AccountSecurityScreen() {
             disabled={totpBusy}
             haptic="medium"
           >
-            <View style={[styles.primaryBtn, { backgroundColor: palette.danger }]}>
+            <View style={[styles.primaryBtn, { backgroundColor: palette.dangerFill }]}>
               <Text style={styles.primaryBtnText}>
                 {totpBusy ? t('error.processing') : t('security.disableTotp')}
               </Text>
@@ -970,7 +970,7 @@ export default function AccountSecurityScreen() {
             disabled={deleteBusy}
             haptic="medium"
           >
-            <View style={[styles.primaryBtn, { backgroundColor: palette.danger }]}>
+            <View style={[styles.primaryBtn, { backgroundColor: palette.dangerFill }]}>
               <Text style={styles.primaryBtnText}>
                 {deleteBusy ? t('error.processing') : t('security.deleteAccountConfirm')}
               </Text>

@@ -208,7 +208,7 @@ export default function GlobalSchedulesScreen() {
               style={[
                 styles.swipeActionLeft,
                 {
-                  backgroundColor: sched.enabled ? palette.textTertiary : palette.success,
+                  backgroundColor: sched.enabled ? palette.textTertiary : palette.successFill,
                 },
               ]}
             >
@@ -222,7 +222,7 @@ export default function GlobalSchedulesScreen() {
                 swipeable.close();
                 setDeleteTarget(sched);
               }}
-              style={[styles.swipeActionRight, { backgroundColor: palette.danger }]}
+              style={[styles.swipeActionRight, { backgroundColor: palette.dangerFill }]}
             >
               <AppIcon name="trash" size={19} color="#FFFFFF" />
               <Text style={styles.swipeActionText}>{t('common.delete')}</Text>
@@ -248,7 +248,7 @@ export default function GlobalSchedulesScreen() {
               <Switch
                 value={sched.enabled}
                 onValueChange={(val) => void handleToggleEnabled(sched, val)}
-                trackColor={{ false: palette.fillSubtle, true: palette.success }}
+                trackColor={{ false: palette.fillSubtle, true: palette.successFill }}
                 thumbColor="#FFFFFF"
               />
             </View>
@@ -321,7 +321,7 @@ export default function GlobalSchedulesScreen() {
           </View>
 
           {activeAssistants.length > 0 ? (
-            <JellyPressable compact onPress={() => openCreate()}>
+            <JellyPressable compact accessibilityLabel={t('schedule.new')} onPress={() => openCreate()}>
               <View style={[styles.addBtn, { backgroundColor: palette.cardSurface }]}>
                 <AppIcon name="plus" size={20} color={palette.accent} />
               </View>
@@ -352,7 +352,7 @@ export default function GlobalSchedulesScreen() {
                   styles.filterChip,
                   {
                     backgroundColor:
-                      filterAssistantId === 'all' ? palette.accent : palette.cardSurface,
+                      filterAssistantId === 'all' ? palette.accentFill : palette.cardSurface,
                   },
                 ]}
               >
@@ -380,7 +380,7 @@ export default function GlobalSchedulesScreen() {
                     key={active ? 'on' : 'off'}
                     style={[
                       styles.filterAssistantChip,
-                      { backgroundColor: active ? palette.accent : palette.cardSurface },
+                      { backgroundColor: active ? palette.accentFill : palette.cardSurface },
                     ]}
                   >
                     <AvatarBadge name={a.name} seed={a.id} size={22} />
@@ -412,7 +412,7 @@ export default function GlobalSchedulesScreen() {
             </View>
             <Text style={[styles.emptyTitle, { color: palette.text }]}>{t('assistant.createRequired')}</Text>
             <JellyPressable onPress={() => router.push('/assistant/new')}>
-              <View style={[styles.emptyPrimaryBtn, { backgroundColor: palette.accent }]}>
+              <View style={[styles.emptyPrimaryBtn, { backgroundColor: palette.accentFill }]}>
                 <Text style={styles.emptyPrimaryText}>{t('assistant.create')}</Text>
               </View>
             </JellyPressable>

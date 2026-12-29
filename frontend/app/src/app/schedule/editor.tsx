@@ -397,7 +397,7 @@ export default function ScheduleEditorScreen() {
                         style={[
                           styles.presetChip,
                           {
-                            backgroundColor: active ? palette.accent : palette.cardSurface,
+                            backgroundColor: active ? palette.accentFill : palette.cardSurface,
                           },
                         ]}
                       >
@@ -478,7 +478,7 @@ export default function ScheduleEditorScreen() {
                           key={active ? 'on' : 'off'}
                           style={[
                             styles.dayCircle,
-                            { backgroundColor: active ? palette.accent : palette.fillSecondary },
+                            { backgroundColor: active ? palette.accentFill : palette.fillSecondary },
                           ]}
                         >
                           <Text
@@ -536,7 +536,7 @@ export default function ScheduleEditorScreen() {
                           style={[
                             styles.assistantPill,
                             {
-                              backgroundColor: active ? palette.accent : palette.cardSurface,
+                              backgroundColor: active ? palette.accentFill : palette.cardSurface,
                             },
                           ]}
                         >
@@ -591,7 +591,7 @@ export default function ScheduleEditorScreen() {
                   setReloadTick((n) => n + 1);
                 }}
               >
-                <View style={[styles.saveBtn, { backgroundColor: palette.accent }]}>
+                <View style={[styles.saveBtn, { backgroundColor: palette.accentFill }]}>
                   <Text style={styles.saveBtnText}>{t('error.reload')}</Text>
                 </View>
               </JellyPressable>
@@ -601,7 +601,7 @@ export default function ScheduleEditorScreen() {
                 disabled={saving || (Boolean(scheduleId) && !editing)}
                 haptic="medium"
               >
-                <View style={[styles.saveBtn, { backgroundColor: palette.accent }]}>
+                <View style={[styles.saveBtn, { backgroundColor: palette.accentFill }]}>
                   <Text style={styles.saveBtnText}>
                     {saving ? t('common.saving') : scheduleId ? t('schedule.saveChanges') : t('schedule.save')}
                   </Text>

@@ -202,12 +202,17 @@ function ZoomableLightbox({
     >
       <GestureHandlerRootView style={styles.lightboxBackdrop}>
         <View style={[styles.lightboxHeader, { paddingTop: insets.top + 10 }]}>
-          <JellyPressable compact onPress={onClose}>
+          <JellyPressable compact accessibilityLabel={t('common.close')} onPress={onClose}>
             <View style={styles.lightboxBtn}>
               <AppIcon name="close" size={20} color="#FFFFFF" />
             </View>
           </JellyPressable>
-          <JellyPressable compact onPress={() => void handleSaveOrShare()} disabled={saving}>
+          <JellyPressable
+            compact
+            accessibilityLabel={t('chat.saveImage')}
+            onPress={() => void handleSaveOrShare()}
+            disabled={saving}
+          >
             <View style={styles.lightboxBtn}>
               {saving ? (
                 <ActivityIndicator size="small" color="#FFFFFF" />
@@ -280,6 +285,7 @@ export default function ChatScreen() {
     retryMessage,
     discardFailedMessage,
     markRead,
+    cancelActiveRun,
     upsertAssistantLocal,
     setActiveChatId,
   } = useChat();
@@ -302,6 +308,8 @@ export default function ChatScreen() {
   const [searchHits, setSearchHits] = useState<MessageSearchHit[]>([]);
   const [searchIndex, setSearchIndex] = useState(0);
   const [highlightedSeq, setHighlightedSeq] = useState<number | null>(null);
+  const [measuredTopHeight, setMeasuredTopHeight] = useState<number>(insets.top + 68);
+  const [measuredBottomHeight, setMeasuredBottomHeight] = useState<number>(insets.bottom + 92);
 
   const listRef = useRef<FlatList<Message>>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -666,17 +674,24 @@ export default function ChatScreen() {
           ? palette.textSecondary
           : palette.textTertiary;
 
-  const topHeaderHeight = insets.top + 68;
+  const topHeaderHeight = Math.max(insets.top + 68, measuredTopHeight);
+  const bottomDockPadding = Math.max(insets.bottom + 92, measuredBottomHeight);
 
   const overlay = (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
       {/* 顶部悬浮导航岛 */}
       <View
         pointerEvents="box-none"
+        onLayout={(e) => {
+          const h = Math.ceil(e.nativeEvent.layout.height);
+          if (h > 0 && Math.abs(h - measuredTopHeight) > 2) {
+            setMeasuredTopHeight(h);
+          }
+        }}
         style={[styles.topOverlay, { paddingTop: insets.top + 8 }]}
       >
         <View style={styles.navBarRow} pointerEvents="box-none">
-          <JellyPressable compact onPress={() => router.back()}>
+          <JellyPressable compact accessibilityLabel={t('common.back')} onPress={() => router.back()}>
             <LiquidGlassSurface
               variant="island"
               radius={Radii.pill}
@@ -744,6 +759,7 @@ export default function ChatScreen() {
           <View style={styles.rightActions}>
             <JellyPressable
               compact
+              accessibilityLabel={searchOpen ? t('common.close') : t('chats.search')}
               onPress={() => {
                 setSearchOpen((prev) => {
                   const next = !prev;
@@ -772,6 +788,7 @@ export default function ChatScreen() {
 
             <JellyPressable
               compact
+              accessibilityLabel={t('schedule.title')}
               onPress={() => {
                 if (assistantId) {
                   router.push({
@@ -825,14 +842,22 @@ export default function ChatScreen() {
               ) : null}
               {activeSearchHits.length > 1 ? (
                 <View style={styles.inChatSearchNav}>
-                  <JellyPressable compact onPress={() => handleStepSearch(1)}>
+                  <JellyPressable
+                    compact
+                    accessibilityLabel={t('chat.prevMatch')}
+                    onPress={() => handleStepSearch(1)}
+                  >
                     <View style={styles.searchStepBtn}>
-                      <AppIcon name="back" size={15} color={palette.text} />
+                      <AppIcon name="chevron-up" size={16} color={palette.text} />
                     </View>
                   </JellyPressable>
-                  <JellyPressable compact onPress={() => handleStepSearch(-1)}>
+                  <JellyPressable
+                    compact
+                    accessibilityLabel={t('chat.nextMatch')}
+                    onPress={() => handleStepSearch(-1)}
+                  >
                     <View style={styles.searchStepBtn}>
-                      <AppIcon name="chevron-right" size={15} color={palette.text} />
+                      <AppIcon name="chevron-down" size={16} color={palette.text} />
                     </View>
                   </JellyPressable>
                 </View>
@@ -856,7 +881,16 @@ export default function ChatScreen() {
       </View>
 
       {/* 底部悬浮回底按钮 + 液态玻璃输入岛（120fps 紧贴 IME 上缘） */}
-      <Animated.View pointerEvents="box-none" style={[styles.bottomDock, dockImeStyle]}>
+      <Animated.View
+        pointerEvents="box-none"
+        onLayout={(e) => {
+          const h = Math.ceil(e.nativeEvent.layout.height);
+          if (h > 0 && Math.abs(h - measuredBottomHeight) > 2) {
+            setMeasuredBottomHeight(h);
+          }
+        }}
+        style={[styles.bottomDock, dockImeStyle]}
+      >
         {showScrollBottom ? (
           <Animated.View
             entering={FadeIn.duration(160)}
@@ -864,7 +898,11 @@ export default function ChatScreen() {
             style={styles.scrollBottomWrap}
             pointerEvents="box-none"
           >
-            <JellyPressable compact onPress={scrollToLatest}>
+            <JellyPressable
+              compact
+              accessibilityLabel={t('chat.scrollToBottom')}
+              onPress={scrollToLatest}
+            >
               <View>
                 <LiquidGlassSurface
                   variant="island"
@@ -875,8 +913,8 @@ export default function ChatScreen() {
                   <AppIcon name="chevron-down" size={20} color={palette.text} />
                 </LiquidGlassSurface>
                 {unreadWhileScrolled > 0 ? (
-                  <View style={[styles.scrollBadge, { backgroundColor: palette.accent }]}>
-                    <Text style={styles.scrollBadgeText}>
+                  <View style={[styles.scrollBadge, { backgroundColor: palette.accentFill }]}>
+                    <Text maxFontSizeMultiplier={1.2} style={styles.scrollBadgeText}>
                       {unreadWhileScrolled > 99 ? '99+' : String(unreadWhileScrolled)}
                     </Text>
                   </View>
@@ -893,6 +931,8 @@ export default function ChatScreen() {
           initialAttachments={currentDraft?.attachments ?? []}
           replyTarget={effectiveReplyTarget}
           replySenderName={assistant?.name}
+          isRunning={Boolean(liveLabel || activeRun)}
+          onCancelRun={assistantId ? () => void cancelActiveRun(assistantId) : undefined}
           onCancelReply={() => handleSetReplyTarget(null)}
           onDraftChange={handleDraftChange}
           onSend={async (text, parts, replyToSeq) => {
@@ -983,8 +1023,8 @@ export default function ChatScreen() {
             onEndReached={() => void handleLoadOlder()}
             onEndReachedThreshold={0.25}
             contentContainerStyle={{
-              paddingTop: insets.bottom + 92,
-              paddingBottom: topHeaderHeight + 30,
+              paddingTop: bottomDockPadding + 8,
+              paddingBottom: topHeaderHeight + 16,
               flexGrow: 1,
             }}
             ListFooterComponent={
