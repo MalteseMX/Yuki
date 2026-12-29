@@ -1,0 +1,22 @@
+{
+  "name": "@yuki/core",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint src tests",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "i18next": "^26.0.4"
+  },
+  "devDependencies": {
+    "oxlint": "^1.99.0",
+    "typescript": "~7.0.2",
+    "vitest": "^4.1.4"
+  }
+}
