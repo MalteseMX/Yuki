@@ -551,5 +551,11 @@
   "chat.prevMatch": "Vorheriger Treffer",
   "chat.nextMatch": "Nächster Treffer",
   "common.close": "Schließen",
-  "common.toggleSidebar": "Seitenleiste umschalten"
+  "common.toggleSidebar": "Seitenleiste umschalten",
+  "common.loadMore": "Mehr laden",
+  "common.approve": "Erlauben",
+  "common.reject": "Ablehnen",
+  "common.done": "Fertig",
+  "auth.showPassword": "Passwort anzeigen",
+  "auth.hidePassword": "Passwort ausblenden"
 }

@@ -64,7 +64,8 @@ export type AppIconName =
   | 'pause'
   | 'hand'
   | 'cursor'
-  | 'rotate';
+  | 'rotate'
+  | 'sidebar';
 
 export interface UserSettings {
   timezone?: string;

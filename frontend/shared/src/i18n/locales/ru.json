@@ -559,5 +559,11 @@
   "chat.prevMatch": "Предыдущее совпадение",
   "chat.nextMatch": "Следующее совпадение",
   "common.close": "Закрыть",
-  "common.toggleSidebar": "Переключить боковую панель"
+  "common.toggleSidebar": "Переключить боковую панель",
+  "common.loadMore": "Загрузить ещё",
+  "common.approve": "Разрешить",
+  "common.reject": "Отклонить",
+  "common.done": "Готово",
+  "auth.showPassword": "Показать пароль",
+  "auth.hidePassword": "Скрыть пароль"
 }

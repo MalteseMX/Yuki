@@ -551,5 +551,11 @@
   "chat.prevMatch": "Résultat précédent",
   "chat.nextMatch": "Résultat suivant",
   "common.close": "Fermer",
-  "common.toggleSidebar": "Afficher/masquer la barre latérale"
+  "common.toggleSidebar": "Afficher/masquer la barre latérale",
+  "common.loadMore": "Charger plus",
+  "common.approve": "Autoriser",
+  "common.reject": "Refuser",
+  "common.done": "Terminé",
+  "auth.showPassword": "Afficher le mot de passe",
+  "auth.hidePassword": "Masquer le mot de passe"
 }

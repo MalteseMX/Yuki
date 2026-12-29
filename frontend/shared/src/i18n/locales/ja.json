@@ -551,5 +551,11 @@
   "chat.prevMatch": "前の一致",
   "chat.nextMatch": "次の一致",
   "common.close": "閉じる",
-  "common.toggleSidebar": "サイドバーを切り替え"
+  "common.toggleSidebar": "サイドバーを切り替え",
+  "common.loadMore": "もっと読み込む",
+  "common.approve": "許可",
+  "common.reject": "拒否",
+  "common.done": "完了",
+  "auth.showPassword": "パスワードを表示",
+  "auth.hidePassword": "パスワードを隠す"
 }

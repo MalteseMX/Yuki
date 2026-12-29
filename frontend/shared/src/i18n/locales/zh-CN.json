@@ -551,5 +551,11 @@
   "chat.prevMatch": "上一条匹配",
   "chat.nextMatch": "下一条匹配",
   "common.close": "关闭",
-  "common.toggleSidebar": "展开或收起侧栏"
+  "common.toggleSidebar": "展开或收起侧栏",
+  "common.loadMore": "加载更多",
+  "common.approve": "允许",
+  "common.reject": "拒绝",
+  "common.done": "完成",
+  "auth.showPassword": "显示密码",
+  "auth.hidePassword": "隐藏密码"
 }

@@ -551,5 +551,11 @@
   "chat.prevMatch": "上一筆相符結果",
   "chat.nextMatch": "下一筆相符結果",
   "common.close": "關閉",
-  "common.toggleSidebar": "展開或收合側邊欄"
+  "common.toggleSidebar": "展開或收合側邊欄",
+  "common.loadMore": "載入更多",
+  "common.approve": "允許",
+  "common.reject": "拒絕",
+  "common.done": "完成",
+  "auth.showPassword": "顯示密碼",
+  "auth.hidePassword": "隱藏密碼"
 }
