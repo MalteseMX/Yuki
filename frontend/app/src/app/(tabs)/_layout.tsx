@@ -7,12 +7,12 @@ import {
 } from '@/components/glass/floating-island-dock';
 import { GlassStage } from '@/components/glass/glass-stage';
 import { useAppTranslation } from '@/lib/i18n/provider';
-import { useChat } from '@/stores/chat-store';
+import { useChatAssistants } from '@/stores/chat-store';
 import { YUKI_LAYOUT } from '@/theme/tokens';
 
 export default function TabsLayout() {
   const { t } = useAppTranslation();
-  const { totalUnread } = useChat();
+  const { totalUnread } = useChatAssistants();
   const pathname = usePathname();
   const router = useRouter();
   const { width } = useWindowDimensions();

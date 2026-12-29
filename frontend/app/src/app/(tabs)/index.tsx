@@ -28,7 +28,12 @@ import {
 import { hapticToggle } from '@/lib/haptics';
 import type { Assistant } from '@/lib/types/api';
 import type { MessageSearchHit } from '@/lib/storage/chat-db';
-import { useChat } from '@/stores/chat-store';
+import {
+  useChatActions,
+  useChatAssistants,
+  useChatDrafts,
+  useChatTimeline,
+} from '@/stores/chat-store';
 import { useAppTheme } from '@/theme/theme-provider';
 import { Radii, Typography, YUKI_LAYOUT } from '@/theme/tokens';
 import { useAppTranslation } from '@/lib/i18n/provider';
@@ -40,17 +45,15 @@ export default function ChatsScreen() {
   const { width } = useWindowDimensions();
   const isRegular = width >= YUKI_LAYOUT.splitBreakpointPx;
   const router = useRouter();
+  const { assistants, bootstrapping, wsState } = useChatAssistants();
+  const { activeRuns } = useChatTimeline();
+  const { draftsByAssistant } = useChatDrafts();
   const {
-    assistants,
-    bootstrapping,
-    wsState,
-    draftsByAssistant,
-    activeRuns,
     refreshBootstrap,
     searchMessages,
     upsertAssistantLocal,
     removeAssistantLocal,
-  } = useChat();
+  } = useChatActions();
 
   const [query, setQuery] = useState('');
   const [messageHits, setMessageHits] = useState<MessageSearchHit[]>([]);

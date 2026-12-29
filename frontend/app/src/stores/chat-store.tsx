@@ -9,6 +9,8 @@ import {
   type ReactNode,
 } from 'react';
 import { AppState } from 'react-native';
+import { normalizeApprovalEvent } from '@yuki/core/formatters';
+import { mergeMessages, sortAssistants } from '@yuki/core/sync';
 import { ApiError } from '@/lib/api/client';
 import { yukiApi } from '@/lib/api/yuki';
 import { showAppToast } from '@/components/glass/toast-host';
@@ -49,6 +51,7 @@ import type {
   AssistantStatus,
   Message,
   MessagePart,
+  ToolApproval,
   WSEnvelope,
 } from '@/lib/types/api';
 import { YukiWsClient, type WsConnectionState } from '@/lib/ws/client';
@@ -59,16 +62,33 @@ export interface ActiveRunMeta {
   toolName?: string | null;
 }
 
-interface ChatContextValue {
+export interface ChatAssistantsValue {
   assistants: Assistant[];
   bootstrapping: boolean;
   wsState: WsConnectionState;
   totalUnread: number;
+}
+
+export interface ChatTimelineValue {
   messagesByAssistant: Record<string, Message[]>;
-  draftsByAssistant: Record<string, ChatDraft>;
   activeRuns: Record<string, ActiveRunMeta>;
+  approvalsByAssistant: Record<string, ToolApproval[]>;
+}
+
+export interface ChatDraftsValue {
+  draftsByAssistant: Record<string, ChatDraft>;
+}
+
+export interface ChatActionsValue {
   refreshBootstrap: () => Promise<void>;
   loadMessages: (assistantId: string, beforeSeq?: number) => Promise<Message[]>;
+  loadPendingApprovals: (assistantId: string) => Promise<ToolApproval[]>;
+  decideApproval: (
+    assistantId: string,
+    approvalId: string,
+    decision: 'approved' | 'rejected',
+    note?: string,
+  ) => Promise<ToolApproval>;
   searchMessages: (query: string, assistantId?: string, limit?: number) => Promise<MessageSearchHit[]>;
   ensureMessageSeqLoaded: (assistantId: string, targetSeq: number) => Promise<boolean>;
   setAssistantDraft: (
@@ -91,40 +111,15 @@ interface ChatContextValue {
   setActiveChatId: (assistantId: string | null) => void;
 }
 
-const ChatContext = createContext<ChatContextValue | null>(null);
+export type ChatContextValue = ChatAssistantsValue &
+  ChatTimelineValue &
+  ChatDraftsValue &
+  ChatActionsValue;
 
-function mergeMessages(existing: Message[], incoming: Message[]): Message[] {
-  const byKey = new Map<string, Message>();
-  for (const msg of existing) {
-    const key = msg.clientMsgId ? `cid:${msg.clientMsgId}` : `id:${msg.id}`;
-    byKey.set(key, msg);
-  }
-  for (const msg of incoming) {
-    const key = msg.clientMsgId ? `cid:${msg.clientMsgId}` : `id:${msg.id}`;
-    byKey.set(key, msg);
-  }
-  return Array.from(byKey.values()).sort((a, b) => {
-    const aConfirmed = !a._optimistic && a.seq > 0;
-    const bConfirmed = !b._optimistic && b.seq > 0;
-    if (aConfirmed && bConfirmed) {
-      if (a.seq !== b.seq) return a.seq - b.seq;
-      return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
-    }
-    if (aConfirmed !== bConfirmed) {
-      return aConfirmed ? -1 : 1;
-    }
-    return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
-  });
-}
-
-function sortAssistants(list: Assistant[]): Assistant[] {
-  return [...list].sort((a, b) => {
-    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-    const tA = a.lastMessageAt ? new Date(a.lastMessageAt).getTime() : new Date(a.createdAt).getTime();
-    const tB = b.lastMessageAt ? new Date(b.lastMessageAt).getTime() : new Date(b.createdAt).getTime();
-    return tB - tA;
-  });
-}
+const ChatAssistantsContext = createContext<ChatAssistantsValue | null>(null);
+const ChatTimelineContext = createContext<ChatTimelineValue | null>(null);
+const ChatDraftsContext = createContext<ChatDraftsValue | null>(null);
+const ChatActionsContext = createContext<ChatActionsValue | null>(null);
 
 export function ChatProvider({ children }: { children: ReactNode }) {
   const { user, localDbKey } = useAuth();
@@ -134,6 +129,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const [messagesByAssistant, setMessagesByAssistant] = useState<Record<string, Message[]>>({});
   const [draftsByAssistant, setDraftsByAssistant] = useState<Record<string, ChatDraft>>({});
   const [activeRuns, setActiveRuns] = useState<Record<string, ActiveRunMeta>>({});
+  const [approvalsByAssistant, setApprovalsByAssistant] = useState<Record<string, ToolApproval[]>>(
+    {},
+  );
 
   const removedAssistantIds = useRef(new Set<string>());
   const wsRef = useRef<YukiWsClient | null>(null);
@@ -144,6 +142,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const serverBootstrappedRef = useRef(false);
   const assistantsRef = useRef<Assistant[]>([]);
   const messagesRef = useRef<Record<string, Message[]>>({});
+  const activeRunsRef = useRef<Record<string, ActiveRunMeta>>({});
   const outboxRef = useRef<OutboxRecord[]>([]);
   const flushingOutboxRef = useRef(false);
   const assistantsSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -165,6 +164,10 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     messagesRef.current = messagesByAssistant;
   }, [messagesByAssistant]);
+
+  useEffect(() => {
+    activeRunsRef.current = activeRuns;
+  }, [activeRuns]);
 
   const clearPendingPersistTimers = useCallback(() => {
     if (assistantsSaveTimerRef.current) {
@@ -316,6 +319,39 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const commitConfirmedMessage = useCallback(
+    (assistantId: string, persisted: Message, clientMsgId?: string | null) => {
+      if (clientMsgId) {
+        removeOutboxLocal(clientMsgId);
+      }
+      setMessagesByAssistant((prev) => {
+        const merged = mergeMessages(prev[assistantId] ?? [], [persisted]);
+        schedulePersistMessages(assistantId, merged);
+        return {
+          ...prev,
+          [assistantId]: merged,
+        };
+      });
+      setAssistants((prev) => {
+        const sorted = sortAssistants(
+          prev.map((a) =>
+            a.id === assistantId
+              ? {
+                  ...a,
+                  lastSeq: Math.max(a.lastSeq, persisted.seq),
+                  lastMessage: persisted,
+                  lastMessageAt: persisted.createdAt,
+                }
+              : a,
+          ),
+        );
+        schedulePersistAssistants(sorted);
+        return sorted;
+      });
+    },
+    [removeOutboxLocal, schedulePersistAssistants, schedulePersistMessages],
+  );
+
   const flushOutbox = useCallback(async () => {
     if (flushingOutboxRef.current) return;
     const uid = userIdRef.current;
@@ -357,31 +393,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
             replyToSeq: rec.replyToSeq ?? undefined,
           });
           if (userIdRef.current !== uid) break;
-          removeOutboxLocal(rec.clientMsgId);
-          setMessagesByAssistant((prev) => {
-            const merged = mergeMessages(prev[rec.assistantId] ?? [], [persisted]);
-            schedulePersistMessages(rec.assistantId, merged);
-            return {
-              ...prev,
-              [rec.assistantId]: merged,
-            };
-          });
-          setAssistants((prev) => {
-            const sorted = sortAssistants(
-              prev.map((a) =>
-                a.id === rec.assistantId
-                  ? {
-                      ...a,
-                      lastSeq: Math.max(a.lastSeq, persisted.seq),
-                      lastMessage: persisted,
-                      lastMessageAt: persisted.createdAt,
-                    }
-                  : a,
-              ),
-            );
-            schedulePersistAssistants(sorted);
-            return sorted;
-          });
+          commitConfirmedMessage(rec.assistantId, persisted, rec.clientMsgId);
         } catch (err) {
           const retryable = isRetryableSendError(err);
           const errMsg = err instanceof ApiError ? err.message : null;
@@ -400,7 +412,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     } finally {
       flushingOutboxRef.current = false;
     }
-  }, [removeOutboxLocal, schedulePersistAssistants, schedulePersistMessages, updateOutboxLocal]);
+  }, [commitConfirmedMessage, removeOutboxLocal, updateOutboxLocal]);
 
   const removeAssistantLocal = useCallback(
     (assistantId: string) => {
@@ -420,6 +432,12 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         return filtered;
       });
       setActiveRuns((prev) => {
+        if (!prev[assistantId]) return prev;
+        const next = { ...prev };
+        delete next[assistantId];
+        return next;
+      });
+      setApprovalsByAssistant((prev) => {
         if (!prev[assistantId]) return prev;
         const next = { ...prev };
         delete next[assistantId];
@@ -682,6 +700,44 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         return;
       }
 
+      if (evt.type === 'approval.requested') {
+        const approval = normalizeApprovalEvent(data, aid);
+        if (approval && !removedAssistantIds.current.has(approval.assistantId)) {
+          const targetAid = approval.assistantId;
+          setApprovalsByAssistant((prev) => {
+            const list = prev[targetAid] ?? [];
+            const next = list.some((x) => x.id === approval.id)
+              ? list.map((x) => (x.id === approval.id ? approval : x))
+              : [approval, ...list];
+            return { ...prev, [targetAid]: next };
+          });
+        }
+        return;
+      }
+
+      if (evt.type === 'approval.resolved') {
+        const resolved = normalizeApprovalEvent(data, aid);
+        const approvalId =
+          resolved?.id ||
+          (typeof data.approvalId === 'string'
+            ? data.approvalId
+            : typeof data.id === 'string'
+              ? data.id
+              : '');
+        const targetAid = resolved?.assistantId || aid;
+        if (targetAid && approvalId) {
+          setApprovalsByAssistant((prev) => {
+            const list = prev[targetAid];
+            if (!list) return prev;
+            return {
+              ...prev,
+              [targetAid]: list.filter((x) => x.id !== approvalId),
+            };
+          });
+        }
+        return;
+      }
+
       if (
         (evt.type === 'run.completed' ||
           evt.type === 'run.failed' ||
@@ -924,6 +980,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       setMessagesByAssistant({});
       setDraftsByAssistant({});
       setActiveRuns({});
+      setApprovalsByAssistant({});
       setWsState('disconnected');
     };
   }, [userId, handleWsEvent, refreshBootstrap, syncMissedDeltas, clearPendingPersistTimers, flushOutbox]);
@@ -1116,31 +1173,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           parts,
           replyToSeq,
         });
-        removeOutboxLocal(clientMsgId);
-        setMessagesByAssistant((prev) => {
-          const merged = mergeMessages(prev[assistantId] ?? [], [persisted]);
-          schedulePersistMessages(assistantId, merged);
-          return {
-            ...prev,
-            [assistantId]: merged,
-          };
-        });
-        setAssistants((prev) => {
-          const sorted = sortAssistants(
-            prev.map((a) =>
-              a.id === assistantId
-                ? {
-                    ...a,
-                    lastSeq: Math.max(a.lastSeq, persisted.seq),
-                    lastMessage: persisted,
-                    lastMessageAt: persisted.createdAt,
-                  }
-                : a,
-            ),
-          );
-          schedulePersistAssistants(sorted);
-          return sorted;
-        });
+        commitConfirmedMessage(assistantId, persisted, clientMsgId);
         return persisted;
       } catch (err) {
         const retryable = isRetryableSendError(err);
@@ -1155,7 +1188,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         throw err;
       }
     },
-    [removeOutboxLocal, schedulePersistAssistants, schedulePersistMessages, updateOutboxLocal, upsertOutboxLocal],
+    [commitConfirmedMessage, updateOutboxLocal, upsertOutboxLocal],
   );
 
   const retryMessage = useCallback(
@@ -1178,31 +1211,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           parts: failed.parts,
           replyToSeq: failed.replyToSeq ?? undefined,
         });
-        removeOutboxLocal(failed.clientMsgId);
-        setMessagesByAssistant((prev) => {
-          const merged = mergeMessages(prev[assistantId] ?? [], [persisted]);
-          schedulePersistMessages(assistantId, merged);
-          return {
-            ...prev,
-            [assistantId]: merged,
-          };
-        });
-        setAssistants((prev) => {
-          const sorted = sortAssistants(
-            prev.map((a) =>
-              a.id === assistantId
-                ? {
-                    ...a,
-                    lastSeq: Math.max(a.lastSeq, persisted.seq),
-                    lastMessage: persisted,
-                    lastMessageAt: persisted.createdAt,
-                  }
-                : a,
-            ),
-          );
-          schedulePersistAssistants(sorted);
-          return sorted;
-        });
+        commitConfirmedMessage(assistantId, persisted, failed.clientMsgId);
       } catch (err) {
         const retryable = isRetryableSendError(err);
         const errMsg = err instanceof ApiError ? err.message : null;
@@ -1216,7 +1225,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         showAppToast(err instanceof ApiError ? err.message : t('chat.sendFailedTip'), 'error');
       }
     },
-    [removeOutboxLocal, schedulePersistAssistants, schedulePersistMessages, updateOutboxLocal],
+    [commitConfirmedMessage, updateOutboxLocal],
   );
 
   const discardFailedMessage = useCallback(
@@ -1257,14 +1266,39 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     [schedulePersistAssistants],
   );
 
-  const cancelActiveRun = useCallback(
-    async (assistantId: string) => {
-      const meta = activeRuns[assistantId];
-      if (!meta?.runId) return;
-      await yukiApi.cancelRun(meta.runId);
+  const loadPendingApprovals = useCallback(async (assistantId: string) => {
+    try {
+      const res = await yukiApi.listPendingApprovals(assistantId);
+      const items = (res.items ?? []).filter((a) => a.status === 'pending');
+      setApprovalsByAssistant((prev) => ({ ...prev, [assistantId]: items }));
+      return items;
+    } catch {
+      return [];
+    }
+  }, []);
+
+  const decideApproval = useCallback(
+    async (
+      assistantId: string,
+      approvalId: string,
+      decision: 'approved' | 'rejected',
+      note?: string,
+    ) => {
+      const updated = await yukiApi.decideApproval(approvalId, decision, note);
+      setApprovalsByAssistant((prev) => ({
+        ...prev,
+        [assistantId]: (prev[assistantId] ?? []).filter((a) => a.id !== approvalId),
+      }));
+      return updated;
     },
-    [activeRuns],
+    [],
   );
+
+  const cancelActiveRun = useCallback(async (assistantId: string) => {
+    const meta = activeRunsRef.current[assistantId];
+    if (!meta?.runId) return;
+    await yukiApi.cancelRun(meta.runId);
+  }, []);
 
   const upsertAssistantLocal = useCallback(
     (assistant: Assistant) => {
@@ -1287,17 +1321,27 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     [assistants],
   );
 
-  const value = useMemo<ChatContextValue>(
+  const assistantsValue = useMemo<ChatAssistantsValue>(
+    () => ({ assistants, bootstrapping, wsState, totalUnread }),
+    [assistants, bootstrapping, wsState, totalUnread],
+  );
+
+  const timelineValue = useMemo<ChatTimelineValue>(
+    () => ({ messagesByAssistant, activeRuns, approvalsByAssistant }),
+    [messagesByAssistant, activeRuns, approvalsByAssistant],
+  );
+
+  const draftsValue = useMemo<ChatDraftsValue>(
+    () => ({ draftsByAssistant }),
+    [draftsByAssistant],
+  );
+
+  const actionsValue = useMemo<ChatActionsValue>(
     () => ({
-      assistants,
-      bootstrapping,
-      wsState,
-      totalUnread,
-      messagesByAssistant,
-      draftsByAssistant,
-      activeRuns,
       refreshBootstrap,
       loadMessages,
+      loadPendingApprovals,
+      decideApproval,
       searchMessages,
       ensureMessageSeqLoaded,
       setAssistantDraft,
@@ -1312,15 +1356,10 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       setActiveChatId,
     }),
     [
-      assistants,
-      bootstrapping,
-      wsState,
-      totalUnread,
-      messagesByAssistant,
-      draftsByAssistant,
-      activeRuns,
       refreshBootstrap,
       loadMessages,
+      loadPendingApprovals,
+      decideApproval,
       searchMessages,
       ensureMessageSeqLoaded,
       setAssistantDraft,
@@ -1336,11 +1375,48 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     ],
   );
 
-  return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
+  return (
+    <ChatActionsContext.Provider value={actionsValue}>
+      <ChatAssistantsContext.Provider value={assistantsValue}>
+        <ChatTimelineContext.Provider value={timelineValue}>
+          <ChatDraftsContext.Provider value={draftsValue}>{children}</ChatDraftsContext.Provider>
+        </ChatTimelineContext.Provider>
+      </ChatAssistantsContext.Provider>
+    </ChatActionsContext.Provider>
+  );
 }
 
-export function useChat() {
-  const ctx = useContext(ChatContext);
-  if (!ctx) throw new Error('useChat must be used inside ChatProvider');
+export function useChatAssistants(): ChatAssistantsValue {
+  const ctx = useContext(ChatAssistantsContext);
+  if (!ctx) throw new Error('useChatAssistants must be used inside ChatProvider');
   return ctx;
+}
+
+export function useChatTimeline(): ChatTimelineValue {
+  const ctx = useContext(ChatTimelineContext);
+  if (!ctx) throw new Error('useChatTimeline must be used inside ChatProvider');
+  return ctx;
+}
+
+export function useChatDrafts(): ChatDraftsValue {
+  const ctx = useContext(ChatDraftsContext);
+  if (!ctx) throw new Error('useChatDrafts must be used inside ChatProvider');
+  return ctx;
+}
+
+export function useChatActions(): ChatActionsValue {
+  const ctx = useContext(ChatActionsContext);
+  if (!ctx) throw new Error('useChatActions must be used inside ChatProvider');
+  return ctx;
+}
+
+export function useChat(): ChatContextValue {
+  const assistants = useChatAssistants();
+  const timeline = useChatTimeline();
+  const drafts = useChatDrafts();
+  const actions = useChatActions();
+  return useMemo(
+    () => ({ ...assistants, ...timeline, ...drafts, ...actions }),
+    [assistants, timeline, drafts, actions],
+  );
 }

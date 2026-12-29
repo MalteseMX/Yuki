@@ -25,7 +25,7 @@ import { ApiError } from '@/lib/api/client';
 import { yukiApi } from '@/lib/api/yuki';
 import { hapticToggle } from '@/lib/haptics';
 import type { McpServer } from '@/lib/types/api';
-import { useChat } from '@/stores/chat-store';
+import { useChatActions, useChatAssistants } from '@/stores/chat-store';
 import { useAppTheme } from '@/theme/theme-provider';
 import { concentric, Radii, Typography } from '@/theme/tokens';
 import { useAppTranslation } from '@/lib/i18n/provider';
@@ -40,7 +40,8 @@ export default function AssistantDetailScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { palette } = useAppTheme();
-  const { assistants, upsertAssistantLocal, removeAssistantLocal } = useChat();
+  const { assistants } = useChatAssistants();
+  const { upsertAssistantLocal, removeAssistantLocal } = useChatActions();
 
   const [scheduleCount, setScheduleCount] = useState<number>(0);
   const [webhookCount, setWebhookCount] = useState<number>(0);

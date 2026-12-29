@@ -39,7 +39,7 @@ import { clearMediaDiskCache, getMediaCacheStats } from '@/lib/storage/media-cac
 import { formatByteSize } from '@/lib/storage/media-cache-utils';
 import { useAuth } from '@/stores/auth-store';
 import type { CreditAccount, InterestTopic } from '@/lib/types/api';
-import { useChat } from '@/stores/chat-store';
+import { useChatAssistants } from '@/stores/chat-store';
 import { useAppTheme } from '@/theme/theme-provider';
 import { concentric, Radii, Typography, YUKI_LAYOUT, type ThemePreference } from '@/theme/tokens';
 import { APP_LANGUAGES, type AppLanguage } from '@/lib/i18n';
@@ -102,7 +102,7 @@ export default function ProfileScreen() {
   const isRegular = width >= YUKI_LAYOUT.splitBreakpointPx;
   const router = useRouter();
   const { user, logout, updateProfile } = useAuth();
-  const { assistants } = useChat();
+  const { assistants } = useChatAssistants();
 
   const [mcpEnabledCount, setMcpEnabledCount] = useState(0);
   const [activeSchedulesCount, setActiveSchedulesCount] = useState(0);

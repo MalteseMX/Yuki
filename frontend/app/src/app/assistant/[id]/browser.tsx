@@ -39,7 +39,7 @@ import {
   type YukiVncResizedEvent,
   type YukiVncViewRef,
 } from '@/lib/vnc';
-import { useChat } from '@/stores/chat-store';
+import { useChatAssistants } from '@/stores/chat-store';
 import { SPRING_ISLAND_MORPH } from '@/theme/motion';
 import { concentric, PALETTES, Radii, Typography } from '@/theme/tokens';
 
@@ -206,7 +206,7 @@ export default function AssistantBrowserScreen() {
   const insets = useSafeAreaInsets();
   const { width: winWidth, height: winHeight } = useWindowDimensions();
   const reducedMotion = useReducedMotion();
-  const { assistants } = useChat();
+  const { assistants } = useChatAssistants();
   const assistant = assistants.find((a) => a.id === assistantId);
 
   const [bridge] = useState(() => new BrowserVncBridge());

@@ -49,7 +49,13 @@ import {
 import { hapticSuccess } from '@/lib/haptics';
 import type { Assistant, Message, MessagePart } from '@/lib/types/api';
 import type { MessageSearchHit } from '@/lib/storage/chat-db';
-import { useChat } from '@/stores/chat-store';
+import { ApprovalCard } from '@/components/chat/approval-card';
+import {
+  useChatActions,
+  useChatAssistants,
+  useChatDrafts,
+  useChatTimeline,
+} from '@/stores/chat-store';
 import { SPRING_JELLY_PRESS } from '@/theme/motion';
 import { useAppTheme } from '@/theme/theme-provider';
 import { Radii, Typography } from '@/theme/tokens';
@@ -270,13 +276,13 @@ export default function ChatScreen() {
     paddingBottom: Math.max(0, keyboardHeight.get() - restBottom),
   }));
 
+  const { assistants, wsState } = useChatAssistants();
+  const { messagesByAssistant, activeRuns, approvalsByAssistant } = useChatTimeline();
+  const { draftsByAssistant } = useChatDrafts();
   const {
-    assistants,
-    wsState,
-    messagesByAssistant,
-    draftsByAssistant,
-    activeRuns,
     loadMessages,
+    loadPendingApprovals,
+    decideApproval,
     searchMessages,
     ensureMessageSeqLoaded,
     setAssistantDraft,
@@ -288,7 +294,7 @@ export default function ChatScreen() {
     cancelActiveRun,
     upsertAssistantLocal,
     setActiveChatId,
-  } = useChat();
+  } = useChatActions();
 
   const currentDraft = assistantId ? draftsByAssistant[assistantId] : undefined;
   const [fallbackAssistant, setFallbackAssistant] = useState<Assistant | null>(null);
@@ -339,6 +345,11 @@ export default function ChatScreen() {
   const messages = useMemo(
     () => (assistantId ? (messagesByAssistant[assistantId] ?? []) : []),
     [assistantId, messagesByAssistant],
+  );
+
+  const approvals = useMemo(
+    () => (assistantId ? (approvalsByAssistant[assistantId] ?? []) : []),
+    [assistantId, approvalsByAssistant],
   );
 
   const messageBySeq = useMemo(() => {
@@ -458,7 +469,7 @@ export default function ChatScreen() {
           })
           .catch(() => undefined);
 
-    Promise.all([ensureAssistant, loadMessages(assistantId)])
+    Promise.all([ensureAssistant, loadMessages(assistantId), loadPendingApprovals(assistantId)])
       .then(([, loaded]) => {
         if (!active) return;
         if (loaded.length < 40) setHasMoreOlder(false);
@@ -474,7 +485,7 @@ export default function ChatScreen() {
     return () => {
       active = false;
     };
-  }, [assistantId, loadMessages, markRead, upsertAssistantLocal]);
+  }, [assistantId, loadMessages, loadPendingApprovals, markRead, upsertAssistantLocal]);
 
   const handleLoadOlder = async () => {
     if (!assistantId || loadingOlder || !hasMoreOlder || messages.length === 0) return;
@@ -1003,6 +1014,23 @@ export default function ChatScreen() {
                 </JellyPressable>
               ))}
             </View>
+            {approvals.length > 0 && assistantId ? (
+              <View style={{ width: '100%', marginTop: 12 }}>
+                {approvals.map((approval) => (
+                  <ApprovalCard
+                    key={approval.id}
+                    approval={approval}
+                    onDecide={async (decision) => {
+                      try {
+                        await decideApproval(assistantId, approval.id, decision);
+                      } catch (err) {
+                        showToast(err instanceof ApiError ? err.message : t('common.actionFailed'));
+                      }
+                    }}
+                  />
+                ))}
+              </View>
+            ) : null}
           </ScrollView>
         ) : (
           <FlatList
@@ -1027,6 +1055,25 @@ export default function ChatScreen() {
               paddingBottom: topHeaderHeight + 16,
               flexGrow: 1,
             }}
+            ListHeaderComponent={
+              approvals.length > 0 && assistantId ? (
+                <View>
+                  {approvals.map((approval) => (
+                    <ApprovalCard
+                      key={approval.id}
+                      approval={approval}
+                      onDecide={async (decision) => {
+                        try {
+                          await decideApproval(assistantId, approval.id, decision);
+                        } catch (err) {
+                          showToast(err instanceof ApiError ? err.message : t('common.actionFailed'));
+                        }
+                      }}
+                    />
+                  ))}
+                </View>
+              ) : undefined
+            }
             ListFooterComponent={
               loadingOlder ? (
                 <View style={styles.olderSpinner}>

@@ -27,7 +27,7 @@ import {
 } from '@/lib/formatters/chat';
 import { hapticToggle } from '@/lib/haptics';
 import type { AssistantTemplate, McpServer } from '@/lib/types/api';
-import { useChat } from '@/stores/chat-store';
+import { useChatActions } from '@/stores/chat-store';
 import { useAppTheme } from '@/theme/theme-provider';
 import { concentric, Radii } from '@/theme/tokens';
 import { useAppTranslation } from '@/lib/i18n/provider';
@@ -90,7 +90,7 @@ export default function NewAssistantScreen() {
   const { palette } = useAppTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { upsertAssistantLocal } = useChat();
+  const { upsertAssistantLocal } = useChatActions();
 
   const [templates, setTemplates] = useState<AssistantTemplate[]>([]);
   const [creatingTplId, setCreatingTplId] = useState<string | null>(null);

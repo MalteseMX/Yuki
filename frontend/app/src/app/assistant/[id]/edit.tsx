@@ -22,7 +22,7 @@ import {
   thinkingStyleToEffort,
   type ThinkingStyle,
 } from '@/lib/formatters/chat';
-import { useChat } from '@/stores/chat-store';
+import { useChatActions, useChatAssistants } from '@/stores/chat-store';
 import { useAppTheme } from '@/theme/theme-provider';
 import { concentric, Radii } from '@/theme/tokens';
 import { useAppTranslation } from '@/lib/i18n/provider';
@@ -37,7 +37,8 @@ export default function EditAssistantScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { palette } = useAppTheme();
-  const { assistants, upsertAssistantLocal } = useChat();
+  const { assistants } = useChatAssistants();
+  const { upsertAssistantLocal } = useChatActions();
 
   const existing = assistants.find((a) => a.id === assistantId);
 

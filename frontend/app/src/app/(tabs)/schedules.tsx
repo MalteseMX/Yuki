@@ -34,7 +34,7 @@ import {
 } from '@/lib/formatters/chat';
 import { hapticToggle } from '@/lib/haptics';
 import type { Assistant, AssistantSchedule } from '@/lib/types/api';
-import { useChat } from '@/stores/chat-store';
+import { useChatAssistants } from '@/stores/chat-store';
 import { useAppTheme } from '@/theme/theme-provider';
 import { concentric, Radii, Typography, YUKI_LAYOUT } from '@/theme/tokens';
 import { useAppTranslation } from '@/lib/i18n/provider';
@@ -52,7 +52,7 @@ export default function GlobalSchedulesScreen() {
   const { width } = useWindowDimensions();
   const isRegular = width >= YUKI_LAYOUT.splitBreakpointPx;
   const router = useRouter();
-  const { assistants } = useChat();
+  const { assistants } = useChatAssistants();
 
   const activeAssistants = useMemo(
     () => assistants.filter((a) => !a.archived),
