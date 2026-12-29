@@ -15,6 +15,12 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { EmptyState } from '@/components/common/empty-state'
+import { FormField } from '@/components/common/form-field'
+import { PageHeader } from '@/components/common/page-header'
+import { QueryErrorCard } from '@/components/common/query-error-card'
+import { ReadonlyNotice } from '@/components/common/readonly-notice'
+import { StatusBadge } from '@/components/common/status-badge'
+import { UnsavedChangesDialog } from '@/components/common/unsaved-changes-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -27,14 +33,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import {
   Sheet,
   SheetContent,
@@ -51,99 +49,44 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { Textarea } from '@/components/ui/textarea'
+import { RuleEditorDialog } from '@/features/risk-policies/rule-editor-dialog'
+import { useUnsavedGuard } from '@/hooks/use-unsaved-guard'
 import { adminApi } from '@/lib/api/admin'
 import { getErrorMessage } from '@/lib/api/error-map'
-import {
-  TOOL_PATTERN_PRESETS,
-  formatDateTime,
-  formatRiskAction,
-  formatToolPattern,
-  toneBadgeClass,
-} from '@/lib/formatters/labels'
-import type { RiskPolicyView, RiskRule, RiskRuleAction } from '@/lib/types/admin'
-
-interface RuleDraft {
-  id: string
-  action: RiskRuleAction
-  toolPreset: string
-  customToolPattern: string
-  argsPattern: string
-  minCallsInRun: string
-  reason: string
-}
-
-const ACTION_OPTIONS: Array<{ value: RiskRuleAction; label: string }> = [
-  { value: 'DENY', label: '强制拦截' },
-  { value: 'REQUIRE_USER_APPROVAL', label: '需用户确认' },
-  { value: 'REQUIRE_REVIEW', label: '自动安全审核' },
-  { value: 'ALLOW', label: '直接放行' },
-]
-
-function validateRegex(pattern: string): string | null {
-  const trimmed = pattern.trim()
-  if (!trimmed) {
-    return null
-  }
-  // Backend uses Java regex which supports inline (?i)/(?m)/(?s); strip leading flags for JS validation
-  const normalized = trimmed.replace(/^\(\?[imsux]+\)/, '')
-  try {
-    new RegExp(normalized)
-    return null
-  } catch {
-    return '匹配表达式语法不正确'
-  }
-}
-
-function ruleToDraft(rule: RiskRule): RuleDraft {
-  const isPreset = TOOL_PATTERN_PRESETS.some((p) => p.value === rule.toolPattern)
-  return {
-    id: rule.id,
-    action: rule.action,
-    toolPreset: isPreset ? rule.toolPattern : '__custom__',
-    customToolPattern: isPreset ? '' : rule.toolPattern,
-    argsPattern: rule.argsPattern ?? '',
-    minCallsInRun: rule.minCallsInRun && rule.minCallsInRun > 0 ? String(rule.minCallsInRun) : '',
-    reason: rule.reason,
-  }
-}
-
-function createEmptyDraft(): RuleDraft {
-  return {
-    id: `rule-${Date.now().toString(36)}`,
-    action: 'REQUIRE_USER_APPROVAL',
-    toolPreset: '.*',
-    customToolPattern: '',
-    argsPattern: '',
-    minCallsInRun: '',
-    reason: '',
-  }
-}
+import { queryKeys } from '@/lib/api/query-keys'
+import { formatDateTime, formatRiskAction, formatToolPattern } from '@/lib/formatters/labels'
+import type { RiskPolicyView, RiskRule } from '@/lib/types/admin'
+import { useAuth } from '@/stores/auth-context'
 
 export function RiskPoliciesPage() {
   const queryClient = useQueryClient()
+  const { canWrite, isReadOnly } = useAuth()
+
   const [draftRules, setDraftRules] = useState<RiskRule[] | null>(null)
   const [editingIndex, setEditingIndex] = useState<number | null>(null)
   const [ruleDialogOpen, setRuleDialogOpen] = useState(false)
-  const [ruleDraft, setRuleDraft] = useState<RuleDraft>(createEmptyDraft)
   const [publishDialogOpen, setPublishDialogOpen] = useState(false)
   const [publishNote, setPublishNote] = useState('')
+  const [publishError, setPublishError] = useState('')
   const [historyOpen, setHistoryOpen] = useState(false)
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['admin', 'risk-policy'],
+  const policyQuery = useQuery({
+    queryKey: queryKeys.riskPolicy.active,
     queryFn: () => adminApi.getActiveRiskPolicy(),
   })
 
   const historyQuery = useQuery({
-    queryKey: ['admin', 'risk-policy', 'history'],
+    queryKey: queryKeys.riskPolicy.history,
     queryFn: () => adminApi.listRiskPolicyHistory(20),
     enabled: historyOpen,
   })
 
-  const serverRules = data?.spec?.rules ?? []
+  const serverRules = policyQuery.data?.spec?.rules ?? []
   const rules = draftRules ?? serverRules
-  const isDirty = draftRules !== null && JSON.stringify(draftRules) !== JSON.stringify(serverRules)
+  const isDirty =
+    canWrite && draftRules !== null && JSON.stringify(draftRules) !== JSON.stringify(serverRules)
+
+  const blocker = useUnsavedGuard(isDirty)
 
   const publishMutation = useMutation({
     mutationFn: ({ nextRules, note }: { nextRules: RiskRule[]; note: string }) =>
@@ -152,94 +95,48 @@ export function RiskPoliciesPage() {
       toast.success('风控策略已发布并实时生效')
       setPublishDialogOpen(false)
       setPublishNote('')
+      setPublishError('')
       setDraftRules(null)
-      void queryClient.invalidateQueries({ queryKey: ['admin', 'risk-policy'] })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.riskPolicy.active })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.riskPolicy.history })
     },
     onError: (err) => toast.error(getErrorMessage(err)),
   })
 
-  const openAddDialog = () => {
-    setEditingIndex(null)
-    setRuleDraft(createEmptyDraft())
-    setRuleDialogOpen(true)
-  }
-
-  const openEditDialog = (index: number) => {
-    setEditingIndex(index)
-    setRuleDraft(ruleToDraft(rules[index]))
-    setRuleDialogOpen(true)
-  }
-
-  const handleMoveRule = (index: number, delta: -1 | 1) => {
+  const moveRule = (index: number, delta: -1 | 1) => {
     const target = index + delta
-    if (target < 0 || target >= rules.length) {
-      return
-    }
+    if (target < 0 || target >= rules.length) return
     const next = [...rules]
     const [moved] = next.splice(index, 1)
     next.splice(target, 0, moved)
     setDraftRules(next)
   }
 
-  const handleDeleteRule = (index: number) => {
-    const next = rules.filter((_, idx) => idx !== index)
-    setDraftRules(next)
+  const deleteRule = (index: number) => {
+    setDraftRules(rules.filter((_, idx) => idx !== index))
   }
 
-  const handleLoadVersion = (version: RiskPolicyView) => {
+  const loadHistoryVersion = (version: RiskPolicyView) => {
     setDraftRules(version.spec?.rules ?? [])
     setPublishNote(`基于 v${version.version} 回滚调整`)
     setHistoryOpen(false)
-    toast.success(`已将 v${version.version} 规则载入草稿，确认后点击「发布策略」生效`)
+    toast.success(`已载入 v${version.version} 到草稿，确认后点击「发布策略」生效`)
   }
 
-  const effectiveToolPattern =
-    ruleDraft.toolPreset === '__custom__' ? ruleDraft.customToolPattern.trim() : ruleDraft.toolPreset
-  const toolRegexError =
-    ruleDraft.toolPreset === '__custom__' ? validateRegex(ruleDraft.customToolPattern) : null
-  const argsRegexError = validateRegex(ruleDraft.argsPattern)
-
-  const handleSaveRule = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
-    if (!effectiveToolPattern) {
-      toast.error('请指定适用工具或匹配表达式')
-      return
-    }
-    if (toolRegexError || argsRegexError) {
-      toast.error(toolRegexError ?? argsRegexError ?? '表达式格式有误')
-      return
-    }
-    if (!ruleDraft.reason.trim()) {
-      toast.error('请填写简短的拦截或审批说明')
-      return
-    }
-    const minCalls = ruleDraft.minCallsInRun.trim()
-      ? Math.max(0, Number.parseInt(ruleDraft.minCallsInRun.trim(), 10) || 0)
-      : 0
-
-    const nextRule: RiskRule = {
-      id: ruleDraft.id.trim() || `rule-${Date.now().toString(36)}`,
-      action: ruleDraft.action,
-      toolPattern: effectiveToolPattern,
-      ...(ruleDraft.argsPattern.trim() ? { argsPattern: ruleDraft.argsPattern.trim() } : {}),
-      ...(minCalls > 0 ? { minCallsInRun: minCalls } : {}),
-      reason: ruleDraft.reason.trim(),
-    }
-
-    const nextList = [...rules]
+  const handleSaveRule = (rule: RiskRule) => {
+    const next = [...rules]
     if (editingIndex === null) {
-      nextList.push(nextRule)
+      next.push(rule)
     } else {
-      nextList[editingIndex] = nextRule
+      next[editingIndex] = rule
     }
-    setDraftRules(nextList)
-    setRuleDialogOpen(false)
+    setDraftRules(next)
   }
 
-  const handlePublishConfirm = (e: FormEvent<HTMLFormElement>) => {
+  const handlePublish = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (!publishNote.trim()) {
-      toast.error('请填写本次策略变更备注')
+      setPublishError('请填写本次策略变更说明（将写入版本历史与审计日志）')
       return
     }
     publishMutation.mutate({ nextRules: rules, note: publishNote.trim() })
@@ -249,82 +146,113 @@ export function RiskPoliciesPage() {
 
   return (
     <div className="mx-auto max-w-7xl space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <h2 className="text-lg font-semibold tracking-tight">风控策略</h2>
-          <Badge variant="outline" className={toneBadgeClass(isDirty ? 'warning' : 'success')}>
-            {isDirty ? '有未发布修改' : data?.version ? `v${data.version} 生效中` : '当前生效'}
-          </Badge>
-          {data?.createdAt ? (
-            <span className="text-xs tabular-nums text-muted-foreground">
-              最近更新：{formatDateTime(data.createdAt)}
-            </span>
-          ) : null}
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={() => setHistoryOpen(true)}>
-            <History className="size-3.5" />
-            历史版本
-          </Button>
-          {isDirty ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setDraftRules(null)}
-            >
-              <RotateCcw className="size-3.5" />
-              放弃修改
+      <PageHeader
+        title="风控策略"
+        badge={
+          <div className="flex items-center gap-1.5">
+            {policyQuery.data ? (
+              <Badge variant="secondary" className="font-mono tabular-nums">
+                v{policyQuery.data.version}
+              </Badge>
+            ) : null}
+            <StatusBadge
+              label={isDirty ? '草稿未发布' : '当前已生效'}
+              tone={isDirty ? 'warning' : 'success'}
+            />
+          </div>
+        }
+        actions={
+          <>
+            <Button type="button" variant="outline" size="sm" onClick={() => setHistoryOpen(true)}>
+              <History className="size-3.5" strokeWidth={1.75} />
+              版本历史
             </Button>
-          ) : null}
-          <Button type="button" variant="outline" size="sm" onClick={openAddDialog}>
-            <Plus className="size-3.5" />
-            新增规则
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            disabled={!isDirty || publishMutation.isPending}
-            onClick={() => setPublishDialogOpen(true)}
-          >
-            <Send className="size-3.5" />
-            发布策略
-          </Button>
-        </div>
-      </div>
+            {canWrite ? (
+              <>
+                {isDirty ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setDraftRules(null)}
+                  >
+                    <RotateCcw className="size-3.5" strokeWidth={1.75} />
+                    放弃草稿
+                  </Button>
+                ) : null}
+                <Button
+                  type="button"
+                  variant="tinted"
+                  size="sm"
+                  onClick={() => {
+                    setEditingIndex(null)
+                    setRuleDialogOpen(true)
+                  }}
+                >
+                  <Plus className="size-4" strokeWidth={1.75} />
+                  新增规则
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={!isDirty}
+                  onClick={() => {
+                    setPublishError('')
+                    setPublishDialogOpen(true)
+                  }}
+                >
+                  <Send className="size-3.5" strokeWidth={1.75} />
+                  发布策略
+                </Button>
+              </>
+            ) : null}
+          </>
+        }
+      />
+
+      {isReadOnly ? <ReadonlyNotice /> : null}
+
+      {policyQuery.isError ? (
+        <QueryErrorCard error={policyQuery.error} onRetry={() => void policyQuery.refetch()} />
+      ) : null}
 
       <Card>
         <CardContent className="p-0">
-          {isLoading ? (
-            <div className="space-y-3 p-6">
-              <Skeleton className="h-11 w-full rounded-xl" />
-              <Skeleton className="h-11 w-full rounded-xl" />
-              <Skeleton className="h-11 w-full rounded-xl" />
+          {policyQuery.isLoading ? (
+            <div className="space-y-2.5 p-5">
+              <Skeleton className="h-12 w-full rounded-[10px]" />
+              <Skeleton className="h-12 w-full rounded-[10px]" />
             </div>
           ) : rules.length === 0 ? (
-            <div className="p-6">
-              <EmptyState
-                icon={<ShieldAlert className="size-5" />}
-                title="暂无管控规则"
-                action={
-                  <Button type="button" size="sm" onClick={openAddDialog}>
-                    <Plus className="size-3.5" />
+            <EmptyState
+              icon={<ShieldAlert className="size-5" />}
+              title="当前无自定义风控规则"
+              action={
+                canWrite ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => {
+                      setEditingIndex(null)
+                      setRuleDialogOpen(true)
+                    }}
+                  >
+                    <Plus className="size-4" strokeWidth={1.75} />
                     新增规则
                   </Button>
-                }
-              />
-            </div>
+                ) : undefined
+              }
+            />
           ) : (
-            <Table>
+            <Table caption="风控优先级规则表">
               <TableHeader>
                 <TableRow>
-                  <TableHead className="w-16">顺序</TableHead>
-                  <TableHead className="w-32">管控动作</TableHead>
-                  <TableHead className="w-48">适用工具</TableHead>
-                  <TableHead>触发条件</TableHead>
-                  <TableHead>说明文案</TableHead>
-                  <TableHead className="w-36 text-right">操作</TableHead>
+                  <TableHead className="w-16">顺位</TableHead>
+                  <TableHead className="w-36">处置动作</TableHead>
+                  <TableHead>适用工具</TableHead>
+                  <TableHead>参数条件 / 频次</TableHead>
+                  <TableHead>规则说明</TableHead>
+                  {canWrite ? <TableHead className="w-40 text-right">操作</TableHead> : null}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -332,76 +260,83 @@ export function RiskPoliciesPage() {
                   const actionMeta = formatRiskAction(rule.action)
                   return (
                     <TableRow key={`${rule.id}-${index}`}>
-                      <TableCell className="tabular-nums text-muted-foreground">
+                      <TableCell className="font-mono text-xs tabular-nums text-muted-foreground">
                         #{index + 1}
                       </TableCell>
                       <TableCell>
-                        <Badge variant="outline" className={toneBadgeClass(actionMeta.tone)}>
-                          {actionMeta.label}
-                        </Badge>
+                        <StatusBadge label={actionMeta.label} tone={actionMeta.tone} />
                       </TableCell>
-                      <TableCell className="font-medium">
+                      <TableCell className="font-medium text-foreground">
                         {formatToolPattern(rule.toolPattern)}
                       </TableCell>
-                      <TableCell className="max-w-72 space-y-1 text-xs text-muted-foreground">
-                        {rule.argsPattern ? (
-                          <div className="truncate font-mono text-[11px]" title={rule.argsPattern}>
-                            参数：{rule.argsPattern}
-                          </div>
-                        ) : null}
-                        {rule.minCallsInRun && rule.minCallsInRun > 0 ? (
-                          <div className="tabular-nums">单轮调用 ≥ {rule.minCallsInRun} 次</div>
-                        ) : null}
-                        {!rule.argsPattern && (!rule.minCallsInRun || rule.minCallsInRun <= 0) ? (
-                          <span>命中工具即触发</span>
-                        ) : null}
-                      </TableCell>
-                      <TableCell className="max-w-80 truncate text-sm text-foreground">
-                        {rule.reason || '—'}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="inline-flex items-center gap-0.5">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-xs"
-                            aria-label="上移优先级"
-                            disabled={index === 0}
-                            onClick={() => handleMoveRule(index, -1)}
-                          >
-                            <ArrowUp className="size-3.5" />
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-xs"
-                            aria-label="下移优先级"
-                            disabled={index === rules.length - 1}
-                            onClick={() => handleMoveRule(index, 1)}
-                          >
-                            <ArrowDown className="size-3.5" />
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-xs"
-                            aria-label="编辑规则"
-                            onClick={() => openEditDialog(index)}
-                          >
-                            <Pencil className="size-3.5" />
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-xs"
-                            aria-label="删除规则"
-                            className="text-destructive hover:text-destructive"
-                            onClick={() => handleDeleteRule(index)}
-                          >
-                            <Trash2 className="size-3.5" />
-                          </Button>
+                      <TableCell>
+                        <div className="flex flex-col gap-0.5 text-xs">
+                          {rule.argsPattern ? (
+                            <span className="max-w-52 truncate font-mono text-muted-foreground">
+                              {rule.argsPattern}
+                            </span>
+                          ) : null}
+                          {rule.minCallsInRun ? (
+                            <span className="tabular-nums text-muted-foreground">
+                              调用 ≥ {rule.minCallsInRun} 次
+                            </span>
+                          ) : null}
+                          {!rule.argsPattern && !rule.minCallsInRun ? (
+                            <span className="text-muted-foreground">—</span>
+                          ) : null}
                         </div>
                       </TableCell>
+                      <TableCell className="max-w-64 truncate text-muted-foreground">
+                        {rule.reason}
+                      </TableCell>
+                      {canWrite ? (
+                        <TableCell className="text-right">
+                          <div className="flex items-center justify-end gap-0.5">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-xs"
+                              disabled={index === 0}
+                              aria-label={`上移规则 #${index + 1}`}
+                              onClick={() => moveRule(index, -1)}
+                            >
+                              <ArrowUp className="size-3.5" strokeWidth={1.75} />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-xs"
+                              disabled={index === rules.length - 1}
+                              aria-label={`下移规则 #${index + 1}`}
+                              onClick={() => moveRule(index, 1)}
+                            >
+                              <ArrowDown className="size-3.5" strokeWidth={1.75} />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-xs"
+                              aria-label={`编辑规则 #${index + 1}`}
+                              onClick={() => {
+                                setEditingIndex(index)
+                                setRuleDialogOpen(true)
+                              }}
+                            >
+                              <Pencil className="size-3.5" strokeWidth={1.75} />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-xs"
+                              className="text-(--status-danger-fg)"
+                              aria-label={`删除规则 #${index + 1}`}
+                              onClick={() => deleteRule(index)}
+                            >
+                              <Trash2 className="size-3.5" strokeWidth={1.75} />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      ) : null}
                     </TableRow>
                   )
                 })}
@@ -411,229 +346,102 @@ export function RiskPoliciesPage() {
         </CardContent>
       </Card>
 
-      <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
-        <SheetContent className="flex flex-col sm:max-w-lg">
-          <SheetHeader>
-            <SheetTitle>策略历史版本</SheetTitle>
-            <SheetDescription>
-              查看历史发布记录，可将任意版本载入当前草稿进行对比或回滚发布。
-            </SheetDescription>
-          </SheetHeader>
+      <RuleEditorDialog
+        open={ruleDialogOpen}
+        initialRule={editingIndex !== null ? rules[editingIndex] ?? null : null}
+        onOpenChange={setRuleDialogOpen}
+        onSave={handleSaveRule}
+      />
 
-          <div className="flex-1 space-y-3 overflow-y-auto px-4 py-2">
+      <Dialog open={publishDialogOpen} onOpenChange={setPublishDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>发布新版本风控策略</DialogTitle>
+            <DialogDescription>
+              本次共包含 {rules.length} 条规则，发布后将实时广播至所有执行节点并生成新版本号。
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handlePublish} className="space-y-4" noValidate>
+            <FormField
+              htmlFor="publish-note"
+              label="变更说明"
+              error={publishError || undefined}
+              required
+            >
+              <Input
+                id="publish-note"
+                value={publishNote}
+                aria-invalid={Boolean(publishError)}
+                onChange={(e) => {
+                  setPublishNote(e.target.value)
+                  if (publishError) setPublishError('')
+                }}
+                placeholder="例如：收紧外部 MCP 工具删除类操作需用户确认"
+              />
+            </FormField>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setPublishDialogOpen(false)}>
+                取消
+              </Button>
+              <Button type="submit" disabled={publishMutation.isPending}>
+                {publishMutation.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
+                确认发布
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
+        <SheetContent className="flex flex-col sm:max-w-md">
+          <SheetHeader>
+            <SheetTitle>策略版本历史</SheetTitle>
+            <SheetDescription>查看历史发布记录，可将任意版本载入草稿进行回滚。</SheetDescription>
+          </SheetHeader>
+          <div className="flex-1 space-y-2.5 overflow-y-auto px-5 py-4">
             {historyQuery.isLoading ? (
-              <div className="space-y-3">
-                <Skeleton className="h-20 w-full rounded-xl" />
-                <Skeleton className="h-20 w-full rounded-xl" />
-              </div>
+              <Skeleton className="h-20 w-full rounded-[12px]" />
             ) : historyItems.length === 0 ? (
-              <EmptyState icon={<History className="size-5" />} title="暂无历史策略版本" />
+              <EmptyState icon={<History className="size-5" />} title="暂无历史发布记录" />
             ) : (
-              historyItems.map((item) => {
-                const count = item.spec?.rules?.length ?? 0
-                return (
-                  <div
-                    key={item.version}
-                    className="space-y-2 rounded-xl border border-border/70 p-3.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold tabular-nums">v{item.version}</span>
-                        {item.active ? (
-                          <Badge variant="outline" className={toneBadgeClass('success')}>
-                            当前生效
-                          </Badge>
-                        ) : null}
-                        <Badge variant="secondary" className="tabular-nums">
-                          {count} 条规则
-                        </Badge>
-                      </div>
-                      <span className="text-xs text-muted-foreground tabular-nums">
-                        {formatDateTime(item.createdAt)}
+              historyItems.map((ver) => (
+                <div
+                  key={ver.version}
+                  className="apple-hairline space-y-2 rounded-[14px] bg-card p-3.5 text-xs"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-sm font-semibold tabular-nums">
+                        v{ver.version}
                       </span>
+                      {ver.active ? <StatusBadge label="当前生效" tone="success" /> : null}
                     </div>
-                    <p className="text-xs text-muted-foreground">
-                      {item.note || '未填写变更备注'}
-                    </p>
-                    {!item.active ? (
-                      <div className="pt-1">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="xs"
-                          onClick={() => handleLoadVersion(item)}
-                        >
-                          <RotateCcw className="size-3" />
-                          以此版本为基础编辑
-                        </Button>
-                      </div>
+                    <span className="tabular-nums text-muted-foreground">
+                      {ver.spec?.rules?.length ?? 0} 条规则
+                    </span>
+                  </div>
+                  <p className="text-foreground">{ver.note || '无变更说明'}</p>
+                  <div className="flex items-center justify-between pt-1 text-[11px] text-muted-foreground">
+                    <span className="tabular-nums">{formatDateTime(ver.createdAt)}</span>
+                    {canWrite && !ver.active ? (
+                      <Button
+                        type="button"
+                        variant="tinted"
+                        size="xs"
+                        onClick={() => loadHistoryVersion(ver)}
+                      >
+                        载入草稿
+                      </Button>
                     ) : null}
                   </div>
-                )
-              })
+                </div>
+              ))
             )}
           </div>
         </SheetContent>
       </Sheet>
 
-      <Dialog open={ruleDialogOpen} onOpenChange={setRuleDialogOpen}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>{editingIndex === null ? '新增管控规则' : '编辑管控规则'}</DialogTitle>
-          </DialogHeader>
-          <form onSubmit={handleSaveRule} className="space-y-4">
-            <div className="space-y-1.5">
-              <Label>管控动作</Label>
-              <Select
-                value={ruleDraft.action}
-                onValueChange={(value) => {
-                  if (value) {
-                    setRuleDraft((s) => ({ ...s, action: value as RiskRuleAction }))
-                  }
-                }}
-              >
-                <SelectTrigger className="w-full cursor-pointer">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {ACTION_OPTIONS.map((opt) => (
-                    <SelectItem key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label>适用工具</Label>
-              <Select
-                value={ruleDraft.toolPreset}
-                onValueChange={(value) => {
-                  if (value) {
-                    setRuleDraft((s) => ({ ...s, toolPreset: value }))
-                  }
-                }}
-              >
-                <SelectTrigger className="w-full cursor-pointer">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {TOOL_PATTERN_PRESETS.map((opt) => (
-                    <SelectItem key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </SelectItem>
-                  ))}
-                  <SelectItem value="__custom__">自定义匹配表达式</SelectItem>
-                </SelectContent>
-              </Select>
-
-              {ruleDraft.toolPreset === '__custom__' ? (
-                <div className="pt-1.5">
-                  <Input
-                    placeholder="例如：workspace_(write|delete)"
-                    value={ruleDraft.customToolPattern}
-                    onChange={(e) =>
-                      setRuleDraft((s) => ({ ...s, customToolPattern: e.target.value }))
-                    }
-                    aria-invalid={Boolean(toolRegexError)}
-                  />
-                  {toolRegexError ? (
-                    <p className="mt-1 text-xs text-destructive">{toolRegexError}</p>
-                  ) : null}
-                </div>
-              ) : null}
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="rule-args-pattern">高危参数匹配规则（可选）</Label>
-              <Input
-                id="rule-args-pattern"
-                placeholder="留空表示不限参数内容，支持正则表达式"
-                value={ruleDraft.argsPattern}
-                onChange={(e) => setRuleDraft((s) => ({ ...s, argsPattern: e.target.value }))}
-                aria-invalid={Boolean(argsRegexError)}
-              />
-              {argsRegexError ? (
-                <p className="text-xs text-destructive">{argsRegexError}</p>
-              ) : null}
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="rule-min-calls">单轮调用次数阈值（次）</Label>
-              <Input
-                id="rule-min-calls"
-                type="number"
-                min={0}
-                placeholder="不限"
-                value={ruleDraft.minCallsInRun}
-                onChange={(e) => setRuleDraft((s) => ({ ...s, minCallsInRun: e.target.value }))}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="rule-reason">说明文案</Label>
-              <Textarea
-                id="rule-reason"
-                rows={2}
-                placeholder="触发本规则时展示的简短原因"
-                value={ruleDraft.reason}
-                onChange={(e) => setRuleDraft((s) => ({ ...s, reason: e.target.value }))}
-              />
-            </div>
-
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setRuleDialogOpen(false)}>
-                取消
-              </Button>
-              <Button type="submit">保存至草稿</Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={publishDialogOpen} onOpenChange={setPublishDialogOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>确认发布新风控策略</DialogTitle>
-            <DialogDescription>
-              发布后将立即应用于全站助手的工具调用与敏感操作管控，请确认规则顺序无误并填写变更备注。
-            </DialogDescription>
-          </DialogHeader>
-          <form onSubmit={handlePublishConfirm} className="space-y-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="policy-note">变更备注</Label>
-              <Input
-                id="policy-note"
-                placeholder="例如：收紧外部写操作审批条件"
-                value={publishNote}
-                onChange={(e) => setPublishNote(e.target.value)}
-                autoFocus
-              />
-            </div>
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setPublishDialogOpen(false)}
-                disabled={publishMutation.isPending}
-              >
-                取消
-              </Button>
-              <Button type="submit" variant="destructive" disabled={publishMutation.isPending}>
-                {publishMutation.isPending ? (
-                  <>
-                    <Loader2 className="size-4 animate-spin" />
-                    发布中…
-                  </>
-                ) : (
-                  '确认发布并生效'
-                )}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <UnsavedChangesDialog blocker={blocker} />
     </div>
   )
 }

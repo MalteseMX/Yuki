@@ -1,13 +1,19 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo } from 'react'
+import { Controller, useForm, useWatch } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, RotateCcw, Save } from 'lucide-react'
+import { AlertCircle, Loader2, RotateCcw, Save } from 'lucide-react'
 import { toast } from 'sonner'
-import { ConfirmDialog } from '@/components/common/confirm-dialog'
-import { Badge } from '@/components/ui/badge'
+import { z } from 'zod'
+import { FormField } from '@/components/common/form-field'
+import { PageHeader } from '@/components/common/page-header'
+import { QueryErrorCard } from '@/components/common/query-error-card'
+import { ReadonlyNotice } from '@/components/common/readonly-notice'
+import { StatusBadge } from '@/components/common/status-badge'
+import { UnsavedChangesDialog } from '@/components/common/unsaved-changes-dialog'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import {
   Select,
   SelectContent,
@@ -16,73 +22,90 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useUnsavedGuard } from '@/hooks/use-unsaved-guard'
 import { adminApi } from '@/lib/api/admin'
 import { getErrorMessage } from '@/lib/api/error-map'
-import { REASONING_EFFORT_OPTIONS, toneBadgeClass } from '@/lib/formatters/labels'
+import { queryKeys } from '@/lib/api/query-keys'
+import { REASONING_EFFORT_OPTIONS } from '@/lib/formatters/labels'
 import type { SystemSettingsMap } from '@/lib/types/admin'
+import { useAuth } from '@/stores/auth-context'
 
-interface SettingsDraft {
-  defaultModel: string
-  defaultReasoningEffort: string
-  reviewerModel: string
-  reviewerReasoningEffort: string
-  compactModel: string
-  compactReasoningEffort: string
-  embeddingModel: string
-  maxInputTokens: string
-  maxOutputTokens: string
-  compactPercent: string
-  softStepWarn: string
-  hardStepGrace: string
-  coalesceMs: string
-}
+const settingsSchema = z.object({
+  defaultModel: z.string().trim().min(1, '请选择默认对话模型'),
+  defaultReasoningEffort: z.string().min(1),
+  reviewerModel: z.string().trim().min(1, '请选择高危审核模型'),
+  reviewerReasoningEffort: z.string().min(1),
+  compactModel: z.string().trim().min(1, '请选择上下文摘要模型'),
+  compactReasoningEffort: z.string().min(1),
+  embeddingModel: z.string().trim(),
+  maxInputTokens: z.coerce.number().int().min(4096, '最大输入须 ≥ 4096').max(4_000_000),
+  maxOutputTokens: z.coerce.number().int().min(256, '最大输出须 ≥ 256').max(1_000_000),
+  compactPercent: z.coerce.number().int().min(1, '触发比例须在 1% 至 95% 之间').max(95, '触发比例须在 1% 至 95% 之间'),
+  softStepWarn: z.coerce.number().int().min(1, '步数提醒阈值须 ≥ 1').max(5000),
+  hardStepGrace: z.coerce.number().int().min(1, '宽限步数须 ≥ 1').max(1000),
+  coalesceMs: z.coerce.number().int().min(0, '合并窗口不能为负数').max(10_000),
+})
 
-function toDraft(s: SystemSettingsMap): SettingsDraft {
+type SettingsFormInput = z.input<typeof settingsSchema>
+type SettingsFormValues = z.output<typeof settingsSchema>
+
+function toFormDefaults(s: SystemSettingsMap): SettingsFormInput {
+  const normEffort = (val: string) => (val === 'off' ? 'none' : val || 'medium')
   return {
     defaultModel: s.defaultModel,
-    defaultReasoningEffort: s.defaultReasoningEffort,
+    defaultReasoningEffort: normEffort(s.defaultReasoningEffort),
     reviewerModel: s.reviewerModel,
-    reviewerReasoningEffort: s.reviewerReasoningEffort,
+    reviewerReasoningEffort: normEffort(s.reviewerReasoningEffort),
     compactModel: s.compactModel,
-    compactReasoningEffort: s.compactReasoningEffort,
+    compactReasoningEffort: normEffort(s.compactReasoningEffort),
     embeddingModel: s.embeddingModel,
-    maxInputTokens: String(s.maxInputTokens),
-    maxOutputTokens: String(s.maxOutputTokens),
-    compactPercent: String(Math.round((s.compactRatio || 0.8) * 100)),
-    softStepWarn: String(s.softStepWarn),
-    hardStepGrace: String(s.hardStepGrace),
-    coalesceMs: String(s.coalesceMs),
+    maxInputTokens: s.maxInputTokens,
+    maxOutputTokens: s.maxOutputTokens,
+    compactPercent: Math.round((s.compactRatio || 0.8) * 100),
+    softStepWarn: s.softStepWarn,
+    hardStepGrace: s.hardStepGrace,
+    coalesceMs: s.coalesceMs,
   }
 }
 
 export function SettingsPage() {
   const queryClient = useQueryClient()
-  const [draft, setDraft] = useState<SettingsDraft | null>(null)
-  const [confirmOpen, setConfirmOpen] = useState(false)
+  const { canWrite, isReadOnly } = useAuth()
 
   const settingsQuery = useQuery({
-    queryKey: ['admin', 'settings'],
+    queryKey: queryKeys.settings.all,
     queryFn: () => adminApi.getSettings(),
   })
 
   const modelsQuery = useQuery({
-    queryKey: ['admin', 'models'],
+    queryKey: queryKeys.catalog.models,
     queryFn: () => adminApi.listModels(),
   })
 
-  const serverDraft = useMemo(
-    () => (settingsQuery.data?.settings ? toDraft(settingsQuery.data.settings) : null),
-    [settingsQuery.data],
-  )
+  const form = useForm<SettingsFormInput, unknown, SettingsFormValues>({
+    resolver: zodResolver(settingsSchema),
+  })
 
-  const form = draft ?? serverDraft
-  const isDirty = Boolean(draft && serverDraft && JSON.stringify(draft) !== JSON.stringify(serverDraft))
+  const serverSettings = settingsQuery.data?.settings
+
+  useEffect(() => {
+    if (serverSettings) {
+      form.reset(toFormDefaults(serverSettings))
+    }
+  }, [serverSettings, form])
+
+  const isDirty = form.formState.isDirty && canWrite
+  const blocker = useUnsavedGuard(isDirty)
+
+  const watchedModels = useWatch({
+    control: form.control,
+    name: ['defaultModel', 'reviewerModel', 'compactModel', 'embeddingModel'],
+  })
 
   const enabledChatModels = useMemo(
     () => (modelsQuery.data?.items ?? []).filter((m) => m.modelType === 'chat' && m.enabled),
     [modelsQuery.data],
   )
-
   const enabledEmbeddingModels = useMemo(
     () => (modelsQuery.data?.items ?? []).filter((m) => m.modelType === 'embedding' && m.enabled),
     [modelsQuery.data],
@@ -99,17 +122,14 @@ export function SettingsPage() {
         label: m.providerName ? `${m.displayName}（${m.providerName}）` : m.displayName,
       })
     }
-    const ensureValues = form
-      ? [form.defaultModel, form.reviewerModel, form.compactModel]
-      : []
-    for (const v of ensureValues) {
+    for (const v of [watchedModels[0], watchedModels[1], watchedModels[2]]) {
       if (v && !seen.has(v)) {
         seen.add(v)
         list.push({ value: v, label: `${v}（未在模型目录启用）` })
       }
     }
     return list
-  }, [enabledChatModels, form])
+  }, [enabledChatModels, watchedModels])
 
   const embeddingModelOptions = useMemo(() => {
     const seen = new Set<string>()
@@ -122,380 +142,405 @@ export function SettingsPage() {
         label: m.providerName ? `${m.displayName}（${m.providerName}）` : m.displayName,
       })
     }
-    if (form?.embeddingModel && !seen.has(form.embeddingModel)) {
-      list.push({ value: form.embeddingModel, label: `${form.embeddingModel}（未在模型目录启用）` })
+    const emb = watchedModels[3]
+    if (emb && !seen.has(emb)) {
+      list.push({ value: emb, label: `${emb}（未在模型目录启用）` })
     }
     return list
-  }, [enabledEmbeddingModels, form])
+  }, [enabledEmbeddingModels, watchedModels])
 
   const hasDisabledSelectedModel = useMemo(() => {
-    if (!form || modelsQuery.isLoading) return false
+    if (!serverSettings || modelsQuery.isLoading) return false
     const chatIds = new Set(enabledChatModels.map((m) => m.modelId))
     const embIds = new Set(enabledEmbeddingModels.map((m) => m.modelId))
-    const chatValues = [
-      form.defaultModel,
-      form.reviewerModel,
-      form.compactModel,
-    ]
     return (
-      chatValues.some((v) => !v || !chatIds.has(v)) ||
-      (enabledEmbeddingModels.length > 0 && (!form.embeddingModel || !embIds.has(form.embeddingModel)))
+      [watchedModels[0], watchedModels[1], watchedModels[2]].some((v) => !v || !chatIds.has(v)) ||
+      (enabledEmbeddingModels.length > 0 && (!watchedModels[3] || !embIds.has(watchedModels[3])))
     )
-  }, [form, modelsQuery.isLoading, enabledChatModels, enabledEmbeddingModels])
-
-  const handleApplyEnabledDefaults = () => {
-    if (!form) return
-    const defaultChat =
-      enabledChatModels.find((m) => m.isDefault)?.modelId ?? enabledChatModels[0]?.modelId ?? form.defaultModel
-    const defaultEmb =
-      enabledEmbeddingModels.find((m) => m.isDefault)?.modelId ??
-      enabledEmbeddingModels[0]?.modelId ??
-      form.embeddingModel
-    patchForm({
-      defaultModel: defaultChat,
-      reviewerModel: defaultChat,
-      compactModel: defaultChat,
-      embeddingModel: defaultEmb,
-    })
-  }
+  }, [serverSettings, modelsQuery.isLoading, enabledChatModels, enabledEmbeddingModels, watchedModels])
 
   const saveMutation = useMutation({
-    mutationFn: (payload: Partial<SystemSettingsMap>) => adminApi.updateSettings(payload),
-    onSuccess: () => {
-      toast.success('系统参数已保存并实时生效')
-      setConfirmOpen(false)
-      setDraft(null)
-      void queryClient.invalidateQueries({ queryKey: ['admin', 'settings'] })
+    mutationFn: (values: SettingsFormValues) =>
+      adminApi.updateSettings({
+        defaultModel: values.defaultModel,
+        defaultReasoningEffort: values.defaultReasoningEffort,
+        reviewerModel: values.reviewerModel,
+        reviewerReasoningEffort: values.reviewerReasoningEffort,
+        compactModel: values.compactModel,
+        compactReasoningEffort: values.compactReasoningEffort,
+        embeddingModel: values.embeddingModel,
+        maxInputTokens: values.maxInputTokens,
+        maxOutputTokens: values.maxOutputTokens,
+        compactRatio: Number((values.compactPercent / 100).toFixed(4)),
+        softStepWarn: values.softStepWarn,
+        hardStepGrace: values.hardStepGrace,
+        coalesceMs: values.coalesceMs,
+      }),
+    onSuccess: (res) => {
+      toast.success('系统参数已保存并实时热生效')
+      if (res.settings) {
+        form.reset(toFormDefaults(res.settings))
+      }
+      void queryClient.invalidateQueries({ queryKey: queryKeys.settings.all })
     },
     onError: (err) => toast.error(getErrorMessage(err)),
   })
 
-  const patchForm = (patch: Partial<SettingsDraft>) => {
-    if (!form) return
-    setDraft({ ...form, ...patch })
-  }
-
-  const handleConfirmSave = () => {
-    if (!form) return
-    const maxInputTokens = Number.parseInt(form.maxInputTokens, 10)
-    const maxOutputTokens = Number.parseInt(form.maxOutputTokens, 10)
-    const compactPercent = Number.parseInt(form.compactPercent, 10)
-    const softStepWarn = Number.parseInt(form.softStepWarn, 10)
-    const hardStepGrace = Number.parseInt(form.hardStepGrace, 10)
-    const coalesceMs = Number.parseInt(form.coalesceMs, 10)
-
-    if (!Number.isFinite(compactPercent) || compactPercent < 1 || compactPercent > 95) {
-      toast.error('自动压缩触发比例须在 1% 至 95% 之间')
-      setConfirmOpen(false)
-      return
+  const applyEnabledDefaults = () => {
+    const defaultChat = enabledChatModels.find((m) => m.isDefault)?.modelId ?? enabledChatModels[0]?.modelId
+    const defaultEmb =
+      enabledEmbeddingModels.find((m) => m.isDefault)?.modelId ?? enabledEmbeddingModels[0]?.modelId
+    if (defaultChat) {
+      form.setValue('defaultModel', defaultChat, { shouldDirty: true })
+      form.setValue('reviewerModel', defaultChat, { shouldDirty: true })
+      form.setValue('compactModel', defaultChat, { shouldDirty: true })
     }
-    saveMutation.mutate({
-      defaultModel: form.defaultModel.trim(),
-      defaultReasoningEffort: form.defaultReasoningEffort,
-      reviewerModel: form.reviewerModel.trim(),
-      reviewerReasoningEffort: form.reviewerReasoningEffort,
-      compactModel: form.compactModel.trim(),
-      compactReasoningEffort: form.compactReasoningEffort,
-      embeddingModel: form.embeddingModel.trim(),
-      maxInputTokens: Number.isFinite(maxInputTokens) ? maxInputTokens : 272_000,
-      maxOutputTokens: Number.isFinite(maxOutputTokens) ? maxOutputTokens : 128_000,
-      compactRatio: Number((compactPercent / 100).toFixed(4)),
-      softStepWarn: Number.isFinite(softStepWarn) ? softStepWarn : 500,
-      hardStepGrace: Number.isFinite(hardStepGrace) ? hardStepGrace : 50,
-      coalesceMs: Number.isFinite(coalesceMs) ? coalesceMs : 800,
-    })
+    if (defaultEmb) {
+      form.setValue('embeddingModel', defaultEmb, { shouldDirty: true })
+    }
   }
 
   return (
     <div className="mx-auto max-w-5xl space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <h2 className="text-lg font-semibold tracking-tight">系统参数</h2>
-          <Badge variant="outline" className={toneBadgeClass(isDirty ? 'warning' : 'success')}>
-            {isDirty ? '有未保存修改' : '已实时生效'}
-          </Badge>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {isDirty ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={saveMutation.isPending}
-              onClick={() => setDraft(null)}
-            >
-              <RotateCcw className="size-3.5" />
-              恢复当前配置
-            </Button>
-          ) : null}
-          <Button
-            type="button"
-            size="sm"
-            disabled={!isDirty || saveMutation.isPending}
-            onClick={() => setConfirmOpen(true)}
-          >
-            <Save className="size-3.5" />
-            保存配置
-          </Button>
-        </div>
-      </div>
-
-      {settingsQuery.isError ? (
-        <Card className="border-destructive/30">
-          <CardContent className="flex items-center justify-between gap-4 py-4">
-            <div className="flex items-center gap-2.5 text-sm text-destructive">
-              <AlertCircle className="size-4 shrink-0" />
-              <span>{getErrorMessage(settingsQuery.error)}</span>
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => void settingsQuery.refetch()}
-            >
-              重试
-            </Button>
-          </CardContent>
-        </Card>
-      ) : null}
-
-      {settingsQuery.isLoading || !form ? (
-        <div className="space-y-4">
-          <Skeleton className="h-64 w-full rounded-2xl" />
-          <Skeleton className="h-36 w-full rounded-2xl" />
-        </div>
-      ) : (
-        <div className="space-y-4">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between gap-3 pb-3">
-              <CardTitle className="text-sm font-medium">角色默认模型与思考深度</CardTitle>
-              {hasDisabledSelectedModel && enabledChatModels.length > 0 ? (
+      <PageHeader
+        title="系统参数"
+        badge={
+          <StatusBadge
+            label={isDirty ? '有未保存更改' : '已实时生效'}
+            tone={isDirty ? 'warning' : 'success'}
+          />
+        }
+        actions={
+          canWrite ? (
+            <>
+              {isDirty && serverSettings ? (
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={handleApplyEnabledDefaults}
+                  disabled={saveMutation.isPending}
+                  onClick={() => form.reset(toFormDefaults(serverSettings))}
                 >
-                  全部切换为当前已启用模型
+                  <RotateCcw className="size-3.5" strokeWidth={1.75} />
+                  放弃更改
+                </Button>
+              ) : null}
+              <Button
+                type="submit"
+                form="system-settings-form"
+                size="sm"
+                disabled={!isDirty || saveMutation.isPending}
+              >
+                {saveMutation.isPending ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : (
+                  <Save className="size-3.5" strokeWidth={1.75} />
+                )}
+                保存更改
+              </Button>
+            </>
+          ) : null
+        }
+      />
+
+      {isReadOnly ? <ReadonlyNotice /> : null}
+
+      {settingsQuery.isError ? (
+        <QueryErrorCard error={settingsQuery.error} onRetry={() => void settingsQuery.refetch()} />
+      ) : null}
+
+      {settingsQuery.isLoading || !serverSettings ? (
+        <div className="space-y-4">
+          <Skeleton className="h-64 w-full rounded-[16px]" />
+          <Skeleton className="h-36 w-full rounded-[16px]" />
+        </div>
+      ) : (
+        <form
+          id="system-settings-form"
+          onSubmit={form.handleSubmit((data) => saveMutation.mutate(data))}
+          className="space-y-4"
+          noValidate
+        >
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between gap-3 pb-2">
+              <CardTitle>角色默认模型与思考深度</CardTitle>
+              {canWrite && hasDisabledSelectedModel && enabledChatModels.length > 0 ? (
+                <Button type="button" variant="tinted" size="sm" onClick={applyEnabledDefaults}>
+                  一键切换为已启用模型
                 </Button>
               ) : null}
             </CardHeader>
             <CardContent className="space-y-4">
               {hasDisabledSelectedModel ? (
-                <div className="flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-300">
-                  <AlertCircle className="size-4 shrink-0" />
+                <div
+                  role="status"
+                  className="flex items-center gap-2 rounded-[12px] bg-(--status-warning-bg) px-3.5 py-2.5 text-xs font-medium text-(--status-warning-fg)"
+                >
+                  <AlertCircle className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                   <span>
                     {enabledChatModels.length === 0
-                      ? '当前尚未启用任何对话模型，请先在「模型与服务」添加并启用模型。'
-                      : '部分角色模型尚未在「模型与服务」中启用，请切换为已启用模型后保存生效。'}
+                      ? '当前尚未启用任何对话模型，请先在「模型与服务商」添加并启用模型。'
+                      : '部分角色模型尚未在「模型与服务商」中启用，请切换为已启用模型后保存。'}
                   </span>
                 </div>
               ) : null}
-              <ModelRoleRow
-                modelLabel="默认对话模型"
-                effortLabel="默认思考深度"
-                modelValue={form.defaultModel}
-                effortValue={form.defaultReasoningEffort}
-                options={chatModelOptions}
-                onModelChange={(v) => patchForm({ defaultModel: v })}
-                onEffortChange={(v) => patchForm({ defaultReasoningEffort: v })}
-              />
-              <ModelRoleRow
-                modelLabel="高危操作审核模型"
-                effortLabel="审核思考深度"
-                modelValue={form.reviewerModel}
-                effortValue={form.reviewerReasoningEffort}
-                options={chatModelOptions}
-                onModelChange={(v) => patchForm({ reviewerModel: v })}
-                onEffortChange={(v) => patchForm({ reviewerReasoningEffort: v })}
-              />
-              <ModelRoleRow
-                modelLabel="上下文摘要模型"
-                effortLabel="摘要思考深度"
-                modelValue={form.compactModel}
-                effortValue={form.compactReasoningEffort}
-                options={chatModelOptions}
-                onModelChange={(v) => patchForm({ compactModel: v })}
-                onEffortChange={(v) => patchForm({ compactReasoningEffort: v })}
-              />
 
               <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label>记忆向量检索模型</Label>
-                  <Select
-                    value={form.embeddingModel}
-                    onValueChange={(v) => {
-                      if (v) patchForm({ embeddingModel: v })
-                    }}
-                  >
-                    <SelectTrigger className="cursor-pointer">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {embeddingModelOptions.map((opt) => (
-                        <SelectItem key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+                <FormField htmlFor="set-def-model" label="默认对话模型">
+                  <Controller
+                    control={form.control}
+                    name="defaultModel"
+                    render={({ field }) => (
+                      <Select value={field.value} onValueChange={field.onChange} disabled={!canWrite}>
+                        <SelectTrigger id="set-def-model">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {chatModelOptions.map((opt) => (
+                            <SelectItem key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                </FormField>
+                <FormField htmlFor="set-def-effort" label="默认思考深度">
+                  <Controller
+                    control={form.control}
+                    name="defaultReasoningEffort"
+                    render={({ field }) => (
+                      <Select value={field.value} onValueChange={field.onChange} disabled={!canWrite}>
+                        <SelectTrigger id="set-def-effort">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {REASONING_EFFORT_OPTIONS.map((opt) => (
+                            <SelectItem key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                </FormField>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <FormField htmlFor="set-rev-model" label="高危操作审核模型">
+                  <Controller
+                    control={form.control}
+                    name="reviewerModel"
+                    render={({ field }) => (
+                      <Select value={field.value} onValueChange={field.onChange} disabled={!canWrite}>
+                        <SelectTrigger id="set-rev-model">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {chatModelOptions.map((opt) => (
+                            <SelectItem key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                </FormField>
+                <FormField htmlFor="set-rev-effort" label="审核思考深度">
+                  <Controller
+                    control={form.control}
+                    name="reviewerReasoningEffort"
+                    render={({ field }) => (
+                      <Select value={field.value} onValueChange={field.onChange} disabled={!canWrite}>
+                        <SelectTrigger id="set-rev-effort">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {REASONING_EFFORT_OPTIONS.map((opt) => (
+                            <SelectItem key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                </FormField>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <FormField htmlFor="set-cmp-model" label="上下文摘要模型">
+                  <Controller
+                    control={form.control}
+                    name="compactModel"
+                    render={({ field }) => (
+                      <Select value={field.value} onValueChange={field.onChange} disabled={!canWrite}>
+                        <SelectTrigger id="set-cmp-model">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {chatModelOptions.map((opt) => (
+                            <SelectItem key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                </FormField>
+                <FormField htmlFor="set-cmp-effort" label="摘要思考深度">
+                  <Controller
+                    control={form.control}
+                    name="compactReasoningEffort"
+                    render={({ field }) => (
+                      <Select value={field.value} onValueChange={field.onChange} disabled={!canWrite}>
+                        <SelectTrigger id="set-cmp-effort">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {REASONING_EFFORT_OPTIONS.map((opt) => (
+                            <SelectItem key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                </FormField>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <FormField htmlFor="set-emb-model" label="记忆向量检索模型">
+                  <Controller
+                    control={form.control}
+                    name="embeddingModel"
+                    render={({ field }) => (
+                      <Select value={field.value} onValueChange={field.onChange} disabled={!canWrite}>
+                        <SelectTrigger id="set-emb-model">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {embeddingModelOptions.map((opt) => (
+                            <SelectItem key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                </FormField>
               </div>
             </CardContent>
           </Card>
 
           <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-medium">上下文容量与自动压缩</CardTitle>
+            <CardHeader className="pb-2">
+              <CardTitle>上下文容量与自动压缩</CardTitle>
             </CardHeader>
             <CardContent className="grid gap-4 sm:grid-cols-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="set-max-in">单次最大输入（Token）</Label>
+              <FormField
+                htmlFor="set-max-in"
+                label="单次最大输入（Token）"
+                error={form.formState.errors.maxInputTokens?.message}
+              >
                 <Input
                   id="set-max-in"
                   type="number"
-                  min={1}
-                  value={form.maxInputTokens}
-                  onChange={(e) => patchForm({ maxInputTokens: e.target.value })}
+                  disabled={!canWrite}
+                  aria-invalid={Boolean(form.formState.errors.maxInputTokens)}
+                  {...form.register('maxInputTokens')}
                 />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="set-max-out">单次最大输出（Token）</Label>
+              </FormField>
+              <FormField
+                htmlFor="set-max-out"
+                label="单次最大输出（Token）"
+                error={form.formState.errors.maxOutputTokens?.message}
+              >
                 <Input
                   id="set-max-out"
                   type="number"
-                  min={1}
-                  value={form.maxOutputTokens}
-                  onChange={(e) => patchForm({ maxOutputTokens: e.target.value })}
+                  disabled={!canWrite}
+                  aria-invalid={Boolean(form.formState.errors.maxOutputTokens)}
+                  {...form.register('maxOutputTokens')}
                 />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="set-compact-pct">自动压缩触发比例（%）</Label>
+              </FormField>
+              <FormField
+                htmlFor="set-compact-pct"
+                label="自动压缩触发比例（%）"
+                error={form.formState.errors.compactPercent?.message}
+              >
                 <Input
                   id="set-compact-pct"
                   type="number"
                   min={1}
                   max={95}
-                  value={form.compactPercent}
-                  onChange={(e) => patchForm({ compactPercent: e.target.value })}
+                  disabled={!canWrite}
+                  aria-invalid={Boolean(form.formState.errors.compactPercent)}
+                  {...form.register('compactPercent')}
                 />
-              </div>
+              </FormField>
             </CardContent>
           </Card>
 
           <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-medium">长对话运行保护</CardTitle>
+            <CardHeader className="pb-2">
+              <CardTitle>长对话运行保护</CardTitle>
             </CardHeader>
             <CardContent className="grid gap-4 sm:grid-cols-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="set-soft-warn">步数提醒阈值（步）</Label>
+              <FormField
+                htmlFor="set-soft-warn"
+                label="步数提醒阈值（步）"
+                error={form.formState.errors.softStepWarn?.message}
+              >
                 <Input
                   id="set-soft-warn"
                   type="number"
                   min={1}
-                  value={form.softStepWarn}
-                  onChange={(e) => patchForm({ softStepWarn: e.target.value })}
+                  disabled={!canWrite}
+                  aria-invalid={Boolean(form.formState.errors.softStepWarn)}
+                  {...form.register('softStepWarn')}
                 />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="set-hard-grace">超步宽限上限（步）</Label>
+              </FormField>
+              <FormField
+                htmlFor="set-hard-grace"
+                label="超步宽限上限（步）"
+                error={form.formState.errors.hardStepGrace?.message}
+              >
                 <Input
                   id="set-hard-grace"
                   type="number"
                   min={1}
-                  value={form.hardStepGrace}
-                  onChange={(e) => patchForm({ hardStepGrace: e.target.value })}
+                  disabled={!canWrite}
+                  aria-invalid={Boolean(form.formState.errors.hardStepGrace)}
+                  {...form.register('hardStepGrace')}
                 />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="set-coalesce">连续消息合并窗口（毫秒）</Label>
+              </FormField>
+              <FormField
+                htmlFor="set-coalesce"
+                label="连续消息合并窗口（毫秒）"
+                error={form.formState.errors.coalesceMs?.message}
+              >
                 <Input
                   id="set-coalesce"
                   type="number"
                   min={0}
-                  value={form.coalesceMs}
-                  onChange={(e) => patchForm({ coalesceMs: e.target.value })}
+                  disabled={!canWrite}
+                  aria-invalid={Boolean(form.formState.errors.coalesceMs)}
+                  {...form.register('coalesceMs')}
                 />
-              </div>
+              </FormField>
             </CardContent>
           </Card>
-        </div>
+        </form>
       )}
 
-      <ConfirmDialog
-        open={confirmOpen}
-        onOpenChange={setConfirmOpen}
-        title="确认保存系统参数配置"
-        description="保存后将立即热生效，影响新对话与后台任务的默认模型、思考深度及运行保护阈值。"
-        confirmLabel="确认保存"
-        loading={saveMutation.isPending}
-        onConfirm={handleConfirmSave}
-      />
-    </div>
-  )
-}
-
-function ModelRoleRow({
-  modelLabel,
-  effortLabel,
-  modelValue,
-  effortValue,
-  options,
-  onModelChange,
-  onEffortChange,
-}: {
-  modelLabel: string
-  effortLabel: string
-  modelValue: string
-  effortValue: string
-  options: Array<{ value: string; label: string }>
-  onModelChange: (v: string) => void
-  onEffortChange: (v: string) => void
-}) {
-  return (
-    <div className="grid gap-4 sm:grid-cols-2">
-      <div className="space-y-1.5">
-        <Label>{modelLabel}</Label>
-        <Select
-          value={modelValue}
-          onValueChange={(v) => {
-            if (v) onModelChange(v)
-          }}
-        >
-          <SelectTrigger className="cursor-pointer">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {options.map((opt) => (
-              <SelectItem key={opt.value} value={opt.value}>
-                {opt.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-      <div className="space-y-1.5">
-        <Label>{effortLabel}</Label>
-        <Select
-          value={effortValue}
-          onValueChange={(v) => {
-            if (v) onEffortChange(v)
-          }}
-        >
-          <SelectTrigger className="cursor-pointer">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {REASONING_EFFORT_OPTIONS.map((opt) => (
-              <SelectItem key={opt.value} value={opt.value}>
-                {opt.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+      <UnsavedChangesDialog blocker={blocker} />
     </div>
   )
 }
