@@ -511,34 +511,38 @@ jobs:
           pnpm --filter @yuki/web build
 
   desktop-ci:
-    name: Frontend Desktop (@yuki/desktop typecheck & lint)
+    name: Frontend Desktop (Tauri v2 Rust fmt & clippy)
     needs: changes
     if: needs.changes.outputs.run_desktop == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: frontend
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 12
-
-      - name: Setup Node.js with pnpm cache
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: "pnpm"
-          cache-dependency-path: frontend/pnpm-lock.yaml
-
-      - name: Install dependencies (skip Electron binary download in CI)
-        run: pnpm install --frozen-lockfile --prefer-offline --ignore-scripts --filter @yuki/desktop...
-
-      - name: Typecheck & lint Electron shell
+      - name: Install Linux WebKitGTK / tray dev libraries
         run: |
-          pnpm --filter @yuki/desktop typecheck:node
-          pnpm --filter @yuki/desktop lint
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf
+
+      - name: Setup Rust toolchain (rustfmt & clippy)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo registry & desktop target
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: frontend/desktop/src-tauri
+          shared-key: tauri-desktop-ci-v1
+
+      - name: Format check & clippy
+        working-directory: frontend/desktop/src-tauri
+        run: |
+          mkdir -p ../../web/dist
+          cargo fmt -- --check
+          cargo clippy --all-targets -- -D warnings
