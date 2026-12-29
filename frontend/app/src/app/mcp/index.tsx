@@ -86,7 +86,7 @@ export default function McpServersScreen() {
   useEffect(() => {
     let active = true;
     Promise.all([
-      yukiApi.listMCPServers(),
+      yukiApi.listMcpServers(),
       yukiApi.listTools().catch(() => ({ items: [] })),
     ])
       .then(([srvRes, toolRes]) => {
