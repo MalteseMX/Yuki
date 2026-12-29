@@ -3,17 +3,28 @@ import type { ReactNode } from 'react'
 interface EmptyStateProps {
   icon: ReactNode
   title: string
+  description?: string
   action?: ReactNode
 }
 
-export function EmptyState({ icon, title, action }: EmptyStateProps) {
+/**
+ * Calm borderless empty state (Apple HIG loading.md / writing.md).
+ */
+export function EmptyState({ icon, title, description, action }: EmptyStateProps) {
   return (
-    <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-border/80 bg-muted/20 px-6 py-12 text-center">
-      <div className="flex size-10 items-center justify-center rounded-xl bg-muted text-muted-foreground">
+    <div className="flex flex-col items-center justify-center gap-2.5 px-6 py-16 text-center">
+      <div className="flex size-12 items-center justify-center rounded-full bg-(--fill-2) text-muted-foreground [&>svg]:size-5">
         {icon}
       </div>
-      <p className="text-sm font-medium text-muted-foreground">{title}</p>
-      {action ? <div className="pt-1">{action}</div> : null}
+      <div className="space-y-1">
+        <p className="text-[15px] font-medium text-foreground">{title}</p>
+        {description ? (
+          <p className="mx-auto max-w-sm text-[13px] leading-relaxed text-muted-foreground">
+            {description}
+          </p>
+        ) : null}
+      </div>
+      {action ? <div className="pt-2">{action}</div> : null}
     </div>
   )
 }

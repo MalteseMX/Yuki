@@ -334,10 +334,11 @@ export function OverviewPage() {
                         <RechartsTooltip
                           formatter={(value: unknown) => [`$${Number(value ?? 0).toFixed(4)}`, '累计成本']}
                           contentStyle={{
-                            borderRadius: '12px',
-                            borderColor: 'var(--separator)',
-                            backgroundColor: 'var(--bg-cell)',
-                            color: 'var(--label)',
+                            borderRadius: '14px',
+                            border: 'none',
+                            boxShadow: 'var(--shadow-popover)',
+                            backgroundColor: 'var(--popover)',
+                            color: 'var(--popover-foreground)',
                             fontSize: '12px',
                           }}
                         />
@@ -514,19 +515,19 @@ function StatCard({
     return (
       <Link
         to={to}
-        className="apple-hairline group block rounded-[16px] bg-card p-4 transition-colors duration-150 hover:bg-(--fill-2)/35"
+        className="apple-surface group block rounded-[18px] p-5 transition-shadow duration-200 hover:shadow-(--shadow-card-hover)"
       >
         {inner}
       </Link>
     )
   }
 
-  return <div className="apple-hairline rounded-[16px] bg-card p-4">{inner}</div>
+  return <div className="apple-surface rounded-[18px] p-5">{inner}</div>
 }
 
 function PercentileTile({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-[12px] bg-(--fill-2) px-3.5 py-3">
+    <div className="rounded-[14px] bg-(--bg-grouped) px-4 py-3.5">
       <div className="text-xs font-medium text-muted-foreground">{label}</div>
       <div className="mt-1 text-lg font-semibold tabular-nums text-foreground">{value}</div>
     </div>

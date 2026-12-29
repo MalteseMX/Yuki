@@ -30,7 +30,7 @@ function TableHeader({ className, ...props }: React.ComponentProps<'thead'>) {
     <thead
       data-slot="table-header"
       className={cn(
-        'sticky top-0 z-10 bg-card [&_tr]:border-b [&_tr]:border-border/70',
+        'sticky top-0 z-10 bg-card [&_tr]:border-b [&_tr]:border-(--separator)',
         className,
       )}
       {...props}
@@ -52,7 +52,7 @@ function TableFooter({ className, ...props }: React.ComponentProps<'tfoot'>) {
   return (
     <tfoot
       data-slot="table-footer"
-      className={cn('border-t bg-muted/50 font-medium [&>tr]:last:border-b-0', className)}
+      className={cn('border-t border-(--separator) font-medium', className)}
       {...props}
     />
   )
@@ -68,10 +68,7 @@ function TableRow({
       data-slot="table-row"
       data-selected={selected ? 'true' : undefined}
       aria-selected={selected || undefined}
-      className={cn(
-        'border-b border-border/50 transition-colors duration-100',
-        className,
-      )}
+      className={cn('border-b border-(--separator)/55', className)}
       {...props}
     />
   )
@@ -87,7 +84,7 @@ function TableHead({
       scope={scope}
       data-slot="table-head"
       className={cn(
-        'h-10 px-3 text-left align-middle text-xs font-medium tracking-wide whitespace-nowrap text-muted-foreground [&:has([role=checkbox])]:pr-0',
+        'h-10 px-4 text-left align-middle text-[12px] font-medium whitespace-nowrap text-muted-foreground first:pl-5 last:pr-5',
         className,
       )}
       {...props}
@@ -100,7 +97,7 @@ function TableCell({ className, ...props }: React.ComponentProps<'td'>) {
     <td
       data-slot="table-cell"
       className={cn(
-        'px-3 py-2.5 align-middle text-[13.5px] whitespace-nowrap [&:has([role=checkbox])]:pr-0',
+        'px-4 py-3 align-middle text-[13.5px] whitespace-nowrap first:pl-5 last:pr-5',
         className,
       )}
       {...props}

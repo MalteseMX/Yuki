@@ -81,10 +81,10 @@ export function CommandPalette({ open, onOpenChange, onOpenSecurity }: CommandPa
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
         showCloseButton={false}
-        className="apple-glass top-[22%] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-lg"
+        className="apple-glass top-[20%] translate-y-0 gap-0 overflow-hidden rounded-[20px] p-0 shadow-(--shadow-modal) sm:max-w-lg"
       >
         <DialogTitle className="sr-only">快速跳转与命令面板</DialogTitle>
-        <div className="apple-hairline-b flex items-center gap-2.5 px-4 py-3">
+        <div className="flex items-center gap-2.5 border-b border-(--separator) px-4 py-3.5">
           <Search className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.75} aria-hidden="true" />
           <input
             type="search"
@@ -123,7 +123,7 @@ export function CommandPalette({ open, onOpenChange, onOpenSecurity }: CommandPa
 
         <ul role="listbox" aria-label="匹配命令" className="max-h-80 overflow-y-auto p-2">
           {commands.length === 0 ? (
-            <li className="px-3 py-8 text-center text-sm text-muted-foreground">
+            <li className="px-3 py-10 text-center text-sm text-muted-foreground">
               未找到匹配的页面或命令
             </li>
           ) : (

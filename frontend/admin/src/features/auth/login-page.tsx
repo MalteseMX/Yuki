@@ -78,7 +78,7 @@ export function LoginPage() {
 
   return (
     <main className="flex min-h-dvh items-center justify-center bg-(--bg-grouped) px-4 py-12">
-      <div className="apple-hairline w-full max-w-[380px] rounded-[22px] bg-card p-7 shadow-xs">
+      <div className="apple-surface w-full max-w-[392px] rounded-[24px] p-8">
         <div className="flex flex-col items-center text-center">
           <img src="/favicon.svg" alt="Yuki" className="size-13 rounded-[14px] shadow-xs" />
           <h1 className="mt-4 text-[22px] font-semibold tracking-[-0.015em] text-foreground">

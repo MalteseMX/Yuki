@@ -137,7 +137,7 @@ function TotpSection({
       {recoveryCodes ? (
         <div
           role="status"
-          className="space-y-2 rounded-[12px] border border-(--status-warning-fg)/25 bg-(--status-warning-bg) p-3.5 text-xs"
+          className="space-y-2 rounded-[14px] bg-(--status-warning-bg) p-3.5 text-xs"
         >
           <div className="font-semibold text-(--status-warning-fg)">
             请立即保存备用恢复码（仅展示一次）
@@ -157,7 +157,7 @@ function TotpSection({
               e.preventDefault()
               if (totpCode.trim()) enableMutation.mutate()
             }}
-            className="space-y-3 rounded-[14px] bg-(--fill-2) p-3.5 text-xs"
+            className="space-y-3 rounded-[14px] bg-(--bg-grouped) p-4 text-xs"
           >
             <p className="text-muted-foreground">
               在身份验证器（Apple 密码 / 1Password / Google Authenticator）中添加以下密钥：
@@ -232,7 +232,7 @@ function TotpSection({
             e.preventDefault()
             if (disablePwd && disableCode.trim()) disableMutation.mutate()
           }}
-          className="space-y-3 rounded-[14px] bg-(--fill-2) p-3.5"
+          className="space-y-3 rounded-[14px] bg-(--bg-grouped) p-4"
         >
           <FormField htmlFor="totp-disable-pwd" label="当前登录密码" required>
             <Input
@@ -415,11 +415,11 @@ function ActiveSessionsSection({ enabled }: { enabled: boolean }) {
           暂无可展示的活跃会话记录。
         </p>
       ) : (
-        <ul className="divide-y divide-border/60 overflow-hidden rounded-[14px] border border-border/70">
+        <ul className="divide-y divide-(--separator)/70 overflow-hidden rounded-[14px] bg-(--bg-grouped)">
           {sessions.map((session) => (
             <li
               key={session.id}
-              className="flex items-center justify-between gap-3 bg-card px-3.5 py-2.5 text-xs"
+              className="flex items-center justify-between gap-3 px-4 py-3 text-xs"
             >
               <div className="min-w-0 space-y-0.5">
                 <div className="flex items-center gap-1.5">

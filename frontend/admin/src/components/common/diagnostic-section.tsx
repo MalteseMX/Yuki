@@ -38,7 +38,7 @@ export function DiagnosticSection({ fields, rawJson }: DiagnosticSectionProps) {
     <Collapsible
       open={open}
       onOpenChange={setOpen}
-      className="apple-hairline rounded-[12px] bg-(--fill-2)/60"
+      className="rounded-[14px] bg-(--bg-grouped)"
     >
       <CollapsibleTrigger className="flex w-full cursor-pointer items-center justify-between px-3.5 py-2.5 text-left text-xs font-medium text-muted-foreground transition-colors hover:text-foreground">
         <span>技术诊断信息</span>
@@ -48,7 +48,7 @@ export function DiagnosticSection({ fields, rawJson }: DiagnosticSectionProps) {
           <ChevronRight className="size-4" strokeWidth={1.75} aria-hidden="true" />
         )}
       </CollapsibleTrigger>
-      <CollapsibleContent className="space-y-3 border-t border-border/60 px-3.5 py-3">
+      <CollapsibleContent className="space-y-3 border-t border-(--separator)/70 px-3.5 py-3">
         {visibleFields.length > 0 ? (
           <dl className="space-y-2 text-xs">
             {visibleFields.map((field) => {

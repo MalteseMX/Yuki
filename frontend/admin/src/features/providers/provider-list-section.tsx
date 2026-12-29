@@ -110,7 +110,7 @@ export function ProviderListSection({
         </div>
       ) : null}
 
-      <Card>
+      <Card flush>
         <CardContent className="p-0">
           {isLoading ? (
             <div className="space-y-2.5 p-5">

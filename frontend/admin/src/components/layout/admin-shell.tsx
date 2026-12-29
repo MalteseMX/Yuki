@@ -37,6 +37,7 @@ export function AdminShell() {
   const [commandOpen, setCommandOpen] = useState(false)
   const [securityOpen, setSecurityOpen] = useState(false)
   const [logoutOpen, setLogoutOpen] = useState(false)
+  const [scrolled, setScrolled] = useState(false)
 
   const currentNav = matchNavItem(location.pathname)
   const roleMeta = admin ? formatAdminRole(admin.role) : null
@@ -45,6 +46,15 @@ export function AdminShell() {
     document.title = `${currentNav.label} · Yuki 管理后台`
   }, [currentNav.label])
 
+  // Apple scroll-edge effect: toolbar stays borderless & transparent at rest,
+  // transitions to Liquid Glass + compact title only once the user scrolls past the page heading.
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 28)
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
+
   const handleLogout = () => {
     setLogoutOpen(false)
     logout()
@@ -52,12 +62,12 @@ export function AdminShell() {
   }
 
   const renderNavSections = (onNavigate?: () => void) => (
-    <nav aria-label="主导航" className="flex-1 space-y-5 overflow-y-auto px-3 py-3">
+    <nav aria-label="主导航" className="flex-1 space-y-5 overflow-y-auto px-3.5 pt-2 pb-6">
       {NAV_GROUPS.map((group) => {
         const items = NAV_ITEMS.filter((item) => item.group === group)
         return (
           <div key={group} className="space-y-1">
-            <div className="px-2.5 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+            <div className="px-3 text-[11px] font-semibold tracking-wider text-muted-foreground/85 uppercase">
               {group}
             </div>
             <ul className="space-y-0.5">
@@ -74,10 +84,10 @@ export function AdminShell() {
                       aria-current={active ? 'page' : undefined}
                       onClick={onNavigate}
                       className={cn(
-                        'flex min-h-[38px] items-center gap-2.5 rounded-[10px] px-2.5 py-1.5 text-[14px] transition-colors duration-150',
+                        'flex min-h-[38px] items-center gap-2.5 rounded-[10px] px-3 py-1.5 text-[14px] transition-all duration-150',
                         active
-                          ? 'bg-(--fill-2) font-semibold text-(--accent-text)'
-                          : 'font-normal text-foreground hover:bg-(--fill-2)/70',
+                          ? 'bg-card font-semibold text-(--accent-text) shadow-(--shadow-control)'
+                          : 'font-normal text-foreground/85 hover:bg-(--fill-2) hover:text-foreground',
                       )}
                     >
                       <Icon
@@ -106,22 +116,22 @@ export function AdminShell() {
         跳至主内容
       </a>
 
-      {/* Desktop Liquid Glass Sidebar (>= 900px, collapsible per Apple HIG sidebars.md) */}
+      {/* Borderless macOS Sidebar (>= 900px): separated by surface luminance, zero hard vertical line */}
       <aside
         aria-label="侧边导航栏"
         className={cn(
-          'apple-glass apple-hairline-r sticky top-0 hidden h-dvh shrink-0 flex-col transition-[width,opacity] duration-200 min-[900px]:flex',
-          sidebarOpen ? 'w-[252px] opacity-100' : 'w-0 overflow-hidden border-r-0 opacity-0',
+          'sticky top-0 hidden h-dvh shrink-0 flex-col bg-(--bg-sidebar) transition-[width,opacity] duration-200 min-[900px]:flex',
+          sidebarOpen ? 'w-[256px] opacity-100' : 'w-0 overflow-hidden opacity-0',
         )}
       >
-        <div className="apple-hairline-b flex h-[52px] shrink-0 items-center gap-2.5 px-4">
+        <div className="flex h-[56px] shrink-0 items-center px-5">
           <Link to="/" className="flex items-center gap-2.5 rounded-[10px] py-1">
             <img src="/favicon.svg" alt="" className="size-7 shrink-0 rounded-[8px] shadow-xs" />
             <div className="min-w-0 leading-tight">
-              <div className="truncate text-[14px] font-semibold tracking-tight text-foreground">
+              <div className="truncate text-[15px] font-semibold tracking-tight text-foreground">
                 Yuki
               </div>
-              <div className="truncate text-[11px] text-muted-foreground">控制台</div>
+              <div className="truncate text-[11px] text-muted-foreground">管理后台</div>
             </div>
           </Link>
         </div>
@@ -130,10 +140,14 @@ export function AdminShell() {
 
       {/* Main Column */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Sticky Liquid Glass Toolbar (52px, Apple HIG toolbars.md) */}
-        <header className="apple-glass apple-hairline-b sticky top-0 z-30 flex h-[52px] shrink-0 items-center justify-between gap-3 px-4">
-          <div className="flex min-w-0 items-center gap-2">
-            {/* Compact drawer trigger (< 900px) */}
+        {/* Scroll-Edge Liquid Glass Toolbar: transparent & borderless at rest, reveals glass + compact title on scroll */}
+        <header
+          className={cn(
+            'sticky top-0 z-30 flex h-[54px] shrink-0 items-center justify-between gap-3 px-4 transition-all duration-200 sm:px-6',
+            scrolled ? 'apple-glass shadow-(--shadow-scroll-edge)' : 'bg-transparent',
+          )}
+        >
+          <div className="flex min-w-0 items-center gap-2.5">
             <Button
               type="button"
               variant="ghost"
@@ -142,10 +156,9 @@ export function AdminShell() {
               className="min-[900px]:hidden"
               onClick={() => setMobileNavOpen(true)}
             >
-              <Menu className="size-4" strokeWidth={1.75} />
+              <Menu className="size-4.5" strokeWidth={1.75} />
             </Button>
 
-            {/* Desktop sidebar toggle (>= 900px) */}
             <Button
               type="button"
               variant="ghost"
@@ -162,18 +175,18 @@ export function AdminShell() {
               )}
             </Button>
 
-            <div className="flex min-w-0 items-center gap-1.5 text-[13px]">
-              <span className="hidden truncate text-muted-foreground sm:inline">
-                {currentNav.group}
-              </span>
-              <span className="hidden text-muted-foreground/60 sm:inline" aria-hidden="true">
-                /
-              </span>
-              <span className="truncate font-semibold text-foreground">{currentNav.label}</span>
-            </div>
+            <span
+              aria-hidden={!scrolled}
+              className={cn(
+                'truncate text-[15px] font-semibold tracking-tight text-foreground transition-opacity duration-200',
+                scrolled ? 'opacity-100' : 'pointer-events-none opacity-0',
+              )}
+            >
+              {currentNav.label}
+            </span>
           </div>
 
-          {/* Trailing Toolbar Group: Command Search, Read-Only Pill, Account Menu */}
+          {/* Trailing Toolbar Group: Read-Only Pill, Command Search, Account Menu */}
           <div className="flex items-center gap-2">
             {isReadOnly ? (
               <span
@@ -187,15 +200,15 @@ export function AdminShell() {
 
             <Button
               type="button"
-              variant="secondary"
+              variant="outline"
               size="sm"
               aria-label="打开快速跳转命令面板"
               onClick={() => setCommandOpen(true)}
-              className="gap-2 text-muted-foreground"
+              className="gap-2 rounded-full px-3 text-muted-foreground"
             >
               <Command className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
               <span className="hidden md:inline">快速跳转</span>
-              <kbd className="hidden rounded-[5px] bg-card px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground sm:inline">
+              <kbd className="hidden rounded-[5px] bg-(--fill-2) px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground sm:inline">
                 ⌘K
               </kbd>
             </Button>
@@ -208,9 +221,9 @@ export function AdminShell() {
                     variant="ghost"
                     size="sm"
                     aria-label="管理员账号菜单"
-                    className="gap-2 px-2"
+                    className="gap-2 rounded-full px-2"
                   >
-                    <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-(--accent-fill) text-[11px] font-semibold text-white">
+                    <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-(--accent-fill) text-xs font-semibold text-white">
                       {(admin?.displayName || identifier || 'A').slice(0, 1).toUpperCase()}
                     </span>
                     <span className="hidden max-w-32 truncate text-[13px] font-medium text-foreground sm:inline">
@@ -249,11 +262,11 @@ export function AdminShell() {
           </div>
         </header>
 
-        {/* Scrollable Content Canvas (Opaque layer) */}
+        {/* Scrollable Content Canvas */}
         <main
           id="main-content"
           tabIndex={-1}
-          className="flex-1 px-4 py-5 outline-none sm:px-6 sm:py-6"
+          className="flex-1 px-4 pt-1 pb-10 outline-none sm:px-7"
         >
           <Outlet />
         </main>
@@ -261,11 +274,11 @@ export function AdminShell() {
 
       {/* Compact Navigation Drawer (< 900px) */}
       <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
-        <SheetContent side="left" className="w-72 p-0">
-          <SheetHeader className="px-4 py-3.5">
+        <SheetContent side="left" className="w-72 bg-(--bg-sidebar) p-0">
+          <SheetHeader className="px-5 py-4">
             <SheetTitle className="flex items-center gap-2.5">
               <img src="/favicon.svg" alt="" className="size-6 rounded-[6px]" />
-              <span>Yuki 控制台</span>
+              <span>Yuki 管理后台</span>
             </SheetTitle>
           </SheetHeader>
           {renderNavSections(() => setMobileNavOpen(false))}

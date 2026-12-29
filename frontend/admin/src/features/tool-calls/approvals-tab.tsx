@@ -91,7 +91,7 @@ export function ApprovalsTab() {
 
       {query.isError ? <QueryErrorCard error={query.error} onRetry={() => void query.refetch()} /> : null}
 
-      <Card>
+      <Card flush>
         <CardContent className="p-0">
           {query.isLoading ? (
             <div className="space-y-2.5 p-5">
@@ -207,7 +207,7 @@ export function ApprovalsTab() {
                   />
                 </div>
                 {selected.userSummary ? (
-                  <div className="rounded-[12px] bg-(--fill-2) p-3 text-sm text-foreground">
+                  <div className="rounded-[14px] bg-(--bg-grouped) p-3.5 text-sm text-foreground">
                     {selected.userSummary}
                   </div>
                 ) : null}
@@ -220,7 +220,7 @@ export function ApprovalsTab() {
                 {selected.argumentsJson ? (
                   <div className="space-y-1.5">
                     <div className="font-medium text-muted-foreground">冻结参数快照</div>
-                    <pre className="max-h-56 overflow-auto rounded-[12px] bg-(--fill-2) p-3 font-mono text-[11px] leading-relaxed">
+                    <pre className="max-h-56 overflow-auto rounded-[14px] bg-(--bg-grouped) p-3.5 font-mono text-[11px] leading-relaxed">
                       {selected.argumentsJson}
                     </pre>
                   </div>

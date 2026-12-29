@@ -216,7 +216,7 @@ export function RiskPoliciesPage() {
         <QueryErrorCard error={policyQuery.error} onRetry={() => void policyQuery.refetch()} />
       ) : null}
 
-      <Card>
+      <Card flush>
         <CardContent className="p-0">
           {policyQuery.isLoading ? (
             <div className="space-y-2.5 p-5">
@@ -407,7 +407,7 @@ export function RiskPoliciesPage() {
               historyItems.map((ver) => (
                 <div
                   key={ver.version}
-                  className="apple-hairline space-y-2 rounded-[14px] bg-card p-3.5 text-xs"
+                  className="space-y-2 rounded-[14px] bg-(--bg-grouped) p-4 text-xs"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">

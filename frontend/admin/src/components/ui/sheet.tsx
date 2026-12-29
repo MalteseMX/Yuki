@@ -25,7 +25,7 @@ function SheetOverlay({ className, ...props }: SheetPrimitive.Backdrop.Props) {
     <SheetPrimitive.Backdrop
       data-slot="sheet-overlay"
       className={cn(
-        'fixed inset-0 z-50 bg-black/25 transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0 supports-backdrop-filter:backdrop-blur-[2px]',
+        'fixed inset-0 z-50 bg-black/24 transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0 supports-backdrop-filter:backdrop-blur-[3px]',
         className,
       )}
       {...props}
@@ -50,7 +50,7 @@ function SheetContent({
         data-slot="sheet-content"
         data-side={side}
         className={cn(
-          'fixed z-50 flex flex-col bg-card bg-clip-padding text-sm text-card-foreground shadow-2xl transition-all duration-300 ease-(--ease-sheet) data-ending-style:opacity-0 data-starting-style:opacity-0 data-[side=bottom]:inset-x-0 data-[side=bottom]:bottom-0 data-[side=bottom]:h-auto data-[side=bottom]:rounded-t-[20px] data-[side=bottom]:border-t data-[side=bottom]:data-ending-style:translate-y-8 data-[side=bottom]:data-starting-style:translate-y-8 data-[side=left]:inset-y-0 data-[side=left]:left-0 data-[side=left]:h-full data-[side=left]:w-80 data-[side=left]:border-r data-[side=left]:data-ending-style:-translate-x-8 data-[side=left]:data-starting-style:-translate-x-8 data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:h-full data-[side=right]:w-full data-[side=right]:border-l data-[side=right]:data-ending-style:translate-x-8 data-[side=right]:data-starting-style:translate-x-8 data-[side=top]:inset-x-0 data-[side=top]:top-0 data-[side=top]:h-auto data-[side=top]:border-b data-[side=left]:sm:max-w-sm data-[side=right]:sm:max-w-lg',
+          'fixed z-50 flex flex-col border-0 bg-popover bg-clip-padding text-sm text-popover-foreground shadow-(--shadow-modal) transition-all duration-300 ease-(--ease-sheet) data-ending-style:opacity-0 data-starting-style:opacity-0 data-[side=bottom]:inset-x-0 data-[side=bottom]:bottom-0 data-[side=bottom]:h-auto data-[side=bottom]:rounded-t-[22px] data-[side=bottom]:data-ending-style:translate-y-8 data-[side=bottom]:data-starting-style:translate-y-8 data-[side=left]:inset-y-0 data-[side=left]:left-0 data-[side=left]:h-full data-[side=left]:w-72 data-[side=left]:data-ending-style:-translate-x-8 data-[side=left]:data-starting-style:-translate-x-8 data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:h-full data-[side=right]:w-full data-[side=right]:data-ending-style:translate-x-8 data-[side=right]:data-starting-style:translate-x-8 data-[side=top]:inset-x-0 data-[side=top]:top-0 data-[side=top]:h-auto data-[side=right]:sm:max-w-lg',
           className,
         )}
         {...props}
@@ -62,7 +62,7 @@ function SheetContent({
             render={
               <Button
                 variant="secondary"
-                className="absolute top-3.5 right-3.5 rounded-full"
+                className="absolute top-4 right-4 rounded-full"
                 size="icon-xs"
               />
             }
@@ -80,7 +80,7 @@ function SheetHeader({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       data-slot="sheet-header"
-      className={cn('apple-hairline-b flex flex-col gap-1 px-5 py-4 pr-12', className)}
+      className={cn('flex flex-col gap-1 px-6 pt-5 pb-3 pr-14', className)}
       {...props}
     />
   )
@@ -90,7 +90,7 @@ function SheetFooter({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       data-slot="sheet-footer"
-      className={cn('mt-auto flex items-center justify-end gap-2 border-t border-border/60 px-5 py-3.5', className)}
+      className={cn('mt-auto flex items-center justify-end gap-2 bg-(--bg-grouped)/60 px-6 py-4', className)}
       {...props}
     />
   )
@@ -100,7 +100,7 @@ function SheetTitle({ className, ...props }: SheetPrimitive.Title.Props) {
   return (
     <SheetPrimitive.Title
       data-slot="sheet-title"
-      className={cn('text-[16px] font-semibold tracking-tight text-foreground', className)}
+      className={cn('text-[17px] font-semibold tracking-tight text-foreground', className)}
       {...props}
     />
   )

@@ -10,7 +10,6 @@ import { PaginationBar } from '@/components/common/pagination-bar'
 import { QueryErrorCard } from '@/components/common/query-error-card'
 import { ReadonlyNotice } from '@/components/common/readonly-notice'
 import { StatusBadge } from '@/components/common/status-badge'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -83,13 +82,6 @@ export function WebhooksPage() {
     <div className="mx-auto max-w-7xl space-y-5">
       <PageHeader
         title="入站触发器"
-        badge={
-          !query.isLoading ? (
-            <Badge variant="secondary" className="tabular-nums">
-              本页 {webhooks.length} 个
-            </Badge>
-          ) : null
-        }
         actions={
           <Button
             type="button"
@@ -124,7 +116,7 @@ export function WebhooksPage() {
 
       {query.isError ? <QueryErrorCard error={query.error} onRetry={() => void query.refetch()} /> : null}
 
-      <Card>
+      <Card flush>
         <CardContent className="p-0">
           {query.isLoading ? (
             <div className="space-y-2.5 p-5">
@@ -132,7 +124,11 @@ export function WebhooksPage() {
               <Skeleton className="h-11 w-full rounded-[10px]" />
             </div>
           ) : webhooks.length === 0 ? (
-            <EmptyState icon={<Webhook className="size-5" />} title="暂无入站触发器记录" />
+            <EmptyState
+              icon={<Webhook className="size-5" />}
+              title="暂无入站触发器记录"
+              description="当用户为助手配置入站触发器后，将在此集中展示回调状态与启停控制。"
+            />
           ) : (
             <Table caption="入站触发器列表">
               <TableHeader>

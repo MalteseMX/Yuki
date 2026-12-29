@@ -150,7 +150,7 @@ export function UsersTab() {
         <QueryErrorCard error={usersQuery.error} onRetry={() => void usersQuery.refetch()} />
       ) : null}
 
-      <Card>
+      <Card flush>
         <CardContent className="p-0">
           {usersQuery.isLoading ? (
             <div className="space-y-2.5 p-5">
@@ -306,13 +306,13 @@ export function UsersTab() {
 
               <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="rounded-[12px] bg-(--fill-2) p-3">
+                  <div className="rounded-[14px] bg-(--bg-grouped) p-3.5">
                     <div className="text-xs text-muted-foreground">可用余额</div>
                     <div className="mt-1 text-base font-semibold tabular-nums">
                       {formatUsdMicros(selectedUser.availableUsdMicros)}
                     </div>
                   </div>
-                  <div className="rounded-[12px] bg-(--fill-2) p-3">
+                  <div className="rounded-[14px] bg-(--bg-grouped) p-3.5">
                     <div className="text-xs text-muted-foreground">冻结中额度</div>
                     <div className="mt-1 text-base font-semibold tabular-nums">
                       {formatUsdMicros(selectedUser.reservedUsdMicros)}

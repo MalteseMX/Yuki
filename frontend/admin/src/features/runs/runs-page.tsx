@@ -70,13 +70,6 @@ export function RunsPage() {
     <div className="mx-auto max-w-7xl space-y-5">
       <PageHeader
         title="运行记录"
-        badge={
-          !runsQuery.isLoading ? (
-            <Badge variant="secondary" className="tabular-nums">
-              本页 {runs.length} 条
-            </Badge>
-          ) : null
-        }
         actions={
           <Button
             type="button"
@@ -104,7 +97,7 @@ export function RunsPage() {
             if (v) setFilters({ status: v, offset: '0' })
           }}
         >
-          <SelectTrigger aria-label="按运行状态筛选" className="w-40">
+          <SelectTrigger aria-label="按运行状态筛选" className="w-40 rounded-[12px] bg-card shadow-(--shadow-control)">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -124,7 +117,7 @@ export function RunsPage() {
             if (v) setFilters({ minSteps: v, offset: '0' })
           }}
         >
-          <SelectTrigger aria-label="按最小步数筛选" className="w-40">
+          <SelectTrigger aria-label="按最小步数筛选" className="w-40 rounded-[12px] bg-card shadow-(--shadow-control)">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -140,7 +133,7 @@ export function RunsPage() {
         <QueryErrorCard error={runsQuery.error} onRetry={() => void runsQuery.refetch()} />
       ) : null}
 
-      <Card>
+      <Card flush>
         <CardContent className="p-0">
           {runsQuery.isLoading ? (
             <div className="space-y-2.5 p-5">
@@ -189,7 +182,7 @@ export function RunsPage() {
                           <span className="text-xs text-foreground">
                             {formatRunTrigger(run.triggerType)}
                           </span>
-                          <Badge variant="outline" className="text-[11px]">
+                          <Badge variant="secondary" className="text-[11px]">
                             {formatAgentRole(run.agentRole)}
                             {run.depth > 0 ? ` · L${run.depth}` : ''}
                           </Badge>

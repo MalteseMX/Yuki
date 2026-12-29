@@ -242,13 +242,6 @@ export function TemplatesPage() {
     <div className="mx-auto max-w-7xl space-y-5">
       <PageHeader
         title="助手模板"
-        badge={
-          !templatesQuery.isLoading ? (
-            <Badge variant="secondary" className="tabular-nums">
-              共 {templates.length} 个
-            </Badge>
-          ) : null
-        }
         actions={
           <>
             <Button
@@ -287,7 +280,7 @@ export function TemplatesPage() {
         <QueryErrorCard error={templatesQuery.error} onRetry={() => void templatesQuery.refetch()} />
       ) : null}
 
-      <Card>
+      <Card flush>
         <CardContent className="p-0">
           {templatesQuery.isLoading ? (
             <div className="space-y-2.5 p-5">
@@ -367,7 +360,7 @@ export function TemplatesPage() {
                             tone="secondary"
                           />
                           {tavily ? (
-                            <Badge variant="outline" className="gap-1 text-[11px]">
+                            <Badge variant="secondary" className="gap-1 text-[11px]">
                               <Globe className="size-3" strokeWidth={1.75} aria-hidden="true" />
                               联网
                             </Badge>
@@ -555,7 +548,7 @@ export function TemplatesPage() {
               </FormField>
             </div>
 
-            <div className="divide-y divide-border/60 overflow-hidden rounded-[12px] bg-(--fill-2)">
+            <div className="divide-y divide-(--separator)/70 overflow-hidden rounded-[14px] bg-(--bg-grouped)">
               <div className="flex items-center justify-between px-3.5 py-2.5">
                 <Label htmlFor="tpl-tavily" className="text-[13px]">
                   默认启用 Tavily 联网检索

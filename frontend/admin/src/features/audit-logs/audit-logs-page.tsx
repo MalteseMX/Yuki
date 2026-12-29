@@ -164,7 +164,7 @@ export function AuditLogsPage() {
             if (v) setFilters({ category: v, offset: '0' })
           }}
         >
-          <SelectTrigger aria-label="按安全分类筛选" className="w-32">
+          <SelectTrigger aria-label="按安全分类筛选" className="w-32 rounded-[12px] bg-card shadow-(--shadow-control)">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -182,7 +182,7 @@ export function AuditLogsPage() {
             if (v) setFilters({ severity: v, offset: '0' })
           }}
         >
-          <SelectTrigger aria-label="按安全级别筛选" className="w-28">
+          <SelectTrigger aria-label="按安全级别筛选" className="w-28 rounded-[12px] bg-card shadow-(--shadow-control)">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -200,7 +200,7 @@ export function AuditLogsPage() {
             if (v) setFilters({ outcome: v, offset: '0' })
           }}
         >
-          <SelectTrigger aria-label="按执行结果筛选" className="w-28">
+          <SelectTrigger aria-label="按执行结果筛选" className="w-28 rounded-[12px] bg-card shadow-(--shadow-control)">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -215,7 +215,7 @@ export function AuditLogsPage() {
 
       {query.isError ? <QueryErrorCard error={query.error} onRetry={() => void query.refetch()} /> : null}
 
-      <Card>
+      <Card flush>
         <CardContent className="p-0">
           {query.isLoading ? (
             <div className="space-y-2.5 p-5">
@@ -224,9 +224,11 @@ export function AuditLogsPage() {
               <Skeleton className="h-10 w-full rounded-[10px]" />
             </div>
           ) : items.length === 0 ? (
-            <div className="p-6">
-              <EmptyState icon={<FileSearch className="size-5" />} title="暂无匹配的审计记录" />
-            </div>
+            <EmptyState
+              icon={<FileSearch className="size-5" />}
+              title="暂无匹配的审计记录"
+              description="尝试放宽时间范围或调整安全分类与结果筛选条件。"
+            />
           ) : (
             <Table caption="安全审计日志列表">
               <TableHeader>

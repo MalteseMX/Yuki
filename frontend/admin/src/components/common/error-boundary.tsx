@@ -44,7 +44,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       <div className="flex min-h-[60vh] items-center justify-center p-6">
         <div
           role="alert"
-          className="apple-hairline w-full max-w-md rounded-[20px] bg-card p-6 text-center shadow-xs"
+          className="apple-surface w-full max-w-md rounded-[22px] p-7 text-center"
         >
           <div className="mx-auto flex size-11 items-center justify-center rounded-full bg-(--status-danger-bg) text-(--status-danger-fg)">
             <AlertTriangle className="size-5" strokeWidth={1.75} aria-hidden="true" />

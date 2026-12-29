@@ -164,7 +164,7 @@ export function AdminsTab() {
         <QueryErrorCard error={adminsQuery.error} onRetry={() => void adminsQuery.refetch()} />
       ) : null}
 
-      <Card>
+      <Card flush>
         <CardContent className="p-0">
           {adminsQuery.isLoading ? (
             <div className="space-y-2.5 p-5">

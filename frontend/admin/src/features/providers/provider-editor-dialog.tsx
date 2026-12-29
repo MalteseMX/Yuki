@@ -256,7 +256,7 @@ export function ProviderEditorDialog({
           </FormField>
 
           {editing?.hasApiKey ? (
-            <div className="flex items-center justify-between rounded-[12px] bg-(--fill-2) px-3.5 py-2.5">
+            <div className="flex items-center justify-between rounded-[14px] bg-(--bg-grouped) px-4 py-3">
               <Label htmlFor="provider-clear-key" className="text-xs text-muted-foreground">
                 清空当前已保存的 API 密钥
               </Label>
@@ -350,7 +350,7 @@ export function ProviderEditorDialog({
             </div>
           )}
 
-          <div className="divide-y divide-border/60 overflow-hidden rounded-[12px] bg-(--fill-2)">
+          <div className="divide-y divide-(--separator)/70 overflow-hidden rounded-[14px] bg-(--bg-grouped)">
             <div className="flex items-center justify-between px-3.5 py-2.5">
               <Label htmlFor="provider-default" className="text-[13px]">
                 设为默认线路

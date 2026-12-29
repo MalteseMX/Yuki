@@ -167,7 +167,7 @@ export function CreditsPage() {
         <QueryErrorCard error={accountsQuery.error} onRetry={() => void accountsQuery.refetch()} />
       ) : null}
 
-      <Card>
+      <Card flush>
         <CardContent className="p-0">
           {accountsQuery.isLoading ? (
             <div className="space-y-2.5 p-5">
@@ -343,11 +343,11 @@ export function CreditsPage() {
                 ) : ledgers.length === 0 ? (
                   <EmptyState icon={<Receipt className="size-5" />} title="暂无额度流水记录" />
                 ) : (
-                  <ul className="divide-y divide-border/60 overflow-hidden rounded-[14px] border border-border/70">
+                  <ul className="divide-y divide-(--separator)/70 overflow-hidden rounded-[14px] bg-(--bg-grouped)">
                     {ledgers.map((item) => {
                       const kindMeta = formatCreditLedgerKind(item.kind)
                       return (
-                        <li key={item.id} className="bg-card px-3.5 py-3 text-xs">
+                        <li key={item.id} className="px-4 py-3 text-xs">
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2">
                               <StatusBadge label={kindMeta.label} tone={kindMeta.tone} />

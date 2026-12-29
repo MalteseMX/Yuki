@@ -3,15 +3,15 @@ import { cn } from '@/lib/utils'
 
 function Card({
   className,
-  size = 'default',
+  flush = false,
   ...props
-}: React.ComponentProps<'div'> & { size?: 'default' | 'sm' }) {
+}: React.ComponentProps<'div'> & { flush?: boolean }) {
   return (
     <div
       data-slot="card"
-      data-size={size}
       className={cn(
-        'apple-hairline group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-[16px] bg-card py-(--card-spacing) text-sm text-card-foreground [--card-spacing:1.125rem] data-[size=sm]:[--card-spacing:0.875rem]',
+        'apple-surface group/card flex flex-col overflow-hidden rounded-[18px] text-sm text-card-foreground',
+        flush ? 'gap-0 py-0' : 'gap-4 py-5 [--card-px:1.25rem]',
         className,
       )}
       {...props}
@@ -24,7 +24,7 @@ function CardHeader({ className, ...props }: React.ComponentProps<'div'>) {
     <div
       data-slot="card-header"
       className={cn(
-        'group/card-header @container/card-header grid auto-rows-min items-start gap-1 px-(--card-spacing) has-data-[slot=card-action]:grid-cols-[1fr_auto] has-data-[slot=card-description]:grid-rows-[auto_auto] [.border-b]:pb-(--card-spacing)',
+        'group/card-header @container/card-header grid auto-rows-min items-start gap-1 px-5 has-data-[slot=card-action]:grid-cols-[1fr_auto]',
         className,
       )}
       {...props}
@@ -63,23 +63,11 @@ function CardAction({ className, ...props }: React.ComponentProps<'div'>) {
 }
 
 function CardContent({ className, ...props }: React.ComponentProps<'div'>) {
-  return (
-    <div
-      data-slot="card-content"
-      className={cn('px-(--card-spacing)', className)}
-      {...props}
-    />
-  )
+  return <div data-slot="card-content" className={cn('px-5', className)} {...props} />
 }
 
 function CardFooter({ className, ...props }: React.ComponentProps<'div'>) {
-  return (
-    <div
-      data-slot="card-footer"
-      className={cn('flex items-center px-(--card-spacing) [.border-t]:pt-(--card-spacing)', className)}
-      {...props}
-    />
-  )
+  return <div data-slot="card-footer" className={cn('flex items-center px-5', className)} {...props} />
 }
 
 export {

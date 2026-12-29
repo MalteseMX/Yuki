@@ -591,7 +591,7 @@ export function toneBadgeClass(tone: SemanticTone): string {
     case 'destructive':
       return 'border-transparent bg-(--status-danger-bg) text-(--status-danger-fg)'
     case 'outline':
-      return 'border-border bg-transparent text-foreground'
+      return 'border-transparent bg-(--fill-2) text-muted-foreground'
     case 'default':
       return 'border-transparent bg-(--status-info-bg) text-(--status-info-fg)'
     default:

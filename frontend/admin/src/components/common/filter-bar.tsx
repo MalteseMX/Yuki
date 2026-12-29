@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import type { FormEvent, KeyboardEvent, ReactNode } from 'react'
 import { Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -15,7 +16,8 @@ interface FilterBarProps {
 }
 
 /**
- * Semantic <search><form> bar with IME-safe Enter handling (Modern Web Guidance ime-safe-enter-submit).
+ * Borderless macOS-style search & filter bar placed directly on the grouped canvas.
+ * Supports instant Enter submit and IME-safe debounced live filtering (Apple HIG search-fields.md).
  */
 export function FilterBar({
   searchValue,
@@ -28,9 +30,39 @@ export function FilterBar({
   children,
 }: FilterBarProps) {
   const showSearch = searchValue !== undefined && onSearchChange !== undefined
+  const composingRef = useRef(false)
+  const debounceTimerRef = useRef<number | null>(null)
+  const submitRef = useRef(onSearchSubmit)
+
+  useEffect(() => {
+    submitRef.current = onSearchSubmit
+  }, [onSearchSubmit])
+
+  useEffect(() => {
+    return () => {
+      if (debounceTimerRef.current !== null) {
+        window.clearTimeout(debounceTimerRef.current)
+      }
+    }
+  }, [])
+
+  const scheduleSubmit = (delayMs: number) => {
+    if (!submitRef.current) return
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current)
+    }
+    debounceTimerRef.current = window.setTimeout(() => {
+      debounceTimerRef.current = null
+      submitRef.current?.()
+    }, delayMs)
+  }
 
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current)
+      debounceTimerRef.current = null
+    }
     onSearchSubmit?.()
   }
 
@@ -46,12 +78,9 @@ export function FilterBar({
 
   return (
     <search aria-label="列表筛选与搜索">
-      <form
-        onSubmit={handleSubmit}
-        className="apple-hairline flex flex-wrap items-center gap-2.5 rounded-[14px] bg-card px-3.5 py-2.5"
-      >
+      <form onSubmit={handleSubmit} className="flex flex-wrap items-center gap-2.5">
         {showSearch ? (
-          <div className="relative min-w-52 flex-1 sm:max-w-sm">
+          <div className="relative min-w-56 flex-1 sm:max-w-sm">
             <Search
               className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
               strokeWidth={1.75}
@@ -63,10 +92,22 @@ export function FilterBar({
               enterKeyHint="search"
               spellCheck={false}
               value={searchValue}
-              onChange={(e) => onSearchChange(e.target.value)}
+              onCompositionStart={() => {
+                composingRef.current = true
+              }}
+              onCompositionEnd={() => {
+                composingRef.current = false
+                scheduleSubmit(280)
+              }}
+              onChange={(e) => {
+                onSearchChange(e.target.value)
+                if (!composingRef.current) {
+                  scheduleSubmit(320)
+                }
+              }}
               onKeyDown={handleKeyDown}
               placeholder={searchPlaceholder}
-              className="pr-8 pl-9"
+              className="rounded-[12px] bg-card pr-8 pl-9 shadow-(--shadow-control)"
             />
             {searchValue ? (
               <button
@@ -74,13 +115,15 @@ export function FilterBar({
                 aria-label="清空搜索词"
                 onClick={() => {
                   onSearchChange('')
-                  if (onReset) {
+                  if (submitRef.current) {
+                    scheduleSubmit(0)
+                  } else if (onReset) {
                     onReset()
                   }
                 }}
-                className="absolute top-1/2 right-2 flex size-5 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-(--fill) hover:text-foreground"
+                className="absolute top-1/2 right-2 flex size-5 -translate-y-1/2 items-center justify-center rounded-full bg-(--fill-2) text-muted-foreground transition-colors hover:bg-(--fill) hover:text-foreground"
               >
-                <X className="size-3" strokeWidth={2} />
+                <X className="size-3" strokeWidth={2.25} />
               </button>
             ) : null}
           </div>
@@ -88,14 +131,14 @@ export function FilterBar({
 
         {children}
 
-        {showSearch && onSearchSubmit ? (
-          <Button type="submit" variant="tinted" size="sm">
-            查询
-          </Button>
-        ) : null}
-
         {hasActiveFilters && onReset ? (
-          <Button type="button" variant="ghost" size="sm" onClick={onReset}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={onReset}
+            className="text-(--accent-text) hover:bg-(--status-info-bg) hover:text-(--accent-text)"
+          >
             重置筛选
           </Button>
         ) : null}

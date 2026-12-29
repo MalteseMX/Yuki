@@ -208,7 +208,7 @@ export function ModelsSection({ models, llmProviders, isLoading }: ModelsSection
         ) : null}
       </div>
 
-      <Card>
+      <Card flush>
         <CardContent className="p-0">
           {isLoading ? (
             <div className="space-y-2.5 p-5">
@@ -454,7 +454,7 @@ export function ModelsSection({ models, llmProviders, isLoading }: ModelsSection
               </>
             )}
 
-            <div className="divide-y divide-border/60 overflow-hidden rounded-[12px] bg-(--fill-2)">
+            <div className="divide-y divide-(--separator)/70 overflow-hidden rounded-[14px] bg-(--bg-grouped)">
               {watchType === 'chat' ? (
                 <>
                   <div className="flex items-center justify-between px-3.5 py-2.5">

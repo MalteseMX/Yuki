@@ -102,7 +102,7 @@ export function RunTraceSheet({ runId, onClose, onSelectRun }: RunTraceSheetProp
                 />
               </div>
 
-              <dl className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-[14px] bg-(--fill-2) p-3.5 text-xs">
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-[14px] bg-(--bg-grouped) p-4 text-xs">
                 <div>
                   <dt className="text-muted-foreground">触发来源</dt>
                   <dd className="mt-0.5 font-medium text-foreground">
@@ -136,18 +136,18 @@ export function RunTraceSheet({ runId, onClose, onSelectRun }: RunTraceSheetProp
                     <Wrench className="size-3.5 text-(--accent)" strokeWidth={1.75} aria-hidden="true" />
                     工具调用时间线（{trace.toolCalls.length}）
                   </h2>
-                  <ol className="relative space-y-2.5 border-l border-border/80 pl-4">
+                  <ol className="relative space-y-2.5 border-l border-(--separator) pl-4">
                     {trace.toolCalls.map((tc) => {
                       const statusMeta = formatToolCallStatus(tc.status)
                       const reviewMeta = formatReviewDecision(tc.reviewDecision)
                       return (
                         <li
                           key={tc.id}
-                          className="apple-hairline relative rounded-[12px] bg-card p-3 text-xs"
+                          className="relative rounded-[14px] bg-(--bg-grouped) p-3.5 text-xs"
                         >
                           <span
                             aria-hidden="true"
-                            className="absolute top-4 -left-[21px] size-2.5 rounded-full border-2 border-card bg-(--accent)"
+                            className="absolute top-4 -left-[21px] size-2.5 rounded-full border-2 border-popover bg-(--accent)"
                           />
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-2">
@@ -192,7 +192,7 @@ export function RunTraceSheet({ runId, onClose, onSelectRun }: RunTraceSheetProp
                       const st = formatApprovalStatus(ap.status)
                       const risk = formatSeverity(ap.riskLevel)
                       return (
-                        <li key={ap.id} className="apple-hairline rounded-[12px] bg-card p-3 text-xs">
+                        <li key={ap.id} className="rounded-[14px] bg-(--bg-grouped) p-3.5 text-xs">
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-semibold text-foreground">
                               {formatToolName(ap.toolName)}
@@ -229,7 +229,7 @@ export function RunTraceSheet({ runId, onClose, onSelectRun }: RunTraceSheetProp
                           <button
                             type="button"
                             onClick={() => onSelectRun(child.id)}
-                            className="apple-hairline flex w-full items-center justify-between gap-2 rounded-[12px] bg-card px-3.5 py-2.5 text-left text-xs transition-colors hover:bg-(--fill-2)"
+                            className="flex w-full items-center justify-between gap-2 rounded-[14px] bg-(--bg-grouped) px-3.5 py-3 text-left text-xs transition-colors hover:bg-(--fill-2)"
                           >
                             <div className="min-w-0">
                               <div className="font-medium text-foreground">
@@ -269,7 +269,7 @@ export function RunTraceSheet({ runId, onClose, onSelectRun }: RunTraceSheetProp
 
 function MetricBox({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-[12px] bg-(--fill-2) px-3 py-2.5">
+    <div className="rounded-[14px] bg-(--bg-grouped) px-3.5 py-3">
       <div className="text-[11px] text-muted-foreground">{label}</div>
       <div className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">{value}</div>
     </div>

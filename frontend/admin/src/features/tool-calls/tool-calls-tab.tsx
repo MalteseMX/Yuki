@@ -105,7 +105,7 @@ export function ToolCallsTab() {
             if (v) setFilters({ tcStatus: v, tcOffset: '0' })
           }}
         >
-          <SelectTrigger aria-label="按执行状态筛选" className="w-36">
+          <SelectTrigger aria-label="按执行状态筛选" className="w-36 rounded-[12px] bg-card shadow-(--shadow-control)">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -124,7 +124,7 @@ export function ToolCallsTab() {
             if (v) setFilters({ tcDecision: v, tcOffset: '0' })
           }}
         >
-          <SelectTrigger aria-label="按审核结论筛选" className="w-40">
+          <SelectTrigger aria-label="按审核结论筛选" className="w-40 rounded-[12px] bg-card shadow-(--shadow-control)">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -142,7 +142,7 @@ export function ToolCallsTab() {
             if (v) setFilters({ tcTool: v, tcOffset: '0' })
           }}
         >
-          <SelectTrigger aria-label="按工具类型筛选" className="w-44">
+          <SelectTrigger aria-label="按工具类型筛选" className="w-44 rounded-[12px] bg-card shadow-(--shadow-control)">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -158,7 +158,7 @@ export function ToolCallsTab() {
 
       {query.isError ? <QueryErrorCard error={query.error} onRetry={() => void query.refetch()} /> : null}
 
-      <Card>
+      <Card flush>
         <CardContent className="p-0">
           {query.isLoading ? (
             <div className="space-y-2.5 p-5">
@@ -281,7 +281,7 @@ export function ToolCallsTab() {
                   />
                 </div>
                 {selected.reviewReason ? (
-                  <div className="rounded-[12px] bg-(--fill-2) p-3 text-xs text-foreground">
+                  <div className="rounded-[14px] bg-(--bg-grouped) p-3.5 text-xs text-foreground">
                     <div className="mb-1 font-semibold text-muted-foreground">审核说明</div>
                     <p>{selected.reviewReason}</p>
                   </div>
@@ -289,7 +289,7 @@ export function ToolCallsTab() {
                 {selected.argumentsJson ? (
                   <div className="space-y-1.5">
                     <div className="text-xs font-medium text-muted-foreground">调用参数</div>
-                    <pre className="max-h-48 overflow-auto rounded-[12px] bg-(--fill-2) p-3 font-mono text-[11px] leading-relaxed">
+                    <pre className="max-h-48 overflow-auto rounded-[14px] bg-(--bg-grouped) p-3.5 font-mono text-[11px] leading-relaxed">
                       {selected.argumentsJson}
                     </pre>
                   </div>
@@ -297,7 +297,7 @@ export function ToolCallsTab() {
                 {selected.outputContent ? (
                   <div className="space-y-1.5">
                     <div className="text-xs font-medium text-muted-foreground">执行返回</div>
-                    <pre className="max-h-56 overflow-auto rounded-[12px] bg-(--fill-2) p-3 font-mono text-[11px] leading-relaxed">
+                    <pre className="max-h-56 overflow-auto rounded-[14px] bg-(--bg-grouped) p-3.5 font-mono text-[11px] leading-relaxed">
                       {selected.outputContent}
                     </pre>
                   </div>

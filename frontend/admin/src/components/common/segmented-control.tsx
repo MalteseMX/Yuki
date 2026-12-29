@@ -29,7 +29,7 @@ export function SegmentedControl<T extends string>({
       role="tablist"
       aria-label={ariaLabel}
       className={cn(
-        'inline-flex items-center rounded-[10px] bg-(--segment-track) p-0.5',
+        'inline-flex items-center rounded-[10px] bg-(--segment-track) p-[3px]',
         className,
       )}
     >
@@ -45,7 +45,7 @@ export function SegmentedControl<T extends string>({
             className={cn(
               'inline-flex min-h-[30px] items-center justify-center gap-1.5 rounded-[8px] px-3 py-1 text-[13px] font-medium whitespace-nowrap transition-all duration-150',
               selected
-                ? 'bg-(--segment-selected) text-foreground shadow-xs'
+                ? 'bg-(--segment-selected) text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.10),0_1px_1px_rgba(0,0,0,0.06)] dark:shadow-none'
                 : 'text-muted-foreground hover:text-foreground',
             )}
           >
