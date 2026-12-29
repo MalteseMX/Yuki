@@ -42,8 +42,38 @@ export interface LatencyPercentiles {
   p99Ms: number
 }
 
-export interface ModelCostBreakdown {
-  model: string
+export interface PreviousPeriodSummary {
+  totalRequests: number
+  failedRequests: number
+  totalInputTokens: number
+  totalCachedTokens: number
+  promptCacheHitRate: number
+  totalCostMicros: number
+  totalToolCalls: number
+  blockedToolCalls: number
+  ttftP95Ms: number
+  durationP95Ms: number
+}
+
+export interface OverviewTimeSeriesPoint {
+  bucketStart: string
+  requestCount: number
+  failedRequests: number
+  inputTokens: number
+  cachedTokens: number
+  outputTokens: number
+  reasoningTokens: number
+  costMicros: number
+  ttftP50Ms: number
+  ttftP95Ms: number
+  durationP95Ms: number
+  toolCalls: number
+  blockedToolCalls: number
+}
+
+export interface RoleSourceBreakdown {
+  agentRole: string
+  source: string
   requestCount: number
   inputTokens: number
   cachedTokens: number
@@ -52,8 +82,66 @@ export interface ModelCostBreakdown {
   costMicros: number
 }
 
+export interface ToolUsageBreakdown {
+  toolName: string
+  callCount: number
+  failedCount: number
+  blockedCount: number
+  escalatedCount: number
+  avgDurationMs: number
+  p95DurationMs: number
+}
+
+export interface ErrorBreakdown {
+  statusCode: number
+  errorType: string
+  count: number
+}
+
+export interface AvcRuleHit {
+  rule: string
+  count: number
+}
+
+export interface ReviewFunnelSummary {
+  allowed: number
+  denied: number
+  escalated: number
+  failClosed: number
+  skipped: number
+  topAvcRules: AvcRuleHit[]
+}
+
+export interface OverviewAlertItem {
+  id: string
+  occurredAt: string
+  category: string
+  action: string
+  severity: string
+  outcome: string
+  resourceType: string
+  resourceId: string
+}
+
+export interface ModelCostBreakdown {
+  model: string
+  requestCount: number
+  failedRequests?: number
+  inputTokens: number
+  cachedTokens: number
+  outputTokens: number
+  reasoningTokens: number
+  costMicros: number
+  avgTtftMs?: number
+  p95DurationMs?: number
+}
+
 export interface AssistantCostBreakdown {
   assistantId: string
+  assistantName?: string
+  userId?: string | null
+  userDisplayName?: string
+  userEmail?: string
   requestCount: number
   inputTokens: number
   cachedTokens: number
@@ -92,6 +180,13 @@ export interface PlatformOverviewMetrics {
   assistantBreakdowns: AssistantCostBreakdown[]
   analyticsSource: AnalyticsSource
   operational?: AdminOperationalStats
+  previous?: PreviousPeriodSummary
+  timeSeries?: OverviewTimeSeriesPoint[]
+  roleBreakdowns?: RoleSourceBreakdown[]
+  toolBreakdowns?: ToolUsageBreakdown[]
+  errorBreakdowns?: ErrorBreakdown[]
+  reviewFunnel?: ReviewFunnelSummary
+  recentAlerts?: OverviewAlertItem[]
 }
 
 export interface AdminUserSummary {
