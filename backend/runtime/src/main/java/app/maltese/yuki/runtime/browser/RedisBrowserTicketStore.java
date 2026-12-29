@@ -117,7 +117,8 @@ public final class RedisBrowserTicketStore implements BrowserTicketStore {
             for (String token : tokens) {
                 try {
                     redis.delete(keys.browserTicket(token));
-                } catch (RuntimeException ignored) {
+                } catch (RuntimeException ex) {
+                    log.debug("Failed to delete browser ticket during revoke: {}", ex.getMessage());
                 }
             }
         }

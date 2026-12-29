@@ -615,34 +615,7 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
             int candidateK,
             int limit,
             Map<UUID, GraphEntity> out) {
-        int[] kAttempts = { candidateK, Math.max(candidateK * 4, 250) };
-        for (int k : kAttempts) {
-            try {
-                List<Record> recs = tx.run("""
-                        CALL db.index.vector.queryNodes($indexName, $k, $vec) YIELD node, score
-                        WHERE node.user_id = $uid AND node.assistant_id = $aid
-                        RETURN node AS e, score
-                        ORDER BY score DESC
-                        LIMIT $limit
-                        """, Map.of(
-                        "indexName", IDX_ENTITY_VECTOR,
-                        "k", k,
-                        "vec", queryVector,
-                        "uid", uid,
-                        "aid", aid,
-                        "limit", limit)).list();
-                for (Record r : recs) {
-                    GraphEntity ge = mapEntity(r.get("e"));
-                    out.putIfAbsent(ge.id(), ge);
-                }
-                if (recs.size() >= limit) {
-                    return;
-                }
-            } catch (RuntimeException ex) {
-                log.debug("Neo4j entity vector query skipped: {}", ex.getMessage());
-                return;
-            }
-        }
+        Neo4jVectorQueryHelper.queryVectorEntities(tx, uid, aid, queryVector, candidateK, limit, out);
     }
 
     private void queryVectorEdges(
@@ -656,42 +629,8 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
             String timeFromIso,
             String timeToIso,
             Map<UUID, GraphEdge> out) {
-        int[] kAttempts = { candidateK, Math.max(candidateK * 4, 250) };
-        for (int k : kAttempts) {
-            try {
-                Map<String, Object> params = new LinkedHashMap<>();
-                params.put("indexName", IDX_EDGE_VECTOR);
-                params.put("k", k);
-                params.put("vec", queryVector);
-                params.put("uid", uid);
-                params.put("aid", aid);
-                params.put("includeExpired", includeExpired);
-                params.put("timeFrom", timeFromIso);
-                params.put("timeTo", timeToIso);
-                params.put("limit", limit);
-                List<Record> recs = tx.run("""
-                        CALL db.index.vector.queryRelationships($indexName, $k, $vec) YIELD relationship AS r, score
-                        WHERE r.user_id = $uid AND r.assistant_id = $aid
-                          AND ($includeExpired OR (r.invalid_at IS NULL AND r.expired_at IS NULL))
-                          AND ($timeFrom IS NULL OR r.valid_at >= $timeFrom)
-                          AND ($timeTo IS NULL OR r.valid_at <= $timeTo)
-                        WITH r, score, startNode(r) AS s, endNode(r) AS o
-                        RETURN r, s.id AS srcId, s.name AS srcName, o.id AS dstId, o.name AS dstName, score
-                        ORDER BY score DESC
-                        LIMIT $limit
-                        """, params).list();
-                for (Record r : recs) {
-                    GraphEdge ge = mapEdge(r);
-                    out.putIfAbsent(ge.id(), ge);
-                }
-                if (recs.size() >= limit) {
-                    return;
-                }
-            } catch (RuntimeException ex) {
-                log.debug("Neo4j edge vector query skipped: {}", ex.getMessage());
-                return;
-            }
-        }
+        Neo4jVectorQueryHelper.queryVectorEdges(
+                tx, uid, aid, queryVector, candidateK, limit, includeExpired, timeFromIso, timeToIso, out);
     }
 
     private void queryVectorEpisodes(
@@ -704,40 +643,8 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
             String timeFromIso,
             String timeToIso,
             Map<UUID, GraphEpisode> out) {
-        int[] kAttempts = { candidateK, Math.max(candidateK * 4, 250) };
-        for (int k : kAttempts) {
-            try {
-                Map<String, Object> params = new LinkedHashMap<>();
-                params.put("indexName", IDX_EPISODE_VECTOR);
-                params.put("k", k);
-                params.put("vec", queryVector);
-                params.put("uid", uid);
-                params.put("aid", aid);
-                params.put("timeFrom", timeFromIso);
-                params.put("timeTo", timeToIso);
-                params.put("limit", limit);
-                List<Record> recs = tx.run("""
-                        CALL db.index.vector.queryNodes($indexName, $k, $vec) YIELD node AS ep, score
-                        WHERE ep.user_id = $uid AND ep.assistant_id = $aid
-                          AND ($timeFrom IS NULL OR ep.ended_at >= $timeFrom)
-                          AND ($timeTo IS NULL OR ep.started_at <= $timeTo)
-                        OPTIONAL MATCH (ep)-[:MENTIONS]->(me:Entity)
-                        RETURN ep, collect(DISTINCT me.name) AS mentioned, score
-                        ORDER BY score DESC
-                        LIMIT $limit
-                        """, params).list();
-                for (Record r : recs) {
-                    GraphEpisode ep = mapEpisode(r);
-                    out.putIfAbsent(ep.id(), ep);
-                }
-                if (recs.size() >= limit) {
-                    return;
-                }
-            } catch (RuntimeException ex) {
-                log.debug("Neo4j episode vector query skipped: {}", ex.getMessage());
-                return;
-            }
-        }
+        Neo4jVectorQueryHelper.queryVectorEpisodes(
+                tx, uid, aid, queryVector, candidateK, limit, timeFromIso, timeToIso, out);
     }
 
     private GraphEntity mergeEntity(
@@ -751,70 +658,8 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
             String summary,
             double[] embedding,
             String nowIso) {
-        String normalized = normalizeName(name);
-        UUID newId = UuidV7.next();
-
-        // First check if an entity with this normalized_name already exists so we can union lists cleanly.
-        Optional<Record> existing = tx.run("""
-                MATCH (e:Entity {assistant_id: $aid, normalized_name: $norm})
-                WHERE e.user_id = $uid
-                RETURN e
-                """, Map.of("aid", aid, "norm", normalized, "uid", uid)).list().stream().findFirst();
-
-        List<String> mergedAliases = aliases == null ? List.of() : aliases;
-        List<String> mergedIdentifiers = identifiers == null ? List.of() : identifiers;
-        String resolvedSummary = summary == null ? "" : summary;
-        String resolvedType = (entityType == null || entityType.isBlank()) ? "concept" : entityType;
-
-        if (existing.isPresent()) {
-            GraphEntity cur = mapEntity(existing.get().get("e"));
-            mergedAliases = mergeDistinct(cur.aliases(), mergedAliases);
-            mergedIdentifiers = mergeDistinct(cur.identifiers(), mergedIdentifiers);
-            if (resolvedSummary.isBlank()) {
-                resolvedSummary = cur.summary();
-            }
-            if ("concept".equals(resolvedType) && !cur.entityType().isBlank()) {
-                resolvedType = cur.entityType();
-            }
-        }
-
-        Map<String, Object> params = new LinkedHashMap<>();
-        params.put("id", newId.toString());
-        params.put("uid", uid);
-        params.put("aid", aid);
-        params.put("name", name.trim());
-        params.put("norm", normalized);
-        params.put("entityType", resolvedType);
-        params.put("aliases", mergedAliases);
-        params.put("identifiers", mergedIdentifiers);
-        params.put("summary", resolvedSummary);
-        params.put("now", nowIso);
-        params.put("embedding", embedding);
-
-        Record rec = tx.run("""
-                MERGE (e:Entity {assistant_id: $aid, normalized_name: $norm})
-                ON CREATE SET
-                  e.id = $id,
-                  e.user_id = $uid,
-                  e.name = $name,
-                  e.entity_type = $entityType,
-                  e.aliases = $aliases,
-                  e.identifiers = $identifiers,
-                  e.summary = $summary,
-                  e.created_at = $now,
-                  e.updated_at = $now
-                ON MATCH SET
-                  e.entity_type = $entityType,
-                  e.aliases = $aliases,
-                  e.identifiers = $identifiers,
-                  e.summary = $summary,
-                  e.updated_at = $now
-                FOREACH (_ IN CASE WHEN $embedding IS NOT NULL THEN [1] ELSE [] END |
-                  SET e.embedding = $embedding
-                )
-                RETURN e
-                """, params).single();
-        return mapEntity(rec.get("e"));
+        return Neo4jEntityMerger.mergeEntity(
+                tx, uid, aid, name, entityType, aliases, identifiers, summary, embedding, nowIso);
     }
 
     private int executeEntityMerge(
@@ -823,94 +668,7 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
             String aid,
             GraphEntityMergeSpec spec,
             String nowIso) {
-        String keepNorm = normalizeName(spec.keep());
-        List<Record> keepRecs = tx.run("""
-                MATCH (k:Entity {user_id: $uid, assistant_id: $aid})
-                WHERE k.normalized_name = $norm OR any(a IN coalesce(k.aliases, []) WHERE toLower(a) = $norm)
-                RETURN k LIMIT 1
-                """, Map.of("uid", uid, "aid", aid, "norm", keepNorm)).list();
-        if (keepRecs.isEmpty()) {
-            return 0;
-        }
-        GraphEntity keep = mapEntity(keepRecs.get(0).get("k"));
-
-        List<String> aliases = new ArrayList<>(keep.aliases());
-        List<String> identifiers = new ArrayList<>(keep.identifiers());
-        String summary = keep.summary();
-
-        int mergedCount = 0;
-        for (String targetName : spec.merge()) {
-            String targetNorm = normalizeName(targetName);
-            List<Record> dupRecs = tx.run("""
-                    MATCH (d:Entity {user_id: $uid, assistant_id: $aid})
-                    WHERE (d.normalized_name = $norm OR any(a IN coalesce(d.aliases, []) WHERE toLower(a) = $norm))
-                      AND d.id <> $keepId
-                    RETURN d
-                    """, Map.of("uid", uid, "aid", aid, "norm", targetNorm, "keepId", keep.id().toString())).list();
-
-            for (Record dupRec : dupRecs) {
-                GraphEntity dup = mapEntity(dupRec.get("d"));
-                aliases = mergeDistinct(aliases, List.of(dup.name()));
-                aliases = mergeDistinct(aliases, dup.aliases());
-                identifiers = mergeDistinct(identifiers, dup.identifiers());
-                if (summary.isBlank() && !dup.summary().isBlank()) {
-                    summary = dup.summary();
-                }
-
-                // Re-point outgoing RELATES_TO edges
-                tx.run("""
-                        MATCH (d:Entity {id: $dupId, user_id: $uid, assistant_id: $aid})-[r:RELATES_TO]->(dst:Entity)
-                        WHERE dst.id <> $keepId
-                        MATCH (k:Entity {id: $keepId, user_id: $uid, assistant_id: $aid})
-                        CREATE (k)-[nr:RELATES_TO]->(dst)
-                        SET nr = properties(r)
-                        """, Map.of("dupId", dup.id().toString(), "keepId", keep.id().toString(), "uid", uid, "aid", aid))
-                        .consume();
-
-                // Re-point incoming RELATES_TO edges
-                tx.run("""
-                        MATCH (src:Entity)-[r:RELATES_TO]->(d:Entity {id: $dupId, user_id: $uid, assistant_id: $aid})
-                        WHERE src.id <> $keepId
-                        MATCH (k:Entity {id: $keepId, user_id: $uid, assistant_id: $aid})
-                        CREATE (src)-[nr:RELATES_TO]->(k)
-                        SET nr = properties(r)
-                        """, Map.of("dupId", dup.id().toString(), "keepId", keep.id().toString(), "uid", uid, "aid", aid))
-                        .consume();
-
-                // Re-point incoming Episode MENTIONS edges
-                tx.run("""
-                        MATCH (ep:Episode)-[m:MENTIONS]->(d:Entity {id: $dupId, user_id: $uid, assistant_id: $aid})
-                        MATCH (k:Entity {id: $keepId, user_id: $uid, assistant_id: $aid})
-                        MERGE (ep)-[:MENTIONS]->(k)
-                        """, Map.of("dupId", dup.id().toString(), "keepId", keep.id().toString(), "uid", uid, "aid", aid))
-                        .consume();
-
-                // Delete duplicate entity
-                tx.run("""
-                        MATCH (d:Entity {id: $dupId, user_id: $uid, assistant_id: $aid})
-                        DETACH DELETE d
-                        """, Map.of("dupId", dup.id().toString(), "uid", uid, "aid", aid)).consume();
-                mergedCount++;
-            }
-        }
-
-        if (mergedCount > 0) {
-            tx.run("""
-                    MATCH (k:Entity {id: $keepId, user_id: $uid, assistant_id: $aid})
-                    SET k.aliases = $aliases,
-                        k.identifiers = $identifiers,
-                        k.summary = $summary,
-                        k.updated_at = $now
-                    """, Map.of(
-                    "keepId", keep.id().toString(),
-                    "uid", uid,
-                    "aid", aid,
-                    "aliases", aliases,
-                    "identifiers", identifiers,
-                    "summary", summary,
-                    "now", nowIso)).consume();
-        }
-        return mergedCount;
+        return Neo4jEntityMerger.executeEntityMerge(tx, uid, aid, spec, nowIso);
     }
 
     private double[] embedText(String text) {

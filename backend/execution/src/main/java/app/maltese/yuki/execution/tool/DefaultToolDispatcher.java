@@ -37,6 +37,8 @@ import app.maltese.yuki.domain.tool.ToolReviewer;
 import app.maltese.yuki.domain.tool.ToolRisk;
 import app.maltese.yuki.domain.tool.ToolSpec;
 import app.maltese.yuki.execution.mcp.HttpMcpClient;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import tools.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
@@ -65,6 +67,8 @@ import java.util.function.Consumer;
  * </ol>
  */
 public final class DefaultToolDispatcher implements ToolDispatcher {
+
+    private static final Logger log = LoggerFactory.getLogger(DefaultToolDispatcher.class);
 
     private static final Duration DEFAULT_APPROVAL_TTL = Duration.ofMinutes(5);
 
@@ -463,7 +467,8 @@ public final class DefaultToolDispatcher implements ToolDispatcher {
                         "tool",
                         resourceId,
                         metaJson));
-            } catch (RuntimeException ignored) {
+            } catch (RuntimeException ex) {
+                log.warn("Failed to persist tool audit event action={}: {}", action, ex.getMessage());
             }
         }
         try {
@@ -480,7 +485,8 @@ public final class DefaultToolDispatcher implements ToolDispatcher {
                     "tool",
                     resourceId,
                     metaJson));
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException ex) {
+            log.warn("Failed to publish tool audit telemetry action={}: {}", action, ex.getMessage());
         }
     }
 
@@ -515,12 +521,14 @@ public final class DefaultToolDispatcher implements ToolDispatcher {
                 errorMessage);
         try {
             telemetryPublisher.publishToolCall(telemetry);
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException ex) {
+            log.warn("Failed to publish tool call telemetry tool={}: {}", toolName, ex.getMessage());
         }
         if (toolObserver != null) {
             try {
                 toolObserver.accept(telemetry);
-            } catch (RuntimeException ignored) {
+            } catch (RuntimeException ex) {
+                log.warn("Tool observer threw on tool={}: {}", toolName, ex.getMessage());
             }
         }
     }

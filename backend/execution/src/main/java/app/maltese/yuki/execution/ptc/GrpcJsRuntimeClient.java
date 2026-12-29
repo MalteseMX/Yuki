@@ -10,6 +10,8 @@ import app.maltese.yuki.execution.ptc.proto.RuntimeMessage;
 import app.maltese.yuki.execution.ptc.proto.StartProgram;
 import app.maltese.yuki.execution.ptc.proto.ToolCallRequest;
 import app.maltese.yuki.execution.ptc.proto.ToolCallResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import io.grpc.ManagedChannel;
 import io.grpc.ManagedChannelBuilder;
 import io.grpc.Metadata;
@@ -31,6 +33,8 @@ import java.util.function.Supplier;
  * sidecar ({@code yuki.ptc.v1.JsRuntimeService/ExecuteProgram}).
  */
 public final class GrpcJsRuntimeClient implements ProgramRuntimeClient, AutoCloseable {
+
+    private static final Logger log = LoggerFactory.getLogger(GrpcJsRuntimeClient.class);
 
     static final Metadata.Key<String> TRACEPARENT_KEY =
             Metadata.Key.of("traceparent", Metadata.ASCII_STRING_MARSHALLER);
@@ -104,7 +108,8 @@ public final class GrpcJsRuntimeClient implements ProgramRuntimeClient, AutoClos
                             synchronized (reqObs) {
                                 try {
                                     reqObs.onCompleted();
-                                } catch (RuntimeException ignored) {
+                                } catch (RuntimeException ex) {
+                                    log.debug("Failed to complete gRPC request observer cleanly: {}", ex.getMessage());
                                 }
                             }
                         }

@@ -3,6 +3,8 @@ package app.maltese.yuki.worker.memory;
 import app.maltese.yuki.common.redis.RedisKeys;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 import app.maltese.yuki.memory.EmbeddingCachePort;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
 import java.nio.ByteBuffer;
@@ -17,6 +19,7 @@ import java.util.Optional;
  */
 public final class RedisEmbeddingCache implements EmbeddingCachePort {
 
+    private static final Logger log = LoggerFactory.getLogger(RedisEmbeddingCache.class);
     private static final Duration CACHE_TTL = Duration.ofHours(24);
 
     private final StringRedisTemplate redis;
@@ -46,6 +49,7 @@ public final class RedisEmbeddingCache implements EmbeddingCachePort {
             fb.get(vector);
             return Optional.of(vector);
         } catch (RuntimeException ex) {
+            log.debug("Failed to read embedding vector from Redis cache: {}", ex.getMessage());
             return Optional.empty();
         }
     }
@@ -62,7 +66,8 @@ public final class RedisEmbeddingCache implements EmbeddingCachePort {
             }
             String encoded = Base64.getEncoder().encodeToString(bb.array());
             redis.opsForValue().set(keys.embeddingCache(sha256Hex), encoded, CACHE_TTL);
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException ex) {
+            log.debug("Failed to write embedding vector to Redis cache: {}", ex.getMessage());
         }
     }
 }

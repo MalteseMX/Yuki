@@ -130,7 +130,8 @@ public final class OpenAiEmbeddingClient implements EmbeddingPort, AutoCloseable
             if (old != null) {
                 try {
                     old.close();
-                } catch (RuntimeException ignored) {
+                } catch (RuntimeException ex) {
+                    log.debug("Failed to close previous OpenAI embedding client: {}", ex.getMessage());
                 }
             }
             return dynamicClient;

@@ -46,6 +46,8 @@ import app.maltese.yuki.domain.tool.ToolDispatcher;
 import app.maltese.yuki.domain.tool.ToolExecContext;
 import app.maltese.yuki.domain.tool.ToolResult;
 import app.maltese.yuki.domain.tool.ToolSpec;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -75,6 +77,8 @@ import java.util.concurrent.Future;
  * </ol>
  */
 public final class AgentLoopEngine {
+
+    private static final Logger log = LoggerFactory.getLogger(AgentLoopEngine.class);
 
     private static final String DEFAULT_INSTRUCTIONS = """
             You are Yuki, a helpful, attentive personal AI assistant.
@@ -111,6 +115,7 @@ public final class AgentLoopEngine {
     private final Clock clock;
     private final SystemSettingsRepository systemSettingsRepository;
     private final ModelCatalogRepository modelCatalogRepository;
+    private final AgentStepSupport stepSupport;
 
     public AgentLoopEngine(
             AssistantRepository assistantRepository,
@@ -165,6 +170,8 @@ public final class AgentLoopEngine {
         this.clock = clock == null ? Clock.systemUTC() : clock;
         this.systemSettingsRepository = systemSettingsRepository;
         this.modelCatalogRepository = modelCatalogRepository;
+        this.stepSupport = new AgentStepSupport(
+                modelCatalogRepository, this.wsPublisher, this.mapper, DEFAULT_INSTRUCTIONS);
     }
 
     public AgentStepResult executeStep(AgentStepRequest req, Runnable heartbeat) {
@@ -631,167 +638,52 @@ public final class AgentLoopEngine {
     }
 
     private String resolveInstructions(AgentStepRequest req, Assistant assistant) {
-        if (!req.instructions().isBlank()) {
-            return req.instructions();
-        }
-        if (!assistant.systemPrompt().isBlank()) {
-            return assistant.systemPrompt();
-        }
-        return DEFAULT_INSTRUCTIONS;
+        return stepSupport.resolveInstructions(req, assistant);
     }
 
     private String extractUserTimezone(UserAccount user) {
-        if (user == null || user.settingsJson() == null) {
-            return "Asia/Shanghai";
-        }
-        try {
-            JsonNode node = mapper.readTree(user.settingsJson().raw());
-            JsonNode tz = node.get("timezone");
-            if (tz != null && !tz.isNull() && !tz.asString().isBlank()) {
-                return tz.asString().trim();
-            }
-        } catch (RuntimeException ignored) {
-        }
-        return "Asia/Shanghai";
+        return stepSupport.extractUserTimezone(user);
     }
 
     private String resolveChatModel(Assistant assistant, SystemSettings settings) {
-        List<ProviderModel> enabledChats = modelCatalogRepository == null
-                ? List.of()
-                : modelCatalogRepository.listModels(null, "chat", true);
-
-        String assistantModel = assistant.modelName() == null ? "" : assistant.modelName().trim();
-        if (!assistantModel.isEmpty()) {
-            if (enabledChats.isEmpty() || containsModel(enabledChats, assistantModel)) {
-                return assistantModel;
-            }
-        }
-
-        String globalDefault = (settings == null || settings.defaultModel() == null)
-                ? ""
-                : settings.defaultModel().trim();
-        if (!globalDefault.isEmpty()) {
-            if (enabledChats.isEmpty() || containsModel(enabledChats, globalDefault)) {
-                return globalDefault;
-            }
-        }
-
-        for (ProviderModel pm : enabledChats) {
-            if (pm.isDefault()) {
-                return pm.modelId();
-            }
-        }
-        if (!enabledChats.isEmpty()) {
-            return enabledChats.getFirst().modelId();
-        }
-        return !globalDefault.isEmpty() ? globalDefault : assistantModel;
-    }
-
-    private static boolean containsModel(List<ProviderModel> models, String modelId) {
-        for (ProviderModel pm : models) {
-            if (pm.enabled() && modelId.equals(pm.modelId())) {
-                return true;
-            }
-        }
-        return false;
+        return stepSupport.resolveChatModel(assistant, settings);
     }
 
     private ReasoningEffort resolveReasoningEffort(RawJson modelConfig, SystemSettings settings) {
-        if (modelConfig != null) {
-            try {
-                JsonNode node = mapper.readTree(modelConfig.raw());
-                JsonNode eff = node.get("reasoningEffort");
-                if (eff == null || eff.isNull()) {
-                    eff = node.get("reasoning_effort");
-                }
-                if (eff != null && !eff.isNull() && !eff.asString().isBlank()) {
-                    return ReasoningEffort.parseOrDefault(eff.asString(), ReasoningEffort.MEDIUM);
-                }
-            } catch (RuntimeException ignored) {
-            }
-        }
-        if (settings != null && settings.defaultReasoningEffort() != null && !settings.defaultReasoningEffort().isBlank()) {
-            return ReasoningEffort.parseOrDefault(settings.defaultReasoningEffort(), ReasoningEffort.MEDIUM);
-        }
-        return ReasoningEffort.MEDIUM;
+        return stepSupport.resolveReasoningEffort(modelConfig, settings);
     }
 
     private static long findLatestInjectedCoreRev(AssembledContext assembled) {
-        long rev = assembled.checkpoint() == null ? 0L : assembled.checkpoint().baselineCoreRev();
-        for (var item : assembled.persistedItems()) {
-            if (item.coreRevInjected() != null && item.coreRevInjected() > rev) {
-                rev = item.coreRevInjected();
-            }
-        }
-        return rev;
+        return AgentStepSupport.findLatestInjectedCoreRev(assembled);
     }
 
     private static boolean shouldPersistReminder(AgentStepRequest req, ReminderOutput reminder) {
-        return reminder.injectedCoreRev() != null
-                || !req.steeringMessages().isEmpty()
-                || !req.scheduleNotice().isBlank()
-                || reminder.softStepWarningTriggered();
+        return AgentStepSupport.shouldPersistReminder(req, reminder);
     }
 
     private static boolean isInsufficientCredits(IllegalStateException ex) {
-        if (ex instanceof InsufficientCreditsException) {
-            return true;
-        }
-        String msg = ex.getMessage();
-        return msg != null && msg.toLowerCase(Locale.ROOT).contains("insufficient");
+        return AgentStepSupport.isInsufficientCredits(ex);
     }
 
     private void publishStatus(AgentStepRequest req, AssistantStatus status) {
-        if (req.depth() > 0) {
-            return;
-        }
-        wsPublisher.publishToUser(
-                req.userId(),
-                req.assistantId(),
-                WsEventType.ASSISTANT_STATUS,
-                toJson(Map.of("status", status.wireValue())));
+        stepSupport.publishStatus(req, status);
     }
 
     private void publishToolStarted(AgentStepRequest req, UUID toolCallId, LlmInputItem call) {
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("runId", req.runId().toString());
-        data.put("toolCallId", toolCallId.toString());
-        data.put("toolName", call.name());
-        wsPublisher.publishToUser(req.userId(), req.assistantId(), WsEventType.RUN_TOOL_STARTED, toJson(data));
+        stepSupport.publishToolStarted(req, toolCallId, call);
     }
 
     private void publishToolFinished(
             AgentStepRequest req, UUID toolCallId, LlmInputItem call, ToolResult result, long durationMs) {
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("runId", req.runId().toString());
-        data.put("toolCallId", toolCallId.toString());
-        data.put("toolName", call.name());
-        data.put("status", result.error() ? "failed" : "succeeded");
-        data.put("durationMs", durationMs);
-        wsPublisher.publishToUser(req.userId(), req.assistantId(), WsEventType.RUN_TOOL_FINISHED, toJson(data));
+        stepSupport.publishToolFinished(req, toolCallId, call, result, durationMs);
     }
 
     private void publishMessageCreated(AgentStepRequest req, AssistantMessage msg, List<Map<String, Object>> parts) {
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("id", msg.id().toString());
-        data.put("userId", msg.userId().toString());
-        data.put("assistantId", msg.assistantId().toString());
-        data.put("seq", msg.seq());
-        data.put("clientMsgId", msg.clientMsgId());
-        data.put("role", msg.role().wireValue());
-        data.put("senderType", msg.senderType().wireValue());
-        data.put("runId", msg.runId() == null ? null : msg.runId().toString());
-        data.put("toolCallId", msg.toolCallId() == null ? null : msg.toolCallId().toString());
-        data.put("contentText", msg.contentText());
-        data.put("parts", parts);
-        data.put("replyToSeq", msg.replyToSeq());
-        data.put("createdAt", msg.createdAt().toString());
-        data.put("updatedAt", msg.updatedAt().toString());
-        wsPublisher.publishToUser(req.userId(), req.assistantId(), WsEventType.MESSAGE_CREATED, toJson(data));
+        stepSupport.publishMessageCreated(req, msg, parts);
     }
 
     private String toJson(Object obj) {
-        return mapper.writeValueAsString(obj);
+        return stepSupport.toJson(obj);
     }
 
     private record ExecutedToolCall(UUID toolCallId, LlmInputItem call, ToolResult result, long durationMs) {

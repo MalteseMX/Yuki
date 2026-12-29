@@ -168,6 +168,7 @@ public final class AuthService {
     private final RedisKeys redisKeys;
     private final ObjectMapper mapper;
     private final Clock clock;
+    private final AdminAccountManager adminManager;
 
     public AuthService(
             UserAccountRepository users,
@@ -212,6 +213,8 @@ public final class AuthService {
         this.redisKeys = redisKeys;
         this.mapper = mapper == null ? new ObjectMapper() : mapper;
         this.clock = clock == null ? Clock.systemUTC() : clock;
+        this.adminManager = new AdminAccountManager(
+                admins, adminSessions, passwordHasher, jwtService, cipher, this.clock);
     }
 
     public AuthTokensView register(
@@ -415,11 +418,7 @@ public final class AuthService {
     }
 
     public String loginAdmin(String email, String password) {
-        AdminLoginResult result = loginAdminWithSession(email, password, "Admin Console", "", "");
-        if (result.mfaRequired()) {
-            throw new ApiException(ErrorCode.UNAUTHORIZED, "mfa verification required");
-        }
-        return result.accessToken();
+        return adminManager.loginAdmin(email, password);
     }
 
     public AdminLoginResult loginAdminWithSession(
@@ -428,19 +427,7 @@ public final class AuthService {
             String deviceName,
             String ipAddress,
             String userAgent) {
-        String normalizedEmail = normalizeEmail(email);
-        AdminAccount admin = admins.findByEmail(normalizedEmail)
-                .orElseThrow(() -> new ApiException(ErrorCode.UNAUTHORIZED, "invalid admin credentials"));
-        if (admin.status() != AccountStatus.ACTIVE || !passwordHasher.verify(password, admin.passwordHash())) {
-            throw new ApiException(ErrorCode.UNAUTHORIZED, "invalid admin credentials");
-        }
-        if (admin.totpEnabled()) {
-            String mfaToken = jwtService.issueAccessToken(
-                    new AuthPrincipal(admin.id(), null, admin.email(), false, "admin_mfa"),
-                    ADMIN_MFA_CHALLENGE_TTL);
-            return new AdminLoginResult(null, true, mfaToken, AdminAccountView.from(admin));
-        }
-        return issueAdminSession(admin, deviceName, ipAddress, userAgent);
+        return adminManager.loginAdminWithSession(email, password, deviceName, ipAddress, userAgent);
     }
 
     public AdminLoginResult verifyAdminMfa(
@@ -449,128 +436,43 @@ public final class AuthService {
             String deviceName,
             String ipAddress,
             String userAgent) {
-        if (mfaToken == null || mfaToken.isBlank() || code == null || code.isBlank()) {
-            throw new ApiException(ErrorCode.UNAUTHORIZED, "mfa token and verification code are required");
-        }
-        AuthPrincipal pending = jwtService.verifyAccessToken(mfaToken.trim());
-        if (!"admin_mfa".equals(pending.role())) {
-            throw new ApiException(ErrorCode.UNAUTHORIZED, "invalid mfa challenge token");
-        }
-        AdminAccount admin = admins.findById(pending.subjectId())
-                .orElseThrow(() -> new ApiException(ErrorCode.UNAUTHORIZED, "admin account not found"));
-        if (admin.status() != AccountStatus.ACTIVE || !admin.totpEnabled()) {
-            throw new ApiException(ErrorCode.UNAUTHORIZED, "admin account is unavailable");
-        }
-        if (!verifyAdminTotpOrRecovery(admin, code)) {
-            throw new ApiException(ErrorCode.UNAUTHORIZED, "invalid verification code");
-        }
-        return issueAdminSession(admin, deviceName, ipAddress, userAgent);
-    }
-
-    private AdminLoginResult issueAdminSession(
-            AdminAccount admin,
-            String deviceName,
-            String ipAddress,
-            String userAgent) {
-        UUID sessionId = null;
-        if (adminSessions != null) {
-            Instant expiresAt = clock.instant().plus(Duration.ofHours(24));
-            AdminSession created = adminSessions.create(
-                    admin.id(),
-                    (deviceName == null || deviceName.isBlank()) ? "管理后台浏览器" : deviceName.trim(),
-                    ipAddress == null ? "" : ipAddress.trim(),
-                    userAgent == null ? "" : userAgent.trim(),
-                    expiresAt);
-            sessionId = created.id();
-        }
-        String token = jwtService.issueAccessToken(
-                new AuthPrincipal(admin.id(), sessionId, admin.email(), true, admin.role().wireValue()));
-        return new AdminLoginResult(token, false, null, AdminAccountView.from(admin));
+        return adminManager.verifyAdminMfa(mfaToken, code, deviceName, ipAddress, userAgent);
     }
 
     public AdminAccountView getAdminProfile(UUID adminId) {
-        AdminAccount admin = admins.findById(adminId)
-                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "admin account not found"));
-        return AdminAccountView.from(admin);
+        return adminManager.getAdminProfile(adminId);
     }
 
     public void changeAdminPassword(UUID adminId, UUID currentSessionId, String currentPassword, String newPassword) {
-        if (newPassword == null || newPassword.length() < 8) {
-            throw new ApiException(ErrorCode.VALIDATION_ERROR, "password must be at least 8 characters");
-        }
-        AdminAccount admin = admins.findById(adminId)
-                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "admin account not found"));
-        if (currentPassword == null || !passwordHasher.verify(currentPassword, admin.passwordHash())) {
-            throw new ApiException(ErrorCode.UNAUTHORIZED, "current password is incorrect");
-        }
-        admins.updatePasswordHash(adminId, passwordHasher.hash(newPassword));
-        if (adminSessions != null) {
-            adminSessions.revokeOthers(adminId, currentSessionId, clock.instant());
-        }
+        adminManager.changeAdminPassword(adminId, currentSessionId, currentPassword, newPassword);
     }
 
     public TotpSetupView setupAdminTotp(UUID adminId) {
-        return totpManager().setup(adminId);
+        return adminManager.setupAdminTotp(adminId);
     }
 
     public List<String> enableAdminTotp(UUID adminId, String code) {
-        return totpManager().enable(adminId, code);
+        return adminManager.enableAdminTotp(adminId, code);
     }
 
     public void disableAdminTotp(UUID adminId, String password, String code) {
-        totpManager().disable(adminId, password, code);
+        adminManager.disableAdminTotp(adminId, password, code);
     }
 
     public List<AdminSessionView> listAdminSessions(UUID adminId, UUID currentSessionId) {
-        if (adminSessions == null) {
-            return List.of();
-        }
-        return adminSessions.listActiveByAdmin(adminId, clock.instant()).stream()
-                .map(s -> new AdminSessionView(
-                        s.id(),
-                        s.deviceName(),
-                        s.ipAddress(),
-                        s.userAgent(),
-                        s.expiresAt(),
-                        s.lastSeenAt(),
-                        s.createdAt(),
-                        s.id().equals(currentSessionId)))
-                .toList();
+        return adminManager.listAdminSessions(adminId, currentSessionId);
     }
 
     public void revokeAdminSession(UUID adminId, UUID sessionId) {
-        if (adminSessions == null) {
-            return;
-        }
-        AdminSession session = adminSessions.findById(sessionId)
-                .filter(s -> s.adminId().equals(adminId))
-                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "session not found"));
-        adminSessions.revoke(session.id(), clock.instant());
+        adminManager.revokeAdminSession(adminId, sessionId);
     }
 
     public List<AdminAccountView> listAdmins(String query, int limit, int offset) {
-        return admins.listAll(query, limit, offset).stream()
-                .map(AdminAccountView::from)
-                .toList();
+        return adminManager.listAdmins(query, limit, offset);
     }
 
     public AdminAccountView createAdminAccount(String email, String password, String displayName, String roleRaw) {
-        String normalizedEmail = normalizeEmail(email);
-        if (password == null || password.length() < 8) {
-            throw new ApiException(ErrorCode.VALIDATION_ERROR, "password must be at least 8 characters");
-        }
-        if (admins.findByEmail(normalizedEmail).isPresent()) {
-            throw new ApiException(ErrorCode.CONFLICT, "admin email already exists");
-        }
-        AdminRole role = parseAdminRole(roleRaw);
-        AdminAccount created = admins.create(new NewAdminAccount(
-                normalizedEmail,
-                passwordHasher.hash(password),
-                (displayName == null || displayName.isBlank())
-                        ? normalizedEmail.substring(0, normalizedEmail.indexOf('@'))
-                        : displayName.trim(),
-                role));
-        return AdminAccountView.from(created);
+        return adminManager.createAdminAccount(email, password, displayName, roleRaw);
     }
 
     public AdminAccountView updateAdminAccount(
@@ -579,62 +481,11 @@ public final class AuthService {
             String displayName,
             String roleRaw,
             String statusRaw) {
-        AdminRole role = (roleRaw == null || roleRaw.isBlank()) ? null : parseAdminRole(roleRaw);
-        AccountStatus status = (statusRaw == null || statusRaw.isBlank()) ? null : parseAccountStatus(statusRaw);
-        if (actorAdminId.equals(targetAdminId)) {
-            if (status == AccountStatus.SUSPENDED) {
-                throw new ApiException(ErrorCode.VALIDATION_ERROR, "cannot suspend your own admin account");
-            }
-            if (role != null && role != AdminRole.SUPER_ADMIN) {
-                throw new ApiException(ErrorCode.VALIDATION_ERROR, "cannot demote your own super admin role");
-            }
-        }
-        AdminAccount updated = admins.updateAdmin(targetAdminId, displayName, role, status)
-                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "admin account not found"));
-        if (status == AccountStatus.SUSPENDED && adminSessions != null) {
-            adminSessions.revokeAllForAdmin(targetAdminId, clock.instant());
-        }
-        return AdminAccountView.from(updated);
-    }
-
-    private boolean verifyAdminTotpOrRecovery(AdminAccount admin, String rawCode) {
-        return totpManager().verifyTotpOrRecovery(admin, rawCode);
-    }
-
-    private AdminTotpManager totpManager() {
-        return new AdminTotpManager(admins, passwordHasher, jwtService, cipher, clock);
-    }
-
-    private static AdminRole parseAdminRole(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return AdminRole.ADMIN;
-        }
-        try {
-            return AdminRole.fromWire(raw.trim().toLowerCase(Locale.ROOT));
-        } catch (IllegalArgumentException ex) {
-            throw new ApiException(ErrorCode.VALIDATION_ERROR, "role must be super_admin, admin, or auditor");
-        }
-    }
-
-    private static AccountStatus parseAccountStatus(String raw) {
-        try {
-            return AccountStatus.fromWire(raw.trim().toLowerCase(Locale.ROOT));
-        } catch (IllegalArgumentException ex) {
-            throw new ApiException(ErrorCode.VALIDATION_ERROR, "status must be active or suspended");
-        }
+        return adminManager.updateAdminAccount(actorAdminId, targetAdminId, displayName, roleRaw, statusRaw);
     }
 
     public void bootstrapAdminIfEmpty(String email, String password) {
-        if (email == null || email.isBlank() || password == null || password.length() < 8) {
-            return;
-        }
-        if (admins.countAll() == 0) {
-            admins.create(new NewAdminAccount(
-                    normalizeEmail(email),
-                    passwordHasher.hash(password),
-                    "Bootstrap Admin",
-                    AdminRole.SUPER_ADMIN));
-        }
+        adminManager.bootstrapAdminIfEmpty(email, password);
     }
 
     public UserAccount getUser(UUID userId) {

@@ -5,6 +5,8 @@ import app.maltese.yuki.domain.settings.SystemSettingsRepository;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 import org.jooq.DSLContext;
 import org.jooq.JSONB;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -17,6 +19,8 @@ import java.util.UUID;
 import static app.maltese.yuki.persistence.jooq.tables.SystemSettings.SYSTEM_SETTINGS;
 
 public final class JooqSystemSettingsRepository implements SystemSettingsRepository {
+
+    private static final Logger log = LoggerFactory.getLogger(JooqSystemSettingsRepository.class);
 
     private final DSLContext dsl;
     private final ObjectMapper mapper;
@@ -103,7 +107,8 @@ public final class JooqSystemSettingsRepository implements SystemSettingsReposit
             if (node != null && node.isString() && !node.asString().isBlank()) {
                 return node.asString().trim();
             }
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException ex) {
+            log.warn("Invalid string system_settings value for key '{}', falling back to default: {}", key, ex.getMessage());
         }
         return fallback;
     }
@@ -118,7 +123,8 @@ public final class JooqSystemSettingsRepository implements SystemSettingsReposit
             if (node != null && node.isNumber()) {
                 return node.asInt();
             }
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException ex) {
+            log.warn("Invalid int system_settings value for key '{}', falling back to default: {}", key, ex.getMessage());
         }
         return fallback;
     }
@@ -133,7 +139,8 @@ public final class JooqSystemSettingsRepository implements SystemSettingsReposit
             if (node != null && node.isNumber()) {
                 return node.asDouble();
             }
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException ex) {
+            log.warn("Invalid double system_settings value for key '{}', falling back to default: {}", key, ex.getMessage());
         }
         return fallback;
     }

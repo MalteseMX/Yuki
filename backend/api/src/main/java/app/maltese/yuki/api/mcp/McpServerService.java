@@ -11,6 +11,8 @@ import app.maltese.yuki.domain.mcp.McpServerUpdate;
 import app.maltese.yuki.domain.mcp.NewMcpServer;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 import app.maltese.yuki.execution.mcp.HttpMcpClient;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -20,6 +22,8 @@ import java.util.Map;
 import java.util.UUID;
 
 public final class McpServerService {
+
+    private static final Logger log = LoggerFactory.getLogger(McpServerService.class);
 
     public record McpServerView(
             UUID id,
@@ -90,7 +94,8 @@ public final class McpServerService {
                 String toolsJson = mcpClient.discoverToolsJson(created);
                 created = repository.update(userId, created.id(), new McpServerUpdate(
                         null, null, null, null, null, null, toolsJson)).orElse(created);
-            } catch (RuntimeException ignored) {
+            } catch (RuntimeException ex) {
+                log.warn("Initial MCP tool discovery failed for server {}: {}", created.id(), ex.getMessage());
             }
         }
         return toView(created);
