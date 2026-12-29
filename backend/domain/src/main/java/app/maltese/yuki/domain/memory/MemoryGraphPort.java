@@ -4,6 +4,7 @@ import app.maltese.yuki.common.id.UuidV7;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -26,6 +27,14 @@ public interface MemoryGraphPort {
     GraphInvalidateResult invalidate(UUID userId, UUID assistantId, GraphInvalidateRequest request);
 
     GraphEpisode recordEpisode(UUID userId, UUID assistantId, GraphEpisodeRecordRequest request);
+
+    /**
+     * Returns the highest {@code end_item_id} recorded on any {@code :Episode} for this assistant
+     * in {@code epoch}, so subsequent episodes anchor cleanly from the previous milestone forward.
+     */
+    default Optional<Long> findLatestEpisodeEndItemId(UUID userId, UUID assistantId, int epoch) {
+        return Optional.empty();
+    }
 
     default boolean isEnabled() {
         return true;

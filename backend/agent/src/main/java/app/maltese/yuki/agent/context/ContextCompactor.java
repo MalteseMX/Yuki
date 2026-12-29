@@ -132,7 +132,7 @@ public final class ContextCompactor {
         int newEpoch = oldEpoch + 1;
         long coversUntilItemId = toSummarize.get(toSummarize.size() - 1).id();
 
-        contextRepository.saveCheckpoint(new NewContextCheckpoint(
+        NewContextCheckpoint checkpoint = new NewContextCheckpoint(
                 assistant.userId(),
                 assistant.id(),
                 newEpoch,
@@ -141,39 +141,54 @@ public final class ContextCompactor {
                 baselineCoreRev,
                 coversUntilItemId,
                 assistant.lastSeq(),
-                summaryTokens));
+                summaryTokens);
 
-        if (!toRetain.isEmpty()) {
-            List<NewContextItem> copied = new ArrayList<>(toRetain.size());
-            for (ContextItem item : toRetain) {
-                copied.add(new NewContextItem(
-                        item.userId(),
-                        item.assistantId(),
-                        item.runId(),
-                        newEpoch,
-                        item.stepNo(),
-                        item.itemType(),
-                        item.refMessageId(),
-                        item.coreRevInjected(),
-                        item.payloadJson(),
-                        item.searchText(),
-                        item.tokenCount()));
+        List<NewContextItem> copied = new ArrayList<>(toRetain.size());
+        int retainedTokens = 0;
+        for (ContextItem item : toRetain) {
+            // Drop expired SYSTEM_REMINDER blocks when starting a fresh epoch (new checkpoint carries core baseline).
+            if (item.itemType() == ContextItemType.SYSTEM_REMINDER) {
+                continue;
             }
-            contextRepository.appendItems(copied);
+            copied.add(new NewContextItem(
+                    item.userId(),
+                    item.assistantId(),
+                    item.runId(),
+                    newEpoch,
+                    item.stepNo(),
+                    item.itemType(),
+                    item.refMessageId(),
+                    null,
+                    item.payloadJson(),
+                    item.searchText(),
+                    item.tokenCount()));
+            retainedTokens += item.tokenCount();
         }
 
-        boolean advanced = assistantRepository.advanceEpoch(
-                assistant.userId(), assistant.id(), oldEpoch, newEpoch);
-        if (!advanced) {
-            return Optional.empty();
+        if (contextRepository.supportsAtomicCompaction()) {
+            boolean committed = contextRepository.commitCompaction(
+                    assistant.userId(), assistant.id(), oldEpoch, checkpoint, copied);
+            if (!committed) {
+                return Optional.empty();
+            }
+        } else {
+            // Advance epoch optimistically BEFORE persisting newEpoch rows so concurrent failure leaves zero orphan rows.
+            boolean advanced = assistantRepository.advanceEpoch(
+                    assistant.userId(), assistant.id(), oldEpoch, newEpoch);
+            if (!advanced) {
+                return Optional.empty();
+            }
+            contextRepository.saveCheckpoint(checkpoint);
+            if (!copied.isEmpty()) {
+                contextRepository.appendItems(copied);
+            }
         }
 
-        int retainedTokens = toRetain.stream().mapToInt(ContextItem::tokenCount).sum();
         return Optional.of(new CompactionResult(
                 oldEpoch,
                 newEpoch,
                 toSummarize.size(),
-                toRetain.size(),
+                copied.size(),
                 summaryText,
                 summaryTokens + retainedTokens));
     }

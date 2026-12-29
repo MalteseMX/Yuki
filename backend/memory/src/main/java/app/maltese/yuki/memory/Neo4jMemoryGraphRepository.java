@@ -41,6 +41,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import static app.maltese.yuki.memory.Neo4jMemoryMapper.buildEntityEmbedText;
 import static app.maltese.yuki.memory.Neo4jMemoryMapper.buildLookupTerms;
+import static app.maltese.yuki.memory.Neo4jMemoryMapper.containsMention;
 import static app.maltese.yuki.memory.Neo4jMemoryMapper.formatTimestamp;
 import static app.maltese.yuki.memory.Neo4jMemoryMapper.mapEdge;
 import static app.maltese.yuki.memory.Neo4jMemoryMapper.mapEntity;
@@ -156,16 +157,23 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
         String nowIso = formatTimestamp(now);
         String runIdStr = sourceRunId == null ? "" : sourceRunId.toString();
 
-        // Precompute embeddings outside the Neo4j write transaction so network calls never hold DB locks.
+        // Precompute all embeddings in one batch outside the Neo4j write transaction so network calls never hold DB locks.
+        List<String> textsToEmbed = new ArrayList<>(facts.size() * 3);
+        for (GraphFactUpsert factUpsert : facts) {
+            textsToEmbed.add(buildEntityEmbedText(
+                    factUpsert.subject(), factUpsert.subjectAliases(), factUpsert.subjectSummary()));
+            textsToEmbed.add(buildEntityEmbedText(
+                    factUpsert.object(), factUpsert.objectAliases(), factUpsert.objectSummary()));
+            textsToEmbed.add(factUpsert.fact());
+        }
+        List<double[]> batchedVectors = embedTexts(textsToEmbed);
         List<double[]> subjectVectors = new ArrayList<>(facts.size());
         List<double[]> objectVectors = new ArrayList<>(facts.size());
         List<double[]> factVectors = new ArrayList<>(facts.size());
-        for (GraphFactUpsert factUpsert : facts) {
-            subjectVectors.add(embedText(buildEntityEmbedText(
-                    factUpsert.subject(), factUpsert.subjectAliases(), factUpsert.subjectSummary())));
-            objectVectors.add(embedText(buildEntityEmbedText(
-                    factUpsert.object(), factUpsert.objectAliases(), factUpsert.objectSummary())));
-            factVectors.add(embedText(factUpsert.fact()));
+        for (int i = 0; i < facts.size(); i++) {
+            subjectVectors.add(batchedVectors.get(i * 3));
+            objectVectors.add(batchedVectors.get(i * 3 + 1));
+            factVectors.add(batchedVectors.get(i * 3 + 2));
         }
 
         try (Session session = openSession()) {
@@ -206,20 +214,57 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
 
                     UUID edgeId = UuidV7.next();
                     String validAtIso = formatTimestamp(factUpsert.validAt() == null ? now : factUpsert.validAt());
-                    Map<String, Object> edgeParams = new LinkedHashMap<>();
-                    edgeParams.put("userId", userIdStr);
-                    edgeParams.put("assistantId", assistantIdStr);
-                    edgeParams.put("subjectId", subject.id().toString());
-                    edgeParams.put("objectId", object.id().toString());
+                    String predicateLower = factUpsert.predicate().toLowerCase(Locale.ROOT);
+                    String factLower = normalizeName(factUpsert.fact());
+                    Map<String, Object> dedupParams = new LinkedHashMap<>();
+                    dedupParams.put("userId", userIdStr);
+                    dedupParams.put("assistantId", assistantIdStr);
+                    dedupParams.put("subjectId", subject.id().toString());
+                    dedupParams.put("objectId", object.id().toString());
+                    dedupParams.put("predicateLower", predicateLower);
+                    dedupParams.put("factLower", factLower);
+                    dedupParams.put("fact", factUpsert.fact());
+                    dedupParams.put("validAt", validAtIso);
+                    dedupParams.put("sourceRunId", runIdStr);
+                    dedupParams.put("sourceEpoch", sourceEpoch);
+                    dedupParams.put("sourceItemId", sourceItemId);
+                    dedupParams.put("embedding", factVectors.get(i));
+
+                    // Deduplicate against existing active edge for the same (subject, predicate, object)
+                    // with identical normalized fact text or near-identical cosine similarity (>= 0.96).
+                    List<Record> existingEdges = tx.run("""
+                            MATCH (s:Entity {id: $subjectId, assistant_id: $assistantId, user_id: $userId})
+                                  -[r:RELATES_TO {assistant_id: $assistantId, user_id: $userId}]->
+                                  (o:Entity {id: $objectId, assistant_id: $assistantId, user_id: $userId})
+                            WHERE r.invalid_at IS NULL AND r.expired_at IS NULL
+                              AND toLower(r.predicate) = $predicateLower
+                              AND (
+                                toLower(trim(r.fact)) = $factLower
+                                OR ($embedding IS NOT NULL AND r.embedding IS NOT NULL
+                                    AND size(r.embedding) = size($embedding)
+                                    AND vector.similarity.cosine(r.embedding, $embedding) >= 0.96)
+                              )
+                            SET r.fact = $fact,
+                                r.source_run_id = $sourceRunId,
+                                r.source_epoch = $sourceEpoch,
+                                r.source_item_id = $sourceItemId,
+                                r.valid_at = CASE WHEN r.valid_at IS NULL OR $validAt > r.valid_at THEN $validAt ELSE r.valid_at END
+                            FOREACH (_ IN CASE WHEN $embedding IS NOT NULL THEN [1] ELSE [] END |
+                              SET r.embedding = $embedding
+                            )
+                            RETURN r, s.id AS srcId, s.name AS srcName, o.id AS dstId, o.name AS dstName
+                            LIMIT 1
+                            """, dedupParams).list();
+
+                    if (!existingEdges.isEmpty()) {
+                        savedEdges.add(mapEdge(existingEdges.get(0)));
+                        continue;
+                    }
+
+                    Map<String, Object> edgeParams = new LinkedHashMap<>(dedupParams);
                     edgeParams.put("edgeId", edgeId.toString());
                     edgeParams.put("predicate", factUpsert.predicate());
-                    edgeParams.put("fact", factUpsert.fact());
-                    edgeParams.put("validAt", validAtIso);
                     edgeParams.put("createdAt", nowIso);
-                    edgeParams.put("sourceRunId", runIdStr);
-                    edgeParams.put("sourceEpoch", sourceEpoch);
-                    edgeParams.put("sourceItemId", sourceItemId);
-                    edgeParams.put("embedding", factVectors.get(i));
 
                     Record edgeRecord = tx.run("""
                             MATCH (s:Entity {id: $subjectId, assistant_id: $assistantId, user_id: $userId})
@@ -269,10 +314,15 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
         String nowIso = formatTimestamp(clock.instant());
         String reason = request.reason();
 
+        record InvalidateTxOutcome(int invalidated, int merged, GraphEntity updatedKeep) {
+        }
+
+        InvalidateTxOutcome txOutcome;
         try (Session session = openSession()) {
-            return session.executeWrite(tx -> {
+            txOutcome = session.executeWrite(tx -> {
                 int invalidated = 0;
                 int merged = 0;
+                GraphEntity updatedKeep = null;
 
                 if (!request.edgeIds().isEmpty()) {
                     List<String> edgeIdStrings = request.edgeIds().stream().map(UUID::toString).toList();
@@ -316,12 +366,37 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
 
                 GraphEntityMergeSpec mergeSpec = request.mergeEntities();
                 if (mergeSpec != null && !mergeSpec.merge().isEmpty()) {
-                    merged = executeEntityMerge(tx, userIdStr, assistantIdStr, mergeSpec, nowIso);
+                    Neo4jEntityMerger.MergeOutcome mergeOutcome =
+                            executeEntityMerge(tx, userIdStr, assistantIdStr, mergeSpec, nowIso);
+                    merged = mergeOutcome.mergedCount();
+                    updatedKeep = mergeOutcome.updatedKeep();
                 }
 
-                return new GraphInvalidateResult(invalidated, merged);
+                return new InvalidateTxOutcome(invalidated, merged, updatedKeep);
             });
         }
+
+        // Recompute keep entity embedding outside the write transaction so merged aliases/summary are vector-searchable.
+        if (txOutcome.updatedKeep() != null) {
+            GraphEntity keep = txOutcome.updatedKeep();
+            double[] refreshedVec = embedText(buildEntityEmbedText(keep.name(), keep.aliases(), keep.summary()));
+            if (refreshedVec != null) {
+                try (Session session = openSession()) {
+                    session.executeWrite(tx -> {
+                        tx.run("""
+                                MATCH (k:Entity {id: $keepId, user_id: $uid, assistant_id: $aid})
+                                SET k.embedding = $embedding
+                                """, Map.of(
+                                "keepId", keep.id().toString(),
+                                "uid", userIdStr,
+                                "aid", assistantIdStr,
+                                "embedding", refreshedVec)).consume();
+                        return null;
+                    });
+                }
+            }
+        }
+        return new GraphInvalidateResult(txOutcome.invalidated(), txOutcome.merged());
     }
 
     @Override
@@ -337,7 +412,15 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
         UUID episodeId = UuidV7.next();
         String uid = userId.toString();
         String aid = assistantId.toString();
-        double[] vector = embedText(request.title() + "\n" + request.summary());
+        // Batch-embed episode summary + mentioned entity names outside the write transaction.
+        List<String> mentionedNames = request.mentionedEntities();
+        List<String> batchInputs = new ArrayList<>(1 + mentionedNames.size());
+        batchInputs.add(request.title() + "\n" + request.summary());
+        for (String entityName : mentionedNames) {
+            batchInputs.add(buildEntityEmbedText(entityName, List.of(), ""));
+        }
+        List<double[]> batchVectors = embedTexts(batchInputs);
+        double[] vector = batchVectors.get(0);
 
         try (Session session = openSession()) {
             return session.executeWrite(tx -> {
@@ -388,10 +471,12 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
                         """, Map.of("uid", uid, "aid", aid, "id", episodeId.toString())).consume();
 
                 List<String> linkedEntityNames = new ArrayList<>();
-                for (String entityName : request.mentionedEntities()) {
-                    GraphEntity entity = mergeEntity(
+                for (int i = 0; i < mentionedNames.size(); i++) {
+                    String entityName = mentionedNames.get(i);
+                    double[] entVec = batchVectors.get(i + 1);
+                    GraphEntity entity = Neo4jEntityMerger.mergeEntity(
                             tx, uid, aid, entityName, "concept",
-                            List.of(), List.of(), "", null, formatTimestamp(now));
+                            List.of(), List.of(), "", entVec, false, formatTimestamp(now));
                     tx.run("""
                             MATCH (ep:Episode {id: $epId, user_id: $uid, assistant_id: $aid})
                             MATCH (e:Entity {id: $entityId, user_id: $uid, assistant_id: $aid})
@@ -411,6 +496,32 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
                         request.epoch(), request.startItemId(), request.endItemId(),
                         request.startSeq(), request.endSeq(),
                         request.runIds(), List.copyOf(linkedEntityNames));
+            });
+        }
+    }
+
+    @Override
+    public Optional<Long> findLatestEpisodeEndItemId(UUID userId, UUID assistantId, int epoch) {
+        DomainPreconditions.requireNonNull(userId, "userId");
+        DomainPreconditions.requireNonNull(assistantId, "assistantId");
+        if (epoch <= 0) {
+            return Optional.empty();
+        }
+        ensureSchema();
+        try (Session session = openSession()) {
+            return session.executeRead(tx -> {
+                List<Record> recs = tx.run("""
+                        MATCH (ep:Episode {user_id: $uid, assistant_id: $aid, epoch: $epoch})
+                        WHERE ep.end_item_id IS NOT NULL
+                        RETURN max(ep.end_item_id) AS maxEnd
+                        """, Map.of(
+                        "uid", userId.toString(),
+                        "aid", assistantId.toString(),
+                        "epoch", epoch)).list();
+                if (recs.isEmpty() || recs.get(0).get("maxEnd").isNull()) {
+                    return Optional.empty();
+                }
+                return Optional.of(recs.get(0).get("maxEnd").asLong());
             });
         }
     }
@@ -453,32 +564,55 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
                 MemorySearchRanker<GraphEdge> edgeRanker = new MemorySearchRanker<>(now);
                 MemorySearchRanker<GraphEpisode> episodeRanker = new MemorySearchRanker<>(now);
 
-                // 1. Exact / alias / identifier / substring entity match (tiered: exact=2 > substring=1)
-                if (!lookupTerms.isEmpty()) {
+                // 1. Bidirectional lexical entity match:
+                //    - Forward: entity name/alias/identifier/summary contains lookup term (short keyword queries)
+                //    - Reverse: full query sentence mentions entity name/alias/identifier (natural-language CJK/mixed phrases)
+                String normQuery = normalizeName(request.query());
+                if (!lookupTerms.isEmpty() || normQuery.length() >= 2) {
+                    Map<String, Object> lexParams = new LinkedHashMap<>();
+                    lexParams.put("uid", uid);
+                    lexParams.put("aid", aid);
+                    lexParams.put("terms", lookupTerms);
+                    lexParams.put("normQuery", normQuery);
+                    lexParams.put("limit", channelLimit);
                     List<Record> matchedEntities = tx.run("""
                             MATCH (e:Entity {user_id: $uid, assistant_id: $aid})
-                            WHERE any(term IN $terms WHERE
+                            WHERE (size($terms) > 0 AND any(term IN $terms WHERE
                                 e.normalized_name = term
                                 OR any(a IN coalesce(e.aliases, []) WHERE toLower(a) = term OR toLower(a) CONTAINS term)
                                 OR any(idv IN coalesce(e.identifiers, []) WHERE toLower(idv) CONTAINS term)
                                 OR e.normalized_name CONTAINS term
-                                OR toLower(coalesce(e.summary, '')) CONTAINS term)
+                                OR toLower(coalesce(e.summary, '')) CONTAINS term))
+                              OR (size($normQuery) >= 2 AND (
+                                (size(e.normalized_name) >= 2 AND $normQuery CONTAINS e.normalized_name)
+                                OR any(a IN coalesce(e.aliases, []) WHERE size(a) >= 2 AND $normQuery CONTAINS toLower(a))
+                                OR any(idv IN coalesce(e.identifiers, []) WHERE size(idv) >= 3 AND $normQuery CONTAINS toLower(idv))
+                              ))
                             WITH e,
                                  CASE
-                                   WHEN any(term IN $terms WHERE
+                                   WHEN (size($terms) > 0 AND any(term IN $terms WHERE
                                        e.normalized_name = term
                                        OR any(a IN coalesce(e.aliases, []) WHERE toLower(a) = term)
-                                       OR any(idv IN coalesce(e.identifiers, []) WHERE toLower(idv) = term)) THEN 2
+                                       OR any(idv IN coalesce(e.identifiers, []) WHERE toLower(idv) = term))) THEN 3
+                                   WHEN (size($normQuery) >= 2 AND (
+                                       (size(e.normalized_name) >= 2 AND $normQuery CONTAINS e.normalized_name)
+                                       OR any(a IN coalesce(e.aliases, []) WHERE size(a) >= 2 AND $normQuery CONTAINS toLower(a))
+                                       OR any(idv IN coalesce(e.identifiers, []) WHERE size(idv) >= 3 AND $normQuery CONTAINS toLower(idv)))) THEN 2
                                    ELSE 1
                                  END AS matchTier
                             RETURN e, matchTier
                             ORDER BY matchTier DESC, e.updated_at DESC
                             LIMIT $limit
-                            """, Map.of("uid", uid, "aid", aid, "terms", lookupTerms, "limit", channelLimit)).list();
+                            """, lexParams).list();
                     List<MemorySearchRanker.RankedItem<GraphEntity>> lexicalEntityHits = new ArrayList<>(matchedEntities.size());
                     for (Record r : matchedEntities) {
                         GraphEntity ge = mapEntity(r.get("e"));
-                        double tierWeight = r.get("matchTier").asInt(1) >= 2 ? 1.0 : 0.65;
+                        int tier = r.get("matchTier").asInt(1);
+                        if (tier == 2 && !matchesForwardTerms(ge, lookupTerms) && !matchesReverseMention(ge, normQuery)) {
+                            // Reject ASCII partial-word false positives (e.g. entity "go" inside "google").
+                            continue;
+                        }
+                        double tierWeight = tier >= 2 ? 1.0 : 0.65;
                         lexicalEntityHits.add(new MemorySearchRanker.RankedItem<>(
                                 ge.id(), ge, ge.updatedAt(), tierWeight));
                     }
@@ -702,7 +836,7 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
                 tx, uid, aid, name, entityType, aliases, identifiers, summary, embedding, nowIso);
     }
 
-    private int executeEntityMerge(
+    private Neo4jEntityMerger.MergeOutcome executeEntityMerge(
             TransactionContext tx,
             String uid,
             String aid,
@@ -711,12 +845,68 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
         return Neo4jEntityMerger.executeEntityMerge(tx, uid, aid, spec, nowIso);
     }
 
+    private static boolean matchesForwardTerms(GraphEntity e, List<String> terms) {
+        if (terms == null || terms.isEmpty()) {
+            return false;
+        }
+        String summaryLower = e.summary() == null ? "" : e.summary().toLowerCase(Locale.ROOT);
+        for (String term : terms) {
+            if (e.normalizedName().contains(term) || summaryLower.contains(term)) {
+                return true;
+            }
+            for (String alias : e.aliases()) {
+                if (alias.toLowerCase(Locale.ROOT).contains(term)) {
+                    return true;
+                }
+            }
+            for (String idv : e.identifiers()) {
+                if (idv.toLowerCase(Locale.ROOT).contains(term)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean matchesReverseMention(GraphEntity e, String normQuery) {
+        if (containsMention(normQuery, e.normalizedName())) {
+            return true;
+        }
+        for (String alias : e.aliases()) {
+            if (containsMention(normQuery, alias)) {
+                return true;
+            }
+        }
+        for (String idv : e.identifiers()) {
+            if (idv != null && idv.trim().length() >= 3 && containsMention(normQuery, idv)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private List<double[]> embedTexts(List<String> texts) {
+        if (texts == null || texts.isEmpty()) {
+            return List.of();
+        }
+        List<Optional<float[]>> raw = embeddingPort.embedBatch(texts);
+        List<double[]> out = new ArrayList<>(texts.size());
+        for (int i = 0; i < texts.size(); i++) {
+            Optional<float[]> opt = i < raw.size() ? raw.get(i) : Optional.empty();
+            out.add(toDoubleArray(opt));
+        }
+        return out;
+    }
+
     private double[] embedText(String text) {
         if (text == null || text.isBlank()) {
             return null;
         }
-        Optional<float[]> opt = embeddingPort.embed(text);
-        if (opt.isEmpty()) {
+        return toDoubleArray(embeddingPort.embed(text));
+    }
+
+    private static double[] toDoubleArray(Optional<float[]> opt) {
+        if (opt == null || opt.isEmpty()) {
             return null;
         }
         float[] src = opt.get();

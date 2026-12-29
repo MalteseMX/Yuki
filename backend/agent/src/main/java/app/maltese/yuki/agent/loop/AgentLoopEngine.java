@@ -81,10 +81,7 @@ public final class AgentLoopEngine {
 
     private static final Logger log = LoggerFactory.getLogger(AgentLoopEngine.class);
 
-    private static final String DEFAULT_INSTRUCTIONS = """
-            You are Yuki, a helpful, attentive personal AI assistant.
-            Use the send_message tool to send messages to the user, use workspace and memory tools when needed,
-            and respect all user preferences and safety constraints.
+    private static final String MEMORY_GUIDELINES = """
             Memory guidelines:
             - Call memory_graph_upsert selectively for durable people, projects, preferences, decisions,
               identifiers, and state changes (pass supersedesEdgeIds when replacing outdated facts and
@@ -94,11 +91,22 @@ public final class AgentLoopEngine {
               context_item_read, or context_grep (passing Chinese/English/Pinyin/alias variants in patterns[]).
             """;
 
+    private static final String DEFAULT_INSTRUCTIONS = """
+            You are Yuki, a helpful, attentive personal AI assistant.
+            Use the send_message tool to send messages to the user, use workspace and memory tools when needed,
+            and respect all user preferences and safety constraints.
+            """ + MEMORY_GUIDELINES;
+
     private static final java.util.Set<String> NON_INDEXED_RETRIEVAL_TOOLS = java.util.Set.of(
             "memory_graph_search",
+            "memory_graph_upsert",
+            "memory_graph_invalidate",
+            "memory_record_episode",
             "context_history_fetch",
             "context_item_read",
             "context_grep");
+
+    private static final int MAX_SEARCH_TEXT_CHARS = 32_768;
 
     private final AssistantRepository assistantRepository;
     private final UserAccountRepository userAccountRepository;
@@ -198,7 +206,7 @@ public final class AgentLoopEngine {
         this.modelCatalogRepository = modelCatalogRepository;
         this.browserLockPort = browserLockPort;
         this.stepSupport = new AgentStepSupport(
-                modelCatalogRepository, this.wsPublisher, this.mapper, DEFAULT_INSTRUCTIONS);
+                modelCatalogRepository, this.wsPublisher, this.mapper, DEFAULT_INSTRUCTIONS, MEMORY_GUIDELINES);
     }
 
     public AgentStepResult executeStep(AgentStepRequest req, Runnable heartbeat) {
@@ -266,6 +274,19 @@ public final class AgentLoopEngine {
         if (compacted.isPresent()) {
             epoch = compacted.get().newEpoch();
             assembled = contextAssembler.assemble(req.userId(), req.assistantId(), epoch);
+            // Rebuild reminder against the new epoch's baselineCoreRev so pre-compaction L1 deltas are never duplicated.
+            long postCompactCoreRev = findLatestInjectedCoreRev(assembled);
+            reminder = reminderBuilder.build(new ReminderInput(
+                    req.userId(),
+                    req.assistantId(),
+                    timezone,
+                    clock.instant(),
+                    req.stepNo(),
+                    req.softWarnStep(),
+                    postCompactCoreRev,
+                    req.steeringMessages(),
+                    req.scheduleNotice(),
+                    browserTakeoverActive));
         }
 
         // Call stateless LLM via streaming Responses API.
@@ -422,7 +443,10 @@ public final class AgentLoopEngine {
                 continue;
             }
             String payload = codec.encode(outItem);
-            String searchText = ContextItemCodec.extractSearchText(outItem);
+            String searchText = (type == ContextItemType.FUNCTION_CALL
+                    && NON_INDEXED_RETRIEVAL_TOOLS.contains(outItem.name()))
+                    ? ""
+                    : capSearchText(ContextItemCodec.extractSearchText(outItem));
             toPersist.add(new NewContextItem(
                     req.userId(),
                     req.assistantId(),
@@ -458,7 +482,7 @@ public final class AgentLoopEngine {
             String payload = codec.encode(outputItem);
             String outputSearchText = NON_INDEXED_RETRIEVAL_TOOLS.contains(etc.call().name())
                     ? ""
-                    : etc.result().output();
+                    : capSearchText(etc.result().output());
             toPersist.add(new NewContextItem(
                     req.userId(),
                     req.assistantId(),
@@ -749,6 +773,18 @@ public final class AgentLoopEngine {
 
     private String toJson(Object obj) {
         return stepSupport.toJson(obj);
+    }
+
+    private static String capSearchText(String raw) {
+        if (raw == null || raw.isEmpty()) {
+            return "";
+        }
+        if (raw.length() <= MAX_SEARCH_TEXT_CHARS) {
+            return raw;
+        }
+        int headChars = (MAX_SEARCH_TEXT_CHARS * 3) / 4;
+        int tailChars = MAX_SEARCH_TEXT_CHARS - headChars - 1;
+        return raw.substring(0, headChars) + "\n" + raw.substring(raw.length() - tailChars);
     }
 
     private record ExecutedToolCall(UUID toolCallId, LlmInputItem call, ToolResult result, long durationMs) {

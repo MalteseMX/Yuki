@@ -15,20 +15,32 @@ import app.maltese.yuki.persistence.jooq.tables.records.ContextCheckpointsRecord
 import app.maltese.yuki.persistence.jooq.tables.records.ContextItemsRecord;
 import org.jooq.Condition;
 import org.jooq.DSLContext;
+import org.jooq.Field;
 import org.jooq.JSONB;
+import org.jooq.Record2;
 import org.jooq.Record3;
+import org.jooq.Record4;
 import org.jooq.exception.DataAccessException;
 import org.jooq.impl.DSL;
 
 import java.math.BigDecimal;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
+import static app.maltese.yuki.persistence.jooq.tables.Assistants.ASSISTANTS;
 import static app.maltese.yuki.persistence.jooq.tables.ContextCheckpoints.CONTEXT_CHECKPOINTS;
 import static app.maltese.yuki.persistence.jooq.tables.ContextItems.CONTEXT_ITEMS;
+import static app.maltese.yuki.persistence.jooq.tables.Messages.MESSAGES;
 
 public final class JooqContextRepository implements ContextRepository {
 
@@ -105,6 +117,74 @@ public final class JooqContextRepository implements ContextRepository {
                 inserted.add(mapItem(r));
             }
             return List.copyOf(inserted);
+        });
+    }
+
+    @Override
+    public boolean supportsAtomicCompaction() {
+        return true;
+    }
+
+    @Override
+    public boolean commitCompaction(
+            UUID userId,
+            UUID assistantId,
+            int oldEpoch,
+            NewContextCheckpoint checkpoint,
+            List<NewContextItem> retainedItems) {
+        DomainPreconditions.requireNonNull(userId, "userId");
+        DomainPreconditions.requireNonNull(assistantId, "assistantId");
+        DomainPreconditions.requireNonNull(checkpoint, "checkpoint");
+        return dsl.transactionResult(cfg -> {
+            DSLContext tx = cfg.dsl();
+            int updated = tx.update(ASSISTANTS)
+                    .set(ASSISTANTS.CURRENT_EPOCH, checkpoint.epoch())
+                    .set(ASSISTANTS.UPDATED_AT, OffsetDateTime.now(ZoneOffset.UTC))
+                    .where(ASSISTANTS.ID.eq(assistantId)
+                            .and(ASSISTANTS.USER_ID.eq(userId))
+                            .and(ASSISTANTS.CURRENT_EPOCH.eq(oldEpoch))
+                            .and(ASSISTANTS.DELETED_AT.isNull()))
+                    .execute();
+            if (updated <= 0) {
+                return false;
+            }
+            tx.insertInto(CONTEXT_CHECKPOINTS)
+                    .set(CONTEXT_CHECKPOINTS.USER_ID, checkpoint.userId())
+                    .set(CONTEXT_CHECKPOINTS.ASSISTANT_ID, checkpoint.assistantId())
+                    .set(CONTEXT_CHECKPOINTS.EPOCH, checkpoint.epoch())
+                    .set(CONTEXT_CHECKPOINTS.SUMMARY_TEXT, checkpoint.summaryText())
+                    .set(CONTEXT_CHECKPOINTS.CORE_BASELINE_SNAPSHOT, checkpoint.coreBaselineSnapshot())
+                    .set(CONTEXT_CHECKPOINTS.BASELINE_CORE_REV, checkpoint.baselineCoreRev())
+                    .set(CONTEXT_CHECKPOINTS.COVERS_UNTIL_ITEM_ID, checkpoint.coversUntilItemId())
+                    .set(CONTEXT_CHECKPOINTS.COVERS_UNTIL_SEQ, checkpoint.coversUntilSeq())
+                    .set(CONTEXT_CHECKPOINTS.TOKEN_COUNT, checkpoint.tokenCount())
+                    .onConflict(CONTEXT_CHECKPOINTS.ASSISTANT_ID, CONTEXT_CHECKPOINTS.EPOCH)
+                    .doUpdate()
+                    .set(CONTEXT_CHECKPOINTS.SUMMARY_TEXT, checkpoint.summaryText())
+                    .set(CONTEXT_CHECKPOINTS.CORE_BASELINE_SNAPSHOT, checkpoint.coreBaselineSnapshot())
+                    .set(CONTEXT_CHECKPOINTS.BASELINE_CORE_REV, checkpoint.baselineCoreRev())
+                    .set(CONTEXT_CHECKPOINTS.COVERS_UNTIL_ITEM_ID, checkpoint.coversUntilItemId())
+                    .set(CONTEXT_CHECKPOINTS.COVERS_UNTIL_SEQ, checkpoint.coversUntilSeq())
+                    .set(CONTEXT_CHECKPOINTS.TOKEN_COUNT, checkpoint.tokenCount())
+                    .execute();
+            if (retainedItems != null) {
+                for (NewContextItem item : retainedItems) {
+                    tx.insertInto(CONTEXT_ITEMS)
+                            .set(CONTEXT_ITEMS.USER_ID, item.userId())
+                            .set(CONTEXT_ITEMS.ASSISTANT_ID, item.assistantId())
+                            .set(CONTEXT_ITEMS.RUN_ID, item.runId())
+                            .set(CONTEXT_ITEMS.EPOCH, item.epoch())
+                            .set(CONTEXT_ITEMS.STEP_NO, item.stepNo())
+                            .set(CONTEXT_ITEMS.ITEM_TYPE, JooqSupport.wire(item.itemType()))
+                            .set(CONTEXT_ITEMS.REF_MESSAGE_ID, item.refMessageId())
+                            .set(CONTEXT_ITEMS.CORE_REV_INJECTED, item.coreRevInjected())
+                            .set(CONTEXT_ITEMS.PAYLOAD, JSONB.valueOf(item.payloadJson()))
+                            .set(CONTEXT_ITEMS.SEARCH_TEXT, item.searchText())
+                            .set(CONTEXT_ITEMS.TOKEN_COUNT, item.tokenCount())
+                            .execute();
+                }
+            }
+            return true;
         });
     }
 
@@ -246,6 +326,18 @@ public final class JooqContextRepository implements ContextRepository {
         cond = cond.and(DSL.or(patternConditions));
 
         try {
+            if (patternConditions.size() > 1) {
+                // Rank rows matching multiple patterns ahead of single-pattern hits, breaking ties by recency.
+                Field<Integer> matchScore = DSL.val(0);
+                for (Condition pc : patternConditions) {
+                    matchScore = matchScore.add(DSL.when(pc, 1).otherwise(0));
+                }
+                return dsl.selectFrom(CONTEXT_ITEMS)
+                        .where(cond)
+                        .orderBy(matchScore.desc(), CONTEXT_ITEMS.ID.desc())
+                        .limit(request.limit())
+                        .fetch(JooqContextRepository::mapItem);
+            }
             return dsl.selectFrom(CONTEXT_ITEMS)
                     .where(cond)
                     .orderBy(CONTEXT_ITEMS.ID.desc())
@@ -293,7 +385,84 @@ public final class JooqContextRepository implements ContextRepository {
         if (rec == null || rec.value1() == null || rec.value2() == null || rec.value3() == null) {
             return Optional.empty();
         }
-        return Optional.of(new ContextRangeBounds(rec.value1(), rec.value2(), rec.value3()));
+        return Optional.of(new ContextRangeBounds(rec.value1(), rec.value2(), rec.value3(), null, null, List.of(runId.toString())));
+    }
+
+    @Override
+    public Optional<ContextRangeBounds> findEpisodeRangeSince(
+            UUID userId,
+            UUID assistantId,
+            int epoch,
+            Long afterItemId) {
+        DomainPreconditions.requireNonNull(userId, "userId");
+        DomainPreconditions.requireNonNull(assistantId, "assistantId");
+        DomainPreconditions.requirePositive(epoch, "epoch");
+
+        Condition cond = CONTEXT_ITEMS.USER_ID.eq(userId)
+                .and(CONTEXT_ITEMS.ASSISTANT_ID.eq(assistantId))
+                .and(CONTEXT_ITEMS.EPOCH.eq(epoch))
+                .and(CONTEXT_ITEMS.ITEM_TYPE.notIn(EXCLUDED_RECALL_TYPES));
+        if (afterItemId != null && afterItemId > 0) {
+            cond = cond.and(CONTEXT_ITEMS.ID.gt(afterItemId));
+        }
+
+        Record4<Long, Long, Long, Long> bounds = dsl.select(
+                        DSL.min(CONTEXT_ITEMS.ID),
+                        DSL.max(CONTEXT_ITEMS.ID),
+                        DSL.min(MESSAGES.SEQ),
+                        DSL.max(MESSAGES.SEQ))
+                .from(CONTEXT_ITEMS)
+                .leftJoin(MESSAGES).on(MESSAGES.ID.eq(CONTEXT_ITEMS.REF_MESSAGE_ID))
+                .where(cond)
+                .fetchOne();
+        if (bounds == null || bounds.value1() == null || bounds.value2() == null) {
+            return Optional.empty();
+        }
+
+        List<UUID> distinctRuns = dsl.selectDistinct(CONTEXT_ITEMS.RUN_ID)
+                .from(CONTEXT_ITEMS)
+                .where(cond.and(CONTEXT_ITEMS.RUN_ID.isNotNull()))
+                .fetch(CONTEXT_ITEMS.RUN_ID);
+        List<String> runIds = distinctRuns.stream().map(UUID::toString).toList();
+        return Optional.of(new ContextRangeBounds(
+                epoch, bounds.value1(), bounds.value2(), bounds.value3(), bounds.value4(), runIds));
+    }
+
+    @Override
+    public Map<String, String> findToolNamesByCallIds(
+            UUID userId,
+            UUID assistantId,
+            Collection<String> callIds) {
+        DomainPreconditions.requireNonNull(userId, "userId");
+        DomainPreconditions.requireNonNull(assistantId, "assistantId");
+        if (callIds == null || callIds.isEmpty()) {
+            return Map.of();
+        }
+        Set<String> cleanIds = new LinkedHashSet<>();
+        for (String id : callIds) {
+            if (id != null && !id.isBlank()) {
+                cleanIds.add(id);
+            }
+        }
+        if (cleanIds.isEmpty()) {
+            return Map.of();
+        }
+        Field<String> callIdField = DSL.field("{0}->>'call_id'", String.class, CONTEXT_ITEMS.PAYLOAD);
+        Field<String> nameField = DSL.field("{0}->>'name'", String.class, CONTEXT_ITEMS.PAYLOAD);
+        List<Record2<String, String>> rows = dsl.select(callIdField, nameField)
+                .from(CONTEXT_ITEMS)
+                .where(CONTEXT_ITEMS.USER_ID.eq(userId)
+                        .and(CONTEXT_ITEMS.ASSISTANT_ID.eq(assistantId))
+                        .and(CONTEXT_ITEMS.ITEM_TYPE.eq(ContextItemType.FUNCTION_CALL.wireValue()))
+                        .and(callIdField.in(cleanIds)))
+                .fetch();
+        Map<String, String> out = new LinkedHashMap<>();
+        for (Record2<String, String> row : rows) {
+            if (row.value1() != null && row.value2() != null && !row.value2().isBlank()) {
+                out.putIfAbsent(row.value1(), row.value2());
+            }
+        }
+        return Map.copyOf(out);
     }
 
     private static String escapeLike(String raw) {

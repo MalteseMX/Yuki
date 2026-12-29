@@ -119,7 +119,8 @@ public final class JooqCoreMemoryRepository implements CoreMemoryRepository {
             OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
 
             CoreMemorySectionsRecord section = tx.selectFrom(CORE_MEMORY_SECTIONS)
-                    .where(CORE_MEMORY_SECTIONS.ASSISTANT_ID.eq(assistantId)
+                    .where(CORE_MEMORY_SECTIONS.USER_ID.eq(userId)
+                            .and(CORE_MEMORY_SECTIONS.ASSISTANT_ID.eq(assistantId))
                             .and(CORE_MEMORY_SECTIONS.SLUG.eq(slug)))
                     .fetchOne();
             if (section == null) {
@@ -136,6 +137,9 @@ public final class JooqCoreMemoryRepository implements CoreMemoryRepository {
                         .set(CORE_MEMORY_SECTIONS.TITLE, title)
                         .returning()
                         .fetchSingle();
+                if (!section.getUserId().equals(userId)) {
+                    throw new IllegalStateException("Core memory section belongs to another user");
+                }
             }
 
             CoreMemoryRevisionsRecord revRec = tx.insertInto(CORE_MEMORY_REVISIONS)
@@ -152,41 +156,33 @@ public final class JooqCoreMemoryRepository implements CoreMemoryRepository {
                     .fetchSingle();
             long newRev = revRec.getRev();
 
-            CoreMemoryEntriesRecord existing = tx.selectFrom(CORE_MEMORY_ENTRIES)
-                    .where(CORE_MEMORY_ENTRIES.SECTION_ID.eq(section.getId())
-                            .and(CORE_MEMORY_ENTRIES.ENTRY_KEY.eq(key))
-                            .and(CORE_MEMORY_ENTRIES.DELETED_AT.isNull()))
-                    .fetchOne();
-
-            CoreMemoryEntriesRecord saved;
-            if (existing != null) {
-                saved = tx.update(CORE_MEMORY_ENTRIES)
-                        .set(CORE_MEMORY_ENTRIES.CONTENT, safeContent)
-                        .set(CORE_MEMORY_ENTRIES.REV, newRev)
-                        .set(CORE_MEMORY_ENTRIES.UPDATED_BY, JooqSupport.wire(author))
-                        .set(CORE_MEMORY_ENTRIES.UPDATED_AT, now)
-                        .where(CORE_MEMORY_ENTRIES.ID.eq(existing.getId()))
-                        .returning()
-                        .fetchSingle();
-            } else {
-                saved = tx.insertInto(CORE_MEMORY_ENTRIES)
-                        .set(CORE_MEMORY_ENTRIES.ID, UuidV7.next())
-                        .set(CORE_MEMORY_ENTRIES.USER_ID, userId)
-                        .set(CORE_MEMORY_ENTRIES.ASSISTANT_ID, assistantId)
-                        .set(CORE_MEMORY_ENTRIES.SECTION_ID, section.getId())
-                        .set(CORE_MEMORY_ENTRIES.ENTRY_KEY, key)
-                        .set(CORE_MEMORY_ENTRIES.CONTENT, safeContent)
-                        .set(CORE_MEMORY_ENTRIES.REV, newRev)
-                        .set(CORE_MEMORY_ENTRIES.UPDATED_BY, JooqSupport.wire(author))
-                        .set(CORE_MEMORY_ENTRIES.UPDATED_AT, now)
-                        .returning()
-                        .fetchSingle();
-            }
+            // Atomic upsert against partial unique index idx_core_memory_entries_active_key
+            // (section_id, entry_key) WHERE deleted_at IS NULL to prevent concurrent virtual-thread races.
+            CoreMemoryEntriesRecord saved = tx.insertInto(CORE_MEMORY_ENTRIES)
+                    .set(CORE_MEMORY_ENTRIES.ID, UuidV7.next())
+                    .set(CORE_MEMORY_ENTRIES.USER_ID, userId)
+                    .set(CORE_MEMORY_ENTRIES.ASSISTANT_ID, assistantId)
+                    .set(CORE_MEMORY_ENTRIES.SECTION_ID, section.getId())
+                    .set(CORE_MEMORY_ENTRIES.ENTRY_KEY, key)
+                    .set(CORE_MEMORY_ENTRIES.CONTENT, safeContent)
+                    .set(CORE_MEMORY_ENTRIES.REV, newRev)
+                    .set(CORE_MEMORY_ENTRIES.UPDATED_BY, JooqSupport.wire(author))
+                    .set(CORE_MEMORY_ENTRIES.UPDATED_AT, now)
+                    .onConflict(CORE_MEMORY_ENTRIES.SECTION_ID, CORE_MEMORY_ENTRIES.ENTRY_KEY)
+                    .where(CORE_MEMORY_ENTRIES.DELETED_AT.isNull())
+                    .doUpdate()
+                    .set(CORE_MEMORY_ENTRIES.CONTENT, safeContent)
+                    .set(CORE_MEMORY_ENTRIES.REV, newRev)
+                    .set(CORE_MEMORY_ENTRIES.UPDATED_BY, JooqSupport.wire(author))
+                    .set(CORE_MEMORY_ENTRIES.UPDATED_AT, now)
+                    .returning()
+                    .fetchSingle();
 
             tx.update(ASSISTANTS)
                     .set(ASSISTANTS.CORE_MEMORY_REV, DSL.greatest(ASSISTANTS.CORE_MEMORY_REV, DSL.inline(newRev)))
                     .set(ASSISTANTS.UPDATED_AT, now)
-                    .where(ASSISTANTS.ID.eq(assistantId))
+                    .where(ASSISTANTS.ID.eq(assistantId)
+                            .and(ASSISTANTS.USER_ID.eq(userId)))
                     .execute();
 
             return mapEntry(saved);

@@ -166,14 +166,14 @@ class AssistantAndContextPersistenceTest {
         ContextItem callItem = inserted.get(3);
         ContextItem outputItem = inserted.get(4);
 
-        // 0. Verify pg_bigm extension & partial GIN index are installed
+        // 0. Verify pg_bigm + btree_gin composite partial GIN index are installed
         String extName = dsl.fetchOne("SELECT extname FROM pg_extension WHERE extname = 'pg_bigm'")
                 .get(0, String.class);
         assertThat(extName).isEqualTo("pg_bigm");
         String indexDef = dsl.fetchOne(
                 "SELECT indexdef FROM pg_indexes WHERE tablename = 'context_items' AND indexname = 'idx_context_items_search_bigm'")
                 .get(0, String.class);
-        assertThat(indexDef).contains("gin_bigm_ops");
+        assertThat(indexDef).contains("gin_bigm_ops").contains("assistant_id");
 
         // 1. fetchHistory excludes reasoning & system_reminder and paginates with cursor
         ContextHistoryPage page1 = contexts.fetchHistory(
@@ -208,11 +208,39 @@ class AssistantAndContextPersistenceTest {
                 new ContextGrepRequest(List.of("status=[0-9]{3}"), true, null, 1, null, null, 10));
         assertThat(regexHits).extracting(ContextItem::id).containsExactly(outputItem.id());
 
-        // 6. Anchor helpers
+        // 6. Anchor helpers, cross-page toolName lookup, multi-pattern score ranking & atomic compaction
         assertThat(contexts.findLatestItemId(user.id(), a1.id(), 1)).contains(outputItem.id());
         ContextRangeBounds bounds = contexts.findRunItemRange(user.id(), a1.id(), runId).orElseThrow();
         assertThat(bounds.epoch()).isEqualTo(1);
         assertThat(bounds.startItemId()).isEqualTo(userItem.id());
         assertThat(bounds.endItemId()).isEqualTo(outputItem.id());
+
+        assertThat(contexts.findToolNamesByCallIds(user.id(), a1.id(), List.of("c1")))
+                .containsEntry("c1", "run_code");
+
+        // Multi-pattern hit-count ranking: an older item matching BOTH patterns outranks a newer item matching only 1
+        List<ContextItem> extra = contexts.appendItems(List.of(
+                new NewContextItem(user.id(), a1.id(), runId, 1, 2, ContextItemType.USER_MESSAGE,
+                        null, null, "{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"上海超时nginx故障\"}]}",
+                        "上海超时nginx故障", 10),
+                new NewContextItem(user.id(), a1.id(), runId, 1, 3, ContextItemType.USER_MESSAGE,
+                        null, null, "{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"今天只是有点超时\"}]}",
+                        "今天只是有点超时", 10)));
+        List<ContextItem> rankedGrep = contexts.grepItems(user.id(), a1.id(),
+                new ContextGrepRequest(List.of("上海", "超时", "nginx"), false, null, 1, null, null, 10));
+        assertThat(rankedGrep.get(0).id()).isEqualTo(extra.get(0).id());
+
+        // Atomic compaction rejects stale oldEpoch without leaving dirty epoch-2 rows
+        boolean staleCommit = contexts.commitCompaction(
+                user.id(), a1.id(), 99,
+                new NewContextCheckpoint(user.id(), a1.id(), 100, "summary", "", 0L, outputItem.id(), 0L, 10),
+                List.of());
+        assertThat(staleCommit).isFalse();
+        assertThat(contexts.findCheckpoint(a1.id(), 100)).isEmpty();
+
+        // Episode range spans all items after a previous episode endItemId
+        ContextRangeBounds epBounds = contexts.findEpisodeRangeSince(user.id(), a1.id(), 1, outputItem.id()).orElseThrow();
+        assertThat(epBounds.startItemId()).isEqualTo(extra.get(0).id());
+        assertThat(epBounds.endItemId()).isEqualTo(extra.get(1).id());
     }
 }

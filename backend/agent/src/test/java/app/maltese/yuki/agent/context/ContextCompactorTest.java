@@ -94,6 +94,45 @@ class ContextCompactorTest {
                 .containsSubsequence(ContextItemType.REASONING, ContextItemType.FUNCTION_CALL, ContextItemType.FUNCTION_CALL_OUTPUT);
     }
 
+    @Test
+    void compactorStripsStaleSystemRemindersAndLeavesNoDirtyRowsWhenAdvanceEpochFails() {
+        UUID userId = UUID.randomUUID();
+        UUID assistantId = UUID.randomUUID();
+        UUID runId = UUID.randomUUID();
+        ContextItemCodec codec = new ContextItemCodec(null);
+
+        InMemoryContextRepo contextRepo = new InMemoryContextRepo();
+        InMemoryAssistantRepo assistantRepo = new InMemoryAssistantRepo(userId, assistantId);
+        // Simulate epoch already advanced concurrently before compactor commits
+        assistantRepo.current = new Assistant(
+                assistantId, userId, "Yuki", null, "", "", "gpt-5.2",
+                RawJson.EMPTY_OBJECT, RawJson.EMPTY_OBJECT,
+                2L, 2L, 0, 2, 0L, false, false, Instant.now(), Instant.now(), Instant.now());
+
+        LlmClient mockLlm = (req, listener) -> new LlmResponse(
+                "resp_compact_2",
+                List.of(LlmInputItem.assistantText("msg_c2", "## Summary")),
+                new TokenUsage(100, 0, 20, 0), 5, 10);
+
+        contextRepo.appendItems(List.of(
+                item(userId, assistantId, 1, 1, ContextItemType.USER_MESSAGE, codec.encode(LlmInputItem.userText("Turn 1")), 600),
+                item(userId, assistantId, 1, 2, ContextItemType.SYSTEM_REMINDER, codec.encode(LlmInputItem.userText("<system_reminder>old</system_reminder>")), 200),
+                item(userId, assistantId, 1, 2, ContextItemType.USER_MESSAGE, codec.encode(LlmInputItem.userText("Turn 2")), 300)));
+
+        ContextAssembler assembler = new ContextAssembler(contextRepo, codec, null);
+        AssembledContext assembled = assembler.assemble(userId, assistantId, 1);
+
+        Assistant staleAssistantSnapshot = new Assistant(
+                assistantId, userId, "Yuki", null, "", "", "gpt-5.2",
+                RawJson.EMPTY_OBJECT, RawJson.EMPTY_OBJECT,
+                2L, 2L, 0, 1, 0L, false, false, Instant.now(), Instant.now(), Instant.now());
+
+        ContextCompactor compactor = new ContextCompactor(mockLlm, contextRepo, assistantRepo, null, codec);
+        assertThat(compactor.compactIfNeeded(staleAssistantSnapshot, assembled, runId, 2, 1_000, 0.80, false)).isEmpty();
+        assertThat(contextRepo.findCheckpoint(assistantId, 2)).isEmpty();
+        assertThat(contextRepo.listEpochItems(assistantId, 2)).isEmpty();
+    }
+
     private static NewContextItem item(
             UUID userId, UUID assistantId, int epoch, int step, ContextItemType type, String json, int tokens) {
         return new NewContextItem(userId, assistantId, null, epoch, step, type, null, null, json, "", tokens);

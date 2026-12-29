@@ -22,6 +22,10 @@ import static app.maltese.yuki.memory.Neo4jMemoryMapper.normalizeName;
  */
 final class Neo4jEntityMerger {
 
+    record MergeOutcome(int mergedCount, GraphEntity updatedKeep) {
+        static final MergeOutcome EMPTY = new MergeOutcome(0, null);
+    }
+
     private Neo4jEntityMerger() {
     }
 
@@ -35,6 +39,21 @@ final class Neo4jEntityMerger {
             List<String> identifiers,
             String summary,
             double[] embedding,
+            String nowIso) {
+        return mergeEntity(tx, uid, aid, name, entityType, aliases, identifiers, summary, embedding, true, nowIso);
+    }
+
+    static GraphEntity mergeEntity(
+            TransactionContext tx,
+            String uid,
+            String aid,
+            String name,
+            String entityType,
+            List<String> aliases,
+            List<String> identifiers,
+            String summary,
+            double[] embedding,
+            boolean overwriteExistingEmbedding,
             String nowIso) {
         String normalized = normalizeName(name);
         UUID newId = UuidV7.next();
@@ -74,6 +93,7 @@ final class Neo4jEntityMerger {
         params.put("summary", resolvedSummary);
         params.put("now", nowIso);
         params.put("embedding", embedding);
+        params.put("overwriteEmbedding", overwriteExistingEmbedding);
 
         Record rec = tx.run("""
                 MERGE (e:Entity {assistant_id: $aid, normalized_name: $norm})
@@ -93,7 +113,7 @@ final class Neo4jEntityMerger {
                   e.identifiers = $identifiers,
                   e.summary = $summary,
                   e.updated_at = $now
-                FOREACH (_ IN CASE WHEN $embedding IS NOT NULL THEN [1] ELSE [] END |
+                FOREACH (_ IN CASE WHEN $embedding IS NOT NULL AND (e.embedding IS NULL OR $overwriteEmbedding) THEN [1] ELSE [] END |
                   SET e.embedding = $embedding
                 )
                 RETURN e
@@ -101,7 +121,7 @@ final class Neo4jEntityMerger {
         return mapEntity(rec.get("e"));
     }
 
-    static int executeEntityMerge(
+    static MergeOutcome executeEntityMerge(
             TransactionContext tx,
             String uid,
             String aid,
@@ -114,7 +134,7 @@ final class Neo4jEntityMerger {
                 RETURN k LIMIT 1
                 """, Map.of("uid", uid, "aid", aid, "norm", keepNorm)).list();
         if (keepRecs.isEmpty()) {
-            return 0;
+            return MergeOutcome.EMPTY;
         }
         GraphEntity keep = mapEntity(keepRecs.get(0).get("k"));
 
@@ -141,19 +161,35 @@ final class Neo4jEntityMerger {
                     summary = dup.summary();
                 }
 
+                // Migrate outgoing edges without duplicating identical active facts already on keep.
                 tx.run("""
                         MATCH (d:Entity {id: $dupId, user_id: $uid, assistant_id: $aid})-[r:RELATES_TO]->(dst:Entity)
                         WHERE dst.id <> $keepId
                         MATCH (k:Entity {id: $keepId, user_id: $uid, assistant_id: $aid})
+                        WHERE NOT EXISTS {
+                          MATCH (k)-[ex:RELATES_TO]->(dst)
+                          WHERE ex.user_id = $uid AND ex.assistant_id = $aid
+                            AND ex.invalid_at IS NULL AND r.invalid_at IS NULL
+                            AND toLower(ex.predicate) = toLower(r.predicate)
+                            AND toLower(ex.fact) = toLower(r.fact)
+                        }
                         CREATE (k)-[nr:RELATES_TO]->(dst)
                         SET nr = properties(r)
                         """, Map.of("dupId", dup.id().toString(), "keepId", keep.id().toString(), "uid", uid, "aid", aid))
                         .consume();
 
+                // Migrate incoming edges without duplicating identical active facts already on keep.
                 tx.run("""
                         MATCH (src:Entity)-[r:RELATES_TO]->(d:Entity {id: $dupId, user_id: $uid, assistant_id: $aid})
                         WHERE src.id <> $keepId
                         MATCH (k:Entity {id: $keepId, user_id: $uid, assistant_id: $aid})
+                        WHERE NOT EXISTS {
+                          MATCH (src)-[ex:RELATES_TO]->(k)
+                          WHERE ex.user_id = $uid AND ex.assistant_id = $aid
+                            AND ex.invalid_at IS NULL AND r.invalid_at IS NULL
+                            AND toLower(ex.predicate) = toLower(r.predicate)
+                            AND toLower(ex.fact) = toLower(r.fact)
+                        }
                         CREATE (src)-[nr:RELATES_TO]->(k)
                         SET nr = properties(r)
                         """, Map.of("dupId", dup.id().toString(), "keepId", keep.id().toString(), "uid", uid, "aid", aid))
@@ -175,12 +211,13 @@ final class Neo4jEntityMerger {
         }
 
         if (mergedCount > 0) {
-            tx.run("""
+            Record updatedRec = tx.run("""
                     MATCH (k:Entity {id: $keepId, user_id: $uid, assistant_id: $aid})
                     SET k.aliases = $aliases,
                         k.identifiers = $identifiers,
                         k.summary = $summary,
                         k.updated_at = $now
+                    RETURN k
                     """, Map.of(
                     "keepId", keep.id().toString(),
                     "uid", uid,
@@ -188,8 +225,9 @@ final class Neo4jEntityMerger {
                     "aliases", aliases,
                     "identifiers", identifiers,
                     "summary", summary,
-                    "now", nowIso)).consume();
+                    "now", nowIso)).single();
+            return new MergeOutcome(mergedCount, mapEntity(updatedRec.get("k")));
         }
-        return mergedCount;
+        return MergeOutcome.EMPTY;
     }
 }

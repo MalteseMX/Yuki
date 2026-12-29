@@ -49,7 +49,7 @@ final class Neo4jMemoryMapper {
             if (!normQ.isEmpty()) {
                 terms.add(normQ);
             }
-            for (String token : query.trim().split("\\s+")) {
+            for (String token : query.trim().split("[\\s,.;:!?()\\[\\]{}\"'，。；：！？（）【】、]+")) {
                 if (token.length() >= 2) {
                     String nt = normalizeName(token);
                     if (!nt.isEmpty()) {
@@ -59,6 +59,53 @@ final class Neo4jMemoryMapper {
             }
         }
         return List.copyOf(terms);
+    }
+
+    /**
+     * Checks whether {@code normalizedQuery} mentions {@code candidate}.
+     * Pure ASCII candidates require non-alphanumeric boundaries so short Latin entities
+     * (e.g. {@code go}, {@code sh}) never false-match inside unrelated words ({@code google}).
+     */
+    static boolean containsMention(String normalizedQuery, String candidate) {
+        if (normalizedQuery == null || normalizedQuery.isBlank() || candidate == null || candidate.isBlank()) {
+            return false;
+        }
+        String normCand = normalizeName(candidate);
+        if (normCand.length() < 2) {
+            return false;
+        }
+        if (!isPureAscii(normCand)) {
+            return normalizedQuery.contains(normCand);
+        }
+        int from = 0;
+        while (from <= normalizedQuery.length() - normCand.length()) {
+            int idx = normalizedQuery.indexOf(normCand, from);
+            if (idx < 0) {
+                return false;
+            }
+            boolean leftOk = idx == 0 || !isAsciiAlphaNum(normalizedQuery.charAt(idx - 1));
+            int afterIdx = idx + normCand.length();
+            boolean rightOk = afterIdx >= normalizedQuery.length()
+                    || !isAsciiAlphaNum(normalizedQuery.charAt(afterIdx));
+            if (leftOk && rightOk) {
+                return true;
+            }
+            from = idx + 1;
+        }
+        return false;
+    }
+
+    private static boolean isPureAscii(String s) {
+        for (int i = 0; i < s.length(); i++) {
+            if (s.charAt(i) >= 128) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isAsciiAlphaNum(char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
     }
 
     static String normalizeName(String raw) {

@@ -1,6 +1,8 @@
 package app.maltese.yuki.domain.agent;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -11,6 +13,28 @@ public interface ContextRepository {
     ContextCheckpoint saveCheckpoint(NewContextCheckpoint checkpoint);
 
     List<ContextItem> appendItems(List<NewContextItem> items);
+
+    /**
+     * Returns whether this repository supports committing compaction (optimistic epoch advance,
+     * checkpoint upsert, and retained item copy) inside a single database transaction.
+     */
+    default boolean supportsAtomicCompaction() {
+        return false;
+    }
+
+    /**
+     * Atomically advances {@code assistants.current_epoch} from {@code oldEpoch} to
+     * {@code checkpoint.epoch()}, saves the checkpoint, and copies retained items in one transaction.
+     * Returns {@code false} without persisting anything if the epoch already advanced concurrently.
+     */
+    default boolean commitCompaction(
+            UUID userId,
+            UUID assistantId,
+            int oldEpoch,
+            NewContextCheckpoint checkpoint,
+            List<NewContextItem> retainedItems) {
+        throw new UnsupportedOperationException("Atomic compaction not supported");
+    }
 
     List<ContextItem> listEpochItems(UUID assistantId, int epoch);
 
@@ -61,5 +85,29 @@ public interface ContextRepository {
      */
     default Optional<ContextRangeBounds> findRunItemRange(UUID userId, UUID assistantId, UUID runId) {
         return Optional.empty();
+    }
+
+    /**
+     * Returns the inclusive item, message sequence, and run bounds within {@code epoch}
+     * strictly after {@code afterItemId} (or from the start of {@code epoch} when {@code afterItemId == null}).
+     */
+    default Optional<ContextRangeBounds> findEpisodeRangeSince(
+            UUID userId,
+            UUID assistantId,
+            int epoch,
+            Long afterItemId) {
+        return Optional.empty();
+    }
+
+    /**
+     * Resolves {@code toolName} for {@code function_call} items matching {@code callIds},
+     * allowing paginated {@code context_history_fetch} to label tool outputs whose matching call
+     * landed on a previous page.
+     */
+    default Map<String, String> findToolNamesByCallIds(
+            UUID userId,
+            UUID assistantId,
+            Collection<String> callIds) {
+        return Map.of();
     }
 }

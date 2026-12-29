@@ -19,11 +19,16 @@ import tools.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 
 import static app.maltese.yuki.execution.memory.MemoryToolJson.intOrDefault;
 import static app.maltese.yuki.execution.memory.MemoryToolJson.nullableInt;
@@ -112,6 +117,7 @@ final class ContextRecallTools {
                     ctx.userId(), ctx.assistantId(), epoch, startItemId, endItemId, cursorId, runId, limit);
 
             Map<String, String> toolNameByCallId = new HashMap<>();
+            Set<String> unresolvedOutputCallIds = new LinkedHashSet<>();
             for (ContextItem item : page.items()) {
                 if (item.itemType() == ContextItemType.FUNCTION_CALL) {
                     JsonNode p = readJsonQuietly(mapper, item.payloadJson());
@@ -121,6 +127,19 @@ final class ContextRecallTools {
                         toolNameByCallId.put(cid, name);
                     }
                 }
+            }
+            for (ContextItem item : page.items()) {
+                if (item.itemType() == ContextItemType.FUNCTION_CALL_OUTPUT) {
+                    JsonNode p = readJsonQuietly(mapper, item.payloadJson());
+                    String cid = text(p, "call_id");
+                    if (!cid.isBlank() && !toolNameByCallId.containsKey(cid)) {
+                        unresolvedOutputCallIds.add(cid);
+                    }
+                }
+            }
+            if (!unresolvedOutputCallIds.isEmpty()) {
+                toolNameByCallId.putAll(contexts.findToolNamesByCallIds(
+                        ctx.userId(), ctx.assistantId(), unresolvedOutputCallIds));
             }
 
             List<Map<String, Object>> views = new ArrayList<>();
@@ -347,7 +366,7 @@ final class ContextRecallTools {
                     m.put("runId", item.runId().toString());
                 }
                 m.put("totalChars", text.length());
-                m.put("snippet", buildSnippet(text, patterns));
+                m.put("snippet", buildSnippet(text, patterns, regex));
                 m.put("createdAt", item.createdAt().toString());
                 matches.add(m);
             }
@@ -396,16 +415,30 @@ final class ContextRecallTools {
         return item.searchText().isBlank() ? item.payloadJson() : item.searchText();
     }
 
-    private static String buildSnippet(String text, List<String> patterns) {
+    private static String buildSnippet(String text, List<String> patterns, boolean regex) {
         if (text == null || text.isEmpty()) {
             return "";
         }
-        String lower = text.toLowerCase(Locale.ROOT);
         int matchIdx = -1;
-        for (String p : patterns) {
-            int idx = lower.indexOf(p.toLowerCase(Locale.ROOT));
-            if (idx >= 0 && (matchIdx < 0 || idx < matchIdx)) {
-                matchIdx = idx;
+        if (regex) {
+            for (String p : patterns) {
+                try {
+                    Matcher matcher = Pattern.compile(p, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE).matcher(text);
+                    if (matcher.find() && (matchIdx < 0 || matcher.start() < matchIdx)) {
+                        matchIdx = matcher.start();
+                    }
+                } catch (PatternSyntaxException ignored) {
+                    // fall back to literal scan below if Java regex syntax differs from PG regex
+                }
+            }
+        }
+        if (matchIdx < 0) {
+            String lower = text.toLowerCase(Locale.ROOT);
+            for (String p : patterns) {
+                int idx = lower.indexOf(p.toLowerCase(Locale.ROOT));
+                if (idx >= 0 && (matchIdx < 0 || idx < matchIdx)) {
+                    matchIdx = idx;
+                }
             }
         }
         if (matchIdx < 0) {

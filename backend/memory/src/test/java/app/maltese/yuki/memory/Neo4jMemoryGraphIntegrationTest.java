@@ -277,4 +277,72 @@ class Neo4jMemoryGraphIntegrationTest {
                 .contains(targetShanghaiEdge.id())
                 .doesNotContain(unrelatedEdge.id());
     }
+
+    @Test
+    void deduplicatesFactsEmbedsEpisodeEntitiesRecomputesMergedEmbeddingAndMatchesCjkSentenceMentions() {
+        UUID uid = UUID.randomUUID();
+        UUID aid = UUID.randomUUID();
+        UUID runId = UUID.randomUUID();
+
+        // 1. Duplicate fact upsert should update in place rather than creating duplicate active edges
+        GraphFactUpsert fact = new GraphFactUpsert(
+                "张三", "person", List.of(), List.of(), "架构师",
+                "works_on",
+                "Go", "tool", List.of(), List.of(), "Programming language",
+                "张三负责 Go 服务开发",
+                Instant.parse("2026-12-20T00:00:00Z"),
+                List.of());
+        GraphUpsertResult first = repo.upsertFacts(uid, aid, List.of(fact), runId, 1, 10L);
+        GraphUpsertResult second = repo.upsertFacts(uid, aid, List.of(fact), runId, 1, 15L);
+        assertThat(second.edges().get(0).id()).isEqualTo(first.edges().get(0).id());
+        assertThat(second.edges().get(0).sourceItemId()).isEqualTo(15L);
+
+        // 2. Bidirectional CJK sentence mention finds "张三" without spaces; ASCII boundary blocks "go" inside "google"
+        GraphSearchResult cjkMention = repo.search(uid, aid,
+                new GraphSearchRequest("请问张三最近在做什么", List.of(), 1, false, null, null, 10));
+        assertThat(cjkMention.entities()).extracting(GraphEntity::name).contains("张三");
+
+        assertThat(Neo4jMemoryMapper.containsMention("using google cloud", "go")).isFalse();
+        assertThat(Neo4jMemoryMapper.containsMention("using go runtime", "go")).isTrue();
+        assertThat(Neo4jMemoryMapper.containsMention("部署到cn-east-1集群", "cn-east-1")).isTrue();
+
+        // 3. Episode creates mentioned entity with embedding & exposes findLatestEpisodeEndItemId
+        repo.recordEpisode(uid, aid, new GraphEpisodeRecordRequest(
+                "东京节点规划",
+                "讨论新建日本节点",
+                List.of("东京机房"),
+                Instant.parse("2026-12-21T00:00:00Z"),
+                Instant.parse("2026-12-21T01:00:00Z"),
+                1, 10L, 42L, 1L, 5L, List.of(runId.toString())));
+        assertThat(repo.findLatestEpisodeEndItemId(uid, aid, 1)).contains(42L);
+        // "tokyo" embeds to [0,1,0,0] matching "东京机房" created solely by recordEpisode
+        GraphSearchResult episodeEntityVec = repo.search(uid, aid,
+                new GraphSearchRequest("tokyo", List.of(), 1, false, null, null, 10));
+        assertThat(episodeEntityVec.entities()).extracting(GraphEntity::name).contains("东京机房");
+
+        // 4. Entity merge recomputes keep entity embedding (now searchable via merged alias vector)
+        repo.upsertFacts(uid, aid, List.of(
+                new GraphFactUpsert(
+                        "主节点", "location", List.of(), List.of(), "核心节点",
+                        "owned_by",
+                        "张三", "person", List.of(), List.of(), "",
+                        "主节点归张三负责",
+                        null, List.of()),
+                new GraphFactUpsert(
+                        "上海节点", "location", List.of(), List.of(), "",
+                        "owned_by",
+                        "张三", "person", List.of(), List.of(), "",
+                        "主节点归张三负责",
+                        null, List.of())),
+                runId, 1, 50L);
+        GraphInvalidateResult merged = repo.invalidate(uid, aid, new GraphInvalidateRequest(
+                List.of(), List.of(),
+                new GraphEntityMergeSpec("主节点", List.of("上海节点")),
+                "merge duplicate node"));
+        assertThat(merged.mergedEntityCount()).isEqualTo(1);
+        // After merge, "主节点" gained alias "上海节点" and recomputed embedding -> matches "shanghai" vector!
+        GraphSearchResult postMergeVec = repo.search(uid, aid,
+                new GraphSearchRequest("shanghai", List.of(), 1, false, null, null, 10));
+        assertThat(postMergeVec.entities()).extracting(GraphEntity::name).contains("主节点");
+    }
 }

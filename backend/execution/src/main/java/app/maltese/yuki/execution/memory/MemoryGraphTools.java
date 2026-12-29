@@ -373,18 +373,34 @@ final class MemoryGraphTools {
             Integer epoch = ctx.epoch();
             Long startItemId = null;
             Long endItemId = null;
+            Long startSeq = null;
+            Long endSeq = null;
+            List<String> runIds = new ArrayList<>();
             if (contexts != null) {
-                Optional<ContextRangeBounds> bounds = contexts.findRunItemRange(
-                        ctx.userId(), ctx.assistantId(), ctx.runId());
+                Long prevEpisodeEndId = graph.findLatestEpisodeEndItemId(
+                        ctx.userId(), ctx.assistantId(), ctx.epoch()).orElse(null);
+                Optional<ContextRangeBounds> bounds = contexts.findEpisodeRangeSince(
+                        ctx.userId(), ctx.assistantId(), ctx.epoch(), prevEpisodeEndId);
+                if (bounds.isEmpty()) {
+                    bounds = contexts.findRunItemRange(ctx.userId(), ctx.assistantId(), ctx.runId());
+                }
                 if (bounds.isPresent()) {
-                    epoch = bounds.get().epoch();
-                    startItemId = bounds.get().startItemId();
-                    endItemId = bounds.get().endItemId();
+                    ContextRangeBounds b = bounds.get();
+                    epoch = b.epoch();
+                    startItemId = b.startItemId();
+                    endItemId = b.endItemId();
+                    startSeq = b.startSeq();
+                    endSeq = b.endSeq();
+                    runIds.addAll(b.runIds());
                 } else {
                     Long latest = contexts.findLatestItemId(ctx.userId(), ctx.assistantId(), ctx.epoch()).orElse(null);
                     startItemId = latest;
                     endItemId = latest;
                 }
+            }
+            String currentRunStr = ctx.runId().toString();
+            if (!runIds.contains(currentRunStr)) {
+                runIds.add(currentRunStr);
             }
             GraphEpisode saved = graph.recordEpisode(
                     ctx.userId(),
@@ -398,9 +414,9 @@ final class MemoryGraphTools {
                             epoch,
                             startItemId,
                             endItemId,
-                            null,
-                            null,
-                            List.of(ctx.runId().toString())));
+                            startSeq,
+                            endSeq,
+                            List.copyOf(runIds)));
             Map<String, Object> out = new LinkedHashMap<>();
             out.put("enabled", graph.isEnabled());
             out.put("episode", episodeView(saved));

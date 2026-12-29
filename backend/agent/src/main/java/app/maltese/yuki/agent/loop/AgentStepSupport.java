@@ -39,16 +39,19 @@ final class AgentStepSupport {
     private final WsEventPublisher wsPublisher;
     private final ObjectMapper mapper;
     private final String defaultInstructions;
+    private final String memoryGuidelines;
 
     AgentStepSupport(
             ModelCatalogRepository modelCatalogRepository,
             WsEventPublisher wsPublisher,
             ObjectMapper mapper,
-            String defaultInstructions) {
+            String defaultInstructions,
+            String memoryGuidelines) {
         this.modelCatalogRepository = modelCatalogRepository;
         this.wsPublisher = wsPublisher;
         this.mapper = mapper;
         this.defaultInstructions = defaultInstructions;
+        this.memoryGuidelines = memoryGuidelines == null ? "" : memoryGuidelines.trim();
     }
 
     String resolveInstructions(AgentStepRequest req, Assistant assistant) {
@@ -56,7 +59,11 @@ final class AgentStepSupport {
             return req.instructions();
         }
         if (!assistant.systemPrompt().isBlank()) {
-            return assistant.systemPrompt();
+            String custom = assistant.systemPrompt().trim();
+            if (req.depth() == 0 && !memoryGuidelines.isBlank() && !custom.contains("memory_graph_upsert")) {
+                return custom + "\n\n" + memoryGuidelines;
+            }
+            return custom;
         }
         return defaultInstructions;
     }
