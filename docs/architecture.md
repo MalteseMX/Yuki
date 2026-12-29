@@ -26,7 +26,7 @@ Yuki 是一个可自部署、长期在线的多助手（Multi-Assistant）个人
 1. **无状态上游 LLM 调用**：永远通过 HTTP POST SSE 调用 OpenAI Responses API，`store=false`，禁用 `previous_response_id`，不依赖厂商私有 Compact 端点，确保随时可跨模型/跨服务商热切换。
 2. **推理密文原样保真**：请求恒带 `include=["reasoning.encrypted_content"]`，同 Epoch 内跨步与跨模型切换均原样回放 `reasoning` 项；仅在 Compact 生成纯文本摘要时跳过不透明密文。
 3. **80% 同步自压缩（Compact）**：上下文达到上限的 80%（默认 `272,000 * 0.80 = 217,600`，支持在管理后台按模型窗口动态调整）时同步发起无状态摘要压缩，保留最近约 25% 完整轮次（绝不拆断 `function_call` 与 `function_call_output` 配对），递增 `current_epoch` 并固化 Checkpoint。
-4. **多模态 Base64 水合**：L0 上下文与消息仅持久化 `asset_id` 引用；发起 LLM 请求时强制从 RustFS 读取并转为 `data:image/...;base64,...`，严禁向上游传递外链或 S3 URL。
+4. **多模态 Base64 水合与短效媒体缓存**：L0 上下文与消息仅持久化 `asset_id` / `ephemeral_id` 引用；发起 LLM 请求时经统一 `MediaHydrator` 从 RustFS 或 Redis 短效媒体存储（`EphemeralMediaStore`，用于浏览器实时截图等临时多模态输出）读取并转为原生 Responses API 多模态输入（`input_image` / `input_file` / `input_audio`，严禁向上游传递外链或 S3 URL），并限制历史工具多模态输出的近因水合窗口（默认保留最近 2 条）。
 5. **L1 Core Memory 增量 Delta 注入**：新 Epoch 首步注入当前助手的 Baseline，后续步骤仅按 `last_injected_core_rev` 注入 Delta 变更，禁止每步全量 dump，保护 Prompt Cache 命中率。
 6. **软步数警告而非硬截断**：默认 `soft_step_warn = 500` 注入策略反思提醒，`500 + hard_step_grace(50) = 550` 步触发 `force_stopped`。
 7. **防透支金融级 TCC 计费**：主对话 LLM、联网检索与沙箱调用必经 **Reserve（预冻结）→ Settle（按实耗多退少补）→ Release（异常释放）**；所有余额变动为不可变带符号微美元流水（`delta_usd_micros`），严禁直接覆写余额。
@@ -71,7 +71,7 @@ Yuki 是一个可自部署、长期在线的多助手（Multi-Assistant）个人
 | `audit` | `domain` + ClickHouse + S3 | 内存读写锁 `PolicyCache`（静态 AVC）+ Redis Pub/Sub 热同步、ClickHouse 批量写入、RustFS Gzip 原始归档 |
 | `execution` | `domain` + gRPC + S3 + MCP | **全部工具调度与执行**：`DefaultToolDispatcher`、Schema/AVC/Review 门控、内置 `send_message`、工作区文件工具、L1 `core_memory_*` 与图记忆/上下文回表工具（`memory_graph_*`、`memory_record_episode`、`context_history_fetch`、`context_item_read`、`context_grep`）、`spawn_subagent` 编排工具、PTC `ProgramJournal` + `sandbox/js_runtime` gRPC 双向流、MCP/Tavily、`BrowserDaemonClient` / `E2bBrowserProvider` / `DisabledBrowserProvider` 与 `BrowserTools`（`browser_*` + `sandbox_shell` + `sandbox_sync`） |
 | `agent` | `domain` + Resilience4j | **纯认知循环与 LLM 层**：6 步 `AgentLoopEngine`、`ContextAssembler`、`ReminderBuilder`、`ContextCompactor`、LLM Gateway（Responses SSE + 熔断/降级 + RPM/TPM 限流 + TCC 计费装饰器）、`LlmToolReviewer` |
-| `runtime` | 能力模块 + Spring Boot + Redis + Caffeine | `api` 与 `worker` 共享的 Spring 胶水与自动装配层：`Yuki*Properties` 强类型配置绑定、jOOQ Repository 与 L1 Caffeine 缓存装饰器、`RedisRpmTpmRateLimiter`、`RedisWsEventPublisher`、`RedisRunCancellationPort`、`RedisBrowserTicketStore`、`PolicyCache` 热同步与对象存储/浏览器控制面工厂 |
+| `runtime` | 能力模块 + Spring Boot + Redis + Caffeine | `api` 与 `worker` 共享的 Spring 胶水与自动装配层：`Yuki*Properties` 强类型配置绑定、jOOQ Repository 与 L1 Caffeine 缓存装饰器、`RedisRpmTpmRateLimiter`、`RedisWsEventPublisher`、`RedisRunCancellationPort`、`RedisBrowserTicketStore`、`RedisBrowserLockPort`、`RedisEphemeralMediaStore`、`PolicyCache` 热同步与对象存储/浏览器控制面工厂 |
 | `api` | `runtime` + Spring Web + WebSocket | 独立持有 `error`/`exception`/`web`；认证安全（JWT/MFA/OAuth/Session/WS Ticket）、全部业务 REST API、增量同步接口、**用户级文本事件 WebSocket Hub（`/api/v1/ws`）**、浏览器沙箱控制面（`BrowserControlService`） |
 | `worker` | `runtime` + `memory` + Temporal + Kafka | Temporal Workflows（`AssistantLoopWorkflow`、`SubAgentWorkflow`、`ScheduleTriggerWorkflow`）与 Activities、Kafka Consumers（助手事件派发、离线 Push、ClickHouse 遥测）、Neo4j 图记忆装配、TCC 超期冻结对账、浏览器沙箱空闲自动休眠清理器（`IdleBrowserReaper`） |
 | `browser-gateway` | Go（`gorilla/websocket` + `go-redis/v9`） | 独立无状态浏览器画面热点转发网关（默认 `:8085`，**零数据库依赖**）：查 Redis Hash 校验短效 Ticket、订阅 `yuki:{env}:browser:evict` 即时踢线、以 32 KiB 池化流式管道向沙箱 `sandbox/daemon` 透传 `/ws/rfb` 二进制帧与 `/ws/control` 控制帧，并暴露 `/healthz` 与 `/metrics` |
@@ -106,8 +106,8 @@ Yuki 是一个可自部署、长期在线的多助手（Multi-Assistant）个人
 ### 4.3 沙箱工作区与浏览器热点网关解耦
 - **持久化工作区与 PTC**：每个助手拥有独立的持久化工作区（PG `workspace_nodes` + RustFS 对象存储 + ETag 乐观锁）与 PTC JS 沙箱，零冷启动提供文件读写与代码编排能力。
 - **浏览器专属沙箱、Shell 数据处理与独立热点网关（按需开启）**：
-  - **控制面与工具层**位于 `execution` + `api` + `worker`：负责 E2B（或本地/Docker `local` 模式）浏览器沙箱启停、每沙箱 AES-256 DEK 封装与 Restic 加密快照（备份 `/workspace` 与 `/home/user/.chrome-profile`）、与工作区双向增量同步、空闲超时自动休眠清理；Agent 通过 `BrowserDaemonClient` 统一调用 CDP 浏览器控制工具（`browser_open` / `browser_navigate` / `browser_snapshot` / `browser_act` / `browser_eval`）及数据处理 Shell（`sandbox_shell` / `sandbox_sync`），并在 Redis Hash `yuki:{env}:browser:ticket:{token}` 签发短效 `BrowserViewer` 票据、通过 `yuki:{env}:browser:evict` 广播踢线。
-  - **数据面（热点接口）**独立部署无状态 **`browser-gateway`**（零 PG 依赖，只连 Redis 验 Ticket 并透传 `/ws/rfb` 与 `/ws/control` 到 `sandbox/daemon :6080`），实现高带宽浏览器实时画面流与业务 `api` 的物理隔离。
+  - **控制面与工具层**位于 `execution` + `api` + `worker`：负责 E2B（或本地/Docker `local` 模式按助手隔离工作区）浏览器沙箱启停、每助手 Redis 生命周期锁与接管锁、每沙箱 AES-256 DEK 封装与 Restic 加密快照（备份前有序停止 Chromium 并清理锁文件以确保 `/home/user/.chrome-profile` 与 Cookie 一致）、与工作区双向增量同步、空闲超时自动休眠与 `sandbox_seconds` 计费；Agent 通过 `BrowserDaemonClient` 统一调用 CDP 浏览器控制工具（`browser_open` / `browser_navigate` / `browser_snapshot` / `browser_act` / `browser_eval` / `browser_request_takeover`）及数据处理 Shell（`sandbox_shell` / `sandbox_sync`）。当遇到人机验证、登录或 2FA 等需人工介入场景时，由 Agent 主动调用 `browser_request_takeover` 落库 `browser_takeovers`、向聊天时间线发送 `browser_takeover` 交互卡片并复用 Temporal 挂起等待用户在实时浏览器画面完成操作后恢复继续执行；并在 Redis Hash `yuki:{env}:browser:ticket:{token}` 签发短效 `BrowserViewer` 票据、通过 `yuki:{env}:browser:evict` 广播踢线。
+  - **数据面（热点接口）**独立部署无状态 **`browser-gateway`**（零 PG 依赖，只连 Redis 验 Ticket、校验 WebSocket Origin 与单助手并发连接上限，并透传 `/ws/rfb` 与 `/ws/control` 到 `sandbox/daemon :6080`），实现高带宽浏览器实时画面流与业务 `api` 的物理隔离。
 
 ---
 

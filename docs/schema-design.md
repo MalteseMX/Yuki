@@ -46,7 +46,7 @@
   - `role (user / assistant / system_event)`
   - `sender_type (user / send_message_tool / system)`
   - `run_id (NULLABLE UUID FK -> agent_runs)`, `tool_call_id (NULLABLE UUID)`
-  - `content_text (TEXT)`, `parts_json (JSONB DEFAULT '[]')`（有序存储 `text`, `image`, `file`, `audio`, `web_sources`, `browser_entry`, `context_boundary`, `approval_request`）
+  - `content_text (TEXT)`, `parts_json (JSONB DEFAULT '[]')`（有序存储 `text`, `image`, `file`, `audio`, `web_sources`, `browser_entry`, `browser_takeover`, `context_boundary`, `approval_request`）
   - `reply_to_seq (NULLABLE BIGINT)`, `created_at`, `updated_at`
   - 索引：`(assistant_id, seq ASC)`
 - **`assistant_schedules`**：
@@ -130,7 +130,8 @@
 - **`outbox_events`**（Debezium Outbox Event Router 专用表，采用**同事务 `INSERT + DELETE` 零膨胀模式**，仅由 PostgreSQL `pgoutput` WAL 捕获，应用层不轮询）：
   - `id (UUID PK)`, `aggregate_type (assistant.dispatch / push.outbound)`, `aggregate_id`, `partition_key`, `event_type`, `schema_version`, `user_id`, `trace_id`, `payload (TEXT NOT NULL)`, `created_at`
 - **`debezium_heartbeat`**：`id (INT PK)`, `updated_at (TIMESTAMPTZ)`（配合 `max_slot_wal_keep_size=1024MB` 防止复制槽撑爆磁盘）
-- **`browser_sandboxes`**：`id`, `user_id (FK)`, `assistant_id (UNIQUE FK)`, `external_id`, `template_id`, `status (cold / creating / initializing / running / pausing / paused / resuming / destroying / destroyed / failed)`, `error_message`, `dek_wrapped`, `envd_token_enc`, `traffic_token_enc`, `last_started_at`, `paused_at`, `last_backup_at`, `created_at`, `updated_at`
+- **`browser_sandboxes`**：`id`, `user_id (FK)`, `assistant_id (UNIQUE FK)`, `external_id`, `template_id`, `status (cold / creating / initializing / running / pausing / paused / resuming / destroying / destroyed / failed)`, `error_message`, `dek_wrapped`, `envd_token_enc`, `traffic_token_enc`, `last_started_at`, `last_active_at`, `paused_at`, `last_backup_at`, `created_at`, `updated_at`
+- **`browser_takeovers`**（`V2` 增量迁移，人工接管浏览器挂起与交还记录）：`id (UUID PK)`, `user_id (FK)`, `assistant_id (FK)`, `run_id`, `tool_call_id`, `reason`, `instructions`, `status (pending / completed / cancelled / expired)`, `resolution_note`, `expires_at`, `resolved_at`, `created_at`
 
 ---
 

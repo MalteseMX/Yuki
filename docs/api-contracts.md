@@ -127,13 +127,16 @@
 > 默认保持关闭（`yuki.browser.enabled=false` 时返回 `501 browser_disabled`）；开启后由 `api` 提供控制面、由独立无状态 `browser-gateway`（默认 `:8085`）承载高带宽浏览器实时画面 WebSocket 数据面，且响应绝不暴露 `dekWrapped` / `envdTokenEnc` / `trafficTokenEnc` 等加密凭据字段：
 
 - `GET /api/v1/assistants/{id}/browser` — 查询该助手浏览器沙箱状态（`BrowserSandbox`）
-- `POST /api/v1/assistants/{id}/browser/start` — 唤醒或创建浏览器沙箱（支持 `e2b` / `local` 模式），签发短效票据写入 Redis Hash（`yuki:{env}:browser:ticket:{token}`），返回 `{ browser, viewer: { rfbWsUrl, controlWsUrl, vncPassword, expiresAt, runtimeRemainingSec } }`
-- `POST /api/v1/assistants/{id}/browser/pause` — 广播 `yuki:{env}:browser:evict` 立即断开活跃观看连接、回写工作区并触发 Restic DEK 加密快照（`/workspace` + `/home/user/.chrome-profile`）后暂停沙箱
+- `POST /api/v1/assistants/{id}/browser/start` — 唤醒或创建浏览器沙箱（支持 `e2b` / `local` 模式，按 `assistantId` 分布式加锁防并发孤儿 VM），签发短效票据写入 Redis Hash（`yuki:{env}:browser:ticket:{token}`），返回 `{ browser, viewer: { rfbWsUrl, controlWsUrl, vncPassword, expiresAt, runtimeRemainingSec }, pendingTakeover }`
+- `POST /api/v1/assistants/{id}/browser/pause` — 广播 `yuki:{env}:browser:evict` 立即断开活跃观看连接、回写工作区、优雅停止受控 Chromium 进程并触发 Restic DEK 加密快照（`/workspace` + `/home/user/.chrome-profile`）后暂停沙箱并上报 `sandbox_seconds`
 - `DELETE /api/v1/assistants/{id}/browser` — 广播踢线并销毁当前浏览器沙箱实例（保留历史 Restic 加密快照与 DEK）
+- `GET /api/v1/assistants/{id}/browser/takeover/pending` — 查询当前待处理的人工接管请求 `{ takeover }`
+- `POST /api/v1/assistants/{id}/browser/takeover/{takeoverId}/resolve` — 交还或取消人工接管（`{ action: "completed" | "cancelled", note? }`），立即释放接管写锁并通过 Outbox 恢复挂起的 Temporal Run
 - `GET {browser-gateway}/healthz` — Go 网关探活与当前活跃中继会话数 `{ status, activeSessions }`
 - `GET {browser-gateway}/metrics` — Prometheus 指标暴露（活跃会话、累计连接、踢线次数与上下行字节数）
-- `WS {browser-gateway}/ws/rfb?ticket=...` — 校验 Redis 票据后携带 `X-Yuki-Sandbox-Token` 双向二进制透传至沙箱 `sandbox/daemon`（`:6080` → 最大化 Chromium `Xvnc :5900`）
-- `WS {browser-gateway}/ws/control?ticket=...` — 双向 JSON 文本控制通道，支持客户端 `ping` / `inject_text`（UTF-8/中文 X11 注入）与服务端 `pong` / `clipboard_changed`（剪贴板双向同步）
+- `WS {browser-gateway}/ws/rfb?ticket=...` — 校验 `Origin`（对齐 `YUKI_CORS_ALLOWED_ORIGINS`，放行无 Origin 原生客户端与 `tauri://`）、单助手并发连接上限与 Redis 票据后，携带 `X-Yuki-Sandbox-Token` 双向二进制透传至沙箱 `sandbox/daemon`（`:6080` → 最大化 Chromium `Xvnc :5900`）
+- `WS {browser-gateway}/ws/control?ticket=...` — 双向 JSON 文本控制通道，支持客户端 `ping` / `inject_text`（优先 CDP `Input.insertText` 注入，避免覆盖剪贴板，无 CDP 时降级 X11）/ `get_state` / `nav`（轻量前进/后退/刷新/切 Tab）与服务端 `pong` / `browser_state` / `clipboard_changed`
 - 沙箱内部控制接口（由 `BrowserDaemonClient` 凭 `X-Yuki-Sandbox-Token` 内部调用，不直接对终端用户暴露）：
-  - `GET /api/browser/tabs`、`POST /api/browser/navigate`、`POST /api/browser/snapshot`、`POST /api/browser/act`、`POST /api/browser/eval`（直连 Chromium CDP `127.0.0.1:9222`）
+  - `GET /api/browser/tabs`、`POST /api/browser/navigate`（仅允许 `http/https`，拦截私有/回环/metadata 地址）、`POST /api/browser/snapshot`（零 DOM 污染内存引用 + 穿透 Shadow DOM 与同源 iframe + 弹窗/下载/控制台诊断 + 默认 JPEG 截图）、`POST /api/browser/act`（含 `click`/`double_click`/`right_click`/`click_at`/`drag`/`fill`/`type`/`press` 组合键/`select`/`scroll` 容器/`upload_file`/`wait`/`wait_for`/`handle_dialog`）、`POST /api/browser/eval`
+  - `POST /internal/chromium/{stop,start}`（Restic 备份/恢复前后安全停启受控 Chromium 进程）
   - `POST /api/shell/exec`（`/workspace` 隔离 Shell 数据处理）、`GET|PUT /api/files?path=...`（工作区增量文件同步）

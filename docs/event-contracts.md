@@ -107,3 +107,6 @@ WSS /api/v1/ws?ticket=<one_time_ticket>
 | String | `yuki:{env}:embed:cache:{sha256}` | 24h | Embedding 向量缓存，避免重复计费 |
 | Hash | `yuki:{env}:browser:ticket:{token}` | 10m | （浏览器沙箱）短效查看票据，供独立 `browser-gateway` 零 DB 校验 |
 | Pub/Sub | `yuki:{env}:browser:evict` | — | （浏览器沙箱）沙箱 Pause/销毁时通知 `browser-gateway` 立即踢断连接 |
+| String | `yuki:{env}:browser:lock:{assistantId}` | 90s | （浏览器沙箱）启停生命周期分布式锁，防止并发创建重复沙箱 |
+| String | `yuki:{env}:browser:takeover_lock:{assistantId}` | 10m | （浏览器沙箱）人工接管期间锁定 Agent 浏览器写操作，防止抢焦点 |
+| String | `yuki:{env}:inspect:media:{userId}:{mediaId}` | 20m | 通用短期多模态检视媒体缓存（浏览器截图、工作区图片/PDF/音频，自动过期不落盘） |
