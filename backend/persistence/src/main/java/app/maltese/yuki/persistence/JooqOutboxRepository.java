@@ -24,20 +24,23 @@ public final class JooqOutboxRepository implements OutboxRepository {
     @Override
     public void publish(OutboxEvent event) {
         DomainPreconditions.requireNonNull(event, "event");
-        dsl.insertInto(OUTBOX_EVENTS)
-                .set(OUTBOX_EVENTS.ID, event.id())
-                .set(OUTBOX_EVENTS.AGGREGATE_TYPE, event.aggregateType())
-                .set(OUTBOX_EVENTS.AGGREGATE_ID, event.aggregateId())
-                .set(OUTBOX_EVENTS.PARTITION_KEY, event.partitionKey())
-                .set(OUTBOX_EVENTS.EVENT_TYPE, event.eventType().wireValue())
-                .set(OUTBOX_EVENTS.SCHEMA_VERSION, event.schemaVersion())
-                .set(OUTBOX_EVENTS.USER_ID, event.userId())
-                .set(OUTBOX_EVENTS.TRACE_ID, event.traceId())
-                .set(OUTBOX_EVENTS.PAYLOAD, event.payload())
-                .execute();
+        dsl.transaction(cfg -> {
+            DSLContext tx = cfg.dsl();
+            tx.insertInto(OUTBOX_EVENTS)
+                    .set(OUTBOX_EVENTS.ID, event.id())
+                    .set(OUTBOX_EVENTS.AGGREGATE_TYPE, event.aggregateType())
+                    .set(OUTBOX_EVENTS.AGGREGATE_ID, event.aggregateId())
+                    .set(OUTBOX_EVENTS.PARTITION_KEY, event.partitionKey())
+                    .set(OUTBOX_EVENTS.EVENT_TYPE, event.eventType().wireValue())
+                    .set(OUTBOX_EVENTS.SCHEMA_VERSION, event.schemaVersion())
+                    .set(OUTBOX_EVENTS.USER_ID, event.userId())
+                    .set(OUTBOX_EVENTS.TRACE_ID, event.traceId())
+                    .set(OUTBOX_EVENTS.PAYLOAD, event.payload())
+                    .execute();
 
-        dsl.deleteFrom(OUTBOX_EVENTS)
-                .where(OUTBOX_EVENTS.ID.eq(event.id()))
-                .execute();
+            tx.deleteFrom(OUTBOX_EVENTS)
+                    .where(OUTBOX_EVENTS.ID.eq(event.id()))
+                    .execute();
+        });
     }
 }

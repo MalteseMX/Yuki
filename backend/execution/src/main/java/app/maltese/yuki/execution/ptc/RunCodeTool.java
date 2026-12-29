@@ -2,6 +2,7 @@ package app.maltese.yuki.execution.ptc;
 
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 import app.maltese.yuki.domain.shared.RawJson;
+import app.maltese.yuki.domain.tool.PendingApprovalInfo;
 import app.maltese.yuki.domain.tool.ProgramAccess;
 import app.maltese.yuki.domain.tool.ProgramRuntimeClient;
 import app.maltese.yuki.domain.tool.ToolDispatcher;
@@ -17,6 +18,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 /**
@@ -103,6 +105,7 @@ public final class RunCodeTool implements ToolHandler {
                 20);
 
         ToolDispatcher dispatcher = dispatcherSupplier.get();
+        AtomicReference<PendingApprovalInfo> pendingApprovalRef = new AtomicReference<>();
         ProgramRuntimeClient.ProgramExecutionResult execResult = runtimeClient.execute(req, (callIdx, toolName, argsJson) -> {
             if (!availableTools.contains(toolName)) {
                 return ToolResult.failed("Tool not permitted inside PTC program: " + toolName);
@@ -130,9 +133,18 @@ public final class RunCodeTool implements ToolHandler {
                     context.allowedTools(),
                     null);
             ToolResult childResult = dispatcher.execute(childCtx, toolName, argsJson, callIdx);
+            if (childResult.isAwaitingApproval()) {
+                pendingApprovalRef.compareAndSet(null, childResult.pendingApproval());
+                return ToolResult.failed("Awaiting user approval for tool: " + toolName);
+            }
             journal.completeChildCall(res.childToolCallId(), childResult, System.currentTimeMillis() - t0);
             return childResult;
         });
+
+        PendingApprovalInfo pending = pendingApprovalRef.get();
+        if (pending != null) {
+            return ToolResult.awaitingApproval(pending);
+        }
 
         Map<String, Object> resultDoc = new LinkedHashMap<>();
         resultDoc.put("success", execResult.success());

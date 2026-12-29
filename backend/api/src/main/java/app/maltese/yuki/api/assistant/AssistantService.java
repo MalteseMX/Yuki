@@ -19,6 +19,7 @@ import app.maltese.yuki.domain.agent.RunCancellationPort;
 import app.maltese.yuki.domain.agent.TriggerType;
 import app.maltese.yuki.domain.agent.WsEventPublisher;
 import app.maltese.yuki.domain.agent.WsEventType;
+import app.maltese.yuki.domain.llm.LlmContentPart;
 import app.maltese.yuki.domain.llm.LlmInputItem;
 import app.maltese.yuki.domain.assistant.Assistant;
 import app.maltese.yuki.domain.assistant.AssistantMessage;
@@ -461,7 +462,7 @@ public class AssistantService {
                     runId, userId, assistantId, runId, null, 0, "main", workflowId, TriggerType.USER_MESSAGE));
             saved = assistants.attachMessageRunId(saved.id(), runId).orElse(saved);
 
-            LlmInputItem userItem = LlmInputItem.userText(text);
+            LlmInputItem userItem = buildUserContextItem(text, partsNode);
             String ctxPayload = codec.encode(userItem);
             int estimatedTokens = Math.max(1, (text.length() + 3) / 4);
             contexts.appendItems(List.of(new NewContextItem(
@@ -651,6 +652,51 @@ public class AssistantService {
             }
         }
         return map;
+    }
+
+    private static LlmInputItem buildUserContextItem(String text, JsonNode partsNode) {
+        List<LlmContentPart> contentParts = new ArrayList<>();
+        boolean hasText = false;
+        if (text != null && !text.isBlank()) {
+            contentParts.add(LlmContentPart.inputText(text));
+            hasText = true;
+        }
+        if (partsNode != null && partsNode.isArray()) {
+            for (JsonNode part : partsNode) {
+                if (part == null || !part.isObject()) {
+                    continue;
+                }
+                String type = part.path("type").asString("").trim();
+                if ("image".equals(type) || "input_image".equals(type)) {
+                    String assetIdRaw = part.path("assetId").asString("").trim();
+                    if (!assetIdRaw.isEmpty()) {
+                        try {
+                            UUID assetId = UUID.fromString(assetIdRaw);
+                            String filename = part.path("filename").asString(null);
+                            String mimeType = part.path("mimeType").asString(null);
+                            String detail = part.path("detail").asString("auto");
+                            contentParts.add(LlmContentPart.inputImageAsset(assetId, detail, filename, mimeType));
+                        } catch (IllegalArgumentException ignored) {
+                            // Ignore malformed assetId
+                        }
+                    }
+                } else if ("file".equals(type)) {
+                    String filename = part.path("filename").asString("attachment");
+                    String assetIdRaw = part.path("assetId").asString("");
+                    String label = assetIdRaw.isBlank()
+                            ? "[attached file: " + filename + "]"
+                            : "[attached file: " + filename + " (assetId=" + assetIdRaw + ")]";
+                    contentParts.add(LlmContentPart.inputText(label));
+                } else if ("text".equals(type) && !hasText) {
+                    String partText = part.path("text").asString("").trim();
+                    if (!partText.isEmpty()) {
+                        contentParts.add(LlmContentPart.inputText(partText));
+                        hasText = true;
+                    }
+                }
+            }
+        }
+        return contentParts.isEmpty() ? LlmInputItem.userText(text == null ? "" : text) : LlmInputItem.userMessage(contentParts);
     }
 
     private static RawJson defaultToolConfig() {

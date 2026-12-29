@@ -597,7 +597,39 @@ public final class AgentLoopEngine {
                     rootRunId,
                     rootRunId,
                     "subagent");
-            LlmResponse resp = llmClient.streamResponse(llmReq, LlmStreamListener.NOOP);
+            LlmStreamListener subAgentHeartbeatListener = new LlmStreamListener() {
+                private long lastHeartbeatNanos = System.nanoTime();
+
+                private void pulse() {
+                    long nowNanos = System.nanoTime();
+                    if (nowNanos - lastHeartbeatNanos >= 5_000_000_000L) {
+                        lastHeartbeatNanos = nowNanos;
+                        safeHeartbeat.run();
+                    }
+                }
+
+                @Override
+                public void onTextDelta(String delta) {
+                    pulse();
+                }
+
+                @Override
+                public void onReasoningDelta(String delta) {
+                    pulse();
+                }
+
+                @Override
+                public void onItemDone(LlmInputItem item) {
+                    pulse();
+                }
+
+                @Override
+                public void onHeartbeat() {
+                    lastHeartbeatNanos = System.nanoTime();
+                    safeHeartbeat.run();
+                }
+            };
+            LlmResponse resp = llmClient.streamResponse(llmReq, subAgentHeartbeatListener);
             agentRunRepository.recordStepProgress(subRunId, step, resp.usage());
 
             List<LlmInputItem> calls = new ArrayList<>();

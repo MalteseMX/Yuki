@@ -145,23 +145,25 @@ public final class JooqCreditRepository implements CreditRepository {
 
         return dsl.transactionResult(cfg -> {
             DSLContext tx = cfg.dsl();
-            Optional<CreditReservationsRecord> existing = tx.selectFrom(CREDIT_RESERVATIONS)
-                    .where(CREDIT_RESERVATIONS.IDEMPOTENCY_KEY.eq(idempotencyKey))
-                    .fetchOptional();
-            if (existing.isPresent()) {
-                return mapReservation(existing.get());
-            }
-
             tx.insertInto(CREDIT_ACCOUNTS)
                     .set(CREDIT_ACCOUNTS.USER_ID, userId)
                     .onConflict(CREDIT_ACCOUNTS.USER_ID)
                     .doNothing()
                     .execute();
 
+            // Acquire the per-user account row lock before checking idempotencyKey so concurrent
+            // retries with the same key serialize cleanly without TOCTOU races or double holds.
             CreditAccountsRecord account = tx.selectFrom(CREDIT_ACCOUNTS)
                     .where(CREDIT_ACCOUNTS.USER_ID.eq(userId))
                     .forUpdate()
                     .fetchSingle();
+
+            Optional<CreditReservationsRecord> existing = tx.selectFrom(CREDIT_RESERVATIONS)
+                    .where(CREDIT_RESERVATIONS.IDEMPOTENCY_KEY.eq(idempotencyKey))
+                    .fetchOptional();
+            if (existing.isPresent()) {
+                return mapReservation(existing.get());
+            }
 
             if (CreditAccountStatus.FROZEN.wireValue().equals(account.getStatus())) {
                 throw new IllegalStateException("credit account is frozen");

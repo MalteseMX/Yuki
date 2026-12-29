@@ -42,6 +42,7 @@ import java.util.UUID;
 public final class AuthService {
 
     private static final Duration WS_TICKET_TTL = Duration.ofSeconds(60);
+    private static final Duration ADMIN_MFA_CHALLENGE_TTL = Duration.ofMinutes(5);
     private static final SecureRandom RNG = new SecureRandom();
 
     public record UserView(
@@ -401,7 +402,9 @@ public final class AuthService {
         if (user.hasPassword() && (password == null || !passwordHasher.verify(password, user.passwordHash()))) {
             throw new ApiException(ErrorCode.UNAUTHORIZED, "invalid password");
         }
-        users.softDelete(userId, clock.instant());
+        Instant now = clock.instant();
+        users.softDelete(userId, now);
+        sessions.revokeAllForUser(userId, now);
     }
 
     public void upsertPushToken(UUID userId, String deviceId, String platform, String pushToken) {
@@ -433,7 +436,8 @@ public final class AuthService {
         }
         if (admin.totpEnabled()) {
             String mfaToken = jwtService.issueAccessToken(
-                    new AuthPrincipal(admin.id(), null, admin.email(), false, "admin_mfa"));
+                    new AuthPrincipal(admin.id(), null, admin.email(), false, "admin_mfa"),
+                    ADMIN_MFA_CHALLENGE_TTL);
             return new AdminLoginResult(null, true, mfaToken, AdminAccountView.from(admin));
         }
         return issueAdminSession(admin, deviceName, ipAddress, userAgent);

@@ -68,6 +68,7 @@ public class PushOutboundConsumer {
             autoStartup = "${yuki.kafka.push.enabled:true}")
     public void onRecord(ConsumerRecord<String, String> record) {
         String eventIdRaw = header(record, "id");
+        String acquiredDedupKey = null;
         try {
             JsonNode payload = mapper.readTree(record.value());
             if (eventIdRaw == null || eventIdRaw.isBlank()) {
@@ -75,10 +76,14 @@ public class PushOutboundConsumer {
             }
             UUID eventId = (eventIdRaw == null || eventIdRaw.isBlank()) ? null : UUID.fromString(eventIdRaw);
             if (eventId != null) {
-                Boolean acquired = redis.opsForValue().setIfAbsent(redisKeys.dispatchDedup(eventId), "1", DEDUP_TTL);
+                String dedupKey = redisKeys.pushDedup(eventId);
+                Boolean acquired = redis.opsForValue().setIfAbsent(dedupKey, "1", DEDUP_TTL);
                 if (Boolean.FALSE.equals(acquired)) {
                     log.debug("Skipping duplicate push outbound event {}", eventId);
                     return;
+                }
+                if (Boolean.TRUE.equals(acquired)) {
+                    acquiredDedupKey = dedupKey;
                 }
             }
 
@@ -106,6 +111,13 @@ public class PushOutboundConsumer {
             }
             deliveryClient.sendBatch(tokens, title, preview == null ? "" : preview, data);
         } catch (Exception ex) {
+            if (acquiredDedupKey != null) {
+                try {
+                    redis.delete(acquiredDedupKey);
+                } catch (RuntimeException delEx) {
+                    log.warn("Failed to release push dedup key {}: {}", acquiredDedupKey, delEx.getMessage());
+                }
+            }
             log.error("Failed to process push outbound record key={} offset={}", record.key(), record.offset(), ex);
             sendToDlq(record, ex);
         }

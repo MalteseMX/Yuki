@@ -6,6 +6,7 @@ import io.temporal.activity.ActivityOptions;
 import io.temporal.api.enums.v1.ParentClosePolicy;
 import io.temporal.common.RetryOptions;
 import io.temporal.workflow.Async;
+import io.temporal.workflow.CancellationScope;
 import io.temporal.workflow.ChildWorkflowCancellationType;
 import io.temporal.workflow.ChildWorkflowOptions;
 import io.temporal.workflow.Promise;
@@ -303,28 +304,49 @@ public final class AssistantLoopWorkflowImpl implements AssistantLoopWorkflow {
     private boolean handleSubAgentSpawn(StepActivityOutput output) {
         StepActivityOutput.PendingSubAgentPayload spawn = output.pendingSubAgentSpawn;
         List<SubAgentOutput> results = new ArrayList<>();
+        boolean[] finished = { false };
+        RuntimeException[] failure = { null };
 
-        if ("sequential".equalsIgnoreCase(spawn.mode)) {
-            int i = 0;
-            for (StepActivityOutput.SubAgentTaskPayload task : spawn.tasks) {
-                if (isCurrentRunCancelled()) {
-                    return true;
+        CancellationScope scope = Workflow.newCancellationScope(() -> {
+            try {
+                if ("sequential".equalsIgnoreCase(spawn.mode)) {
+                    int i = 0;
+                    for (StepActivityOutput.SubAgentTaskPayload task : spawn.tasks) {
+                        if (isCurrentRunCancelled()) {
+                            return;
+                        }
+                        SubAgentWorkflow child = newSubAgentChild(output.stepNo, i++, task.taskId);
+                        results.add(child.execute(toSubAgentInput(output.epoch, task)));
+                    }
+                } else {
+                    List<Promise<SubAgentOutput>> promises = new ArrayList<>(spawn.tasks.size());
+                    int i = 0;
+                    for (StepActivityOutput.SubAgentTaskPayload task : spawn.tasks) {
+                        SubAgentWorkflow child = newSubAgentChild(output.stepNo, i++, task.taskId);
+                        SubAgentInput childInput = toSubAgentInput(output.epoch, task);
+                        promises.add(Async.function(child::execute, childInput));
+                    }
+                    Promise.allOf(promises).get();
+                    for (Promise<SubAgentOutput> p : promises) {
+                        results.add(p.get());
+                    }
                 }
-                SubAgentWorkflow child = newSubAgentChild(output.stepNo, i++, task.taskId);
-                results.add(child.execute(toSubAgentInput(output.epoch, task)));
+            } catch (RuntimeException ex) {
+                failure[0] = ex;
+            } finally {
+                finished[0] = true;
             }
-        } else {
-            List<Promise<SubAgentOutput>> promises = new ArrayList<>(spawn.tasks.size());
-            int i = 0;
-            for (StepActivityOutput.SubAgentTaskPayload task : spawn.tasks) {
-                SubAgentWorkflow child = newSubAgentChild(output.stepNo, i++, task.taskId);
-                SubAgentInput childInput = toSubAgentInput(output.epoch, task);
-                promises.add(Async.function(child::execute, childInput));
-            }
-            Promise.allOf(promises).get();
-            for (Promise<SubAgentOutput> p : promises) {
-                results.add(p.get());
-            }
+        });
+
+        Async.procedure(scope::run);
+        Workflow.await(() -> finished[0] || isCurrentRunCancelled());
+        if (isCurrentRunCancelled() && !finished[0]) {
+            scope.cancel("Parent run cancelled");
+            Workflow.await(() -> finished[0]);
+            return true;
+        }
+        if (failure[0] != null && !isCurrentRunCancelled()) {
+            throw failure[0];
         }
 
         if (isCurrentRunCancelled()) {

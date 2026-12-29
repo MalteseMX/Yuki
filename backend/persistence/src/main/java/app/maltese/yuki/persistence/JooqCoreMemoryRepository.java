@@ -12,6 +12,7 @@ import app.maltese.yuki.persistence.jooq.tables.records.CoreMemoryEntriesRecord;
 import app.maltese.yuki.persistence.jooq.tables.records.CoreMemoryRevisionsRecord;
 import app.maltese.yuki.persistence.jooq.tables.records.CoreMemorySectionsRecord;
 import org.jooq.DSLContext;
+import org.jooq.impl.DSL;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -183,7 +184,7 @@ public final class JooqCoreMemoryRepository implements CoreMemoryRepository {
             }
 
             tx.update(ASSISTANTS)
-                    .set(ASSISTANTS.CORE_MEMORY_REV, newRev)
+                    .set(ASSISTANTS.CORE_MEMORY_REV, DSL.greatest(ASSISTANTS.CORE_MEMORY_REV, DSL.inline(newRev)))
                     .set(ASSISTANTS.UPDATED_AT, now)
                     .where(ASSISTANTS.ID.eq(assistantId))
                     .execute();
@@ -292,7 +293,7 @@ public final class JooqCoreMemoryRepository implements CoreMemoryRepository {
                 .execute();
 
         tx.update(ASSISTANTS)
-                .set(ASSISTANTS.CORE_MEMORY_REV, revRec.getRev())
+                .set(ASSISTANTS.CORE_MEMORY_REV, DSL.greatest(ASSISTANTS.CORE_MEMORY_REV, DSL.inline(revRec.getRev())))
                 .set(ASSISTANTS.UPDATED_AT, now)
                 .where(ASSISTANTS.ID.eq(assistantId))
                 .execute();

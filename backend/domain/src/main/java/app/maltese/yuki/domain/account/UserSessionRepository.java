@@ -26,4 +26,6 @@ public interface UserSessionRepository {
     boolean revoke(UUID sessionId, Instant revokedAt);
 
     int revokeOthers(UUID userId, UUID keepSessionId, Instant revokedAt);
+
+    int revokeAllForUser(UUID userId, Instant revokedAt);
 }

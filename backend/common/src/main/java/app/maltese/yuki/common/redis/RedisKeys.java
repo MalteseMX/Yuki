@@ -39,6 +39,10 @@ public final class RedisKeys {
         return prefix + "dedup:dispatch:" + requireId(eventId, "eventId");
     }
 
+    public String pushDedup(UUID eventId) {
+        return prefix + "dedup:push:" + requireId(eventId, "eventId");
+    }
+
     public String riskPolicyChannel() {
         return prefix + "policy:risk";
     }

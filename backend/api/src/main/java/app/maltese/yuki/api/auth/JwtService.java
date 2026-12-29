@@ -54,8 +54,15 @@ public final class JwtService {
     }
 
     public String issueAccessToken(AuthPrincipal principal) {
+        return issueAccessToken(principal, accessTtl);
+    }
+
+    public String issueAccessToken(AuthPrincipal principal, Duration ttlOverride) {
+        Duration effectiveTtl = (ttlOverride == null || ttlOverride.isZero() || ttlOverride.isNegative())
+                ? accessTtl
+                : ttlOverride;
         Instant now = clock.instant();
-        Instant exp = now.plus(accessTtl);
+        Instant exp = now.plus(effectiveTtl);
         ObjectNode claims = mapper.createObjectNode();
         claims.put("sub", principal.subjectId().toString());
         if (principal.sessionId() != null) {

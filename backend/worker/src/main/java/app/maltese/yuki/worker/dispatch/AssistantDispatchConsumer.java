@@ -84,6 +84,7 @@ public class AssistantDispatchConsumer {
         String eventTypeRaw = header(record, "eventType");
         String userIdHeader = header(record, "x-yuki-user-id");
         String traceId = header(record, "traceparent");
+        String acquiredDedupKey = null;
 
         try {
             JsonNode payload = mapper.readTree(record.value());
@@ -109,11 +110,15 @@ public class AssistantDispatchConsumer {
             EventType eventType = EventType.fromWireValue(eventTypeRaw);
 
             if (eventId != null) {
+                String dedupKey = redisKeys.dispatchDedup(eventId);
                 Boolean acquired = redis.opsForValue()
-                        .setIfAbsent(redisKeys.dispatchDedup(eventId), "1", DEDUP_TTL);
+                        .setIfAbsent(dedupKey, "1", DEDUP_TTL);
                 if (Boolean.FALSE.equals(acquired)) {
                     log.debug("Skipping duplicate assistant dispatch event {}", eventId);
                     return;
+                }
+                if (Boolean.TRUE.equals(acquired)) {
+                    acquiredDedupKey = dedupKey;
                 }
             }
 
@@ -132,6 +137,13 @@ public class AssistantDispatchConsumer {
                 OtelTemporalContextPropagator.clearThreadTrace();
             }
         } catch (Exception ex) {
+            if (acquiredDedupKey != null) {
+                try {
+                    redis.delete(acquiredDedupKey);
+                } catch (RuntimeException delEx) {
+                    log.warn("Failed to release dispatch dedup key {}: {}", acquiredDedupKey, delEx.getMessage());
+                }
+            }
             log.error("Failed to process assistant dispatch record key={} offset={}",
                     record.key(), record.offset(), ex);
             sendToDlq(record, ex);

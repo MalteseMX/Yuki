@@ -30,6 +30,8 @@ import org.slf4j.LoggerFactory;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -52,6 +54,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(Neo4jMemoryGraphRepository.class);
+
+    // Fixed-width UTC ISO-8601 (always includes 3-digit millis) so lexicographical range
+    // comparisons in Cypher match chronological Instant order even on whole-second timestamps.
+    private static final DateTimeFormatter ISO_UTC_MILLIS =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC);
 
     static final String IDX_ENTITY_VECTOR = "yuki_entity_embedding_idx";
     static final String IDX_EDGE_VECTOR = "yuki_edge_embedding_idx";
@@ -184,7 +191,7 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
         Instant now = clock.instant();
         String userIdStr = userId.toString();
         String assistantIdStr = assistantId.toString();
-        String nowIso = now.toString();
+        String nowIso = formatTimestamp(now);
         String runIdStr = sourceRunId == null ? "" : sourceRunId.toString();
 
         // Precompute embeddings outside the Neo4j write transaction so network calls never hold DB locks.
@@ -236,7 +243,7 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
                     }
 
                     UUID edgeId = UuidV7.next();
-                    String validAtIso = (factUpsert.validAt() == null ? now : factUpsert.validAt()).toString();
+                    String validAtIso = formatTimestamp(factUpsert.validAt() == null ? now : factUpsert.validAt());
                     Map<String, Object> edgeParams = new LinkedHashMap<>();
                     edgeParams.put("userId", userIdStr);
                     edgeParams.put("assistantId", assistantIdStr);
@@ -297,7 +304,7 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
 
         String userIdStr = userId.toString();
         String assistantIdStr = assistantId.toString();
-        String nowIso = clock.instant().toString();
+        String nowIso = formatTimestamp(clock.instant());
         String reason = request.reason();
 
         try (Session session = openSession()) {
@@ -378,8 +385,8 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
                 params.put("aid", aid);
                 params.put("title", request.title());
                 params.put("summary", request.summary());
-                params.put("startedAt", startedAt.toString());
-                params.put("endedAt", endedAt.toString());
+                params.put("startedAt", formatTimestamp(startedAt));
+                params.put("endedAt", formatTimestamp(endedAt));
                 params.put("epoch", request.epoch());
                 params.put("startItemId", request.startItemId());
                 params.put("endItemId", request.endItemId());
@@ -422,7 +429,7 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
                 for (String entityName : request.mentionedEntities()) {
                     GraphEntity entity = mergeEntity(
                             tx, uid, aid, entityName, "concept",
-                            List.of(), List.of(), "", null, now.toString());
+                            List.of(), List.of(), "", null, formatTimestamp(now));
                     tx.run("""
                             MATCH (ep:Episode {id: $epId, user_id: $uid, assistant_id: $aid})
                             MATCH (e:Entity {id: $entityId, user_id: $uid, assistant_id: $aid})
@@ -460,8 +467,8 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
         int limit = request.limit();
         double[] queryVector = request.query().isBlank() ? null : embedText(request.query());
         List<String> lookupTerms = buildLookupTerms(request.query(), request.entityNames());
-        String timeFromIso = request.timeFrom() == null ? null : request.timeFrom().toString();
-        String timeToIso = request.timeTo() == null ? null : request.timeTo().toString();
+        String timeFromIso = request.timeFrom() == null ? null : formatTimestamp(request.timeFrom());
+        String timeToIso = request.timeTo() == null ? null : formatTimestamp(request.timeTo());
 
         try (Session session = openSession()) {
             return session.executeRead(tx -> {
@@ -637,6 +644,10 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
         }
     }
 
+    private static String formatTimestamp(Instant instant) {
+        return ISO_UTC_MILLIS.format(instant);
+    }
+
     private void queryVectorEntities(
             TransactionContext tx,
             String uid,
@@ -645,26 +656,33 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
             int candidateK,
             int limit,
             Map<UUID, GraphEntity> out) {
-        try {
-            List<Record> recs = tx.run("""
-                    CALL db.index.vector.queryNodes($indexName, $k, $vec) YIELD node, score
-                    WHERE node.user_id = $uid AND node.assistant_id = $aid
-                    RETURN node AS e, score
-                    ORDER BY score DESC
-                    LIMIT $limit
-                    """, Map.of(
-                    "indexName", IDX_ENTITY_VECTOR,
-                    "k", candidateK,
-                    "vec", queryVector,
-                    "uid", uid,
-                    "aid", aid,
-                    "limit", limit)).list();
-            for (Record r : recs) {
-                GraphEntity ge = mapEntity(r.get("e"));
-                out.putIfAbsent(ge.id(), ge);
+        int[] kAttempts = { candidateK, Math.max(candidateK * 4, 250) };
+        for (int k : kAttempts) {
+            try {
+                List<Record> recs = tx.run("""
+                        CALL db.index.vector.queryNodes($indexName, $k, $vec) YIELD node, score
+                        WHERE node.user_id = $uid AND node.assistant_id = $aid
+                        RETURN node AS e, score
+                        ORDER BY score DESC
+                        LIMIT $limit
+                        """, Map.of(
+                        "indexName", IDX_ENTITY_VECTOR,
+                        "k", k,
+                        "vec", queryVector,
+                        "uid", uid,
+                        "aid", aid,
+                        "limit", limit)).list();
+                for (Record r : recs) {
+                    GraphEntity ge = mapEntity(r.get("e"));
+                    out.putIfAbsent(ge.id(), ge);
+                }
+                if (recs.size() >= limit) {
+                    return;
+                }
+            } catch (RuntimeException ex) {
+                log.debug("Neo4j entity vector query skipped: {}", ex.getMessage());
+                return;
             }
-        } catch (RuntimeException ex) {
-            log.debug("Neo4j entity vector query skipped: {}", ex.getMessage());
         }
     }
 
@@ -679,34 +697,41 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
             String timeFromIso,
             String timeToIso,
             Map<UUID, GraphEdge> out) {
-        try {
-            Map<String, Object> params = new LinkedHashMap<>();
-            params.put("indexName", IDX_EDGE_VECTOR);
-            params.put("k", candidateK);
-            params.put("vec", queryVector);
-            params.put("uid", uid);
-            params.put("aid", aid);
-            params.put("includeExpired", includeExpired);
-            params.put("timeFrom", timeFromIso);
-            params.put("timeTo", timeToIso);
-            params.put("limit", limit);
-            List<Record> recs = tx.run("""
-                    CALL db.index.vector.queryRelationships($indexName, $k, $vec) YIELD relationship AS r, score
-                    WHERE r.user_id = $uid AND r.assistant_id = $aid
-                      AND ($includeExpired OR (r.invalid_at IS NULL AND r.expired_at IS NULL))
-                      AND ($timeFrom IS NULL OR r.valid_at >= $timeFrom)
-                      AND ($timeTo IS NULL OR r.valid_at <= $timeTo)
-                    WITH r, score, startNode(r) AS s, endNode(r) AS o
-                    RETURN r, s.id AS srcId, s.name AS srcName, o.id AS dstId, o.name AS dstName, score
-                    ORDER BY score DESC
-                    LIMIT $limit
-                    """, params).list();
-            for (Record r : recs) {
-                GraphEdge ge = mapEdge(r);
-                out.putIfAbsent(ge.id(), ge);
+        int[] kAttempts = { candidateK, Math.max(candidateK * 4, 250) };
+        for (int k : kAttempts) {
+            try {
+                Map<String, Object> params = new LinkedHashMap<>();
+                params.put("indexName", IDX_EDGE_VECTOR);
+                params.put("k", k);
+                params.put("vec", queryVector);
+                params.put("uid", uid);
+                params.put("aid", aid);
+                params.put("includeExpired", includeExpired);
+                params.put("timeFrom", timeFromIso);
+                params.put("timeTo", timeToIso);
+                params.put("limit", limit);
+                List<Record> recs = tx.run("""
+                        CALL db.index.vector.queryRelationships($indexName, $k, $vec) YIELD relationship AS r, score
+                        WHERE r.user_id = $uid AND r.assistant_id = $aid
+                          AND ($includeExpired OR (r.invalid_at IS NULL AND r.expired_at IS NULL))
+                          AND ($timeFrom IS NULL OR r.valid_at >= $timeFrom)
+                          AND ($timeTo IS NULL OR r.valid_at <= $timeTo)
+                        WITH r, score, startNode(r) AS s, endNode(r) AS o
+                        RETURN r, s.id AS srcId, s.name AS srcName, o.id AS dstId, o.name AS dstName, score
+                        ORDER BY score DESC
+                        LIMIT $limit
+                        """, params).list();
+                for (Record r : recs) {
+                    GraphEdge ge = mapEdge(r);
+                    out.putIfAbsent(ge.id(), ge);
+                }
+                if (recs.size() >= limit) {
+                    return;
+                }
+            } catch (RuntimeException ex) {
+                log.debug("Neo4j edge vector query skipped: {}", ex.getMessage());
+                return;
             }
-        } catch (RuntimeException ex) {
-            log.debug("Neo4j edge vector query skipped: {}", ex.getMessage());
         }
     }
 
@@ -720,32 +745,39 @@ public final class Neo4jMemoryGraphRepository implements MemoryGraphPort, AutoCl
             String timeFromIso,
             String timeToIso,
             Map<UUID, GraphEpisode> out) {
-        try {
-            Map<String, Object> params = new LinkedHashMap<>();
-            params.put("indexName", IDX_EPISODE_VECTOR);
-            params.put("k", candidateK);
-            params.put("vec", queryVector);
-            params.put("uid", uid);
-            params.put("aid", aid);
-            params.put("timeFrom", timeFromIso);
-            params.put("timeTo", timeToIso);
-            params.put("limit", limit);
-            List<Record> recs = tx.run("""
-                    CALL db.index.vector.queryNodes($indexName, $k, $vec) YIELD node AS ep, score
-                    WHERE ep.user_id = $uid AND ep.assistant_id = $aid
-                      AND ($timeFrom IS NULL OR ep.ended_at >= $timeFrom)
-                      AND ($timeTo IS NULL OR ep.started_at <= $timeTo)
-                    OPTIONAL MATCH (ep)-[:MENTIONS]->(me:Entity)
-                    RETURN ep, collect(DISTINCT me.name) AS mentioned, score
-                    ORDER BY score DESC
-                    LIMIT $limit
-                    """, params).list();
-            for (Record r : recs) {
-                GraphEpisode ep = mapEpisode(r);
-                out.putIfAbsent(ep.id(), ep);
+        int[] kAttempts = { candidateK, Math.max(candidateK * 4, 250) };
+        for (int k : kAttempts) {
+            try {
+                Map<String, Object> params = new LinkedHashMap<>();
+                params.put("indexName", IDX_EPISODE_VECTOR);
+                params.put("k", k);
+                params.put("vec", queryVector);
+                params.put("uid", uid);
+                params.put("aid", aid);
+                params.put("timeFrom", timeFromIso);
+                params.put("timeTo", timeToIso);
+                params.put("limit", limit);
+                List<Record> recs = tx.run("""
+                        CALL db.index.vector.queryNodes($indexName, $k, $vec) YIELD node AS ep, score
+                        WHERE ep.user_id = $uid AND ep.assistant_id = $aid
+                          AND ($timeFrom IS NULL OR ep.ended_at >= $timeFrom)
+                          AND ($timeTo IS NULL OR ep.started_at <= $timeTo)
+                        OPTIONAL MATCH (ep)-[:MENTIONS]->(me:Entity)
+                        RETURN ep, collect(DISTINCT me.name) AS mentioned, score
+                        ORDER BY score DESC
+                        LIMIT $limit
+                        """, params).list();
+                for (Record r : recs) {
+                    GraphEpisode ep = mapEpisode(r);
+                    out.putIfAbsent(ep.id(), ep);
+                }
+                if (recs.size() >= limit) {
+                    return;
+                }
+            } catch (RuntimeException ex) {
+                log.debug("Neo4j episode vector query skipped: {}", ex.getMessage());
+                return;
             }
-        } catch (RuntimeException ex) {
-            log.debug("Neo4j episode vector query skipped: {}", ex.getMessage());
         }
     }
 

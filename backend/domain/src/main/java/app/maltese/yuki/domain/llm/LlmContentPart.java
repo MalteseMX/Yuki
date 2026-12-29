@@ -37,4 +37,16 @@ public record LlmContentPart(
         }
         return new LlmContentPart("input_image", null, dataUri, detail == null ? "auto" : detail, null, null, null);
     }
+
+    public static LlmContentPart inputImageAsset(UUID assetId, String detail, String filename, String mimeType) {
+        DomainPreconditions.requireNonNull(assetId, "assetId");
+        return new LlmContentPart(
+                "input_image",
+                null,
+                null,
+                detail == null || detail.isBlank() ? "auto" : detail,
+                assetId,
+                filename,
+                mimeType);
+    }
 }

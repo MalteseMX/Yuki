@@ -89,7 +89,20 @@ public final class ClickHouseTelemetrySinkConsumer {
 
     @KafkaListener(
             topics = KafkaTopics.TELEMETRY_RAW,
-            groupId = KafkaConsumerGroups.CLICKHOUSE_SINK)
+            groupId = KafkaConsumerGroups.CLICKHOUSE_SINK,
+            batch = "true")
+    public void onBatch(List<String> rawMessages) {
+        if (rawMessages == null || rawMessages.isEmpty()) {
+            return;
+        }
+        for (String rawMessage : rawMessages) {
+            onMessage(rawMessage);
+        }
+        // Flush synchronously before returning so Kafka only commits offsets after records are
+        // persisted to ClickHouse (or routed to DLQ), preventing data loss on worker crash.
+        flushNow();
+    }
+
     public void onMessage(String rawMessage) {
         if (rawMessage == null || rawMessage.isBlank()) {
             return;

@@ -224,12 +224,12 @@ public final class AssistantLoopActivitiesImpl implements AssistantLoopActivitie
         UUID parentId = UUID.fromString(input.parentRunId);
         UUID subRunId = UuidV7.next();
 
-        String modelName = assistantRepository.findById(uid, aid)
-                .map(Assistant::modelName)
-                .orElse("gpt-4.1");
+        String childWorkflowId = (ctx != null && ctx.getInfo() != null && ctx.getInfo().getWorkflowId() != null)
+                ? ctx.getInfo().getWorkflowId()
+                : "subagent:" + rootId + ":" + subRunId;
 
         agentRunRepository.create(new NewAgentRun(
-                subRunId, uid, aid, rootId, parentId, 1, "subagent", modelName, TriggerType.USER_MESSAGE));
+                subRunId, uid, aid, rootId, parentId, 1, "subagent", childWorkflowId, TriggerType.USER_MESSAGE));
 
         Map<String, Object> startData = new LinkedHashMap<>();
         startData.put("rootRunId", rootId.toString());

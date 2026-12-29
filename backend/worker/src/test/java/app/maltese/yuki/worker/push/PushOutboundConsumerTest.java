@@ -55,7 +55,7 @@ class PushOutboundConsumerTest {
         when(assistants.findById(userId, assistantId)).thenReturn(Optional.of(new Assistant(
                 assistantId, userId, "Yuki", null, "", "", "gpt-5.2",
                 RawJson.EMPTY_OBJECT, RawJson.EMPTY_OBJECT, 0, 0, 0, 1, 0, false, false, now, now, now)));
-        when(valueOps.setIfAbsent(eq(keys.dispatchDedup(eventId)), eq("1"), any(Duration.class)))
+        when(valueOps.setIfAbsent(eq(keys.pushDedup(eventId)), eq("1"), any(Duration.class)))
                 .thenReturn(true, false);
 
         PushOutboundConsumer consumer = new PushOutboundConsumer(
@@ -71,5 +71,39 @@ class PushOutboundConsumerTest {
 
         verify(pushClient, times(1)).sendBatch(
                 eq(List.of("ExponentPushToken[abc]")), eq("Yuki"), eq("Hello!"), any(Map.class));
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    void releasesDedupKeyWhenDeliveryFailsSoDlqReplaySucceeds() {
+        UUID userId = UUID.randomUUID();
+        UUID assistantId = UUID.randomUUID();
+        UUID eventId = UUID.randomUUID();
+        Instant now = Instant.now();
+
+        StringRedisTemplate redis = mock(StringRedisTemplate.class);
+        ValueOperations<String, String> valueOps = mock(ValueOperations.class);
+        when(redis.opsForValue()).thenReturn(valueOps);
+        RedisKeys keys = RedisKeys.of("test");
+        KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
+
+        UserDeviceRepository devices = mock(UserDeviceRepository.class);
+        AssistantRepository assistants = mock(AssistantRepository.class);
+        PushDeliveryClient pushClient = mock(PushDeliveryClient.class);
+        when(devices.listByUser(userId)).thenThrow(new IllegalStateException("db down"));
+        when(valueOps.setIfAbsent(eq(keys.pushDedup(eventId)), eq("1"), any(Duration.class)))
+                .thenReturn(true);
+
+        PushOutboundConsumer consumer = new PushOutboundConsumer(
+                devices, assistants, pushClient, redis, keys, kafka, new ObjectMapper());
+        ConsumerRecord<String, String> record = new ConsumerRecord<>(
+                KafkaTopics.PUSH_OUTBOUND, 0, 1L, userId.toString(),
+                "{\"userId\":\"" + userId + "\",\"assistantId\":\"" + assistantId + "\",\"preview\":\"Hi\"}");
+        record.headers().add("id", eventId.toString().getBytes(StandardCharsets.UTF_8));
+
+        consumer.onRecord(record);
+
+        verify(redis).delete(keys.pushDedup(eventId));
+        verify(kafka).send(any(org.apache.kafka.clients.producer.ProducerRecord.class));
     }
 }

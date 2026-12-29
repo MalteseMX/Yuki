@@ -33,6 +33,15 @@ public record LlmInputItem(
                 null, null, null, null, null, List.of());
     }
 
+    public static LlmInputItem userMessage(List<LlmContentPart> parts) {
+        List<LlmContentPart> safeParts = (parts == null || parts.isEmpty())
+                ? List.of(LlmContentPart.inputText(""))
+                : List.copyOf(parts);
+        return new LlmInputItem(
+                "message", null, "user", safeParts,
+                null, null, null, null, null, List.of());
+    }
+
     public static LlmInputItem assistantText(String id, String text) {
         return new LlmInputItem(
                 "message", id, "assistant", List.of(LlmContentPart.outputText(text)),

@@ -119,6 +119,28 @@ class ClickHouseTelemetrySinkConsumerTest {
         assertThat(meters.find("yuki.telemetry.sink.errors").tag("table", "audit").counter()).isNotNull();
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void flushesBatchSynchronouslyBeforeReturningSoKafkaOffsetsMatchDurability() {
+        TelemetryBatchSink batchSink = mock(TelemetryBatchSink.class);
+        KafkaTemplate<String, String> dlqKafka = mock(KafkaTemplate.class);
+        ClickHouseTelemetrySinkConsumer sink = new ClickHouseTelemetrySinkConsumer(
+                batchSink, null, dlqKafka, new YukiMetrics(new SimpleMeterRegistry()), MAPPER, FIXED_CLOCK, 50, 2);
+
+        UUID userId = UUID.randomUUID();
+        AuditLogRecord audit = new AuditLogRecord(
+                UUID.randomUUID(), FIXED_CLOCK.instant(), userId, "user", userId.toString(),
+                "tool", "execute", "low", "success", "tool_call", "1", "{}");
+        String envelope = MAPPER.writeValueAsString(new EventEnvelope<>(
+                audit.eventId(), EventType.TELEMETRY_AUDIT, SchemaVersion.V1,
+                audit.occurredAt(), EventProducer.WORKER, userId, "trace-xyz", audit));
+
+        sink.onBatch(List.of(envelope));
+
+        assertThat(sink.bufferedSize()).isZero();
+        verify(batchSink, times(1)).writeAuditLogs(any());
+    }
+
     private static ObjectStoragePort inMemoryObjectStorage(Map<String, byte[]> bucketStore) {
         return new ObjectStoragePort() {
             @Override

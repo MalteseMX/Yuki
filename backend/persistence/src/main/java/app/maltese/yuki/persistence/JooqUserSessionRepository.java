@@ -109,6 +109,17 @@ public final class JooqUserSessionRepository implements UserSessionRepository {
                 .execute();
     }
 
+    @Override
+    public int revokeAllForUser(UUID userId, Instant revokedAt) {
+        DomainPreconditions.requireNonNull(userId, "userId");
+        Instant ts = revokedAt == null ? Instant.now() : revokedAt;
+        return dsl.update(USER_SESSIONS)
+                .set(USER_SESSIONS.REVOKED_AT, JooqSupport.toOffsetDateTime(ts))
+                .where(USER_SESSIONS.USER_ID.eq(userId)
+                        .and(USER_SESSIONS.REVOKED_AT.isNull()))
+                .execute();
+    }
+
     private static UserSession map(UserSessionsRecord r) {
         return new UserSession(
                 r.getId(),
