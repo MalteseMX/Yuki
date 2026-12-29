@@ -3,6 +3,7 @@ package app.maltese.yuki.audit.clickhouse;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 import app.maltese.yuki.domain.telemetry.AuditLogRecord;
 import app.maltese.yuki.domain.telemetry.LlmSpanRecord;
+import app.maltese.yuki.domain.telemetry.TelemetryBatchSink;
 import app.maltese.yuki.domain.telemetry.ToolCallLogRecord;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.insert.InsertResponse;

@@ -8,6 +8,7 @@ import app.maltese.yuki.common.event.EventType;
 import app.maltese.yuki.common.event.SchemaVersion;
 import app.maltese.yuki.common.kafka.KafkaPartitionKeys;
 import app.maltese.yuki.common.kafka.KafkaTopics;
+import app.maltese.yuki.common.workflow.WorkflowIds;
 import app.maltese.yuki.domain.agent.AgentRun;
 import app.maltese.yuki.domain.agent.AgentRunRepository;
 import app.maltese.yuki.domain.agent.ContextItemType;
@@ -455,7 +456,7 @@ public class AssistantService {
         boolean isDuplicate = normalizedClientMsgId != null && saved.runId() != null;
         if (!isDuplicate) {
             UUID runId = UuidV7.next();
-            String workflowId = "assistant-loop:" + userId + ":" + assistantId;
+            String workflowId = WorkflowIds.assistantLoop(userId, assistantId);
             runs.create(new NewAgentRun(
                     runId, userId, assistantId, runId, null, 0, "main", workflowId, TriggerType.USER_MESSAGE));
             saved = assistants.attachMessageRunId(saved.id(), runId).orElse(saved);

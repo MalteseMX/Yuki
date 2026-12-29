@@ -6,6 +6,7 @@ import app.maltese.yuki.domain.billing.CreditAccountStatus;
 import app.maltese.yuki.domain.billing.CreditLedgerEntry;
 import app.maltese.yuki.domain.billing.CreditLedgerKind;
 import app.maltese.yuki.domain.billing.CreditRepository;
+import app.maltese.yuki.domain.billing.CreditService;
 import app.maltese.yuki.domain.billing.CreditReservation;
 import app.maltese.yuki.domain.billing.CreditSourceType;
 import app.maltese.yuki.domain.billing.ReservationStatus;

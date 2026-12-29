@@ -40,6 +40,7 @@ import app.maltese.yuki.domain.shared.DomainPreconditions;
 import app.maltese.yuki.domain.shared.JsonObject;
 import app.maltese.yuki.domain.shared.PlatformLimits;
 import app.maltese.yuki.domain.shared.ReasoningEffort;
+import app.maltese.yuki.domain.tool.SubAgentToolPolicy;
 import app.maltese.yuki.domain.tool.ToolDispatcher;
 import app.maltese.yuki.domain.tool.ToolExecContext;
 import app.maltese.yuki.domain.tool.ToolResult;
@@ -651,13 +652,7 @@ public final class AgentLoopEngine {
     }
 
     private static boolean isForbiddenForSubAgent(String toolName) {
-        return "send_message".equals(toolName)
-                || "core_memory_upsert".equals(toolName)
-                || "core_memory_delete".equals(toolName)
-                || "memory_graph_upsert".equals(toolName)
-                || "memory_graph_invalidate".equals(toolName)
-                || "memory_record_episode".equals(toolName)
-                || "spawn_subagent".equals(toolName);
+        return SubAgentToolPolicy.isForbidden(toolName);
     }
 
     private void publishSubAgentPermissionRequested(

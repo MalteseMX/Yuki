@@ -4,7 +4,7 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * Aggregated platform overview metrics computed over ClickHouse OLAP tables.
+ * Aggregated platform overview metrics computed over OLAP telemetry tables.
  */
 public record PlatformOverviewMetrics(
         Instant from,
@@ -42,7 +42,7 @@ public record PlatformOverviewMetrics(
         blockedToolCalls = Math.max(0L, blockedToolCalls);
         modelBreakdowns = modelBreakdowns == null ? List.of() : List.copyOf(modelBreakdowns);
         assistantBreakdowns = assistantBreakdowns == null ? List.of() : List.copyOf(assistantBreakdowns);
-        analyticsSource = (analyticsSource == null || analyticsSource.isBlank()) ? "clickhouse" : analyticsSource;
+        analyticsSource = (analyticsSource == null || analyticsSource.isBlank()) ? "unknown" : analyticsSource;
     }
 
     public static PlatformOverviewMetrics empty(Instant from, Instant to, String source) {

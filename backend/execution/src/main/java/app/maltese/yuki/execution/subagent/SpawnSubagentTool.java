@@ -5,6 +5,7 @@ import app.maltese.yuki.domain.tool.ProgramAccess;
 import app.maltese.yuki.domain.tool.SubAgentSpawnMode;
 import app.maltese.yuki.domain.tool.SubAgentSpawnPlan;
 import app.maltese.yuki.domain.tool.SubAgentTaskSpec;
+import app.maltese.yuki.domain.tool.SubAgentToolPolicy;
 import app.maltese.yuki.domain.tool.ToolExecContext;
 import app.maltese.yuki.domain.tool.ToolHandler;
 import app.maltese.yuki.domain.tool.ToolResult;
@@ -29,14 +30,7 @@ public final class SpawnSubagentTool implements ToolHandler {
     public static final String TOOL_NAME = "spawn_subagent";
     public static final int MAX_TASKS_PER_SPAWN = 5;
 
-    public static final Set<String> FORBIDDEN_TOOLS = Set.of(
-            "send_message",
-            "core_memory_upsert",
-            "core_memory_delete",
-            "memory_graph_upsert",
-            "memory_graph_invalidate",
-            "memory_record_episode",
-            TOOL_NAME);
+    public static final Set<String> FORBIDDEN_TOOLS = SubAgentToolPolicy.FORBIDDEN_TOOLS;
 
     public static final ToolSpec SPEC = new ToolSpec(
             TOOL_NAME,

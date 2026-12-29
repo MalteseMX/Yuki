@@ -1,5 +1,7 @@
 package app.maltese.yuki.worker.temporal;
 
+import app.maltese.yuki.common.workflow.WorkflowIds;
+
 import java.util.UUID;
 
 public final class AssistantWorkflowIds {
@@ -10,6 +12,6 @@ public final class AssistantWorkflowIds {
     }
 
     public static String assistantLoop(UUID userId, UUID assistantId) {
-        return "assistant-loop:" + userId + ":" + assistantId;
+        return WorkflowIds.assistantLoop(userId, assistantId);
     }
 }

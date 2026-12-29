@@ -1,7 +1,7 @@
 package app.maltese.yuki.agent.telemetry;
 
 import app.maltese.yuki.common.id.UuidV7;
-import app.maltese.yuki.agent.billing.CreditService;
+import app.maltese.yuki.domain.billing.CreditService;
 import app.maltese.yuki.agent.llm.LlmGatewayException;
 import app.maltese.yuki.domain.llm.LlmClient;
 import app.maltese.yuki.domain.llm.LlmRequest;

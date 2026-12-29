@@ -1,7 +1,7 @@
 package app.maltese.yuki.worker.config;
 
 import app.maltese.yuki.agent.billing.BillingLlmClient;
-import app.maltese.yuki.agent.billing.CreditService;
+import app.maltese.yuki.domain.billing.CreditService;
 import app.maltese.yuki.agent.llm.OpenAiResponsesClient;
 import app.maltese.yuki.agent.llm.ResilientLlmGateway;
 import app.maltese.yuki.agent.safety.LlmToolReviewer;

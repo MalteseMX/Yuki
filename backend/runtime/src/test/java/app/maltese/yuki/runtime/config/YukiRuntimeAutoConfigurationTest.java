@@ -1,6 +1,6 @@
 package app.maltese.yuki.runtime.config;
 
-import app.maltese.yuki.agent.billing.CreditService;
+import app.maltese.yuki.domain.billing.CreditService;
 import app.maltese.yuki.common.redis.RedisKeys;
 import app.maltese.yuki.domain.agent.RunCancellationPort;
 import app.maltese.yuki.domain.agent.WsEventPublisher;

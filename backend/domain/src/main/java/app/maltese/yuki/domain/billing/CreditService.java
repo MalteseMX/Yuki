@@ -1,10 +1,5 @@
-package app.maltese.yuki.agent.billing;
+package app.maltese.yuki.domain.billing;
 
-import app.maltese.yuki.domain.billing.CreditAccount;
-import app.maltese.yuki.domain.billing.CreditLedgerKind;
-import app.maltese.yuki.domain.billing.CreditRepository;
-import app.maltese.yuki.domain.billing.CreditReservation;
-import app.maltese.yuki.domain.billing.CreditSourceType;
 import app.maltese.yuki.domain.catalog.ModelCatalogRepository;
 import app.maltese.yuki.domain.catalog.ModelPrice;
 import app.maltese.yuki.domain.shared.DomainPreconditions;

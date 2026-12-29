@@ -2,7 +2,7 @@ package app.maltese.yuki.worker.telemetry;
 
 import app.maltese.yuki.audit.archive.ArchivePointer;
 import app.maltese.yuki.audit.archive.RustFsArchiveWriter;
-import app.maltese.yuki.audit.clickhouse.TelemetryBatchSink;
+import app.maltese.yuki.domain.telemetry.TelemetryBatchSink;
 import app.maltese.yuki.common.event.EventType;
 import app.maltese.yuki.common.kafka.KafkaConsumerGroups;
 import app.maltese.yuki.common.kafka.KafkaTopics;

@@ -1,6 +1,6 @@
 package app.maltese.yuki.api.billing;
 
-import app.maltese.yuki.agent.billing.CreditService;
+import app.maltese.yuki.domain.billing.CreditService;
 import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.domain.audit.AuditEventRepository;
 import app.maltese.yuki.domain.audit.NewAuditEvent;

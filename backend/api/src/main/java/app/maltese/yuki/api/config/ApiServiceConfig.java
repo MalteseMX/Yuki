@@ -1,6 +1,6 @@
 package app.maltese.yuki.api.config;
 
-import app.maltese.yuki.agent.billing.CreditService;
+import app.maltese.yuki.domain.billing.CreditService;
 import app.maltese.yuki.agent.context.ContextItemCodec;
 import app.maltese.yuki.api.admin.AdminConsoleService;
 import app.maltese.yuki.api.analytics.AdminOverviewService;

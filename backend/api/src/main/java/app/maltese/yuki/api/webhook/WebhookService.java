@@ -8,6 +8,7 @@ import app.maltese.yuki.common.event.EventType;
 import app.maltese.yuki.common.event.SchemaVersion;
 import app.maltese.yuki.common.kafka.KafkaPartitionKeys;
 import app.maltese.yuki.common.kafka.KafkaTopics;
+import app.maltese.yuki.common.workflow.WorkflowIds;
 import app.maltese.yuki.domain.agent.AgentRunRepository;
 import app.maltese.yuki.domain.agent.ContextItemType;
 import app.maltese.yuki.domain.agent.ContextRepository;
@@ -195,7 +196,7 @@ public class WebhookService {
                 + (body.isEmpty() ? "(empty payload)" : body);
 
         UUID runId = UuidV7.next();
-        String workflowId = "assistant-loop:" + webhook.userId() + ":" + webhook.assistantId();
+        String workflowId = WorkflowIds.assistantLoop(webhook.userId(), webhook.assistantId());
         runs.create(new NewAgentRun(
                 runId, webhook.userId(), webhook.assistantId(), runId, null, 0,
                 "main", workflowId, TriggerType.WEBHOOK));
