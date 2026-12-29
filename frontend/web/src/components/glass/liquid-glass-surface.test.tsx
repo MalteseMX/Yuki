@@ -1,10 +1,9 @@
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   FloatingNavCircle,
   FloatingTopBar,
 } from '@/components/glass/liquid-glass-surface.tsx';
-import { SplitShellContext } from '@/layouts/shell-utils.ts';
 import { cn } from '@/lib/cn.ts';
 import { I18nProvider } from '@/stores/i18n-context.tsx';
 
@@ -19,12 +18,11 @@ describe('cn tailwind-merge utility', () => {
 });
 
 describe('FloatingTopBar layout and accessibility', () => {
-  it('renders embedded topbar in normal flow with non-shrinking side groups and semantic h1', () => {
+  it('renders unified translucent bar with borderless action buttons and semantic h1', () => {
     const { container } = render(
       <I18nProvider>
         <FloatingTopBar
           embedded
-          withScrollEdge={false}
           left={<FloatingNavCircle ariaLabel="Back">B</FloatingNavCircle>}
           center="Assistant Details"
           right={<FloatingNavCircle ariaLabel="Search">S</FloatingNavCircle>}
@@ -34,51 +32,25 @@ describe('FloatingTopBar layout and accessibility', () => {
 
     const header = container.querySelector('header');
     expect(header).not.toBeNull();
+    expect(header?.className).toContain('yuki-topbar');
     expect(header?.className).toContain('relative');
     expect(header?.className).not.toContain('absolute');
     expect(screen.getByRole('heading', { level: 1, name: 'Assistant Details' })).toBeTruthy();
-  });
 
-  it('renders unified desktop toolbar and places sidebar restore button alongside Back when sidebar is hidden', () => {
-    const toggleSidebar = vi.fn();
-    const { container } = render(
-      <I18nProvider>
-        <SplitShellContext.Provider
-          value={{ isRegular: true, sidebarHidden: true, toggleSidebar }}
-        >
-          <FloatingTopBar
-            left={<FloatingNavCircle ariaLabel="Back">B</FloatingNavCircle>}
-            center="Settings"
-          />
-        </SplitShellContext.Provider>
-      </I18nProvider>,
-    );
-
-    const header = container.querySelector('header');
-    expect(header?.className).toContain('yuki-desktop-toolbar');
     const backBtn = screen.getByRole('button', { name: 'Back' });
-    const toggleBtn = screen.getByRole('button', { name: /展开或收起侧栏|Toggle sidebar/i });
-    // Both buttons share the exact same leading flex container, borderless without floating island shadows
-    expect(backBtn.parentElement).toBe(toggleBtn.parentElement);
-    expect(backBtn.parentElement?.className).toContain('shrink-0');
+    const searchBtn = screen.getByRole('button', { name: 'Search' });
     expect(backBtn.className).not.toContain('yuki-glass-island');
+    expect(searchBtn.className).not.toContain('yuki-glass-island');
   });
 
-  it('omits duplicate sidebar toggle in detail toolbar while desktop sidebar is visible', () => {
+  it('keeps standalone FloatingNavCircle floating outside top bars', () => {
     render(
       <I18nProvider>
-        <SplitShellContext.Provider
-          value={{ isRegular: true, sidebarHidden: false, toggleSidebar: vi.fn() }}
-        >
-          <FloatingTopBar
-            left={<FloatingNavCircle ariaLabel="Back">B</FloatingNavCircle>}
-            center="Settings"
-          />
-        </SplitShellContext.Provider>
+        <FloatingNavCircle ariaLabel="Scroll down">V</FloatingNavCircle>
       </I18nProvider>,
     );
 
-    expect(screen.getByRole('button', { name: 'Back' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /展开或收起侧栏|Toggle sidebar/i })).toBeNull();
+    const btn = screen.getByRole('button', { name: 'Scroll down' });
+    expect(btn.className).toContain('yuki-glass-island');
   });
 });

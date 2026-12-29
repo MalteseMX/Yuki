@@ -6,12 +6,9 @@ import {
   type MouseEventHandler,
   type ReactNode,
 } from 'react';
-import { AppIcon } from '@/components/ui/app-icon.tsx';
-import { useSplitShell } from '@/layouts/shell-utils.ts';
 import { cn } from '@/lib/cn.ts';
-import { useAppTranslation } from '@/stores/i18n-context.tsx';
 
-type TopBarAppearance = 'floating' | 'desktop-bar';
+type TopBarAppearance = 'floating' | 'bar';
 const TopBarAppearanceContext = createContext<TopBarAppearance>('floating');
 
 export type GlassVariant = 'island' | 'bento' | 'chip' | 'sheet';
@@ -150,7 +147,7 @@ export function FloatingNavCircle({
 }: FloatingNavCircleProps) {
   const appearance = useContext(TopBarAppearanceContext);
 
-  if (appearance === 'desktop-bar' && tone !== 'dark') {
+  if (appearance === 'bar' && tone !== 'dark') {
     return (
       <button
         type="button"
@@ -158,7 +155,7 @@ export function FloatingNavCircle({
         disabled={disabled}
         aria-label={ariaLabel}
         className={cn(
-          'yuki-pressable flex size-[34px] shrink-0 items-center justify-center rounded-[10px] border-0 bg-transparent transition-colors hover:bg-[var(--fill-subtle)] disabled:opacity-45',
+          'yuki-pressable yuki-touch-target flex size-[36px] shrink-0 items-center justify-center rounded-[10px] border-0 bg-transparent transition-colors hover:bg-[var(--fill-subtle)] disabled:opacity-45',
           className,
         )}
       >
@@ -190,9 +187,9 @@ interface FloatingTopBarProps {
   center?: ReactNode;
   right?: ReactNode;
   withScrollEdge?: boolean;
-  /** When embedded inside an outer fixed/absolute wrapper (e.g. ChatRoom top overlay), stays in normal flow */
+  /** When embedded inside an outer wrapper (e.g. ChatRoom top overlay), stays in normal flow */
   embedded?: boolean;
-  /** Include desktop split-view sidebar restore button when sidebar is hidden */
+  /** Kept for API compatibility; navigation rail owns the sidebar toggle */
   showSidebarToggle?: boolean;
   /** Semantic heading level for string center title (defaults to h1; pass 'span' if page renders its own h1) */
   headingLevel?: 'h1' | 'span';
@@ -200,105 +197,55 @@ interface FloatingTopBarProps {
 }
 
 /**
- * Adaptive top navigation bar:
- * - Compact (< 840px) & standalone routes: 1:1 mirror of App's Liquid Glass floating pills + scroll-edge fade.
- * - Regular (>= 840px) inside Split View: unified 56px macOS/iPadOS translucent toolbar with inline title
- *   and borderless monochrome icon controls (zero per-button drop shadows or stacked floating islands).
+ * Unified translucent 56px top bar shared identically across wide (>= 840px) and narrow (< 840px) viewports:
+ * inline title, borderless monochrome action buttons, safe-area inset handling, and zero stacked floating orbs.
  */
 export function FloatingTopBar({
   left,
   center,
   right,
-  withScrollEdge = true,
   embedded = false,
-  showSidebarToggle = true,
   headingLevel = 'h1',
   className,
 }: FloatingTopBarProps) {
-  const splitShell = useSplitShell();
-  const { t } = useAppTranslation();
-  const isDesktopBar = Boolean(splitShell?.isRegular);
   const TitleTag = headingLevel;
-
-  if (isDesktopBar && splitShell) {
-    const showRestoreSidebar = showSidebarToggle && splitShell.sidebarHidden;
-
-    return (
-      <TopBarAppearanceContext.Provider value="desktop-bar">
-        <header
-          className={cn(
-            'yuki-desktop-toolbar pointer-events-auto flex h-[56px] w-full shrink-0 items-center justify-between gap-3 px-4',
-            embedded ? 'relative' : 'absolute inset-x-0 top-0 z-20',
-            className,
-          )}
-        >
-          <div className="flex min-w-0 flex-1 items-center gap-2">
-            {showRestoreSidebar || left ? (
-              <div className="flex shrink-0 items-center gap-1">
-                {showRestoreSidebar ? (
-                  <FloatingNavCircle
-                    onClick={splitShell.toggleSidebar}
-                    ariaLabel={t('common.toggleSidebar')}
-                  >
-                    <AppIcon name="sidebar" size={18} color="var(--accent)" />
-                  </FloatingNavCircle>
-                ) : null}
-                {left}
-              </div>
-            ) : null}
-
-            {typeof center === 'string' ? (
-              <TitleTag className="m-0 min-w-0 truncate text-[15.5px] font-semibold tracking-[-0.2px] text-[var(--text-primary)]">
-                {center}
-              </TitleTag>
-            ) : (
-              <div className="flex min-w-0 flex-1 items-center">{center}</div>
-            )}
-          </div>
-
-          {right ? (
-            <div className="flex shrink-0 items-center justify-end gap-1">{right}</div>
-          ) : null}
-        </header>
-      </TopBarAppearanceContext.Provider>
-    );
-  }
+  const isMinimalCornerOnly = !left && !center;
 
   return (
-    <header
-      className={cn(
-        'pointer-events-none flex w-full items-center justify-between gap-2.5',
-        embedded
-          ? 'relative'
-          : 'absolute inset-x-0 top-0 z-20 pt-[max(12px,env(safe-area-inset-top,12px))] pr-[max(16px,env(safe-area-inset-right,16px))] pb-3 pl-[max(16px,env(safe-area-inset-left,16px))]',
-        !embedded && withScrollEdge ? 'yuki-scroll-edge-top' : '',
-        className,
-      )}
-    >
-      <div className="pointer-events-auto flex shrink-0 items-center justify-start gap-2">
-        {left ?? <div className="size-[44px]" aria-hidden="true" />}
-      </div>
+    <TopBarAppearanceContext.Provider value="bar">
+      <header
+        className={cn(
+          'pointer-events-auto flex w-full shrink-0 items-center justify-between gap-2.5 pr-[max(12px,env(safe-area-inset-right,12px))] pl-[max(12px,env(safe-area-inset-left,12px))]',
+          isMinimalCornerOnly ? 'bg-transparent' : 'yuki-topbar',
+          embedded ? 'relative' : 'absolute inset-x-0 top-0 z-20',
+          className,
+        )}
+        style={{
+          paddingTop: 'env(safe-area-inset-top, 0px)',
+          minHeight: 'calc(56px + env(safe-area-inset-top, 0px))',
+        }}
+      >
+        <div className="flex h-[56px] min-w-0 flex-1 items-center gap-1.5">
+          {left ? <div className="flex shrink-0 items-center gap-1">{left}</div> : null}
 
-      <div className="pointer-events-auto flex min-w-0 flex-1 items-center justify-center">
-        {typeof center === 'string' ? (
-          <LiquidGlassSurface
-            variant="island"
-            radius={Radii.pill}
-            floating
-            className="flex h-[40px] max-w-full min-w-0 items-center justify-center px-[18px]"
-          >
-            <TitleTag className="m-0 truncate text-[15px] font-bold tracking-[-0.2px] text-[var(--text-primary)]">
+          {typeof center === 'string' ? (
+            <TitleTag
+              className={cn(
+                'm-0 min-w-0 truncate text-[16px] font-semibold tracking-[-0.2px] text-[var(--text-primary)]',
+                !left ? 'pl-1' : '',
+              )}
+            >
               {center}
             </TitleTag>
-          </LiquidGlassSurface>
-        ) : (
-          center
-        )}
-      </div>
+          ) : center ? (
+            <div className="flex min-w-0 flex-1 items-center">{center}</div>
+          ) : null}
+        </div>
 
-      <div className="pointer-events-auto flex shrink-0 items-center justify-end gap-2">
-        {right ?? <div className="size-[44px]" aria-hidden="true" />}
-      </div>
-    </header>
+        {right ? (
+          <div className="flex h-[56px] shrink-0 items-center justify-end gap-1">{right}</div>
+        ) : null}
+      </header>
+    </TopBarAppearanceContext.Provider>
   );
 }

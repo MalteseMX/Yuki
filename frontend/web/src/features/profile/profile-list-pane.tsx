@@ -25,7 +25,6 @@ import {
   yukiApi,
 } from '@/adapters/api.ts';
 import { clearLocalMessageCache, getWebCacheSizeBytes } from '@/adapters/chat-db.ts';
-import { DOCK_RESERVED_HEIGHT } from '@/components/glass/dock-constants.ts';
 import {
   GlassConfirmModal,
   GlassModal,
@@ -35,7 +34,6 @@ import { BentoCard } from '@/components/glass/liquid-glass-surface.tsx';
 import { AppIcon } from '@/components/ui/app-icon.tsx';
 import { AvatarBadge } from '@/components/ui/avatar-badge.tsx';
 import { AppleSwitch, GlassInput, SegmentedPills } from '@/components/ui/glass-input.tsx';
-import { useIsRegularWidth } from '@/layouts/shell-utils.ts';
 import { useAuth } from '@/stores/auth-context.tsx';
 import { useChat } from '@/stores/chat-context.tsx';
 import { useAppTranslation, useLanguageSettings } from '@/stores/i18n-context.tsx';
@@ -97,7 +95,6 @@ export function ProfileListPane() {
   const language = useLanguageSettings();
   const { palette, preference, setPreference } = useAppTheme();
   const navigate = useNavigate();
-  const isRegular = useIsRegularWidth();
   const { user, logout, updateProfile } = useAuth();
   const { assistants } = useChat();
 
@@ -293,14 +290,23 @@ export function ProfileListPane() {
     .join(' · ');
 
   return (
-    <div
-      className={
-        isRegular
-          ? 'flex min-h-full flex-col gap-5 px-3 pt-4'
-          : 'flex min-h-full flex-col gap-5 px-4 pt-6'
-      }
-      style={{ paddingBottom: isRegular ? 28 : DOCK_RESERVED_HEIGHT + 28 }}
-    >
+    <div className="flex h-full flex-col overflow-hidden">
+      {/* Unified 56px Header Bar */}
+      <header
+        className="yuki-sidebar-topbar flex shrink-0 items-center justify-between gap-2 px-3.5"
+        style={{
+          paddingTop: 'env(safe-area-inset-top, 0px)',
+          minHeight: 'calc(56px + env(safe-area-inset-top, 0px))',
+        }}
+      >
+        <div className="flex h-[56px] min-w-0 items-center">
+          <h1 className="m-0 truncate text-[17px] font-bold tracking-[-0.2px] text-[var(--text-primary)]">
+            {t('tabs.profile')}
+          </h1>
+        </div>
+      </header>
+
+      <div className="yuki-scroll flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-3.5 pt-5 pb-7">
       <input
         ref={fileInputRef}
         type="file"
@@ -680,6 +686,7 @@ export function ProfileListPane() {
         onConfirm={() => void handleConfirmLogout()}
         onCancel={() => setLogoutOpen(false)}
       />
+      </div>
     </div>
   );
 }

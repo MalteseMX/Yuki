@@ -1,7 +1,6 @@
 import {
   formatAssistantLiveStatus,
   formatChatTimestamp,
-  Radii,
   shouldShowChatTimestamp,
   type Assistant,
   type DraftAttachment,
@@ -18,7 +17,6 @@ import { GlassModal } from '@/components/glass/glass-modal.tsx';
 import {
   FloatingNavCircle,
   FloatingTopBar,
-  LiquidGlassSurface,
 } from '@/components/glass/liquid-glass-surface.tsx';
 import { AppIcon } from '@/components/ui/app-icon.tsx';
 import { AvatarBadge } from '@/components/ui/avatar-badge.tsx';
@@ -460,94 +458,56 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
 
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden bg-[var(--canvas-base)]">
-      {/* Adaptive Top Bar: unified translucent desktop bar (>= 840px) vs floating Liquid Glass pills (< 840px) */}
+      {/* Unified 56px Translucent Top Bar (identical visual language across wide & narrow) */}
       <div
         ref={topOverlayRef}
-        className={
-          isRegular
-            ? 'pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col'
-            : 'yuki-scroll-edge-top pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col gap-2 pt-[max(12px,env(safe-area-inset-top,12px))] pr-[max(14px,env(safe-area-inset-right,14px))] pb-3 pl-[max(14px,env(safe-area-inset-left,14px))]'
-        }
+        className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col"
       >
         <FloatingTopBar
           embedded
           withScrollEdge={false}
           left={
             !isRegular ? (
-              <FloatingNavCircle onClick={() => navigate('/chats')} ariaLabel={t('common.back')} size={44}>
+              <FloatingNavCircle onClick={() => navigate('/chats')} ariaLabel={t('common.back')}>
                 <AppIcon name="back" size={20} color="var(--text-primary)" />
               </FloatingNavCircle>
             ) : null
           }
           center={
-            isRegular ? (
-              <button
-                type="button"
-                onClick={() => navigate(`/assistant/${assistantId}`)}
-                className="yuki-pressable flex max-w-[360px] min-w-0 items-center gap-2.5 rounded-[10px] border-0 bg-transparent px-2 py-1 text-left transition-colors hover:bg-[var(--fill-subtle)]"
-              >
-                <AvatarBadge
-                  name={assistant?.name ?? t('chat.assistant')}
-                  seed={assistantId}
-                  assetId={assistant?.avatarAssetId}
-                  size={30}
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="truncate text-[14.5px] leading-tight font-semibold text-[var(--text-primary)]">
-                      {assistant?.name ?? t('chat.newConversation')}
-                    </span>
-                    <span className="flex shrink-0 items-center gap-1 text-[12px] leading-tight" style={{ color: subLabelColor, fontWeight: isRunning ? 600 : 500 }}>
-                      {isRunning || wsState === 'reconnecting' ? (
-                        <span
-                          className="yuki-live-dot size-1.5 shrink-0 rounded-full"
-                          style={{ backgroundColor: subLabelColor }}
-                        />
-                      ) : null}
-                      <span>{subLabel}</span>
-                    </span>
-                  </div>
-                </div>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => navigate(`/assistant/${assistantId}`)}
-                className="yuki-pressable yuki-glass-island flex w-full max-w-[min(260px,100%)] min-w-0 items-center gap-2 rounded-full border-0 py-1.5 pr-3.5 pl-1.5 text-left"
-              >
-                <AvatarBadge
-                  name={assistant?.name ?? t('chat.assistant')}
-                  seed={assistantId}
-                  assetId={assistant?.avatarAssetId}
-                  size={32}
-                />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[15px] leading-tight font-bold text-[var(--text-primary)]">
+            <button
+              type="button"
+              onClick={() => navigate(`/assistant/${assistantId}`)}
+              className="yuki-pressable flex max-w-[360px] min-w-0 items-center gap-2.5 rounded-[10px] border-0 bg-transparent px-1.5 py-1 text-left transition-colors hover:bg-[var(--fill-subtle)]"
+            >
+              <AvatarBadge
+                name={assistant?.name ?? t('chat.assistant')}
+                seed={assistantId}
+                assetId={assistant?.avatarAssetId}
+                size={30}
+              />
+              <div className="min-w-0 flex-1">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="truncate text-[15px] leading-tight font-semibold text-[var(--text-primary)]">
                     {assistant?.name ?? t('chat.newConversation')}
-                  </p>
-                  <div className="flex min-w-0 items-center gap-1.5">
+                  </span>
+                  <span
+                    className="flex shrink-0 items-center gap-1 text-[12px] leading-tight"
+                    style={{ color: subLabelColor, fontWeight: isRunning ? 600 : 500 }}
+                  >
                     {isRunning || wsState === 'reconnecting' ? (
                       <span
                         className="yuki-live-dot size-1.5 shrink-0 rounded-full"
                         style={{ backgroundColor: subLabelColor }}
                       />
                     ) : null}
-                    <p
-                      className="min-w-0 flex-1 truncate text-[11.5px] leading-tight"
-                      style={{
-                        color: subLabelColor,
-                        fontWeight: isRunning ? 600 : 500,
-                      }}
-                    >
-                      {subLabel}
-                    </p>
-                  </div>
+                    <span>{subLabel}</span>
+                  </span>
                 </div>
-              </button>
-            )
+              </div>
+            </button>
           }
           right={
-            <div className={isRegular ? 'flex items-center gap-1' : 'flex items-center gap-2'}>
+            <div className="flex items-center gap-1">
               <FloatingNavCircle
                 onClick={() => {
                   setSearchOpen((prev) => {
@@ -561,7 +521,6 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
                   });
                 }}
                 ariaLabel={searchOpen ? t('common.close') : t('chats.search')}
-                size={44}
               >
                 <AppIcon
                   name={searchOpen ? 'close' : 'search'}
@@ -573,7 +532,6 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
               <FloatingNavCircle
                 onClick={() => navigate(`/assistant/${assistantId}/schedules`)}
                 ariaLabel={t('schedule.title')}
-                size={44}
               >
                 <AppIcon name="clock" size={19} color="var(--text-primary)" />
               </FloatingNavCircle>
@@ -583,122 +541,60 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
 
         {/* In-chat Search Bar */}
         {searchOpen ? (
-          isRegular ? (
-            <div className="yuki-desktop-toolbar pointer-events-auto flex items-center justify-center px-4 py-2">
-              <div className="yuki-input-shell yuki-field-ring flex h-[34px] w-full max-w-[520px] items-center gap-2 rounded-[10px] bg-[var(--fill-subtle)] px-3">
-                <AppIcon name="search" size={15} color="var(--text-tertiary)" />
-                <input
-                  type="search"
-                  autoFocus
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  aria-label={t('chat.searchHistoryPlaceholder')}
-                  onKeyDown={(e) => {
-                    if (
-                      e.key === 'Enter' &&
-                      !e.nativeEvent.isComposing &&
-                      e.keyCode !== 229 &&
-                      activeSearchHits.length > 0
-                    ) {
-                      e.preventDefault();
-                      void jumpToMessageSeq(
-                        activeSearchHits[activeSearchIdx]?.seq ?? activeSearchHits[0].seq,
-                      );
-                    }
-                  }}
-                  placeholder={t('chat.searchHistoryPlaceholder')}
-                  className="h-full min-w-0 flex-1 border-0 bg-transparent text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none"
-                />
-                {trimmedSearchQuery ? (
-                  <span className="tabular-nums shrink-0 text-[12px] font-semibold text-[var(--text-secondary)]">
-                    {activeSearchHits.length > 0
-                      ? `${activeSearchIdx + 1}/${activeSearchHits.length}`
-                      : t('chat.searchNoResults')}
-                  </span>
-                ) : null}
-                {activeSearchHits.length > 1 ? (
-                  <div className="flex items-center gap-0.5">
-                    <button
-                      type="button"
-                      onClick={() => handleStepSearch(1)}
-                      aria-label={t('chat.prevMatch')}
-                      className="yuki-pressable flex size-7 items-center justify-center rounded-[7px] border-0 bg-transparent hover:bg-[var(--fill-subtle)]"
-                    >
-                      <AppIcon name="chevron-up" size={15} color="var(--text-primary)" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleStepSearch(-1)}
-                      aria-label={t('chat.nextMatch')}
-                      className="yuki-pressable flex size-7 items-center justify-center rounded-[7px] border-0 bg-transparent hover:bg-[var(--fill-subtle)]"
-                    >
-                      <AppIcon name="chevron-down" size={15} color="var(--text-primary)" />
-                    </button>
-                  </div>
-                ) : null}
-              </div>
+          <div className="yuki-topbar pointer-events-auto flex items-center justify-center px-3.5 py-2">
+            <div className="yuki-input-shell yuki-field-ring flex h-[36px] w-full max-w-[520px] items-center gap-2 rounded-[10px] bg-[var(--fill-subtle)] px-3">
+              <AppIcon name="search" size={15} color="var(--text-tertiary)" />
+              <input
+                type="search"
+                autoFocus
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                aria-label={t('chat.searchHistoryPlaceholder')}
+                onKeyDown={(e) => {
+                  if (
+                    e.key === 'Enter' &&
+                    !e.nativeEvent.isComposing &&
+                    e.keyCode !== 229 &&
+                    activeSearchHits.length > 0
+                  ) {
+                    e.preventDefault();
+                    void jumpToMessageSeq(
+                      activeSearchHits[activeSearchIdx]?.seq ?? activeSearchHits[0].seq,
+                    );
+                  }
+                }}
+                placeholder={t('chat.searchHistoryPlaceholder')}
+                className="h-full min-w-0 flex-1 border-0 bg-transparent text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none"
+              />
+              {trimmedSearchQuery ? (
+                <span className="tabular-nums shrink-0 text-[12px] font-semibold text-[var(--text-secondary)]">
+                  {activeSearchHits.length > 0
+                    ? `${activeSearchIdx + 1}/${activeSearchHits.length}`
+                    : t('chat.searchNoResults')}
+                </span>
+              ) : null}
+              {activeSearchHits.length > 1 ? (
+                <div className="flex items-center gap-0.5">
+                  <button
+                    type="button"
+                    onClick={() => handleStepSearch(1)}
+                    aria-label={t('chat.prevMatch')}
+                    className="yuki-pressable flex size-7 items-center justify-center rounded-[7px] border-0 bg-transparent hover:bg-[var(--fill-subtle)]"
+                  >
+                    <AppIcon name="chevron-up" size={15} color="var(--text-primary)" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleStepSearch(-1)}
+                    aria-label={t('chat.nextMatch')}
+                    className="yuki-pressable flex size-7 items-center justify-center rounded-[7px] border-0 bg-transparent hover:bg-[var(--fill-subtle)]"
+                  >
+                    <AppIcon name="chevron-down" size={15} color="var(--text-primary)" />
+                  </button>
+                </div>
+              ) : null}
             </div>
-          ) : (
-            <div className="pointer-events-auto mx-auto w-full max-w-[520px]">
-              <LiquidGlassSurface
-                variant="island"
-                radius={Radii.pill}
-                floating
-                className="yuki-input-shell yuki-field-ring flex h-[40px] items-center gap-2 px-3.5"
-              >
-                <AppIcon name="search" size={16} color="var(--text-tertiary)" />
-                <input
-                  type="search"
-                  autoFocus
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  aria-label={t('chat.searchHistoryPlaceholder')}
-                  onKeyDown={(e) => {
-                    if (
-                      e.key === 'Enter' &&
-                      !e.nativeEvent.isComposing &&
-                      e.keyCode !== 229 &&
-                      activeSearchHits.length > 0
-                    ) {
-                      e.preventDefault();
-                      void jumpToMessageSeq(
-                        activeSearchHits[activeSearchIdx]?.seq ?? activeSearchHits[0].seq,
-                      );
-                    }
-                  }}
-                  placeholder={t('chat.searchHistoryPlaceholder')}
-                  className="h-full min-w-0 flex-1 border-0 bg-transparent text-[14.5px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none"
-                />
-                {trimmedSearchQuery ? (
-                  <span className="tabular-nums shrink-0 text-[12px] font-semibold text-[var(--text-secondary)]">
-                    {activeSearchHits.length > 0
-                      ? `${activeSearchIdx + 1}/${activeSearchHits.length}`
-                      : t('chat.searchNoResults')}
-                  </span>
-                ) : null}
-                {activeSearchHits.length > 1 ? (
-                  <div className="flex items-center gap-0.5">
-                    <button
-                      type="button"
-                      onClick={() => handleStepSearch(1)}
-                      aria-label={t('chat.prevMatch')}
-                      className="yuki-pressable flex size-8 items-center justify-center rounded-full border-0 bg-transparent hover:bg-[var(--fill-subtle)]"
-                    >
-                      <AppIcon name="chevron-up" size={16} color="var(--text-primary)" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleStepSearch(-1)}
-                      aria-label={t('chat.nextMatch')}
-                      className="yuki-pressable flex size-8 items-center justify-center rounded-full border-0 bg-transparent hover:bg-[var(--fill-subtle)]"
-                    >
-                      <AppIcon name="chevron-down" size={16} color="var(--text-primary)" />
-                    </button>
-                  </div>
-                ) : null}
-              </LiquidGlassSurface>
-            </div>
-          )
+          </div>
         ) : null}
       </div>
 

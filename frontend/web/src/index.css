@@ -23,9 +23,10 @@
   }
 
   --canvas-base: light-dark(#F2F2F7, #000000);
-  --sidebar-surface: light-dark(#EAEAEF, #111113);
-  --desktop-toolbar-bg: light-dark(rgba(242, 242, 247, 0.84), rgba(0, 0, 0, 0.80));
-  --desktop-sidebar-bar-bg: light-dark(rgba(234, 234, 239, 0.88), rgba(17, 17, 19, 0.88));
+  --sidebar-surface: light-dark(#F7F7FA, #111113);
+  --rail-surface: light-dark(#EBEBF0, #0A0A0C);
+  --topbar-bg: light-dark(rgba(242, 242, 247, 0.86), rgba(0, 0, 0, 0.82));
+  --sidebar-topbar-bg: light-dark(rgba(247, 247, 250, 0.88), rgba(17, 17, 19, 0.88));
   --card-surface: light-dark(#FFFFFF, #1C1C1E);
   --fill-subtle: light-dark(rgba(118, 118, 128, 0.12), rgba(118, 118, 128, 0.24));
   --fill-secondary: light-dark(rgba(118, 118, 128, 0.08), rgba(118, 118, 128, 0.16));
@@ -107,8 +108,8 @@
     --purple-fill: #6B1FB1;
     --glass-island-tint: var(--card-surface);
     --glass-sheet-tint: var(--card-surface);
-    --desktop-toolbar-bg: var(--canvas-base);
-    --desktop-sidebar-bar-bg: var(--sidebar-surface);
+    --topbar-bg: var(--canvas-base);
+    --sidebar-topbar-bg: var(--sidebar-surface);
     --glass-rim: light-dark(rgba(0, 0, 0, 0.28), rgba(255, 255, 255, 0.30));
     --split-divider: light-dark(rgba(0, 0, 0, 0.28), rgba(255, 255, 255, 0.28));
     --scrollbar-thumb: light-dark(#48484A, #AEAEB2);
@@ -289,17 +290,24 @@ html[data-keyboard-open="true"] .yuki-composer-pad {
   }
 }
 
-/* Unified macOS / iPadOS Regular-width translucent top toolbar (zero floating drop shadows) */
-.yuki-desktop-toolbar {
-  background-color: var(--desktop-toolbar-bg);
+/* Unified translucent top bar & mobile bottom tab bar (identical visual language across wide & narrow) */
+.yuki-topbar {
+  background-color: var(--topbar-bg);
   border-bottom: 0.5px solid var(--split-divider);
   backdrop-filter: blur(20px) saturate(160%);
   -webkit-backdrop-filter: blur(20px) saturate(160%);
 }
 
-.yuki-desktop-sidebar-bar {
-  background-color: var(--desktop-sidebar-bar-bg);
+.yuki-sidebar-topbar {
+  background-color: var(--sidebar-topbar-bg);
   border-bottom: 0.5px solid var(--split-divider);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+}
+
+.yuki-bottom-bar {
+  background-color: var(--topbar-bg);
+  border-top: 0.5px solid var(--split-divider);
   backdrop-filter: blur(20px) saturate(160%);
   -webkit-backdrop-filter: blur(20px) saturate(160%);
 }
@@ -359,8 +367,9 @@ html[data-keyboard-open="true"] .yuki-composer-pad {
 
   .yuki-glass-island,
   .yuki-glass-sheet,
-  .yuki-desktop-toolbar,
-  .yuki-desktop-sidebar-bar,
+  .yuki-topbar,
+  .yuki-sidebar-topbar,
+  .yuki-bottom-bar,
   dialog.yuki-glass-dialog::backdrop {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;

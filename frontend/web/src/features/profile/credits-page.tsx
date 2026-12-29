@@ -28,10 +28,8 @@ import {
   BentoCard,
   FloatingNavCircle,
   FloatingTopBar,
-  LiquidGlassSurface,
 } from '@/components/glass/liquid-glass-surface.tsx';
 import { AppIcon } from '@/components/ui/app-icon.tsx';
-import { useIsRegularWidth } from '@/layouts/shell-utils.ts';
 import { useAppTranslation } from '@/stores/i18n-context.tsx';
 import { useAppTheme } from '@/stores/theme-context.tsx';
 
@@ -175,7 +173,6 @@ export function CreditsPage() {
   const { t, locale } = useAppTranslation();
   const { palette, mode } = useAppTheme();
   const isDark = mode === 'dark';
-  const isRegular = useIsRegularWidth();
   const navigate = useNavigate();
 
   const [currentMonth] = useState(() => getCurrentYearMonth());
@@ -375,96 +372,47 @@ export function CreditsPage() {
         }
         center={t('credits.title')}
         right={
-          isRegular ? (
-            <div className="flex h-[34px] shrink-0 items-center rounded-[10px] bg-[var(--fill-secondary)] px-1">
-              <button
-                type="button"
-                aria-label={t('calendar.previousMonth')}
-                onClick={() => {
-                  setSelectedDay(null);
-                  setMonth((prev) => shiftYearMonth(prev, -1));
-                }}
-                className="yuki-pressable flex size-7 items-center justify-center rounded-[7px] border-0 bg-transparent transition-colors hover:bg-[var(--fill-subtle)]"
-              >
-                <AppIcon name="back" size={15} color="var(--text-primary)" />
-              </button>
-              <button
-                type="button"
-                aria-label={t('credits.backToCurrentMonth')}
-                onClick={() => {
-                  setSelectedDay(null);
-                  setMonth(currentMonth);
-                }}
-                className="tabular-nums border-0 bg-transparent px-2 text-[13px] font-semibold text-[var(--text-primary)]"
-              >
-                {formatMonthLabel(month, locale)}
-              </button>
-              <button
-                type="button"
-                disabled={!canGoNextMonth}
-                aria-label={t('calendar.nextMonth')}
-                onClick={() => {
-                  if (!canGoNextMonth) return;
-                  setSelectedDay(null);
-                  setMonth((prev) => shiftYearMonth(prev, 1));
-                }}
-                className="yuki-pressable flex size-7 items-center justify-center rounded-[7px] border-0 bg-transparent transition-colors hover:bg-[var(--fill-subtle)] disabled:opacity-40"
-              >
-                <AppIcon
-                  name="chevron-right"
-                  size={15}
-                  color={canGoNextMonth ? 'var(--text-primary)' : 'var(--text-tertiary)'}
-                />
-              </button>
-            </div>
-          ) : (
-            <LiquidGlassSurface
-              variant="island"
-              radius={22}
-              floating
-              className="flex h-[44px] shrink-0 items-center px-1"
+          <div className="flex h-[34px] shrink-0 items-center rounded-[10px] bg-[var(--fill-secondary)] px-1">
+            <button
+              type="button"
+              aria-label={t('calendar.previousMonth')}
+              onClick={() => {
+                setSelectedDay(null);
+                setMonth((prev) => shiftYearMonth(prev, -1));
+              }}
+              className="yuki-pressable flex size-7 items-center justify-center rounded-[7px] border-0 bg-transparent transition-colors hover:bg-[var(--fill-subtle)]"
             >
-              <button
-                type="button"
-                aria-label={t('calendar.previousMonth')}
-                onClick={() => {
-                  setSelectedDay(null);
-                  setMonth((prev) => shiftYearMonth(prev, -1));
-                }}
-                className="yuki-pressable yuki-touch-target flex size-8 items-center justify-center rounded-full border-0 bg-transparent"
-              >
-                <AppIcon name="back" size={16} color="var(--text-primary)" />
-              </button>
-              <button
-                type="button"
-                aria-label={t('credits.backToCurrentMonth')}
-                onClick={() => {
-                  setSelectedDay(null);
-                  setMonth(currentMonth);
-                }}
-                className="tabular-nums border-0 bg-transparent px-1.5 text-[13px] font-semibold text-[var(--text-primary)]"
-              >
-                {formatMonthLabel(month, locale)}
-              </button>
-              <button
-                type="button"
-                disabled={!canGoNextMonth}
-                aria-label={t('calendar.nextMonth')}
-                onClick={() => {
-                  if (!canGoNextMonth) return;
-                  setSelectedDay(null);
-                  setMonth((prev) => shiftYearMonth(prev, 1));
-                }}
-                className="yuki-pressable yuki-touch-target flex size-8 items-center justify-center rounded-full border-0 bg-transparent disabled:opacity-40"
-              >
-                <AppIcon
-                  name="chevron-right"
-                  size={16}
-                  color={canGoNextMonth ? 'var(--text-primary)' : 'var(--text-tertiary)'}
-                />
-              </button>
-            </LiquidGlassSurface>
-          )
+              <AppIcon name="back" size={15} color="var(--text-primary)" />
+            </button>
+            <button
+              type="button"
+              aria-label={t('credits.backToCurrentMonth')}
+              onClick={() => {
+                setSelectedDay(null);
+                setMonth(currentMonth);
+              }}
+              className="tabular-nums border-0 bg-transparent px-2 text-[13px] font-semibold text-[var(--text-primary)]"
+            >
+              {formatMonthLabel(month, locale)}
+            </button>
+            <button
+              type="button"
+              disabled={!canGoNextMonth}
+              aria-label={t('calendar.nextMonth')}
+              onClick={() => {
+                if (!canGoNextMonth) return;
+                setSelectedDay(null);
+                setMonth((prev) => shiftYearMonth(prev, 1));
+              }}
+              className="yuki-pressable flex size-7 items-center justify-center rounded-[7px] border-0 bg-transparent transition-colors hover:bg-[var(--fill-subtle)] disabled:opacity-40"
+            >
+              <AppIcon
+                name="chevron-right"
+                size={15}
+                color={canGoNextMonth ? 'var(--text-primary)' : 'var(--text-tertiary)'}
+              />
+            </button>
+          </div>
         }
       />
 

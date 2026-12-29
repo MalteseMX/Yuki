@@ -16,7 +16,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { yukiApi } from '@/adapters/api.ts';
-import { DOCK_RESERVED_HEIGHT } from '@/components/glass/dock-constants.ts';
 import { GlassConfirmModal } from '@/components/glass/glass-modal.tsx';
 import { BentoCard } from '@/components/glass/liquid-glass-surface.tsx';
 import { CalendarMonthPicker } from '@/components/schedules/calendar-picker.tsx';
@@ -166,78 +165,53 @@ export function SchedulesListPane() {
   };
 
   return (
-    <div
-      className={
-        isRegular
-          ? 'flex min-h-full flex-col gap-3 px-3 pt-3'
-          : 'flex min-h-full flex-col gap-3 px-4 pt-3'
-      }
-      style={{ paddingBottom: isRegular ? 24 : DOCK_RESERVED_HEIGHT + 24 }}
-    >
-      {/* Header: compact mobile shows 30px large title; regular desktop integrates view mode + add cleanly */}
-      {isRegular ? (
-        activeAssistants.length > 0 ? (
-          <div className="flex items-center gap-2">
-            <div className="min-w-0 flex-1">
-              <SegmentedPills
-                options={viewModeOptions}
-                value={viewMode}
-                onChange={setViewMode}
-                outerRadius={10}
-              />
-            </div>
-            <button
-              type="button"
-              onClick={() => openCreate()}
-              aria-label={t('schedule.new')}
-              className="yuki-pressable flex size-[36px] shrink-0 items-center justify-center rounded-[10px] border-0 bg-[var(--card-surface)] transition-colors hover:bg-[var(--fill-subtle)]"
+    <div className="flex h-full flex-col overflow-hidden">
+      {/* Unified 56px Header Bar */}
+      <header
+        className="yuki-sidebar-topbar flex shrink-0 items-center justify-between gap-2 px-3.5"
+        style={{
+          paddingTop: 'env(safe-area-inset-top, 0px)',
+          minHeight: 'calc(56px + env(safe-area-inset-top, 0px))',
+        }}
+      >
+        <div className="flex h-[56px] min-w-0 items-center gap-2">
+          <h1 className="m-0 truncate text-[17px] font-bold tracking-[-0.2px] text-[var(--text-primary)]">
+            {t('tabs.schedules')}
+          </h1>
+          {enabledCount > 0 ? (
+            <span
+              className="tabular-nums shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold"
+              style={{
+                backgroundColor: 'var(--accent-soft)',
+                color: 'var(--accent)',
+              }}
             >
-              <AppIcon name="plus" size={18} color="var(--accent)" />
-            </button>
-          </div>
-        ) : null
-      ) : (
-        <>
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <h1 className="text-[30px] font-bold tracking-[-0.5px] text-[var(--text-primary)]">
-                {t('tabs.schedules')}
-              </h1>
-              {enabledCount > 0 ? (
-                <span
-                  className="tabular-nums rounded-full px-2.5 py-1 text-[12px] font-semibold"
-                  style={{
-                    backgroundColor: 'var(--accent-soft)',
-                    color: 'var(--accent)',
-                  }}
-                >
-                  {t('schedule.active')} {enabledCount}
-                </span>
-              ) : null}
-            </div>
-
-            {activeAssistants.length > 0 ? (
-              <button
-                type="button"
-                onClick={() => openCreate()}
-                aria-label={t('schedule.new')}
-                className="yuki-pressable yuki-touch-target flex size-[40px] items-center justify-center rounded-full border-0 bg-[var(--card-surface)]"
-              >
-                <AppIcon name="plus" size={20} color="var(--accent)" />
-              </button>
-            ) : null}
-          </div>
-
-          {activeAssistants.length > 0 ? (
-            <SegmentedPills
-              options={viewModeOptions}
-              value={viewMode}
-              onChange={setViewMode}
-              outerRadius={Radii.control}
-            />
+              {t('schedule.active')} {enabledCount}
+            </span>
           ) : null}
-        </>
-      )}
+        </div>
+
+        {activeAssistants.length > 0 ? (
+          <button
+            type="button"
+            onClick={() => openCreate()}
+            aria-label={t('schedule.new')}
+            className="yuki-pressable yuki-touch-target flex size-[36px] shrink-0 items-center justify-center rounded-[10px] border-0 bg-transparent transition-colors hover:bg-[var(--fill-subtle)]"
+          >
+            <AppIcon name="plus" size={20} color="var(--accent)" />
+          </button>
+        ) : null}
+      </header>
+
+      <div className="yuki-scroll flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3.5 pt-3 pb-6">
+        {activeAssistants.length > 0 ? (
+          <SegmentedPills
+            options={viewModeOptions}
+            value={viewMode}
+            onChange={setViewMode}
+            outerRadius={11}
+          />
+        ) : null}
 
       {/* Assistant filter strip */}
       {activeAssistants.length > 1 ? (
@@ -466,6 +440,7 @@ export function SchedulesListPane() {
         onConfirm={() => void handleDelete()}
         onCancel={() => setDeleteTarget(null)}
       />
+      </div>
     </div>
   );
 }
