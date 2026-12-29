@@ -89,7 +89,7 @@ export function SchedulesListPane() {
       filterAssistantId === 'all'
         ? items
         : items.filter((s) => s.assistantId === filterAssistantId);
-    return [...base].sort((a, b) => {
+    return base.toSorted((a, b) => {
       if (a.enabled !== b.enabled) return a.enabled ? -1 : 1;
       return b.createdAt.localeCompare(a.createdAt);
     });
@@ -404,7 +404,7 @@ export function SchedulesListPane() {
                       type="button"
                       onClick={() => setDeleteTarget(sched)}
                       aria-label={t('common.delete')}
-                      className="yuki-pressable flex size-7 items-center justify-center rounded-full border-0 bg-transparent hover:bg-[var(--danger-soft)]"
+                      className="yuki-pressable yuki-touch-target flex size-8 items-center justify-center rounded-full border-0 bg-transparent hover:bg-[var(--danger-soft)]"
                     >
                       <AppIcon name="trash" size={15} color="var(--text-tertiary)" />
                     </button>

@@ -1,6 +1,18 @@
 import { YUKI_LAYOUT } from '@yuki/core';
-import { useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import type { MainTabKey } from '@/components/glass/dock-constants.ts';
+
+export interface SplitShellContextValue {
+  isRegular: boolean;
+  sidebarHidden: boolean;
+  toggleSidebar: () => void;
+}
+
+export const SplitShellContext = createContext<SplitShellContextValue | null>(null);
+
+export function useSplitShell(): SplitShellContextValue | null {
+  return useContext(SplitShellContext);
+}
 
 export function useIsRegularWidth(): boolean {
   const [isRegular, setIsRegular] = useState<boolean>(() => {

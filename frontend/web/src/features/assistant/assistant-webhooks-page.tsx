@@ -175,19 +175,19 @@ export function AssistantWebhooksPage() {
     <div className="relative flex h-full flex-col bg-[var(--canvas-base)]">
       <FloatingTopBar
         left={
-          <FloatingNavCircle onClick={() => navigate(-1)} ariaLabel={t('common.back')} size={42}>
+          <FloatingNavCircle onClick={() => navigate(-1)} ariaLabel={t('common.back')} size={44}>
             <AppIcon name="back" size={20} color="var(--text-primary)" />
           </FloatingNavCircle>
         }
         center={t('webhook.title')}
         right={
-          <FloatingNavCircle onClick={openCreate} ariaLabel={t('webhook.add')} size={42}>
+          <FloatingNavCircle onClick={openCreate} ariaLabel={t('webhook.add')} size={44}>
             <AppIcon name="plus" size={20} color="var(--accent)" />
           </FloatingNavCircle>
         }
       />
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-[68px] pb-9">
+      <div className="yuki-scroll yuki-scroll-with-topbar min-h-0 flex-1 overflow-y-auto px-4 pt-[calc(72px+env(safe-area-inset-top,0px))] pb-9">
         <div className="mx-auto flex w-full max-w-[560px] flex-col gap-3">
           {loading ? (
             <div className="flex justify-center pt-20">
@@ -301,7 +301,7 @@ export function AssistantWebhooksPage() {
                       <button
                         type="button"
                         onClick={() => void handleCopyUrl(wh)}
-                        className="yuki-pressable flex h-[32px] items-center gap-1.5 border-0 px-2.5 text-[12.5px] font-semibold"
+                        className="yuki-pressable yuki-touch-target flex min-h-[34px] items-center gap-1.5 border-0 px-3 text-[12.5px] font-semibold"
                         style={{
                           borderRadius: INNER_RADIUS,
                           backgroundColor: 'var(--accent-soft)',
@@ -316,7 +316,7 @@ export function AssistantWebhooksPage() {
                         type="button"
                         onClick={() => setRotateTarget(wh)}
                         aria-label={t('webhook.rotate')}
-                        className="yuki-pressable flex size-[32px] items-center justify-center border-0"
+                        className="yuki-pressable yuki-touch-target flex size-[34px] items-center justify-center border-0"
                         style={{
                           borderRadius: INNER_RADIUS,
                           backgroundColor: 'var(--fill-secondary)',
@@ -329,7 +329,7 @@ export function AssistantWebhooksPage() {
                         type="button"
                         onClick={() => setDeleteTarget(wh)}
                         aria-label={t('common.delete')}
-                        className="yuki-pressable flex size-[32px] items-center justify-center border-0"
+                        className="yuki-pressable yuki-touch-target flex size-[34px] items-center justify-center border-0"
                         style={{
                           borderRadius: INNER_RADIUS,
                           backgroundColor: 'var(--danger-soft)',
@@ -346,8 +346,19 @@ export function AssistantWebhooksPage() {
         </div>
       </div>
 
-      <GlassModal visible={editorOpen} onClose={() => setEditorOpen(false)} position="bottom">
-        <div className="flex flex-col gap-3.5">
+      <GlassModal
+        visible={editorOpen}
+        onClose={() => setEditorOpen(false)}
+        position="bottom"
+        ariaLabel={editing ? t('webhook.edit') : t('webhook.add')}
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleSave();
+          }}
+          className="flex flex-col gap-3.5"
+        >
           <h2 className="text-[18px] font-bold text-[var(--text-primary)]">
             {editing ? t('webhook.edit') : t('webhook.add')}
           </h2>
@@ -370,18 +381,17 @@ export function AssistantWebhooksPage() {
             maxLength={1000}
           />
 
-          {formError ? <p className="text-[13px] text-[var(--danger)]">{formError}</p> : null}
+          {formError ? <p role="alert" className="text-[13px] text-[var(--danger)]">{formError}</p> : null}
 
           <button
-            type="button"
+            type="submit"
             disabled={saving}
-            onClick={() => void handleSave()}
             className="yuki-pressable mt-1 flex h-[48px] w-full items-center justify-center border-0 text-[15.5px] font-semibold text-white disabled:opacity-50"
             style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent-fill)' }}
           >
             {saving ? t('common.saving') : t('common.save')}
           </button>
-        </div>
+        </form>
       </GlassModal>
 
       <GlassConfirmModal

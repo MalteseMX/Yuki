@@ -7,9 +7,6 @@ const apiProxyTarget = process.env.VITE_API_PROXY_TARGET ?? 'http://127.0.0.1:80
 const browserGatewayTarget = process.env.VITE_BROWSER_GATEWAY_TARGET ?? 'http://127.0.0.1:8085';
 
 export default defineConfig({
-  devtools: {
-    apply: 'serve',
-  },
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {

@@ -102,7 +102,7 @@ export function AssistantNewPage() {
       yukiApi.listMcpServers().catch(() => ({ items: [] })),
     ]).then(([tplRes, mcpRes]) => {
       if (!active) return;
-      const sorted = [...(tplRes.items ?? [])].sort((a, b) => a.sortOrder - b.sortOrder);
+      const sorted = (tplRes.items ?? []).toSorted((a, b) => a.sortOrder - b.sortOrder);
       setTemplates(sorted);
       setMcpServers((mcpRes.items ?? []).filter((s) => s.enabled));
     });
@@ -181,8 +181,14 @@ export function AssistantNewPage() {
         center={t('assistant.new')}
       />
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-[68px] pb-9">
-        <div className="mx-auto flex w-full max-w-[560px] flex-col gap-3.5">
+      <div className="yuki-scroll yuki-scroll-with-topbar min-h-0 flex-1 overflow-y-auto px-4 pt-[calc(72px+env(safe-area-inset-top,0px))] pb-9">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleCreate();
+          }}
+          className="mx-auto flex w-full max-w-[560px] flex-col gap-3.5"
+        >
           {/* Templates strip */}
           {templates.length > 0 ? (
             <div className="flex flex-col gap-2">
@@ -242,7 +248,7 @@ export function AssistantNewPage() {
                     onClick={() => applyStarter(starter)}
                     className="yuki-pressable flex h-[36px] shrink-0 items-center justify-center rounded-full border-0 px-3.5 text-[13.5px] font-semibold"
                     style={{
-                      backgroundColor: active ? 'var(--accent)' : 'var(--card-surface)',
+                      backgroundColor: active ? 'var(--accent-fill)' : 'var(--card-surface)',
                       color: active ? '#FFFFFF' : 'var(--text-primary)',
                     }}
                   >
@@ -333,15 +339,14 @@ export function AssistantNewPage() {
           ) : null}
 
           <button
-            type="button"
+            type="submit"
             disabled={saving}
-            onClick={() => void handleCreate()}
             className="yuki-pressable mt-1 flex h-[50px] w-full items-center justify-center border-0 text-[16px] font-semibold text-white disabled:opacity-50"
             style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent-fill)' }}
           >
             {saving ? t('assistant.creating') : t('assistant.createAndChat')}
           </button>
-        </div>
+        </form>
       </div>
     </div>
   );

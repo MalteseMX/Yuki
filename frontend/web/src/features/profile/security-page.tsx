@@ -342,7 +342,7 @@ export function SecurityPage() {
           <Loader2 className="size-6 animate-spin text-[var(--accent)]" />
         </div>
       ) : (
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-[68px] pb-9">
+        <div className="yuki-scroll yuki-scroll-with-topbar min-h-0 flex-1 overflow-y-auto px-4 pt-[calc(72px+env(safe-area-inset-top,0px))] pb-9">
           <div className="mx-auto flex w-full max-w-[560px] flex-col gap-4">
             {/* Credentials Group */}
             <BentoCard padding={0} radius={Radii.card} contentClassName="py-1">
@@ -353,7 +353,7 @@ export function SecurityPage() {
               >
                 <div
                   className="flex size-[30px] shrink-0 items-center justify-center"
-                  style={{ backgroundColor: palette.accent, borderRadius: ICON_RADIUS }}
+                  style={{ backgroundColor: palette.accentFill, borderRadius: ICON_RADIUS }}
                 >
                   <AppIcon name="mail" size={17} color="#FFFFFF" />
                 </div>
@@ -396,7 +396,7 @@ export function SecurityPage() {
               >
                 <div
                   className="flex size-[30px] shrink-0 items-center justify-center"
-                  style={{ backgroundColor: palette.warning, borderRadius: ICON_RADIUS }}
+                  style={{ backgroundColor: palette.warningFill, borderRadius: ICON_RADIUS }}
                 >
                   <AppIcon name="key" size={17} color="#FFFFFF" />
                 </div>
@@ -425,7 +425,7 @@ export function SecurityPage() {
               >
                 <div
                   className="flex size-[30px] shrink-0 items-center justify-center"
-                  style={{ backgroundColor: palette.success, borderRadius: ICON_RADIUS }}
+                  style={{ backgroundColor: palette.successFill, borderRadius: ICON_RADIUS }}
                 >
                   <AppIcon name="lock" size={17} color="#FFFFFF" />
                 </div>
@@ -458,7 +458,7 @@ export function SecurityPage() {
                     >
                       <div
                         className="flex size-[30px] shrink-0 items-center justify-center"
-                        style={{ backgroundColor: palette.purple, borderRadius: ICON_RADIUS }}
+                        style={{ backgroundColor: palette.purpleFill, borderRadius: ICON_RADIUS }}
                       >
                         <AppIcon
                           name={provider === 'github' ? 'code' : 'globe'}
@@ -527,7 +527,7 @@ export function SecurityPage() {
                     <div
                       className="flex size-[30px] shrink-0 items-center justify-center"
                       style={{
-                        backgroundColor: s.isCurrent ? palette.accent : palette.fillSubtle,
+                        backgroundColor: s.isCurrent ? palette.accentFill : palette.fillSubtle,
                         borderRadius: ICON_RADIUS,
                       }}
                     >
@@ -590,8 +590,19 @@ export function SecurityPage() {
       )}
 
       {/* Email Verification Modal */}
-      <GlassModal visible={verifyOpen} onClose={() => setVerifyOpen(false)} position="bottom">
-        <div className="flex flex-col gap-3.5">
+      <GlassModal
+        visible={verifyOpen}
+        onClose={() => setVerifyOpen(false)}
+        position="bottom"
+        ariaLabel={t('security.emailVerification')}
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleVerifyEmail();
+          }}
+          className="flex flex-col gap-3.5"
+        >
           <h2 className="text-center text-[18px] font-bold text-[var(--text-primary)]">
             {t('security.emailVerification')}
           </h2>
@@ -600,22 +611,34 @@ export function SecurityPage() {
             value={verifyCode}
             onChangeText={setVerifyCode}
             placeholder="123456"
+            autoComplete="one-time-code"
+            inputMode="numeric"
           />
           <button
-            type="button"
+            type="submit"
             disabled={verifyBusy}
-            onClick={() => void handleVerifyEmail()}
             className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[15.5px] font-semibold text-white disabled:opacity-50"
             style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent-fill)' }}
           >
             {verifyBusy ? t('error.processing') : t('common.confirm')}
           </button>
-        </div>
+        </form>
       </GlassModal>
 
       {/* Change Password Modal */}
-      <GlassModal visible={pwdOpen} onClose={() => setPwdOpen(false)} position="bottom">
-        <div className="flex flex-col gap-3.5">
+      <GlassModal
+        visible={pwdOpen}
+        onClose={() => setPwdOpen(false)}
+        position="bottom"
+        ariaLabel={t('security.changePassword')}
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleChangePassword();
+          }}
+          className="flex flex-col gap-3.5"
+        >
           <h2 className="text-center text-[18px] font-bold text-[var(--text-primary)]">
             {t('security.changePassword')}
           </h2>
@@ -623,6 +646,7 @@ export function SecurityPage() {
             <GlassInput
               label={t('security.currentPassword')}
               type="password"
+              autoComplete="current-password"
               value={currentPwd}
               onChangeText={setCurrentPwd}
             />
@@ -630,26 +654,29 @@ export function SecurityPage() {
           <GlassInput
             label={t('security.newPassword')}
             type="password"
+            autoComplete="new-password"
             value={newPwd}
             onChangeText={setNewPwd}
           />
           <GlassInput
             label={t('security.confirmPassword')}
             type="password"
+            autoComplete="new-password"
             value={confirmPwd}
             onChangeText={setConfirmPwd}
           />
-          {pwdError ? <p className="text-center text-[13px] text-[var(--danger)]">{pwdError}</p> : null}
+          {pwdError ? (
+            <p role="alert" className="text-center text-[13px] text-[var(--danger)]">{pwdError}</p>
+          ) : null}
           <button
-            type="button"
+            type="submit"
             disabled={pwdBusy}
-            onClick={() => void handleChangePassword()}
             className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[15.5px] font-semibold text-white disabled:opacity-50"
             style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent-fill)' }}
           >
             {pwdBusy ? t('common.saving') : t('common.save')}
           </button>
-        </div>
+        </form>
       </GlassModal>
 
       {/* TOTP Setup Modal */}
@@ -657,9 +684,16 @@ export function SecurityPage() {
         visible={totpSetup !== null}
         onClose={() => !totpBusy && setTotpSetup(null)}
         position="bottom"
+        ariaLabel={t('security.setupTotpTitle')}
       >
         {totpSetup ? (
-          <div className="flex flex-col gap-3.5">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleEnableTotp();
+            }}
+            className="flex flex-col gap-3.5"
+          >
             <h2 className="text-center text-[18px] font-bold text-[var(--text-primary)]">
               {t('security.setupTotpTitle')}
             </h2>
@@ -686,20 +720,21 @@ export function SecurityPage() {
               value={totpCode}
               onChangeText={setTotpCode}
               placeholder="123456"
+              autoComplete="one-time-code"
+              inputMode="numeric"
             />
             {totpError ? (
-              <p className="text-center text-[13px] text-[var(--danger)]">{totpError}</p>
+              <p role="alert" className="text-center text-[13px] text-[var(--danger)]">{totpError}</p>
             ) : null}
             <button
-              type="button"
+              type="submit"
               disabled={totpBusy}
-              onClick={() => void handleEnableTotp()}
               className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[15.5px] font-semibold text-white disabled:opacity-50"
               style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent-fill)' }}
             >
-              {totpBusy ? t('error.processing') : t('common.enable')}
+              {totpBusy ? t('error.processing') : t('security.enableTotp')}
             </button>
-          </div>
+          </form>
         ) : null}
       </GlassModal>
 
@@ -708,6 +743,7 @@ export function SecurityPage() {
         visible={recoveryCodes !== null}
         onClose={() => setRecoveryCodes(null)}
         position="center"
+        ariaLabel={t('security.recoveryCodesTitle')}
       >
         {recoveryCodes ? (
           <div className="flex flex-col gap-3">
@@ -744,14 +780,22 @@ export function SecurityPage() {
         visible={disableTotpOpen}
         onClose={() => !totpBusy && setDisableTotpOpen(false)}
         position="bottom"
+        ariaLabel={t('security.disableTotp')}
       >
-        <div className="flex flex-col gap-3.5">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleDisableTotp();
+          }}
+          className="flex flex-col gap-3.5"
+        >
           <h2 className="text-center text-[18px] font-bold text-[var(--text-primary)]">
             {t('security.disableTotp')}
           </h2>
           <GlassInput
             label={t('auth.password')}
             type="password"
+            autoComplete="current-password"
             value={disableTotpPwd}
             onChangeText={setDisableTotpPwd}
           />
@@ -760,20 +804,21 @@ export function SecurityPage() {
             value={disableTotpCode}
             onChangeText={setDisableTotpCode}
             placeholder="123456"
+            autoComplete="one-time-code"
+            inputMode="numeric"
           />
           {totpError ? (
-            <p className="text-center text-[13px] text-[var(--danger)]">{totpError}</p>
+            <p role="alert" className="text-center text-[13px] text-[var(--danger)]">{totpError}</p>
           ) : null}
           <button
-            type="button"
+            type="submit"
             disabled={totpBusy}
-            onClick={() => void handleDisableTotp()}
             className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[15.5px] font-semibold text-white disabled:opacity-50"
             style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--danger-fill)' }}
           >
-            {totpBusy ? t('error.processing') : t('common.confirm')}
+            {totpBusy ? t('error.processing') : t('security.disableTotp')}
           </button>
-        </div>
+        </form>
       </GlassModal>
 
       {/* Delete Account Modal */}
@@ -781,8 +826,15 @@ export function SecurityPage() {
         visible={deleteOpen}
         onClose={() => !deleteBusy && setDeleteOpen(false)}
         position="bottom"
+        ariaLabel={t('security.deleteAccount')}
       >
-        <div className="flex flex-col gap-3.5">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleDeleteAccount();
+          }}
+          className="flex flex-col gap-3.5"
+        >
           <h2 className="text-center text-[18px] font-bold text-[var(--danger)]">
             {t('security.deleteAccount')}
           </h2>
@@ -793,6 +845,7 @@ export function SecurityPage() {
             <GlassInput
               label={t('auth.password')}
               type="password"
+              autoComplete="current-password"
               value={deletePwd}
               onChangeText={setDeletePwd}
             />
@@ -802,6 +855,8 @@ export function SecurityPage() {
               label={t('auth.mfaCodeLabel')}
               value={deleteTotp}
               onChangeText={setDeleteTotp}
+              autoComplete="one-time-code"
+              inputMode="numeric"
             />
           ) : null}
           <GlassInput
@@ -811,18 +866,17 @@ export function SecurityPage() {
             onChangeText={setDeleteConfirmText}
           />
           {deleteError ? (
-            <p className="text-center text-[13px] text-[var(--danger)]">{deleteError}</p>
+            <p role="alert" className="text-center text-[13px] text-[var(--danger)]">{deleteError}</p>
           ) : null}
           <button
-            type="button"
+            type="submit"
             disabled={deleteBusy}
-            onClick={() => void handleDeleteAccount()}
             className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[15.5px] font-semibold text-white disabled:opacity-50"
             style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--danger-fill)' }}
           >
             {deleteBusy ? t('error.processing') : t('security.deleteAccount')}
           </button>
-        </div>
+        </form>
       </GlassModal>
 
       <GlassConfirmModal

@@ -27,6 +27,7 @@ import { GlassModal, MODAL_INNER_RADIUS } from '@/components/glass/glass-modal.t
 import {
   BentoCard,
   FloatingNavCircle,
+  FloatingTopBar,
   LiquidGlassSurface,
 } from '@/components/glass/liquid-glass-surface.tsx';
 import { AppIcon } from '@/components/ui/app-icon.tsx';
@@ -355,54 +356,53 @@ export function CreditsPage() {
   ];
 
   return (
-    <div className="flex h-full flex-col overflow-y-auto bg-[var(--canvas-base)] px-4 pt-3 pb-8">
-      <div className="mx-auto flex w-full max-w-[600px] flex-col gap-3">
-        {/* Top bar: Back + Title + Month Switcher pill */}
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <FloatingNavCircle onClick={() => navigate(-1)} ariaLabel={t('common.back')} size={40}>
-              <AppIcon name="back" size={20} color="var(--text-primary)" />
-            </FloatingNavCircle>
-            <h1 className="truncate text-[20px] font-bold text-[var(--text-primary)]">
-              {t('credits.title')}
-            </h1>
-          </div>
-
+    <div className="relative flex h-full flex-col bg-[var(--canvas-base)]">
+      <FloatingTopBar
+        left={
+          <FloatingNavCircle onClick={() => navigate(-1)} ariaLabel={t('common.back')} size={44}>
+            <AppIcon name="back" size={20} color="var(--text-primary)" />
+          </FloatingNavCircle>
+        }
+        center={t('credits.title')}
+        right={
           <LiquidGlassSurface
             variant="island"
-            radius={19}
+            radius={22}
             floating
-            className="flex h-[38px] shrink-0 items-center px-1"
+            className="flex h-[44px] shrink-0 items-center px-1"
           >
             <button
               type="button"
+              aria-label={t('calendar.previousMonth')}
               onClick={() => {
                 setSelectedDay(null);
                 setMonth((prev) => shiftYearMonth(prev, -1));
               }}
-              className="yuki-pressable flex size-7 items-center justify-center border-0 bg-transparent"
+              className="yuki-pressable yuki-touch-target flex size-8 items-center justify-center rounded-full border-0 bg-transparent"
             >
               <AppIcon name="back" size={16} color="var(--text-primary)" />
             </button>
             <button
               type="button"
+              aria-label={t('credits.backToCurrentMonth')}
               onClick={() => {
                 setSelectedDay(null);
                 setMonth(currentMonth);
               }}
-              className="tabular-nums border-0 bg-transparent px-2 text-[13.5px] font-semibold text-[var(--text-primary)]"
+              className="tabular-nums border-0 bg-transparent px-1.5 text-[13px] font-semibold text-[var(--text-primary)]"
             >
               {formatMonthLabel(month, locale)}
             </button>
             <button
               type="button"
               disabled={!canGoNextMonth}
+              aria-label={t('calendar.nextMonth')}
               onClick={() => {
                 if (!canGoNextMonth) return;
                 setSelectedDay(null);
                 setMonth((prev) => shiftYearMonth(prev, 1));
               }}
-              className="yuki-pressable flex size-7 items-center justify-center border-0 bg-transparent disabled:opacity-40"
+              className="yuki-pressable yuki-touch-target flex size-8 items-center justify-center rounded-full border-0 bg-transparent disabled:opacity-40"
             >
               <AppIcon
                 name="chevron-right"
@@ -411,7 +411,11 @@ export function CreditsPage() {
               />
             </button>
           </LiquidGlassSurface>
-        </div>
+        }
+      />
+
+      <div className="yuki-scroll yuki-scroll-with-topbar min-h-0 flex-1 overflow-y-auto px-4 pt-[calc(72px+env(safe-area-inset-top,0px))] pb-8">
+        <div className="mx-auto flex w-full max-w-[600px] flex-col gap-3">
 
         {/* 2x2 KPI Bento Grid */}
         <div className="grid grid-cols-2 gap-2.5">
@@ -497,17 +501,18 @@ export function CreditsPage() {
           <span className="ml-1 text-[13px] font-semibold text-[var(--text-secondary)]">
             {t('credits.ledgerTitle')}
           </span>
-          <div className="flex gap-1.5 overflow-x-auto">
+          <div className="yuki-snap-x flex gap-1.5 overflow-x-auto">
             {filterOptions.map((opt) => {
               const selected = category === opt.key;
               return (
                 <button
                   key={opt.key || 'all'}
                   type="button"
+                  aria-pressed={selected}
                   onClick={() => setCategory(opt.key)}
-                  className="yuki-pressable h-[28px] shrink-0 rounded-full border-0 px-3 text-[12px] font-semibold"
+                  className="yuki-pressable yuki-touch-target min-h-[32px] shrink-0 rounded-full border-0 px-3 text-[12px] font-semibold"
                   style={{
-                    backgroundColor: selected ? 'var(--accent)' : 'var(--fill-subtle)',
+                    backgroundColor: selected ? 'var(--accent-fill)' : 'var(--fill-subtle)',
                     color: selected ? '#FFFFFF' : 'var(--text-secondary)',
                   }}
                 >
@@ -579,14 +584,15 @@ export function CreditsPage() {
                 style={{ borderRadius: Radii.control }}
               >
                 {loadingMore ? (
-                  <Loader2 className="size-4 animate-spin text-[var(--accent)]" />
+                  <Loader2 className="size-4 animate-spin text-[var(--accent)]" aria-hidden="true" />
                 ) : (
-                  t('credits.ledgerTitle')
+                  t('common.loadMore')
                 )}
               </button>
             ) : null}
           </div>
         )}
+        </div>
       </div>
 
       {/* Balance Modal */}
@@ -594,6 +600,7 @@ export function CreditsPage() {
         visible={balanceModalOpen}
         onClose={() => setBalanceModalOpen(false)}
         position="center"
+        ariaLabel={t('credits.remainingBalance')}
       >
         <div className="flex flex-col items-center gap-3 text-center">
           <div
@@ -637,7 +644,7 @@ export function CreditsPage() {
             className="yuki-pressable flex h-[46px] w-full items-center justify-center border-0 text-[15px] font-semibold text-white"
             style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent-fill)' }}
           >
-            {t('common.confirm')}
+            {t('common.done')}
           </button>
         </div>
       </GlassModal>
@@ -647,6 +654,7 @@ export function CreditsPage() {
         visible={detailEntry !== null}
         onClose={() => setDetailEntry(null)}
         position="bottom"
+        ariaLabel={t('credits.detailTitle')}
       >
         {detailEntry ? (
           <div className="flex flex-col gap-3">

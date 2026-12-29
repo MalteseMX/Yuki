@@ -94,7 +94,12 @@ export function GroupedInputRow({
             aria-label={label ? undefined : rest['aria-label'] ?? rest.placeholder}
             onKeyDown={(e) => {
               rest.onKeyDown?.(e);
-              if (e.key === 'Enter' && !e.nativeEvent.isComposing && onSubmitEditing) {
+              if (
+                e.key === 'Enter' &&
+                !e.nativeEvent.isComposing &&
+                e.keyCode !== 229 &&
+                onSubmitEditing
+              ) {
                 e.preventDefault();
                 onSubmitEditing();
               }

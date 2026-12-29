@@ -220,7 +220,7 @@ export function McpPage() {
         }
       />
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-[68px] pb-9">
+      <div className="yuki-scroll yuki-scroll-with-topbar min-h-0 flex-1 overflow-y-auto px-4 pt-[calc(72px+env(safe-area-inset-top,0px))] pb-9">
         <div className="mx-auto flex w-full max-w-[560px] flex-col gap-3">
           {loading ? (
             <div className="flex justify-center py-16">
@@ -298,7 +298,7 @@ export function McpPage() {
                         type="button"
                         onClick={() => setDeleteTarget(srv)}
                         aria-label={t('common.delete')}
-                        className="yuki-pressable flex size-7 items-center justify-center rounded-full border-0 bg-transparent hover:bg-[var(--danger-soft)]"
+                        className="yuki-pressable yuki-touch-target flex size-8 items-center justify-center rounded-full border-0 bg-transparent hover:bg-[var(--danger-soft)]"
                       >
                         <AppIcon name="trash" size={15} color="var(--text-tertiary)" />
                       </button>
@@ -324,8 +324,19 @@ export function McpPage() {
         </div>
       </div>
 
-      <GlassModal visible={editorOpen} onClose={() => setEditorOpen(false)} position="bottom">
-        <div className="flex max-h-[75vh] flex-col gap-3.5 overflow-y-auto">
+      <GlassModal
+        visible={editorOpen}
+        onClose={() => setEditorOpen(false)}
+        position="bottom"
+        ariaLabel={editing ? t('mcp.edit') : t('mcp.add')}
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleSave();
+          }}
+          className="yuki-scroll flex max-h-[75dvh] flex-col gap-3.5 overflow-y-auto"
+        >
           <h2 className="text-center text-[18px] font-bold text-[var(--text-primary)]">
             {editing ? t('mcp.edit') : t('mcp.add')}
           </h2>
@@ -347,6 +358,7 @@ export function McpPage() {
             label={t('mcp.token')}
             placeholder={editing?.hasAuth ? t('mcp.keepSecret') : t('mcp.secretHint')}
             type="password"
+            autoComplete="off"
             value={bearerToken}
             onChangeText={setBearerToken}
           />
@@ -361,25 +373,25 @@ export function McpPage() {
               label={t('mcp.headerValue')}
               placeholder={t('common.optional')}
               type="password"
+              autoComplete="off"
               value={customHeaderVal}
               onChangeText={setCustomHeaderVal}
             />
           </div>
 
           {formError ? (
-            <p className="text-center text-[13px] text-[var(--danger)]">{formError}</p>
+            <p role="alert" className="text-center text-[13px] text-[var(--danger)]">{formError}</p>
           ) : null}
 
           <button
-            type="button"
+            type="submit"
             disabled={saving}
-            onClick={() => void handleSave()}
             className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[15.5px] font-semibold text-white disabled:opacity-50"
             style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent-fill)' }}
           >
             {saving ? t('common.saving') : t('common.save')}
           </button>
-        </div>
+        </form>
       </GlassModal>
 
       <GlassConfirmModal

@@ -275,7 +275,7 @@ export function ScheduleEditorPage() {
     }
     if (frequency === 'daily') return t('schedule.everyDay', { time: hhmm });
     if (frequency === 'monthly') return t('schedule.everyMonth', { day: dayOfMonth, time: hhmm });
-    return formatWeeklySchedule([...weekdays].sort((a, b) => a - b), hhmm, t, locale);
+    return formatWeeklySchedule(weekdays.toSorted((a, b) => a - b), hhmm, t, locale);
   }, [dayOfMonth, frequency, hour, intervalMinutes, locale, minute, onceDate, t, weekdays]);
 
   const handleSave = async () => {
@@ -407,8 +407,14 @@ export function ScheduleEditorPage() {
           <Loader2 className="size-6 animate-spin text-[var(--accent)]" aria-hidden="true" />
         </div>
       ) : (
-        <div className="yuki-scroll min-h-0 flex-1 overflow-y-auto px-4 pt-[72px] pb-9">
-          <div className="mx-auto flex w-full max-w-[560px] flex-col gap-3.5">
+        <div className="yuki-scroll yuki-scroll-with-topbar min-h-0 flex-1 overflow-y-auto px-4 pt-[calc(72px+env(safe-area-inset-top,0px))] pb-9">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleSave();
+            }}
+            className="mx-auto flex w-full max-w-[560px] flex-col gap-3.5"
+          >
             {/* Quick presets strip on create */}
             {!editing ? (
               <div className="yuki-snap-x flex gap-2 overflow-x-auto pb-0.5">
@@ -632,15 +638,14 @@ export function ScheduleEditorPage() {
             ) : null}
 
             <button
-              type="button"
+              type="submit"
               disabled={saving}
-              onClick={() => void handleSave()}
               className="yuki-pressable mt-1 flex h-[50px] w-full items-center justify-center border-0 text-[16px] font-semibold text-white disabled:opacity-50"
               style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent-fill)' }}
             >
               {saving ? t('common.saving') : t('common.save')}
             </button>
-          </div>
+          </form>
         </div>
       )}
 

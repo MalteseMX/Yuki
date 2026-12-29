@@ -1,5 +1,6 @@
 import {
   ApiError,
+  computeCompressedTargetSize,
   concentric,
   formatMessagePreview,
   Radii,
@@ -37,6 +38,80 @@ interface GlassComposerProps {
   onSend: (text: string, parts: MessagePart[], replyToSeq?: number) => Promise<void>;
   onOpenSchedules: () => void;
   onError?: (msg: string) => void;
+}
+
+async function compressImageIfNeeded(
+  file: File,
+  useOriginal: boolean,
+): Promise<{ blob: Blob; filename: string; mimeType: string; width?: number; height?: number }> {
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement | null>((resolve) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => resolve(null);
+      el.src = objectUrl;
+    });
+    if (!img || !img.naturalWidth || !img.naturalHeight) {
+      return {
+        blob: file,
+        filename: file.name || `image-${Date.now()}.jpg`,
+        mimeType: file.type || 'image/jpeg',
+      };
+    }
+
+    const natW = img.naturalWidth;
+    const natH = img.naturalHeight;
+    if (useOriginal || file.type === 'image/gif' || file.type === 'image/svg+xml') {
+      return {
+        blob: file,
+        filename: file.name || `image-${Date.now()}.jpg`,
+        mimeType: file.type || 'image/jpeg',
+        width: natW,
+        height: natH,
+      };
+    }
+
+    const target = computeCompressedTargetSize(natW, natH, 1600);
+    const outW = target?.width ?? natW;
+    const outH = target?.height ?? natH;
+    const canvas = document.createElement('canvas');
+    canvas.width = outW;
+    canvas.height = outH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      return {
+        blob: file,
+        filename: file.name || `image-${Date.now()}.jpg`,
+        mimeType: file.type || 'image/jpeg',
+        width: natW,
+        height: natH,
+      };
+    }
+    ctx.drawImage(img, 0, 0, outW, outH);
+    const compressed = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, 'image/jpeg', 0.82),
+    );
+    if (!compressed || compressed.size >= file.size) {
+      return {
+        blob: file,
+        filename: file.name || `image-${Date.now()}.jpg`,
+        mimeType: file.type || 'image/jpeg',
+        width: natW,
+        height: natH,
+      };
+    }
+    const baseName = (file.name || `image-${Date.now()}`).replace(/\.[^.]+$/, '');
+    return {
+      blob: compressed,
+      filename: `${baseName}.jpg`,
+      mimeType: 'image/jpeg',
+      width: outW,
+      height: outH,
+    };
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
 }
 
 /**
@@ -112,29 +187,32 @@ export function GlassComposer({
   };
 
   const uploadSingleFile = async (file: File, kind: 'image' | 'file') => {
+    const useOriginal = originalQuality;
     const controller = new AbortController();
     uploadControllersRef.current.add(controller);
     setActiveUploads((c) => c + 1);
     setUploadProgress(0.05);
     let previewUrl: string | undefined;
+    let uploadBlob: Blob = file;
+    let uploadName = file.name || `${kind}-${Date.now()}`;
+    let uploadMime = file.type || 'application/octet-stream';
     let dims: { width?: number; height?: number } = {};
 
     if (kind === 'image') {
-      previewUrl = URL.createObjectURL(file);
-      dims = await new Promise<{ width?: number; height?: number }>((resolve) => {
-        const img = new Image();
-        img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight });
-        img.onerror = () => resolve({});
-        img.src = previewUrl!;
-      });
+      const prepared = await compressImageIfNeeded(file, useOriginal);
+      uploadBlob = prepared.blob;
+      uploadName = prepared.filename;
+      uploadMime = prepared.mimeType;
+      dims = { width: prepared.width, height: prepared.height };
+      previewUrl = URL.createObjectURL(uploadBlob);
     }
 
     try {
       const asset = await yukiApi.uploadMedia(
         {
-          blob: file,
-          name: file.name || `${kind}-${Date.now()}`,
-          mimeType: file.type || 'application/octet-stream',
+          blob: uploadBlob,
+          name: uploadName,
+          mimeType: uploadMime,
         },
         {
           signal: controller.signal,
@@ -144,8 +222,8 @@ export function GlassComposer({
       const added: DraftAttachment = {
         assetId: asset.id,
         type: kind,
-        filename: asset.filename || file.name,
-        mimeType: asset.mimeType || file.type || 'application/octet-stream',
+        filename: asset.filename || uploadName,
+        mimeType: asset.mimeType || uploadMime,
         localUri: previewUrl,
         width: dims.width,
         height: dims.height,
@@ -226,7 +304,7 @@ export function GlassComposer({
   };
 
   return (
-    <div className="flex flex-col gap-2 px-3.5 pb-4">
+    <div className="flex flex-col gap-2 pr-[max(14px,env(safe-area-inset-right,14px))] pb-[max(16px,env(safe-area-inset-bottom,16px))] pl-[max(14px,env(safe-area-inset-left,14px))]">
       {/* Hidden file pickers */}
       <input
         ref={imageInputRef}
@@ -354,8 +432,9 @@ export function GlassComposer({
           <div className="flex justify-center">
             <button
               type="button"
+              aria-pressed={originalQuality}
               onClick={() => setOriginalQuality((v) => !v)}
-              className="yuki-pressable flex h-[28px] items-center gap-1.5 rounded-full border-0 px-3"
+              className="yuki-pressable yuki-touch-target flex min-h-[32px] items-center gap-1.5 rounded-full border-0 px-3"
               style={{
                 backgroundColor: originalQuality ? 'var(--accent-soft)' : 'var(--fill-subtle)',
               }}
@@ -408,7 +487,7 @@ export function GlassComposer({
             type="button"
             onClick={onCancelReply}
             aria-label={t('common.cancel')}
-            className="yuki-pressable flex size-7 items-center justify-center rounded-full border-0 bg-transparent"
+            className="yuki-pressable yuki-touch-target flex size-8 items-center justify-center rounded-full border-0 bg-transparent"
           >
             <AppIcon name="close" size={16} color="var(--text-secondary)" />
           </button>
@@ -439,7 +518,7 @@ export function GlassComposer({
             type="button"
             onClick={cancelUploads}
             aria-label={t('common.cancel')}
-            className="yuki-pressable flex size-7 items-center justify-center rounded-full border-0 bg-transparent"
+            className="yuki-pressable yuki-touch-target flex size-8 items-center justify-center rounded-full border-0 bg-transparent"
           >
             <AppIcon name="close" size={16} color="var(--text-secondary)" />
           </button>
@@ -482,7 +561,7 @@ export function GlassComposer({
                   onDraftChange?.(latestTextRef.current, next);
                 }}
                 aria-label={t('common.delete')}
-                className="yuki-pressable flex size-5 items-center justify-center rounded-full border-0 bg-transparent"
+                className="yuki-pressable yuki-touch-target flex size-6 items-center justify-center rounded-full border-0 bg-transparent"
               >
                 <AppIcon name="close" size={14} color="var(--text-secondary)" />
               </button>

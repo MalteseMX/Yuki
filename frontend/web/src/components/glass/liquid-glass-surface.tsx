@@ -1,6 +1,9 @@
 import { Radii } from '@yuki/core';
 import type { CSSProperties, MouseEventHandler, ReactNode } from 'react';
+import { AppIcon } from '@/components/ui/app-icon.tsx';
+import { useSplitShell } from '@/layouts/shell-utils.ts';
 import { cn } from '@/lib/cn.ts';
+import { useAppTranslation } from '@/stores/i18n-context.tsx';
 
 export type GlassVariant = 'island' | 'bento' | 'chip' | 'sheet';
 
@@ -132,7 +135,7 @@ export function FloatingNavCircle({
   disabled,
   ariaLabel,
   tone = 'auto',
-  size = 42,
+  size = 44,
   className,
   children,
 }: FloatingNavCircleProps) {
@@ -159,49 +162,84 @@ interface FloatingTopBarProps {
   center?: ReactNode;
   right?: ReactNode;
   withScrollEdge?: boolean;
+  /** When embedded inside an outer fixed/absolute wrapper (e.g. ChatRoom top overlay), stays in normal flow */
+  embedded?: boolean;
+  /** Include desktop split-view sidebar toggle in the leading group automatically (never overlaps Back) */
+  showSidebarToggle?: boolean;
+  /** Semantic heading level for string center title (defaults to h1; pass 'span' if page renders its own h1) */
+  headingLevel?: 'h1' | 'span';
   className?: string;
 }
 
 /**
  * 1:1 Web mirror of App's floating topOverlay (circular glass buttons + floating center pill).
- * Includes a soft scroll-edge fade band so scrolling content dissolves gently behind the bar.
+ * Respects safe-area insets, keeps leading/trailing groups non-shrinking, constrains center content
+ * cleanly down to 320px without ever overlapping side buttons, and integrates the desktop sidebar
+ * toggle into the leading group.
  */
 export function FloatingTopBar({
   left,
   center,
   right,
   withScrollEdge = true,
+  embedded = false,
+  showSidebarToggle = true,
+  headingLevel = 'h1',
   className,
 }: FloatingTopBarProps) {
+  const splitShell = useSplitShell();
+  const { t } = useAppTranslation();
+  const renderSidebarBtn = Boolean(showSidebarToggle && splitShell?.isRegular);
+
+  const TitleTag = headingLevel;
+
   return (
     <header
       className={cn(
-        'pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-2.5 px-4 pt-3 pb-3',
-        withScrollEdge ? 'yuki-scroll-edge-top' : '',
+        'pointer-events-none flex w-full items-center justify-between gap-2.5',
+        embedded
+          ? 'relative'
+          : 'absolute inset-x-0 top-0 z-20 pt-[max(12px,env(safe-area-inset-top,12px))] pr-[max(16px,env(safe-area-inset-right,16px))] pb-3 pl-[max(16px,env(safe-area-inset-left,16px))]',
+        !embedded && withScrollEdge ? 'yuki-scroll-edge-top' : '',
         className,
       )}
     >
-      <div className="pointer-events-auto flex min-w-[42px] items-center justify-start">
-        {left ?? <div className="size-[42px]" />}
+      <div className="pointer-events-auto flex shrink-0 items-center justify-start gap-2">
+        {renderSidebarBtn && splitShell ? (
+          <FloatingNavCircle
+            onClick={splitShell.toggleSidebar}
+            ariaLabel={t('common.toggleSidebar')}
+            size={44}
+          >
+            <AppIcon
+              name="sidebar"
+              size={18}
+              color={splitShell.sidebarHidden ? 'var(--accent)' : 'var(--text-primary)'}
+            />
+          </FloatingNavCircle>
+        ) : null}
+        {left ?? (!renderSidebarBtn ? <div className="size-[44px]" aria-hidden="true" /> : null)}
       </div>
+
       <div className="pointer-events-auto flex min-w-0 flex-1 items-center justify-center">
         {typeof center === 'string' ? (
           <LiquidGlassSurface
             variant="island"
             radius={Radii.pill}
             floating
-            className="flex h-[40px] max-w-full items-center justify-center px-[18px]"
+            className="flex h-[40px] max-w-full min-w-0 items-center justify-center px-[18px]"
           >
-            <span className="truncate text-[15px] font-bold tracking-[-0.2px] text-[var(--text-primary)]">
+            <TitleTag className="m-0 truncate text-[15px] font-bold tracking-[-0.2px] text-[var(--text-primary)]">
               {center}
-            </span>
+            </TitleTag>
           </LiquidGlassSurface>
         ) : (
           center
         )}
       </div>
-      <div className="pointer-events-auto flex min-w-[42px] items-center justify-end gap-2">
-        {right ?? <div className="size-[42px]" />}
+
+      <div className="pointer-events-auto flex shrink-0 items-center justify-end gap-2">
+        {right ?? <div className="size-[44px]" aria-hidden="true" />}
       </div>
     </header>
   );

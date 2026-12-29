@@ -122,15 +122,21 @@ export function ServerConfigPage() {
     <div className="relative flex min-h-full flex-col bg-[var(--canvas-base)]">
       <FloatingTopBar
         left={
-          <FloatingNavCircle onClick={() => navigate(-1)} ariaLabel={t('common.back')} size={42}>
+          <FloatingNavCircle onClick={() => navigate(-1)} ariaLabel={t('common.back')} size={44}>
             <AppIcon name="back" size={20} color="var(--text-primary)" />
           </FloatingNavCircle>
         }
         center={t('auth.serverAddress')}
       />
 
-      <div className="flex-1 overflow-y-auto px-5 pt-[76px] pb-8">
-        <div className="mx-auto flex w-full max-w-[420px] flex-col gap-3">
+      <div className="yuki-scroll yuki-scroll-with-topbar flex-1 overflow-y-auto px-5 pt-[calc(76px+env(safe-area-inset-top,0px))] pb-8">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            requestAction('save');
+          }}
+          className="mx-auto flex w-full max-w-[420px] flex-col gap-3"
+        >
           <BentoCard padding={0} radius={Radii.card}>
             <GroupedInputRow
               label={t('server.address')}
@@ -169,8 +175,7 @@ export function ServerConfigPage() {
 
           <div className="mt-2 flex flex-col gap-3">
             <button
-              type="button"
-              onClick={() => requestAction('save')}
+              type="submit"
               disabled={saving || status.kind === 'testing'}
               className="yuki-pressable flex h-[50px] w-full items-center justify-center border-0 text-[16px] font-semibold text-white disabled:opacity-50"
               style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent-fill)' }}
@@ -204,7 +209,7 @@ export function ServerConfigPage() {
               </button>
             ) : null}
           </div>
-        </div>
+        </form>
       </div>
 
       <GlassConfirmModal

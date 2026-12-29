@@ -70,7 +70,7 @@ export function ApprovalCard({ approval, onDecide }: ApprovalCardProps) {
             backgroundColor: 'var(--danger-soft)',
           }}
         >
-          {t('common.cancel')}
+          {t('common.reject')}
         </button>
         <button
           type="button"
@@ -82,7 +82,7 @@ export function ApprovalCard({ approval, onDecide }: ApprovalCardProps) {
             backgroundColor: 'var(--accent-fill)',
           }}
         >
-          {t('common.confirm')}
+          {t('common.approve')}
         </button>
       </div>
     </BentoCard>

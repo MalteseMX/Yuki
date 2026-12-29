@@ -11,6 +11,7 @@ import {
   LiquidGlassSurface,
 } from '@/components/glass/liquid-glass-surface.tsx';
 import { AppIcon } from '@/components/ui/app-icon.tsx';
+import { useSplitShell } from '@/layouts/shell-utils.ts';
 import { cn } from '@/lib/cn.ts';
 import { useChat } from '@/stores/chat-context.tsx';
 import { useAppTranslation } from '@/stores/i18n-context.tsx';
@@ -28,6 +29,7 @@ export default function AssistantBrowserPage() {
   const { t } = useAppTranslation();
   const { id: assistantId } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const splitShell = useSplitShell();
   const { assistants } = useChat();
   const assistant = assistants.find((a) => a.id === assistantId);
 
@@ -230,14 +232,29 @@ export default function AssistantBrowserPage() {
         fullscreen ? 'fixed inset-0 z-50' : 'h-full w-full',
       )}
     >
-      {/* Floating Dark Liquid Glass HUD Overlay matching App's dark HUD */}
-      <div className="pointer-events-none absolute inset-x-3.5 top-3 z-20 flex items-center justify-between gap-2">
-        <div className="pointer-events-auto flex items-center gap-2">
+      {/* Floating Dark Liquid Glass HUD Overlay matching App's dark HUD — fluid down to 320px */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-2 pt-[max(12px,env(safe-area-inset-top,12px))] pr-[max(14px,env(safe-area-inset-right,14px))] pl-[max(14px,env(safe-area-inset-left,14px))]">
+        <div className="pointer-events-auto flex min-w-0 flex-1 items-center gap-2">
+          {splitShell?.isRegular && !fullscreen ? (
+            <FloatingNavCircle
+              tone="dark"
+              onClick={splitShell.toggleSidebar}
+              ariaLabel={t('common.toggleSidebar')}
+              size={44}
+            >
+              <AppIcon
+                name="sidebar"
+                size={18}
+                color={splitShell.sidebarHidden ? '#409CFF' : '#FFFFFF'}
+              />
+            </FloatingNavCircle>
+          ) : null}
+
           <FloatingNavCircle
             tone="dark"
             onClick={() => navigate(-1)}
             ariaLabel={t('common.back')}
-            size={42}
+            size={44}
           >
             <AppIcon name="back" size={20} color="#FFFFFF" />
           </FloatingNavCircle>
@@ -247,22 +264,22 @@ export default function AssistantBrowserPage() {
             tone="dark"
             radius={Radii.pill}
             floating
-            className="flex h-[42px] items-center gap-2.5 px-4"
+            className="flex h-[44px] min-w-0 max-w-[220px] items-center gap-2 px-3.5"
           >
             <span
               className={cn(
-                'size-2 rounded-full',
+                'size-2 shrink-0 rounded-full',
                 phase === 'connected'
                   ? 'bg-[#30D158]'
                   : phase === 'error'
-                    ? 'bg-[#FF453A]'
-                    : 'yuki-live-dot bg-[#FF9F0A]',
+                    ? 'bg-[#FF6961]'
+                    : 'yuki-live-dot bg-[#FFB340]',
               )}
             />
-            <span className="max-w-[160px] truncate text-[14px] font-semibold text-white">
+            <h1 className="m-0 min-w-0 flex-1 truncate text-[14px] font-semibold text-white">
               {assistant?.name || t('assistant.browser')}
-            </span>
-            <span className="tabular-nums text-[12.5px] font-medium text-white/65">
+            </h1>
+            <span className="tabular-nums hidden shrink-0 text-[12.5px] font-medium text-white/70 sm:inline">
               {formatCountdown(remainingSec)}
             </span>
           </LiquidGlassSurface>
@@ -273,15 +290,16 @@ export default function AssistantBrowserPage() {
           tone="dark"
           radius={Radii.pill}
           floating
-          className="pointer-events-auto flex h-[42px] items-center gap-1 px-1.5"
+          className="pointer-events-auto flex h-[44px] shrink-0 items-center gap-0.5 px-1"
         >
           <button
             type="button"
             onClick={() => setTextBarOpen((v) => !v)}
             aria-label={t('browser.toggleKeyboard')}
+            aria-pressed={textBarOpen}
             className={cn(
-              'yuki-pressable flex size-8 items-center justify-center rounded-full border-0',
-              textBarOpen ? 'bg-[#0066D6] text-white' : 'bg-transparent text-white/85',
+              'yuki-pressable yuki-touch-target flex size-9 items-center justify-center rounded-full border-0',
+              textBarOpen ? 'bg-[var(--accent-fill)] text-white' : 'bg-transparent text-white/85',
             )}
           >
             <AppIcon name="keyboard" size={17} color="currentColor" />
@@ -290,7 +308,7 @@ export default function AssistantBrowserPage() {
             type="button"
             onClick={() => void handlePasteClipboard()}
             aria-label={t('browser.pasteClipboard')}
-            className="yuki-pressable flex size-8 items-center justify-center rounded-full border-0 bg-transparent text-white/85"
+            className="yuki-pressable yuki-touch-target hidden size-9 items-center justify-center rounded-full border-0 bg-transparent text-white/85 sm:flex"
           >
             <AppIcon name="copy" size={16} color="currentColor" />
           </button>
@@ -298,15 +316,16 @@ export default function AssistantBrowserPage() {
             type="button"
             onClick={() => setPauseOpen(true)}
             aria-label={t('browser.pauseSave')}
-            className="yuki-pressable flex size-8 items-center justify-center rounded-full border-0 bg-transparent text-[#FF9F0A]"
+            className="yuki-pressable yuki-touch-target flex size-9 items-center justify-center rounded-full border-0 bg-transparent text-[#FFB340]"
           >
-            <AppIcon name="pause" size={18} color="#FF9F0A" />
+            <AppIcon name="pause" size={18} color="#FFB340" />
           </button>
           <button
             type="button"
             onClick={() => setFullscreen((v) => !v)}
             aria-label={fullscreen ? t('browser.collapseToolbar') : t('browser.expandToolbar')}
-            className="yuki-pressable flex size-8 items-center justify-center rounded-full border-0 bg-transparent text-white/85"
+            aria-pressed={fullscreen}
+            className="yuki-pressable yuki-touch-target flex size-9 items-center justify-center rounded-full border-0 bg-transparent text-white/85"
           >
             <AppIcon name={fullscreen ? 'contract' : 'expand'} size={17} color="currentColor" />
           </button>
@@ -340,7 +359,7 @@ export default function AssistantBrowserPage() {
               </>
             ) : (
               <>
-                <Loader2 className="size-6 animate-spin text-[#0A84FF]" />
+                <Loader2 className="size-6 animate-spin text-[#409CFF]" aria-hidden="true" />
                 <p className="text-[14px] text-white/75">
                   {phase === 'starting' ? t('browser.startingSandbox') : t('browser.connectingRfb')}
                 </p>
@@ -352,7 +371,7 @@ export default function AssistantBrowserPage() {
 
       {/* Optional Floating UTF-8/CJK Text Bar */}
       {textBarOpen ? (
-        <div className="absolute inset-x-4 bottom-4 z-20 mx-auto max-w-[560px]">
+        <div className="absolute inset-x-4 bottom-[max(16px,env(safe-area-inset-bottom,16px))] z-20 mx-auto max-w-[560px]">
           <LiquidGlassSurface
             variant="island"
             tone="dark"

@@ -135,16 +135,17 @@ export function MarkdownContent({ text, isMine }: { text: string; isMine: boolea
           case 'code':
             return <CodeBlock key={idx} lang={block.lang} code={block.code} isMine={isMine} />;
           case 'heading': {
+            const HeadingTag = block.level === 1 ? 'h2' : block.level === 2 ? 'h3' : 'h4';
             const sizeClass =
               block.level === 1
-                ? 'text-[18px] font-bold'
+                ? 'm-0 text-[18px] font-bold'
                 : block.level === 2
-                  ? 'text-[16.5px] font-bold'
-                  : 'text-[15.5px] font-semibold';
+                  ? 'm-0 text-[16.5px] font-bold'
+                  : 'm-0 text-[15.5px] font-semibold';
             return (
-              <p key={idx} className={sizeClass}>
+              <HeadingTag key={idx} className={sizeClass}>
                 <InlineRenderer tokens={parseInlineTokens(block.text)} isMine={isMine} />
-              </p>
+              </HeadingTag>
             );
           }
           case 'rule':
@@ -171,28 +172,36 @@ export function MarkdownContent({ text, isMine }: { text: string; isMine: boolea
                 <InlineRenderer tokens={parseInlineTokens(block.text)} isMine={isMine} />
               </blockquote>
             );
-          case 'list':
+          case 'list': {
+            const isOrdered = /^\d+[.)]/.test(block.items[0]?.marker ?? '');
+            const ListTag = isOrdered ? 'ol' : 'ul';
             return (
-              <div key={idx} className="flex flex-col gap-1">
+              <ListTag key={idx} role="list" className="m-0 flex list-none flex-col gap-1 p-0">
                 {block.items.map((item, j) => (
-                  <div
+                  <li
                     key={j}
                     className="flex gap-2"
                     style={{ paddingLeft: item.indent * 14 }}
                   >
-                    <span className="shrink-0 font-semibold">{item.marker}</span>
+                    <span className="shrink-0 font-semibold" aria-hidden="true">
+                      {item.marker}
+                    </span>
                     <span className="min-w-0 flex-1">
                       <InlineRenderer tokens={parseInlineTokens(item.text)} isMine={isMine} />
                     </span>
-                  </div>
+                  </li>
                 ))}
-              </div>
+              </ListTag>
             );
+          }
           case 'table':
             return (
               <div
                 key={idx}
-                className="my-1 overflow-x-auto rounded-[10px]"
+                role="region"
+                tabIndex={0}
+                aria-label="Table"
+                className="yuki-scroll my-1 overflow-x-auto rounded-[10px]"
                 style={{
                   backgroundColor: isMine ? 'rgba(0,0,0,0.16)' : 'var(--fill-secondary)',
                 }}
@@ -203,6 +212,7 @@ export function MarkdownContent({ text, isMine }: { text: string; isMine: boolea
                       {block.headers.map((h, ci) => (
                         <th
                           key={ci}
+                          scope="col"
                           className="px-2.5 py-1.5 font-semibold"
                           style={{ textAlign: block.alignments[ci] ?? 'left' }}
                         >

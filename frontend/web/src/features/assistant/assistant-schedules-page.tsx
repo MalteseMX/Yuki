@@ -108,7 +108,7 @@ export function AssistantSchedulesPage() {
         }
       />
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-[68px] pb-9">
+      <div className="yuki-scroll yuki-scroll-with-topbar min-h-0 flex-1 overflow-y-auto px-4 pt-[calc(72px+env(safe-area-inset-top,0px))] pb-9">
         <div className="mx-auto flex w-full max-w-[560px] flex-col gap-3">
           {loading ? (
             <div className="flex justify-center py-16">
@@ -197,7 +197,7 @@ export function AssistantSchedulesPage() {
                       type="button"
                       onClick={() => setDeleteTarget(sched)}
                       aria-label={t('common.delete')}
-                      className="yuki-pressable flex size-7 items-center justify-center rounded-full border-0 bg-transparent hover:bg-[var(--danger-soft)]"
+                      className="yuki-pressable yuki-touch-target flex size-8 items-center justify-center rounded-full border-0 bg-transparent hover:bg-[var(--danger-soft)]"
                     >
                       <AppIcon name="trash" size={15} color="var(--text-tertiary)" />
                     </button>

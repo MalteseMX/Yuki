@@ -37,6 +37,7 @@ import {
   Minimize2,
   Moon,
   MousePointer2,
+  PanelLeft,
   Paperclip,
   PauseCircle,
   Pencil,
@@ -232,5 +233,7 @@ export function AppIcon({ name, size = 20, color, className, style }: AppIconPro
       return <MousePointer2 {...props} />;
     case 'rotate':
       return <RotateCcw {...props} />;
+    case 'sidebar':
+      return <PanelLeft {...props} />;
   }
 }

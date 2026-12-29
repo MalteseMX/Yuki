@@ -112,8 +112,9 @@ export function RegisterPage() {
               <button
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={t('auth.password')}
-                className="yuki-pressable flex size-8 items-center justify-center rounded-full bg-transparent border-0"
+                aria-label={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
+                aria-pressed={showPassword}
+                className="yuki-pressable yuki-touch-target flex size-8 items-center justify-center rounded-full bg-transparent border-0"
               >
                 <AppIcon
                   name={showPassword ? 'eye-off' : 'eye'}

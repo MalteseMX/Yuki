@@ -139,6 +139,7 @@ export function AssistantDetailPage() {
   return (
     <div className="relative flex h-full flex-col bg-[var(--canvas-base)]">
       <FloatingTopBar
+        headingLevel="span"
         left={
           <FloatingNavCircle onClick={() => navigate(-1)} ariaLabel={t('common.back')} size={44}>
             <AppIcon name="back" size={20} color="var(--text-primary)" />
@@ -180,7 +181,7 @@ export function AssistantDetailPage() {
           )}
         </div>
       ) : (
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-[72px] pb-9">
+        <div className="yuki-scroll yuki-scroll-with-topbar min-h-0 flex-1 overflow-y-auto px-4 pt-[calc(72px+env(safe-area-inset-top,0px))] pb-9">
           <div className="mx-auto flex w-full max-w-[560px] flex-col gap-3.5">
             {/* Hero avatar + name + bio */}
             <div className="flex flex-col items-center gap-1.5 py-2 text-center">
@@ -416,6 +417,7 @@ export function AssistantDetailPage() {
         visible={mcpSheetOpen}
         onClose={() => setMcpSheetOpen(false)}
         position="bottom"
+        ariaLabel={t('mcp.extensions')}
       >
         <div className="pt-0.5">
           <h2 className="pb-2.5 text-center text-[17px] font-bold text-[var(--text-primary)]">

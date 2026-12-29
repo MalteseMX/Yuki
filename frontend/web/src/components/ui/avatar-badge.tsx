@@ -19,7 +19,7 @@ export function AvatarBadge({
   assetId,
   size = 48,
   online = false,
-  dotColor = '#30D158',
+  dotColor = 'var(--success)',
 }: AvatarBadgeProps) {
   const cached = assetId ? getCachedSignedMediaUrl(assetId) : null;
   const [fetched, setFetched] = useState<{ assetId: string; url: string } | null>(null);

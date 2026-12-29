@@ -429,9 +429,9 @@ export function ChatsListPane() {
       >
         {menuTarget ? (
           <div className="flex flex-col gap-0.5 pt-0.5">
-            <h1 className="pb-2.5 text-center text-[16px] font-bold text-[var(--text-primary)]">
+            <h2 className="pb-2.5 text-center text-[16px] font-bold text-[var(--text-primary)]">
               {menuTarget.name}
-            </h1>
+            </h2>
 
             <button
               type="button"

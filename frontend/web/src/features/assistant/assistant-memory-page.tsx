@@ -86,7 +86,7 @@ export function AssistantMemoryPage() {
         center={t('assistant.memory')}
       />
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-[68px] pb-9">
+      <div className="yuki-scroll yuki-scroll-with-topbar min-h-0 flex-1 overflow-y-auto px-4 pt-[calc(72px+env(safe-area-inset-top,0px))] pb-9">
         <div className="mx-auto flex w-full max-w-[560px] flex-col gap-3">
           {loading ? (
             <div className="flex justify-center py-16">
@@ -146,7 +146,7 @@ export function AssistantMemoryPage() {
                         type="button"
                         onClick={() => setDeleteTarget(entry)}
                         aria-label={t('memory.remove')}
-                        className="yuki-pressable flex size-7 shrink-0 items-center justify-center rounded-full border-0 bg-transparent hover:bg-[var(--danger-soft)]"
+                        className="yuki-pressable yuki-touch-target flex size-8 shrink-0 items-center justify-center rounded-full border-0 bg-transparent hover:bg-[var(--danger-soft)]"
                       >
                         <AppIcon name="trash" size={16} color="var(--text-tertiary)" />
                       </button>

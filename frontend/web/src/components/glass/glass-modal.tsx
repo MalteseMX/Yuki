@@ -13,6 +13,7 @@ interface GlassModalProps {
   dismissible?: boolean;
   ariaLabel?: string;
   ariaLabelledBy?: string;
+  ariaDescribedBy?: string;
   children: ReactNode;
 }
 
@@ -33,6 +34,7 @@ export function GlassModal({
   dismissible = true,
   ariaLabel,
   ariaLabelledBy,
+  ariaDescribedBy,
   children,
 }: GlassModalProps) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -85,6 +87,7 @@ export function GlassModal({
       data-position={position}
       aria-label={ariaLabelledBy ? undefined : ariaLabel}
       aria-labelledby={ariaLabelledBy}
+      aria-describedby={ariaDescribedBy}
       onPointerDown={(e) => {
         const dialog = ref.current;
         pressedOutsideRef.current = Boolean(dialog && isOutsideDialog(e, dialog));
@@ -150,6 +153,7 @@ export function GlassConfirmModal({
       dismissible={!loading}
       position="center"
       ariaLabelledBy={titleId}
+      ariaDescribedBy={descId}
     >
       <h1 id={titleId} className="mb-2 text-center text-[18px] font-bold text-[var(--text-primary)]">
         {title}

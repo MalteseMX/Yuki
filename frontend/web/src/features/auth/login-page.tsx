@@ -245,8 +245,9 @@ export function LoginPage() {
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={t('auth.password')}
-                  className="yuki-pressable flex size-8 items-center justify-center rounded-full bg-transparent border-0"
+                  aria-label={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
+                  aria-pressed={showPassword}
+                  className="yuki-pressable yuki-touch-target flex size-8 items-center justify-center rounded-full bg-transparent border-0"
                 >
                   <AppIcon
                     name={showPassword ? 'eye-off' : 'eye'}
@@ -336,6 +337,7 @@ export function LoginPage() {
         }}
         dismissible={!mfaSubmitting}
         position="bottom"
+        ariaLabel={t('auth.mfaTitle')}
       >
         <form onSubmit={(e) => void handleVerifyMfa(e)} className="flex flex-col gap-3.5">
           <h2 className="text-center text-[18px] font-bold text-[var(--text-primary)]">
@@ -350,6 +352,7 @@ export function LoginPage() {
             onChangeText={setMfaCode}
             placeholder={t('auth.mfaCodePlaceholder')}
             autoComplete="one-time-code"
+            inputMode="numeric"
             autoFocus
           />
           {mfaError ? (
@@ -374,6 +377,7 @@ export function LoginPage() {
         }}
         dismissible={!resetBusy}
         position="bottom"
+        ariaLabel={t('auth.forgotPasswordTitle')}
       >
         {resetStep === 'request' ? (
           <form onSubmit={(e) => void handleSendResetCode(e)} className="flex flex-col gap-3.5">
@@ -421,6 +425,7 @@ export function LoginPage() {
               onChangeText={setResetCode}
               placeholder="123456"
               autoComplete="one-time-code"
+              inputMode="numeric"
               autoFocus
             />
             <GlassInput
@@ -447,7 +452,12 @@ export function LoginPage() {
       </GlassModal>
 
       {/* Top-right '...' Action Sheet -> Server Config */}
-      <GlassModal visible={menuOpen} onClose={() => setMenuOpen(false)} position="bottom">
+      <GlassModal
+        visible={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        position="bottom"
+        ariaLabel={t('auth.serverAddress')}
+      >
         <div className="flex flex-col gap-2.5">
           <button
             type="button"

@@ -519,6 +519,7 @@ export function ProfileListPane() {
         visible={languageOpen}
         onClose={() => !languageBusy && setLanguageOpen(false)}
         position="bottom"
+        ariaLabel={t('profile.language')}
       >
         <h2 className="mb-2 text-center text-[18px] font-bold text-[var(--text-primary)]">
           {t('profile.language')}
@@ -545,8 +546,19 @@ export function ProfileListPane() {
       </GlassModal>
 
       {/* Edit Profile Modal */}
-      <GlassModal visible={editOpen} onClose={() => setEditOpen(false)} position="bottom">
-        <div className="flex flex-col gap-3.5">
+      <GlassModal
+        visible={editOpen}
+        onClose={() => setEditOpen(false)}
+        position="bottom"
+        ariaLabel={t('profile.edit')}
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleSaveProfile();
+          }}
+          className="flex flex-col gap-3.5"
+        >
           <h2 className="text-center text-[18px] font-bold text-[var(--text-primary)]">
             {t('profile.edit')}
           </h2>
@@ -555,6 +567,7 @@ export function ProfileListPane() {
               type="button"
               disabled={uploadingAvatar}
               onClick={() => fileInputRef.current?.click()}
+              aria-label={t('profile.changeAvatar')}
               className="yuki-pressable relative border-0 bg-transparent p-0"
             >
               <AvatarBadge
@@ -579,19 +592,23 @@ export function ProfileListPane() {
             placeholder={t('profile.enterName')}
           />
           <button
-            type="button"
+            type="submit"
             disabled={savingProfile}
-            onClick={() => void handleSaveProfile()}
             className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[15.5px] font-bold text-white disabled:opacity-50"
             style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent-fill)' }}
           >
             {savingProfile ? t('common.saving') : t('common.save')}
           </button>
-        </div>
+        </form>
       </GlassModal>
 
       {/* Interests Modal */}
-      <GlassModal visible={interestsOpen} onClose={() => setInterestsOpen(false)} position="bottom">
+      <GlassModal
+        visible={interestsOpen}
+        onClose={() => setInterestsOpen(false)}
+        position="bottom"
+        ariaLabel={t('profile.chooseInterests')}
+      >
         <div className="flex flex-col gap-3.5">
           <h2 className="text-center text-[18px] font-bold text-[var(--text-primary)]">
             {t('profile.chooseInterests')}

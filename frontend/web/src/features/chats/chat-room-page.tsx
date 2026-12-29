@@ -123,7 +123,7 @@ function ZoomableLightbox({ uri, onClose }: { uri: string | null; onClose: () =>
               e.stopPropagation();
               toggleZoom();
             }}
-            className="max-h-[84vh] max-w-[92vw] cursor-zoom-in object-contain transition-transform duration-200"
+            className="max-h-[84dvh] max-w-[92dvw] cursor-zoom-in object-contain transition-transform duration-200"
             style={{ transform: `scale(${zoom})` }}
           />
         </div>
@@ -442,35 +442,44 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
   const liveStatus = formatAssistantLiveStatus(assistant?.status, activeRun?.toolName, t);
   const isRunning = Boolean(liveStatus || activeRun);
   const subLabel =
-    liveStatus ||
-    (wsState === 'reconnecting'
-      ? t('chats.reconnecting')
-      : assistant?.bio || t('assistant.details'));
+    wsState === 'reconnecting'
+      ? t('chat.reconnecting')
+      : liveStatus
+        ? liveStatus
+        : wsState === 'disconnected'
+          ? t('chat.offline')
+          : t('chat.online');
+  const subLabelColor =
+    wsState === 'reconnecting'
+      ? 'var(--warning)'
+      : isRunning
+        ? 'var(--accent)'
+        : wsState === 'connected'
+          ? 'var(--text-secondary)'
+          : 'var(--text-tertiary)';
 
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden bg-[var(--canvas-base)]">
       {/* 1:1 Floating Liquid Glass Top Bar + Scroll-Edge Fade */}
       <div
         ref={topOverlayRef}
-        className="yuki-scroll-edge-top pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col gap-2 px-3.5 pt-3 pb-3"
+        className="yuki-scroll-edge-top pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col gap-2 pt-[max(12px,env(safe-area-inset-top,12px))] pr-[max(14px,env(safe-area-inset-right,14px))] pb-3 pl-[max(14px,env(safe-area-inset-left,14px))]"
       >
         <FloatingTopBar
+          embedded
           withScrollEdge={false}
-          className="static px-0 pt-0 pb-0"
           left={
             !isRegular ? (
               <FloatingNavCircle onClick={() => navigate('/chats')} ariaLabel={t('common.back')} size={44}>
                 <AppIcon name="back" size={20} color="var(--text-primary)" />
               </FloatingNavCircle>
-            ) : (
-              <div className="size-[42px]" />
-            )
+            ) : null
           }
           center={
             <button
               type="button"
               onClick={() => navigate(`/assistant/${assistantId}`)}
-              className="yuki-pressable yuki-glass-island flex max-w-[260px] items-center gap-2 rounded-full border-0 py-1.5 pr-3.5 pl-1.5 text-left"
+              className="yuki-pressable yuki-glass-island flex w-full max-w-[min(260px,100%)] min-w-0 items-center gap-2 rounded-full border-0 py-1.5 pr-3.5 pl-1.5 text-left"
             >
               <AvatarBadge
                 name={assistant?.name ?? t('chat.assistant')}
@@ -482,14 +491,17 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
                 <p className="truncate text-[15px] leading-tight font-bold text-[var(--text-primary)]">
                   {assistant?.name ?? t('chat.newConversation')}
                 </p>
-                <div className="flex items-center gap-1.5">
-                  {isRunning ? (
-                    <span className="yuki-live-dot size-1.5 shrink-0 rounded-full bg-[var(--accent)]" />
+                <div className="flex min-w-0 items-center gap-1.5">
+                  {isRunning || wsState === 'reconnecting' ? (
+                    <span
+                      className="yuki-live-dot size-1.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: subLabelColor }}
+                    />
                   ) : null}
                   <p
-                    className="truncate text-[11.5px] leading-tight"
+                    className="min-w-0 flex-1 truncate text-[11.5px] leading-tight"
                     style={{
-                      color: isRunning ? 'var(--accent)' : 'var(--text-secondary)',
+                      color: subLabelColor,
                       fontWeight: isRunning ? 600 : 500,
                     }}
                   >
@@ -551,7 +563,13 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 aria-label={t('chat.searchHistoryPlaceholder')}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && activeSearchHits.length > 0) {
+                  if (
+                    e.key === 'Enter' &&
+                    !e.nativeEvent.isComposing &&
+                    e.keyCode !== 229 &&
+                    activeSearchHits.length > 0
+                  ) {
+                    e.preventDefault();
                     void jumpToMessageSeq(
                       activeSearchHits[activeSearchIdx]?.seq ?? activeSearchHits[0].seq,
                     );
@@ -592,12 +610,17 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
         ) : null}
       </div>
 
-      {/* Scrollable Timeline with dynamically measured overlay padding */}
+      {/* Scrollable Timeline with dynamically measured overlay padding & scroll-padding (WCAG 2.4.11) */}
       <div
         ref={scrollerRef}
         onScroll={handleScroll}
         className="yuki-scroll min-h-0 flex-1 overflow-y-auto"
-        style={{ paddingTop: topPadPx, paddingBottom: bottomPadPx }}
+        style={{
+          paddingTop: topPadPx,
+          paddingBottom: bottomPadPx,
+          scrollPaddingTop: topPadPx,
+          scrollPaddingBottom: bottomPadPx,
+        }}
       >
         <div className="mx-auto flex min-h-full w-full max-w-[780px] flex-col">
           {loadingInitial && messages.length === 0 ? (

@@ -87,14 +87,14 @@ export function FloatingIslandDock({
             aria-current={isFocused ? 'page' : undefined}
             onClick={() => onSelect(item.key)}
             className={cn(
-              'yuki-pressable relative z-10 flex items-center justify-center border-0 bg-transparent px-1',
-              placement === 'top' ? 'flex-row gap-1.5' : 'flex-col gap-0.5',
+              'yuki-pressable relative z-10 flex items-center justify-center border-0 bg-transparent px-1.5',
+              placement === 'top' ? 'flex-row gap-2' : 'flex-col gap-0.5',
             )}
-            style={{ height: TAB_HEIGHT }}
+            style={{ minHeight: TAB_HEIGHT }}
           >
-            <span className="relative inline-flex items-center justify-center">
+            <span className="relative inline-flex shrink-0 items-center justify-center">
               <AppIcon name={isFocused ? item.activeIcon : item.icon} size={20} color={tint} />
-              {item.key === 'chats' && totalUnread > 0 ? (
+              {item.key === 'chats' && totalUnread > 0 && placement === 'bottom' ? (
                 <span
                   className="tabular-nums absolute -top-1.5 -right-3 flex h-[17px] min-w-[17px] items-center justify-center rounded-full px-1 text-[10px] font-bold text-white"
                   style={{ backgroundColor: 'var(--danger-fill)' }}
@@ -112,6 +112,14 @@ export function FloatingIslandDock({
             >
               {t(item.label)}
             </span>
+            {item.key === 'chats' && totalUnread > 0 && placement === 'top' ? (
+              <span
+                className="tabular-nums flex h-[17px] min-w-[17px] shrink-0 items-center justify-center rounded-full px-1 text-[10px] font-bold text-white"
+                style={{ backgroundColor: 'var(--danger-fill)' }}
+              >
+                {totalUnread > 99 ? '99+' : totalUnread}
+              </span>
+            ) : null}
           </button>
         );
       })}
