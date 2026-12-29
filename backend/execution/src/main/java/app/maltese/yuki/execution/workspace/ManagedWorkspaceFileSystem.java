@@ -1,6 +1,6 @@
 package app.maltese.yuki.execution.workspace;
 
-import app.maltese.yuki.common.crypto.PathNormalizer;
+import app.maltese.yuki.common.path.PathNormalizer;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 import app.maltese.yuki.domain.workspace.ObjectStoragePort;
 import app.maltese.yuki.domain.workspace.WorkspaceFileContent;

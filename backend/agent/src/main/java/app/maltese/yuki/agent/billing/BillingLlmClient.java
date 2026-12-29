@@ -1,6 +1,6 @@
 package app.maltese.yuki.agent.billing;
 
-import app.maltese.yuki.common.crypto.TokenEstimator;
+import app.maltese.yuki.common.text.TokenEstimator;
 import app.maltese.yuki.domain.billing.CreditReservation;
 import app.maltese.yuki.domain.billing.CreditService;
 import app.maltese.yuki.domain.llm.LlmClient;

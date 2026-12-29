@@ -12,7 +12,7 @@ import app.maltese.yuki.domain.assistant.AssistantTemplateUpdate;
 import app.maltese.yuki.domain.assistant.NewAssistantTemplate;
 import app.maltese.yuki.domain.assistant.AssistantTemplateRepository;
 import app.maltese.yuki.domain.audit.AuditEventRepository;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 
@@ -65,7 +65,7 @@ class AdminConsoleServiceTest {
         when(tplDelegate.create(any(NewAssistantTemplate.class)))
                 .thenReturn(new AssistantTemplate(
                         tplId, "Analyst", "", "Bio", "Prompt", "gpt-5",
-                        JsonObject.EMPTY_OBJECT, JsonObject.EMPTY_OBJECT, 1, true, Instant.now(), Instant.now()));
+                        RawJson.EMPTY_OBJECT, RawJson.EMPTY_OBJECT, 1, true, Instant.now(), Instant.now()));
         when(tplDelegate.listEnabled()).thenReturn(List.of());
 
         cachedTemplates.listEnabled();

@@ -413,7 +413,7 @@ CREATE TABLE core_memory_entries (
     content      text NOT NULL,
     rev          bigint NOT NULL CHECK (rev > 0),
     updated_by   text NOT NULL
-        CHECK (updated_by IN ('main_agent', 'memory_curator', 'user')),
+        CHECK (updated_by IN ('main_agent', 'user')),
     updated_at   timestamptz NOT NULL DEFAULT now(),
     deleted_at   timestamptz
 );
@@ -437,7 +437,7 @@ CREATE TABLE core_memory_revisions (
     source_run_id  uuid REFERENCES agent_runs(id) ON DELETE SET NULL,
     source_step_no int,
     updated_by     text NOT NULL
-        CHECK (updated_by IN ('main_agent', 'memory_curator', 'user')),
+        CHECK (updated_by IN ('main_agent', 'user')),
     created_at     timestamptz NOT NULL DEFAULT now()
 );
 

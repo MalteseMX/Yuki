@@ -24,7 +24,7 @@ import { showAppToast } from '@/components/glass/toast-host';
 import { ApiError } from '@/lib/api/client';
 import { yukiApi } from '@/lib/api/yuki';
 import { hapticToggle } from '@/lib/haptics';
-import type { MCPServer } from '@/lib/types/api';
+import type { McpServer } from '@/lib/types/api';
 import { useChat } from '@/stores/chat-store';
 import { useAppTheme } from '@/theme/theme-provider';
 import { concentric, Radii, Typography } from '@/theme/tokens';
@@ -44,7 +44,7 @@ export default function AssistantDetailScreen() {
 
   const [scheduleCount, setScheduleCount] = useState<number>(0);
   const [webhookCount, setWebhookCount] = useState<number>(0);
-  const [mcpServers, setMcpServers] = useState<MCPServer[]>([]);
+  const [mcpServers, setMcpServers] = useState<McpServer[]>([]);
   const [mcpSheetOpen, setMcpSheetOpen] = useState(false);
   const [savingMcp, setSavingMcp] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -64,7 +64,7 @@ export default function AssistantDetailScreen() {
         yukiApi.getAssistant(assistantId).catch(() => null),
         yukiApi.listSchedules(assistantId).catch(() => ({ items: [] })),
         yukiApi.listWebhooks(assistantId).catch(() => ({ items: [] })),
-        yukiApi.listMCPServers().catch(() => ({ items: [] })),
+        yukiApi.listMcpServers().catch(() => ({ items: [] })),
       ]).then(([asst, schedRes, webhookRes, mcpRes]) => {
         if (!active) return;
         if (asst) {

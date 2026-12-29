@@ -30,7 +30,7 @@ import app.maltese.yuki.domain.assistant.NewAssistantMessage;
 import app.maltese.yuki.domain.llm.LlmClient;
 import app.maltese.yuki.domain.llm.LlmInputItem;
 import app.maltese.yuki.domain.llm.LlmResponse;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import app.maltese.yuki.domain.shared.PlatformLimits;
 import app.maltese.yuki.domain.shared.TokenUsage;
 import app.maltese.yuki.domain.tool.ProgramAccess;
@@ -186,7 +186,7 @@ class AgentLoopEngineTest {
             Instant now = Instant.now();
             this.assistant = new Assistant(
                     assistantId, userId, "Yuki", null, "", "You are Yuki.", "gpt-5.2",
-                    JsonObject.EMPTY_OBJECT, JsonObject.EMPTY_OBJECT,
+                    RawJson.EMPTY_OBJECT, RawJson.EMPTY_OBJECT,
                     1L, 1L, 0, 1, 0L, false, false, now, now, now);
             contextItems.add(new ContextItem(
                     itemSeq.getAndIncrement(), userId, assistantId, runId, 1, 0,
@@ -282,7 +282,7 @@ class AgentLoopEngineTest {
                     return Optional.of(new UserAccount(
                             userId, "u@yuki.dev", "user1", "h", "User", null,
                             AccountStatus.ACTIVE, null, "", false, "",
-                            new JsonObject("{\"timezone\":\"Asia/Shanghai\"}"),
+                            new RawJson("{\"timezone\":\"Asia/Shanghai\"}"),
                             Instant.now(), Instant.now(), null));
                 }
 
@@ -302,7 +302,7 @@ class AgentLoopEngineTest {
                 }
 
                 @Override
-                public Optional<UserAccount> updateProfile(UUID uid, String displayName, UUID avatarAssetId, JsonObject settingsJson) {
+                public Optional<UserAccount> updateProfile(UUID uid, String displayName, UUID avatarAssetId, RawJson settingsJson) {
                     return Optional.empty();
                 }
 
@@ -399,7 +399,7 @@ class AgentLoopEngineTest {
                 @Override
                 public List<ToolSpec> listAvailableTools(UUID uid, String role) {
                     return List.of(new ToolSpec(
-                            "workspace_read", "Read a file", JsonObject.EMPTY_OBJECT,
+                            "workspace_read", "Read a file", RawJson.EMPTY_OBJECT,
                             ToolRisk.SAFE, ProgramAccess.READ));
                 }
 

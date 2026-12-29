@@ -2,7 +2,7 @@ package app.maltese.yuki.agent.llm;
 
 import app.maltese.yuki.common.crypto.CredentialCipher;
 import app.maltese.yuki.common.crypto.EncryptedSecret;
-import app.maltese.yuki.common.crypto.TokenEstimator;
+import app.maltese.yuki.common.text.TokenEstimator;
 import app.maltese.yuki.domain.catalog.ModelCatalogRepository;
 import app.maltese.yuki.domain.catalog.ModelProvider;
 import app.maltese.yuki.domain.catalog.ProviderModel;

@@ -1,6 +1,6 @@
 package app.maltese.yuki.execution.tool;
 
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import app.maltese.yuki.domain.tool.NewToolApproval;
 import app.maltese.yuki.domain.tool.ProgramAccess;
 import app.maltese.yuki.domain.tool.RiskLevel;
@@ -41,7 +41,7 @@ class ToolApprovalEscalationTest {
             @Override
             public ToolSpec spec() {
                 return new ToolSpec("close_account", "Close account",
-                        new JsonObject("{\"type\":\"object\",\"properties\":{\"confirm\":{\"type\":\"boolean\"}}}"),
+                        new RawJson("{\"type\":\"object\",\"properties\":{\"confirm\":{\"type\":\"boolean\"}}}"),
                         ToolRisk.REVIEW_REQUIRED, ProgramAccess.NONE);
             }
 

@@ -1,7 +1,7 @@
 package app.maltese.yuki.domain.account;
 
 import app.maltese.yuki.domain.shared.DomainPreconditions;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 
 public record NewUserAccount(
         String email,
@@ -9,7 +9,7 @@ public record NewUserAccount(
         String passwordHash,
         String displayName,
         String localDbKeyEnc,
-        JsonObject settingsJson
+        RawJson settingsJson
 ) {
 
     public NewUserAccount {
@@ -18,6 +18,6 @@ public record NewUserAccount(
         passwordHash = passwordHash == null ? "" : passwordHash;
         displayName = displayName == null ? "" : displayName;
         localDbKeyEnc = localDbKeyEnc == null ? "" : localDbKeyEnc;
-        settingsJson = settingsJson == null ? JsonObject.EMPTY_OBJECT : settingsJson;
+        settingsJson = settingsJson == null ? RawJson.EMPTY_OBJECT : settingsJson;
     }
 }

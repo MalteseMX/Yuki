@@ -77,7 +77,7 @@ Yuki 是一个可自部署、长期在线的多助手（Multi-Assistant）个人
 | `browser-gateway` | Go（`gorilla/websocket` + `go-redis/v9`） | 独立无状态浏览器画面热点转发网关（默认 `:8085`，**零数据库依赖**）：查 Redis Hash 校验短效 Ticket、订阅 `yuki:{env}:browser:evict` 即时踢线、以 32 KiB 池化流式管道向沙箱 `sandbox/daemon` 透传 `/ws/rfb` 二进制帧与 `/ws/control` 控制帧，并暴露 `/healthz` 与 `/metrics` |
 
 ### 跨语言侧边执行组件
-- `sandbox/js_runtime`（Rust + 官方 `deno_core` / V8，运行于 gVisor `runsc`）：无网无盘隔离 V8 沙箱，支持单次 V8 堆内存上限（`JS_RUNTIME_MAX_HEAP_MB`，默认 64 MiB + 近上限回调安全中止）、`v8::IsolateHandle::terminate_execution()` 超时/取消硬中止、并发信号量限流（`JS_RUNTIME_MAX_CONCURRENCY`，默认 16），通过 gRPC 双向流 `ExecuteProgram` 与 `execution` 协同完成 `async/await` 与 `Promise.all` 并发 PTC。
+- `sandbox/js_runtime`（Rust + 官方 `deno_core` / V8，运行于 gVisor `runsc`）：无网无盘隔离 V8 沙箱，支持单次 V8 堆内存上限（`YUKI_JS_RUNTIME_MAX_HEAP_MB`，默认 64 MiB + 近上限回调安全中止）、`v8::IsolateHandle::terminate_execution()` 超时/取消硬中止、并发信号量限流（`YUKI_JS_RUNTIME_MAX_CONCURRENCY`，默认 16），通过 gRPC 双向流 `ExecuteProgram` 与 `execution` 协同完成 `async/await` 与 `Promise.all` 并发 PTC。
 - `sandbox/daemon`（Go，运行于 `sandbox/browser` 浏览器专属沙箱内）：监听 `:6080`，提供 `/ws/rfb`（透传最大化 Chromium 的 `Xvnc :5900` 画面）、`/ws/control`（X11 中文 IME 注入与剪贴板同步）、`/api/browser/*`（直连 Chromium CDP `127.0.0.1:9222` 的标签页/导航/交互元素快照与截图/点击输入/页面 JS 求值）、`/api/shell/exec`（`/workspace` 隔离 Shell 数据处理）与 `/api/files`（工作区文件同步）。
 
 ---

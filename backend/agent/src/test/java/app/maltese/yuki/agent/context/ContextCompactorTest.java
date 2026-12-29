@@ -16,7 +16,7 @@ import app.maltese.yuki.domain.llm.LlmClient;
 import app.maltese.yuki.domain.llm.LlmInputItem;
 import app.maltese.yuki.domain.llm.LlmRequest;
 import app.maltese.yuki.domain.llm.LlmResponse;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import app.maltese.yuki.domain.shared.TokenUsage;
 import org.junit.jupiter.api.Test;
 
@@ -153,7 +153,7 @@ class ContextCompactorTest {
             Instant now = Instant.now();
             this.current = new Assistant(
                     assistantId, userId, "Yuki", null, "", "", "gpt-5.2",
-                    JsonObject.EMPTY_OBJECT, JsonObject.EMPTY_OBJECT,
+                    RawJson.EMPTY_OBJECT, RawJson.EMPTY_OBJECT,
                     2L, 2L, 0, 1, 0L, false, false, now, now, now);
         }
 

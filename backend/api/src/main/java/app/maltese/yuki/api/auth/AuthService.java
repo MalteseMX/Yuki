@@ -21,7 +21,7 @@ import app.maltese.yuki.domain.account.UserDeviceRepository;
 import app.maltese.yuki.domain.account.UserSession;
 import app.maltese.yuki.domain.account.UserSessionRepository;
 import app.maltese.yuki.domain.billing.CreditRepository;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -248,7 +248,7 @@ public final class AuthService {
                 passwordHasher.hash(password),
                 (displayName == null || displayName.isBlank()) ? normalizedUsername : displayName.trim(),
                 encryptedLocalKey,
-                new JsonObject(mapper.writeValueAsString(settings))));
+                new RawJson(mapper.writeValueAsString(settings))));
         credits.ensureAccount(created.id());
         return issueSession(created, rawLocalKey, deviceId, deviceName, parsePlatform(platform));
     }
@@ -374,9 +374,9 @@ public final class AuthService {
         UserAccount existing = getUser(userId);
         String nextDisplayName = displayName == null ? existing.displayName() : displayName.trim();
         UUID nextAvatar = avatarAssetId == null ? existing.avatarAssetId() : avatarAssetId;
-        JsonObject nextSettings = settings == null
+        RawJson nextSettings = settings == null
                 ? existing.settingsJson()
-                : new JsonObject(mapper.writeValueAsString(settings));
+                : new RawJson(mapper.writeValueAsString(settings));
         UserAccount updated = users.updateProfile(userId, nextDisplayName, nextAvatar, nextSettings)
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "user not found"));
         return UserView.from(updated, mapper);

@@ -7,7 +7,7 @@ import app.maltese.yuki.domain.audit.NewAuditEvent;
 import app.maltese.yuki.domain.catalog.ModelCatalogRepository;
 import app.maltese.yuki.domain.catalog.ModelPrice;
 import app.maltese.yuki.domain.catalog.ModelProvider;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.ObjectMapper;
@@ -40,7 +40,7 @@ class CatalogAdminServiceTest {
         ModelProvider savedProvider = new ModelProvider(
                 providerId, "OpenAI", "llm", "openai_responses", "https://api.openai.com/v1",
                 "enc", "sk-...1234", "v1", 100, 1, true, 60, 100_000L,
-                JsonObject.EMPTY_OBJECT, true, Instant.now(), Instant.now());
+                RawJson.EMPTY_OBJECT, true, Instant.now(), Instant.now());
         when(catalog.createProvider(any())).thenReturn(savedProvider);
         when(catalog.updateProviderEnabled(providerId, false)).thenReturn(savedProvider);
         when(catalog.listModels(providerId, null, false)).thenReturn(List.of());

@@ -6,7 +6,7 @@ import app.maltese.yuki.domain.account.NewUserAccount;
 import app.maltese.yuki.domain.account.UserAccount;
 import app.maltese.yuki.domain.account.UserAccountRepository;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import app.maltese.yuki.persistence.jooq.tables.records.UserAccountsRecord;
 import org.jooq.DSLContext;
 import org.jooq.UpdateSetMoreStep;
@@ -82,7 +82,7 @@ public final class JooqUserAccountRepository implements UserAccountRepository {
 
     @Override
     public Optional<UserAccount> updateProfile(
-            UUID userId, String displayName, UUID avatarAssetId, JsonObject settingsJson) {
+            UUID userId, String displayName, UUID avatarAssetId, RawJson settingsJson) {
         DomainPreconditions.requireNonNull(userId, "userId");
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         UpdateSetMoreStep<UserAccountsRecord> step = dsl.update(USER_ACCOUNTS)
@@ -158,7 +158,7 @@ public final class JooqUserAccountRepository implements UserAccountRepository {
                 r.getTotpSecretEnc(),
                 Boolean.TRUE.equals(r.getTotpEnabled()),
                 r.getLocalDbKeyEnc(),
-                JooqSupport.fromJsonb(r.getSettingsJson(), JsonObject.EMPTY_OBJECT),
+                JooqSupport.fromJsonb(r.getSettingsJson(), RawJson.EMPTY_OBJECT),
                 JooqSupport.toInstant(r.getCreatedAt()),
                 JooqSupport.toInstant(r.getUpdatedAt()),
                 JooqSupport.toInstant(r.getDeletedAt()));

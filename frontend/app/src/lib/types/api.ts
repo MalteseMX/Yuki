@@ -55,9 +55,9 @@ export interface OAuthIdentity {
   createdAt: string;
 }
 
-export interface TOTPSetupResult {
+export interface TotpSetupResult {
   secret: string;
-  otpauthUri: string;
+  otpAuthUri: string;
 }
 
 export interface CreditAccount {
@@ -279,7 +279,7 @@ export interface AssistantSchedule {
   updatedAt: string;
 }
 
-export interface MCPServer {
+export interface McpServer {
   id: string;
   userId: string;
   name: string;

@@ -2,7 +2,7 @@ package app.maltese.yuki.execution.browser;
 
 import app.maltese.yuki.domain.browser.BrowserProvider;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import app.maltese.yuki.domain.tool.ProgramAccess;
 import app.maltese.yuki.domain.tool.ToolExecContext;
 import app.maltese.yuki.domain.tool.ToolHandler;
@@ -64,7 +64,7 @@ public final class BrowserTools {
         private static final ToolSpec SPEC = new ToolSpec(
                 "browser_open",
                 "Start or resume the assistant's browser sandbox so the user can view or interact with Chromium live.",
-                new JsonObject("""
+                new RawJson("""
                         {
                           "type": "object",
                           "properties": {
@@ -109,7 +109,7 @@ public final class BrowserTools {
         private static final ToolSpec SPEC = new ToolSpec(
                 "browser_navigate",
                 "Navigate or manage tabs in the assistant's Chromium browser via CDP (goto, back, forward, reload, new_tab, switch_tab, close_tab, list_tabs).",
-                new JsonObject("""
+                new RawJson("""
                         {
                           "type": "object",
                           "properties": {
@@ -165,7 +165,7 @@ public final class BrowserTools {
         private static final ToolSpec SPEC = new ToolSpec(
                 "browser_snapshot",
                 "Inspect the active Chromium tab via CDP: returns interactive elements with refs (e1, e2, ...) for browser_act, visible text summary, and optional PNG screenshot saved under .screenshots/.",
-                new JsonObject("""
+                new RawJson("""
                         {
                           "type": "object",
                           "properties": {
@@ -243,7 +243,7 @@ public final class BrowserTools {
         private static final ToolSpec SPEC = new ToolSpec(
                 "browser_act",
                 "Interact with an element in the active Chromium tab via CDP (click, type, fill, press, select, scroll, hover, wait). Prefer element ref from browser_snapshot.",
-                new JsonObject("""
+                new RawJson("""
                         {
                           "type": "object",
                           "properties": {
@@ -304,7 +304,7 @@ public final class BrowserTools {
         private static final ToolSpec SPEC = new ToolSpec(
                 "browser_eval",
                 "Evaluate a JavaScript expression inside the active Chromium page via CDP Runtime.evaluate and return its JSON result.",
-                new JsonObject("""
+                new RawJson("""
                         {
                           "type": "object",
                           "properties": {
@@ -353,7 +353,7 @@ public final class BrowserTools {
         private static final ToolSpec SPEC = new ToolSpec(
                 "sandbox_shell",
                 "Run a shell command inside /workspace of the isolated sandbox for data processing (python3, jq, awk, sed, curl, CSV/JSON/text transforms). Do not use this to launch GUI desktop apps.",
-                new JsonObject("""
+                new RawJson("""
                         {
                           "type": "object",
                           "properties": {
@@ -405,7 +405,7 @@ public final class BrowserTools {
         private static final ToolSpec SPEC = new ToolSpec(
                 "sandbox_sync",
                 "Synchronize files between the assistant's persistent workspace and /workspace inside the sandbox.",
-                new JsonObject("""
+                new RawJson("""
                         {
                           "type": "object",
                           "properties": {

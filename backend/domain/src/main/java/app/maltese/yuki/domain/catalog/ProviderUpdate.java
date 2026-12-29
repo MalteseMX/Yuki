@@ -1,6 +1,6 @@
 package app.maltese.yuki.domain.catalog;
 
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 
 /**
  * Partial update command for {@link ModelProvider}. {@code null} fields leave existing values unchanged.
@@ -17,7 +17,7 @@ public record ProviderUpdate(
         Boolean enabled,
         Integer rpmLimit,
         Long tpmLimit,
-        JsonObject extraConfig,
+        RawJson extraConfig,
         Boolean isDefault
 ) {
 }

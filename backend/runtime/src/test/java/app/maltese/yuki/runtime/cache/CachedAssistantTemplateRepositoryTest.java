@@ -2,7 +2,7 @@ package app.maltese.yuki.runtime.cache;
 
 import app.maltese.yuki.domain.assistant.AssistantTemplate;
 import app.maltese.yuki.domain.assistant.AssistantTemplateRepository;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 
@@ -26,7 +26,7 @@ class CachedAssistantTemplateRepositoryTest {
         UUID templateId = UUID.randomUUID();
         AssistantTemplate template = new AssistantTemplate(
                 templateId, "Researcher", "", "Bio", "Prompt", "gpt-5",
-                new JsonObject("{}"), new JsonObject("{}"), 1, true, Instant.now(), Instant.now());
+                new RawJson("{}"), new RawJson("{}"), 1, true, Instant.now(), Instant.now());
         when(delegate.listEnabled()).thenReturn(List.of(template));
         when(delegate.findById(templateId)).thenReturn(Optional.of(template));
 

@@ -35,7 +35,7 @@ import app.maltese.yuki.domain.outbox.OutboxRepository;
 import app.maltese.yuki.domain.settings.SystemSettings;
 import app.maltese.yuki.domain.settings.SystemSettingsRepository;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import app.maltese.yuki.domain.tool.ToolApproval;
 import app.maltese.yuki.domain.tool.ToolApprovalRepository;
 import app.maltese.yuki.domain.tool.ToolApprovalStatus;
@@ -73,8 +73,8 @@ public class AssistantService {
                     t.bio(),
                     t.systemPrompt(),
                     t.defaultModelName(),
-                    parseJsonObject(t.defaultModelConfig(), mapper),
-                    parseJsonObject(t.defaultToolConfig(), mapper),
+                    parseRawJson(t.defaultModelConfig(), mapper),
+                    parseRawJson(t.defaultToolConfig(), mapper),
                     t.sortOrder());
         }
     }
@@ -146,8 +146,8 @@ public class AssistantService {
                     a.bio(),
                     a.systemPrompt(),
                     a.modelName(),
-                    parseJsonObject(a.modelConfig(), mapper),
-                    parseJsonObject(a.toolConfig(), mapper),
+                    parseRawJson(a.modelConfig(), mapper),
+                    parseRawJson(a.toolConfig(), mapper),
                     a.lastSeq(),
                     a.lastReadSeq(),
                     a.unreadCount(),
@@ -317,11 +317,11 @@ public class AssistantService {
         String resolvedBio = firstNonNull(bio, template == null ? "" : template.bio());
         String resolvedPrompt = firstNonNull(systemPrompt, template == null ? "" : template.systemPrompt());
         String resolvedModel = firstNonBlank(modelName, template == null ? null : template.defaultModelName(), "");
-        JsonObject resolvedModelCfg = modelConfig != null
-                ? new JsonObject(mapper.writeValueAsString(modelConfig))
-                : (template != null ? template.defaultModelConfig() : JsonObject.EMPTY_OBJECT);
-        JsonObject resolvedToolCfg = toolConfig != null
-                ? new JsonObject(mapper.writeValueAsString(toolConfig))
+        RawJson resolvedModelCfg = modelConfig != null
+                ? new RawJson(mapper.writeValueAsString(modelConfig))
+                : (template != null ? template.defaultModelConfig() : RawJson.EMPTY_OBJECT);
+        RawJson resolvedToolCfg = toolConfig != null
+                ? new RawJson(mapper.writeValueAsString(toolConfig))
                 : (template != null ? template.defaultToolConfig() : defaultToolConfig());
 
         Assistant created = assistants.create(new NewAssistant(
@@ -355,8 +355,8 @@ public class AssistantService {
                 bio,
                 systemPrompt,
                 modelName,
-                modelConfig == null ? null : new JsonObject(mapper.writeValueAsString(modelConfig)),
-                toolConfig == null ? null : new JsonObject(mapper.writeValueAsString(toolConfig)),
+                modelConfig == null ? null : new RawJson(mapper.writeValueAsString(modelConfig)),
+                toolConfig == null ? null : new RawJson(mapper.writeValueAsString(toolConfig)),
                 pinned,
                 archived);
         Assistant updated = assistants.update(userId, assistantId, patch)
@@ -430,11 +430,11 @@ public class AssistantService {
             Long replyToSeq) {
         Assistant assistant = requireAssistant(userId, assistantId);
         String text = contentText == null ? "" : contentText.trim();
-        JsonObject partsJson;
+        RawJson partsJson;
         if (partsNode != null && partsNode.isArray() && !partsNode.isEmpty()) {
-            partsJson = new JsonObject(mapper.writeValueAsString(partsNode));
+            partsJson = new RawJson(mapper.writeValueAsString(partsNode));
         } else if (!text.isEmpty()) {
-            partsJson = new JsonObject(mapper.writeValueAsString(List.of(Map.of("type", "text", "text", text))));
+            partsJson = new RawJson(mapper.writeValueAsString(List.of(Map.of("type", "text", "text", text))));
         } else {
             throw new ApiException(ErrorCode.VALIDATION_ERROR, "message contentText or parts is required");
         }
@@ -653,21 +653,21 @@ public class AssistantService {
         return map;
     }
 
-    private static JsonObject defaultToolConfig() {
-        return new JsonObject("""
+    private static RawJson defaultToolConfig() {
+        return new RawJson("""
                 {"tavilyEnabled":false,"mcpIds":[],"reviewPolicy":"default"}
                 """);
     }
 
-    private static JsonNode parseJsonObject(JsonObject obj, ObjectMapper mapper) {
+    private static JsonNode parseRawJson(RawJson json, ObjectMapper mapper) {
         try {
-            return mapper.readTree(obj.raw());
+            return mapper.readTree(json.raw());
         } catch (RuntimeException ex) {
             return mapper.createObjectNode();
         }
     }
 
-    private static JsonNode parseJsonArray(JsonObject obj, ObjectMapper mapper) {
+    private static JsonNode parseJsonArray(RawJson obj, ObjectMapper mapper) {
         try {
             return mapper.readTree(obj.raw());
         } catch (RuntimeException ex) {

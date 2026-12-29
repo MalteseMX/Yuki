@@ -22,7 +22,7 @@ import app.maltese.yuki.domain.assistant.NewAssistant;
 import app.maltese.yuki.domain.assistant.NewAssistantSchedule;
 import app.maltese.yuki.domain.assistant.NewAssistantWebhook;
 import app.maltese.yuki.domain.assistant.ScheduleType;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import app.maltese.yuki.domain.shared.TokenUsage;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
@@ -87,10 +87,10 @@ class AssistantAndContextPersistenceTest {
         JooqContextRepository contexts = new JooqContextRepository(dsl);
 
         UserAccount user = users.create(new NewUserAccount(
-                "ctx@yuki.dev", "ctxuser", "hash", "Ctx", "", JsonObject.EMPTY_OBJECT));
+                "ctx@yuki.dev", "ctxuser", "hash", "Ctx", "", RawJson.EMPTY_OBJECT));
         Assistant assistant = assistants.create(new NewAssistant(
                 user.id(), "Daily Coach", null, "Helps with habits", "Be concise.",
-                "gpt-5.2", JsonObject.EMPTY_OBJECT, JsonObject.EMPTY_OBJECT));
+                "gpt-5.2", RawJson.EMPTY_OBJECT, RawJson.EMPTY_OBJECT));
 
         Assistant patched = assistants.update(user.id(), assistant.id(), new AssistantUpdate(
                 "Morning Coach", null, false, null, null, null, null, null, true, false)).orElseThrow();
@@ -153,13 +153,13 @@ class AssistantAndContextPersistenceTest {
         JooqContextRepository contexts = new JooqContextRepository(dsl);
 
         UserAccount user = users.create(new NewUserAccount(
-                "recall@yuki.dev", "recalluser", "hash", "Recall", "", JsonObject.EMPTY_OBJECT));
+                "recall@yuki.dev", "recalluser", "hash", "Recall", "", RawJson.EMPTY_OBJECT));
         Assistant a1 = assistants.create(new NewAssistant(
                 user.id(), "Primary", null, "", "", "gpt-5.4",
-                JsonObject.EMPTY_OBJECT, JsonObject.EMPTY_OBJECT));
+                RawJson.EMPTY_OBJECT, RawJson.EMPTY_OBJECT));
         Assistant a2 = assistants.create(new NewAssistant(
                 user.id(), "Other", null, "", "", "gpt-5.4",
-                JsonObject.EMPTY_OBJECT, JsonObject.EMPTY_OBJECT));
+                RawJson.EMPTY_OBJECT, RawJson.EMPTY_OBJECT));
 
         UUID runId = UUID.randomUUID();
         runs.create(new NewAgentRun(

@@ -7,7 +7,7 @@ import app.maltese.yuki.domain.agent.NewAgentRun;
 import app.maltese.yuki.domain.agent.TriggerType;
 import app.maltese.yuki.domain.assistant.Assistant;
 import app.maltese.yuki.domain.assistant.NewAssistant;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import app.maltese.yuki.domain.tool.NewToolCall;
 import app.maltese.yuki.domain.tool.ProgramStep;
 import app.maltese.yuki.domain.tool.ToolCallRecord;
@@ -68,10 +68,10 @@ class PtcJournalPersistenceTest {
         JooqToolCallRepository toolCalls = new JooqToolCallRepository(dsl);
 
         UserAccount user = users.create(new NewUserAccount(
-                "ptc@example.com", "ptc_user", "PTC User", "hash", "b".repeat(64), new JsonObject("{}")));
+                "ptc@example.com", "ptc_user", "PTC User", "hash", "b".repeat(64), new RawJson("{}")));
         Assistant assistant = assistants.create(new NewAssistant(
                 user.id(), "PTC Assistant", null, "", "You execute programs safely.", "gpt-4.1",
-                new JsonObject("{}"), new JsonObject("{}")));
+                new RawJson("{}"), new RawJson("{}")));
         UUID runId = UUID.randomUUID();
         AgentRun run = runs.create(new NewAgentRun(
                 runId, user.id(), assistant.id(), runId, null, 0, "main", "gpt-4.1", TriggerType.USER_MESSAGE));

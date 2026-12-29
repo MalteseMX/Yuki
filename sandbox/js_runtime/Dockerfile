@@ -22,7 +22,7 @@ RUN apt-get update && \
     rm -rf /var/lib/apt/lists/* && \
     groupadd -r yuki && useradd -r -g yuki -s /usr/sbin/nologin yuki
 WORKDIR /app
-ENV JS_RUNTIME_ADDR="0.0.0.0:50055"
+ENV YUKI_JS_RUNTIME_ADDR="0.0.0.0:50055"
 EXPOSE 50055
 ENTRYPOINT ["/usr/local/bin/js_runtime"]
 

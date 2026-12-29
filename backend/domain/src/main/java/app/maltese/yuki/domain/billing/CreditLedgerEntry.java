@@ -1,7 +1,7 @@
 package app.maltese.yuki.domain.billing;
 
 import app.maltese.yuki.domain.shared.DomainPreconditions;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import app.maltese.yuki.domain.shared.Money;
 
 import java.time.Instant;
@@ -23,7 +23,7 @@ public record CreditLedgerEntry(
         boolean billable,
         Money delta,
         Money balanceAfter,
-        JsonObject usageLinesJson,
+        RawJson usageLinesJson,
         Instant createdAt
 ) {
 
@@ -39,7 +39,7 @@ public record CreditLedgerEntry(
         referenceId = referenceId == null ? "" : referenceId;
         DomainPreconditions.requireNonNull(delta, "delta");
         DomainPreconditions.requireNonNull(balanceAfter, "balanceAfter");
-        usageLinesJson = usageLinesJson == null ? JsonObject.EMPTY_ARRAY : usageLinesJson;
+        usageLinesJson = usageLinesJson == null ? RawJson.EMPTY_ARRAY : usageLinesJson;
         DomainPreconditions.requireNonNull(createdAt, "createdAt");
     }
 }

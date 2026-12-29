@@ -181,7 +181,7 @@ export default function ProfileScreen() {
     useCallback(() => {
       let active = true;
       Promise.all([
-        yukiApi.listMCPServers().catch(() => ({ items: [] })),
+        yukiApi.listMcpServers().catch(() => ({ items: [] })),
         yukiApi.listAllSchedules().catch(() => ({ items: [] })),
         yukiApi.getCreditAccount().catch(() => null),
         getMediaCacheStats().catch(() => ({ totalBytes: 0, fileCount: 0 })),

@@ -8,7 +8,7 @@ import app.maltese.yuki.api.error.ApiException;
 import app.maltese.yuki.api.error.ErrorCode;
 import app.maltese.yuki.common.crypto.CredentialCipher;
 import app.maltese.yuki.common.crypto.EncryptedSecret;
-import app.maltese.yuki.common.crypto.TotpCodec;
+import app.maltese.yuki.common.crypto.SecretMasker;
 import app.maltese.yuki.domain.admin.AdminApprovalSummary;
 import app.maltese.yuki.domain.admin.AdminConsoleRepository;
 import app.maltese.yuki.domain.admin.AdminCreditAccountSummary;
@@ -33,7 +33,7 @@ import app.maltese.yuki.domain.catalog.ProviderUpdate;
 import app.maltese.yuki.domain.settings.SystemSettings;
 import app.maltese.yuki.domain.settings.SystemSettingsRepository;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -218,8 +218,8 @@ public final class AdminConsoleService {
                 bio,
                 systemPrompt,
                 defaultModelName,
-                toJsonObject(defaultModelConfig),
-                toJsonObject(defaultToolConfig),
+                toRawJson(defaultModelConfig),
+                toRawJson(defaultToolConfig),
                 sortOrder,
                 enabled));
         recordAdminAudit(adminId, null, "general", "admin.template.created", "info",
@@ -250,8 +250,8 @@ public final class AdminConsoleService {
                                 bio,
                                 systemPrompt,
                                 defaultModelName,
-                                defaultModelConfig == null ? null : toJsonObject(defaultModelConfig),
-                                defaultToolConfig == null ? null : toJsonObject(defaultToolConfig),
+                                defaultModelConfig == null ? null : toRawJson(defaultModelConfig),
+                                defaultToolConfig == null ? null : toRawJson(defaultToolConfig),
                                 sortOrder,
                                 enabled))
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "assistant template not found"));
@@ -338,7 +338,7 @@ public final class AdminConsoleService {
             String trimmed = apiKey.trim();
             EncryptedSecret secret = cipher.encrypt(trimmed);
             encKey = secret.ciphertext();
-            keyHint = TotpCodec.maskApiKey(trimmed);
+            keyHint = SecretMasker.maskApiKey(trimmed);
             keyVersion = secret.keyVersion();
         }
         ModelProvider updated = cachedCatalog.updateProvider(
@@ -346,7 +346,7 @@ public final class AdminConsoleService {
                         new ProviderUpdate(
                                 name, baseUrl, encKey, keyHint, keyVersion, clearApiKey,
                                 weight, priority, enabled, rpmLimit, tpmLimit,
-                                extraConfig == null ? null : toJsonObject(extraConfig), isDefault))
+                                extraConfig == null ? null : toRawJson(extraConfig), isDefault))
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "provider not found"));
         recordAdminAudit(adminId, null, "general", "admin.provider.updated", "info",
                 "provider", providerId.toString(), Map.of("name", updated.name(), "enabled", updated.enabled()));
@@ -684,14 +684,14 @@ public final class AdminConsoleService {
                 t.updatedAt());
     }
 
-    private JsonObject toJsonObject(JsonNode node) {
+    private RawJson toRawJson(JsonNode node) {
         if (node == null || node.isNull()) {
-            return JsonObject.EMPTY_OBJECT;
+            return RawJson.EMPTY_OBJECT;
         }
-        return new JsonObject(mapper.writeValueAsString(node));
+        return new RawJson(mapper.writeValueAsString(node));
     }
 
-    private JsonNode parseJson(JsonObject obj) {
+    private JsonNode parseJson(RawJson obj) {
         try {
             return mapper.readTree(obj == null ? "{}" : obj.raw());
         } catch (Exception ex) {

@@ -1,6 +1,6 @@
 package app.maltese.yuki.agent.context;
 
-import app.maltese.yuki.common.crypto.TokenEstimator;
+import app.maltese.yuki.common.text.TokenEstimator;
 import app.maltese.yuki.domain.agent.CoreMemoryDelta;
 import app.maltese.yuki.domain.agent.CoreMemoryDeltaProvider;
 import app.maltese.yuki.domain.llm.LlmInputItem;

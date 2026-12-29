@@ -244,7 +244,7 @@ public class CoreMemoryRevisions extends TableImpl<CoreMemoryRevisionsRecord> {
     public List<Check<CoreMemoryRevisionsRecord>> getChecks() {
         return Arrays.asList(
             Internal.createCheck(this, DSL.name("core_memory_revisions_op_check"), "((op = ANY (ARRAY['upsert'::text, 'delete'::text])))", true),
-            Internal.createCheck(this, DSL.name("core_memory_revisions_updated_by_check"), "((updated_by = ANY (ARRAY['main_agent'::text, 'memory_curator'::text, 'user'::text])))", true)
+            Internal.createCheck(this, DSL.name("core_memory_revisions_updated_by_check"), "((updated_by = ANY (ARRAY['main_agent'::text, 'user'::text])))", true)
         );
     }
 

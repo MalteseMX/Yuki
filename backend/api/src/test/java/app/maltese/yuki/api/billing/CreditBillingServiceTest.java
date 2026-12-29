@@ -9,7 +9,7 @@ import app.maltese.yuki.domain.billing.CreditLedgerEntry;
 import app.maltese.yuki.domain.billing.CreditLedgerKind;
 import app.maltese.yuki.domain.billing.CreditRepository;
 import app.maltese.yuki.domain.billing.CreditSourceType;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import app.maltese.yuki.domain.shared.Money;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -46,7 +46,7 @@ class CreditBillingServiceTest {
                 20L, userId, null, null, "k1", CreditLedgerKind.USAGE, CreditSourceType.LLM,
                 "gpt-5.4", "llm", "run", "r1", null, true,
                 Money.ofMicros(-12_000), Money.ofMicros(4_988_000),
-                new JsonObject("""
+                new RawJson("""
                         [{"meter":"llm_tokens","quantity":1500,"dimensions":{"inputTokens":1000,"cachedInputTokens":200,"outputTokens":300}}]
                         """),
                 Instant.parse("2026-12-05T10:00:00Z"));
@@ -54,7 +54,7 @@ class CreditBillingServiceTest {
                 10L, userId, null, null, "k2", CreditLedgerKind.USAGE, CreditSourceType.SEARCH,
                 "tavily", "tools", "run", "r2", null, true,
                 Money.ofMicros(-3_000), Money.ofMicros(4_997_000),
-                new JsonObject("""
+                new RawJson("""
                         [{"meter":"search_calls","quantity":2},{"meter":"sandbox_seconds","quantity":45},{"meter":"llm_tokens","quantity":500}]
                         """),
                 Instant.parse("2026-12-05T12:00:00Z"));

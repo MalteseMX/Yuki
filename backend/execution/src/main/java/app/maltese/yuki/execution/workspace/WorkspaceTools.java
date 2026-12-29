@@ -1,7 +1,7 @@
 package app.maltese.yuki.execution.workspace;
 
 import app.maltese.yuki.domain.shared.DomainPreconditions;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import app.maltese.yuki.domain.tool.ProgramAccess;
 import app.maltese.yuki.domain.tool.ToolExecContext;
 import app.maltese.yuki.domain.tool.ToolHandler;
@@ -31,7 +31,7 @@ public final class WorkspaceTools {
     private static final ToolSpec LIST_SPEC = new ToolSpec(
             "workspace_list",
             "List files and directories in the user's persistent workspace tree.",
-            new JsonObject("""
+            new RawJson("""
                     {
                       "type": "object",
                       "properties": {
@@ -46,7 +46,7 @@ public final class WorkspaceTools {
     private static final ToolSpec READ_SPEC = new ToolSpec(
             "workspace_read",
             "Read a file from the user's workspace with optional line range and ETag.",
-            new JsonObject("""
+            new RawJson("""
                     {
                       "type": "object",
                       "properties": {
@@ -63,7 +63,7 @@ public final class WorkspaceTools {
     private static final ToolSpec WRITE_SPEC = new ToolSpec(
             "workspace_write",
             "Create or overwrite a text file in the user's workspace (automatically creates parent directories and refreshes the UI file tree).",
-            new JsonObject("""
+            new RawJson("""
                     {
                       "type": "object",
                       "properties": {
@@ -80,7 +80,7 @@ public final class WorkspaceTools {
     private static final ToolSpec EDIT_SPEC = new ToolSpec(
             "workspace_edit",
             "Replace exact text inside an existing workspace file safely using ETag optimistic locking.",
-            new JsonObject("""
+            new RawJson("""
                     {
                       "type": "object",
                       "properties": {
@@ -98,7 +98,7 @@ public final class WorkspaceTools {
     private static final ToolSpec DELETE_SPEC = new ToolSpec(
             "workspace_delete",
             "Delete a file or directory from the user's workspace.",
-            new JsonObject("""
+            new RawJson("""
                     {
                       "type": "object",
                       "properties": {
@@ -114,7 +114,7 @@ public final class WorkspaceTools {
     private static final ToolSpec GREP_SPEC = new ToolSpec(
             "workspace_grep",
             "Search text files in the user's workspace by keyword or regular expression.",
-            new JsonObject("""
+            new RawJson("""
                     {
                       "type": "object",
                       "properties": {

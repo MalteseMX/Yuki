@@ -238,7 +238,7 @@ public class CoreMemoryEntries extends TableImpl<CoreMemoryEntriesRecord> {
     public List<Check<CoreMemoryEntriesRecord>> getChecks() {
         return Arrays.asList(
             Internal.createCheck(this, DSL.name("core_memory_entries_rev_check"), "((rev > 0))", true),
-            Internal.createCheck(this, DSL.name("core_memory_entries_updated_by_check"), "((updated_by = ANY (ARRAY['main_agent'::text, 'memory_curator'::text, 'user'::text])))", true)
+            Internal.createCheck(this, DSL.name("core_memory_entries_updated_by_check"), "((updated_by = ANY (ARRAY['main_agent'::text, 'user'::text])))", true)
         );
     }
 

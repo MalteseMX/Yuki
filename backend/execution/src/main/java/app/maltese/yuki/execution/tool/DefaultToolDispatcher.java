@@ -11,7 +11,7 @@ import app.maltese.yuki.domain.assistant.NewAssistantMessage;
 import app.maltese.yuki.domain.audit.AuditEventRepository;
 import app.maltese.yuki.domain.audit.NewAuditEvent;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import app.maltese.yuki.domain.telemetry.AuditLogRecord;
 import app.maltese.yuki.domain.telemetry.TelemetryPublisher;
 import app.maltese.yuki.domain.telemetry.ToolCallLogRecord;
@@ -383,7 +383,7 @@ public final class DefaultToolDispatcher implements ToolDispatcher {
                     context.runId(),
                     null,
                     userSummary,
-                    new JsonObject(mapper.writeValueAsString(parts)),
+                    new RawJson(mapper.writeValueAsString(parts)),
                     null));
 
             Map<String, Object> msgData = new LinkedHashMap<>();

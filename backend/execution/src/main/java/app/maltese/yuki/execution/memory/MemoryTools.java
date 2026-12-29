@@ -24,7 +24,7 @@ import app.maltese.yuki.domain.memory.GraphTripleMatcher;
 import app.maltese.yuki.domain.memory.GraphUpsertResult;
 import app.maltese.yuki.domain.memory.MemoryGraphPort;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import app.maltese.yuki.domain.tool.ProgramAccess;
 import app.maltese.yuki.domain.tool.ToolExecContext;
 import app.maltese.yuki.domain.tool.ToolHandler;
@@ -116,7 +116,7 @@ public final class MemoryTools {
         private static final ToolSpec SPEC = new ToolSpec(
                 "core_memory_upsert",
                 "Create or update a persistent L1 Core Memory entry for the current assistant.",
-                new JsonObject("""
+                new RawJson("""
                         {
                           "type": "object",
                           "properties": {
@@ -165,7 +165,7 @@ public final class MemoryTools {
         private static final ToolSpec SPEC = new ToolSpec(
                 "core_memory_delete",
                 "Delete an obsolete L1 Core Memory entry by section and key.",
-                new JsonObject("""
+                new RawJson("""
                         {
                           "type": "object",
                           "properties": {
@@ -216,7 +216,7 @@ public final class MemoryTools {
                 "Search the current assistant's long-term temporal knowledge graph (entities, bitemporal facts, "
                         + "and conversation timeline episodes). Returns edgeIds for updating/invalidating facts "
                         + "and PostgreSQL context anchors (epoch, itemRange, sourceItemId) for progressive recall.",
-                new JsonObject("""
+                new RawJson("""
                         {
                           "type": "object",
                           "properties": {
@@ -285,7 +285,7 @@ public final class MemoryTools {
                         + "or state changes (pass supersedesEdgeIds when replacing outdated facts). "
                         + "Do not store chitchat or transient debugging steps. Include multilingual aliases "
                         + "(e.g. aliases: [\"Shanghai\", \"SH\"] for \"上海\") and exact IDs/URLs/repos/error codes in identifiers.",
-                new JsonObject("""
+                new RawJson("""
                         {
                           "type": "object",
                           "properties": {
@@ -388,7 +388,7 @@ public final class MemoryTools {
                 "memory_graph_invalidate",
                 "Soft-invalidate obsolete facts in the knowledge graph (preserving bitemporal history) "
                         + "or merge duplicate entities.",
-                new JsonObject("""
+                new RawJson("""
                         {
                           "type": "object",
                           "properties": {
@@ -477,7 +477,7 @@ public final class MemoryTools {
                 "Record a concise conversation milestone/topic episode in the timeline graph when a substantive "
                         + "discussion or task concludes (or before context compaction). Automatically binds current "
                         + "epoch and context item range for future recall.",
-                new JsonObject("""
+                new RawJson("""
                         {
                           "type": "object",
                           "properties": {
@@ -563,7 +563,7 @@ public final class MemoryTools {
                         + "using anchors returned by memory_graph_search (epoch, startItemId, endItemId, runId). "
                         + "Excludes internal reasoning and system reminders. Long tool outputs are previewed with "
                         + "truncated=true; use context_item_read(itemId) to inspect them in full.",
-                new JsonObject("""
+                new RawJson("""
                         {
                           "type": "object",
                           "properties": {
@@ -692,7 +692,7 @@ public final class MemoryTools {
                 "context_item_read",
                 "Read a specific context item (such as a large FUNCTION_CALL_OUTPUT) by itemId in O(1) chunks "
                         + "using offset/limit or jumping to a keyword.",
-                new JsonObject("""
+                new RawJson("""
                         {
                           "type": "object",
                           "properties": {
@@ -772,7 +772,7 @@ public final class MemoryTools {
                         + "tool calls, and tool outputs (excluding internal reasoning and system reminders). "
                         + "Tool outputs and logs often appear in English, Pinyin, abbreviations, or code identifiers: "
                         + "pass Chinese/English/Pinyin/alias variants together in patterns (e.g. [\"上海\", \"shanghai\", \"cn-east\"]).",
-                new JsonObject("""
+                new RawJson("""
                         {
                           "type": "object",
                           "properties": {

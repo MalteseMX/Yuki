@@ -1,6 +1,6 @@
 package app.maltese.yuki.domain.assistant;
 
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 
 import java.util.UUID;
 
@@ -11,8 +11,8 @@ public record AssistantUpdate(
         String bio,
         String systemPrompt,
         String modelName,
-        JsonObject modelConfig,
-        JsonObject toolConfig,
+        RawJson modelConfig,
+        RawJson toolConfig,
         Boolean pinned,
         Boolean archived
 ) {

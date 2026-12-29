@@ -26,7 +26,7 @@ import {
   type ThinkingStyle,
 } from '@/lib/formatters/chat';
 import { hapticToggle } from '@/lib/haptics';
-import type { AssistantTemplate, MCPServer } from '@/lib/types/api';
+import type { AssistantTemplate, McpServer } from '@/lib/types/api';
 import { useChat } from '@/stores/chat-store';
 import { useAppTheme } from '@/theme/theme-provider';
 import { concentric, Radii } from '@/theme/tokens';
@@ -100,7 +100,7 @@ export default function NewAssistantScreen() {
   const [prompt, setPrompt] = useState('');
   const [thinking, setThinking] = useState<ThinkingStyle>('balanced');
   const [webSearch, setWebSearch] = useState(true);
-  const [mcpServers, setMcpServers] = useState<MCPServer[]>([]);
+  const [mcpServers, setMcpServers] = useState<McpServer[]>([]);
   const [selectedMcpIds, setSelectedMcpIds] = useState<string[]>([]);
   const [errorMsg, setErrorMsg] = useState('');
   const [saving, setSaving] = useState(false);
@@ -108,7 +108,7 @@ export default function NewAssistantScreen() {
   useEffect(() => {
     Promise.all([
       yukiApi.listTemplates().catch(() => ({ items: [] })),
-      yukiApi.listMCPServers().catch(() => ({ items: [] })),
+      yukiApi.listMcpServers().catch(() => ({ items: [] })),
     ]).then(([tplRes, mcpRes]) => {
       const sorted = [...(tplRes.items ?? [])].sort((a, b) => a.sortOrder - b.sortOrder);
       setTemplates(sorted);

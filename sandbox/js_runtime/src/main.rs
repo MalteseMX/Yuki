@@ -25,7 +25,7 @@ fn parse_listen_addr() -> String {
             }
         }
     }
-    std::env::var("JS_RUNTIME_ADDR").unwrap_or_else(|_| "127.0.0.1:50055".to_string())
+    std::env::var("YUKI_JS_RUNTIME_ADDR").unwrap_or_else(|_| "127.0.0.1:50055".to_string())
 }
 
 #[tokio::main]
@@ -39,11 +39,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .init();
 
     let addr_str = parse_listen_addr();
-    let max_concurrency = std::env::var("JS_RUNTIME_MAX_CONCURRENCY")
+    let max_concurrency = std::env::var("YUKI_JS_RUNTIME_MAX_CONCURRENCY")
         .ok()
         .and_then(|v| v.parse::<usize>().ok())
         .unwrap_or(DEFAULT_MAX_CONCURRENCY);
-    let max_heap_mb = std::env::var("JS_RUNTIME_MAX_HEAP_MB")
+    let max_heap_mb = std::env::var("YUKI_JS_RUNTIME_MAX_HEAP_MB")
         .ok()
         .and_then(|v| v.parse::<usize>().ok())
         .unwrap_or(DEFAULT_MAX_HEAP_MB);

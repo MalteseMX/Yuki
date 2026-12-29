@@ -99,7 +99,7 @@ class AdminSecurityAndCatalogServiceTest {
         ModelProvider unconfigured = new ModelProvider(
                 providerId, "Tavily", "search", "tavily", "https://api.tavily.com",
                 "", "", "v1", 100, 10, true, 0, 0,
-                app.maltese.yuki.domain.shared.JsonObject.EMPTY_OBJECT, true, NOW, NOW);
+                app.maltese.yuki.domain.shared.RawJson.EMPTY_OBJECT, true, NOW, NOW);
         when(catalogDelegate.findProviderById(providerId)).thenReturn(Optional.of(unconfigured));
 
         AdminConsoleService service = new AdminConsoleService(

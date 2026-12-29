@@ -5,7 +5,7 @@ import app.maltese.yuki.domain.llm.LlmInputItem;
 import app.maltese.yuki.domain.llm.LlmRequest;
 import app.maltese.yuki.domain.llm.LlmResponse;
 import app.maltese.yuki.domain.llm.LlmStreamListener;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import app.maltese.yuki.domain.shared.ReasoningEffort;
 import app.maltese.yuki.domain.tool.ProgramAccess;
 import app.maltese.yuki.domain.tool.ToolRisk;
@@ -82,7 +82,7 @@ class OpenAiResponsesClientTest {
                     List.of(
                             LlmInputItem.reasoning("rs_prev", "prev_enc_blob", List.of("prior")),
                             LlmInputItem.userText("Plan my week")),
-                    List.of(new ToolSpec("memory_graph_search", "Search memory", JsonObject.EMPTY_OBJECT, ToolRisk.SAFE, ProgramAccess.READ)),
+                    List.of(new ToolSpec("memory_graph_search", "Search memory", RawJson.EMPTY_OBJECT, ToolRisk.SAFE, ProgramAccess.READ)),
                     2048,
                     ReasoningEffort.HIGH,
                     "yuki:conv:1:e1",

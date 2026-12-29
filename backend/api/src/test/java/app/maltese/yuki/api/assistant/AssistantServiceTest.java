@@ -20,7 +20,7 @@ import app.maltese.yuki.domain.assistant.AssistantTemplateRepository;
 import app.maltese.yuki.domain.assistant.NewAssistantMessage;
 import app.maltese.yuki.domain.outbox.OutboxEvent;
 import app.maltese.yuki.domain.outbox.OutboxRepository;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import app.maltese.yuki.domain.shared.TokenUsage;
 import app.maltese.yuki.domain.tool.RiskLevel;
 import app.maltese.yuki.domain.tool.ToolApproval;
@@ -68,7 +68,7 @@ class AssistantServiceTest {
 
         Assistant assistant = new Assistant(
                 assistantId, userId, "Yuki", null, "Personal AI", "Be helpful",
-                "gpt-5.2", new JsonObject("{\"coalesceMs\":1200}"), JsonObject.EMPTY_OBJECT,
+                "gpt-5.2", new RawJson("{\"coalesceMs\":1200}"), RawJson.EMPTY_OBJECT,
                 5L, 3L, 2, 1, 0L, false, false, now, now, now);
         when(assistants.findById(userId, assistantId)).thenReturn(Optional.of(assistant));
         UUID messageId = UUID.randomUUID();
@@ -87,7 +87,7 @@ class AssistantServiceTest {
                     app.maltese.yuki.domain.assistant.MessageRole.USER,
                     app.maltese.yuki.domain.assistant.MessageSenderType.USER,
                     attachedRunId, null, "Check my schedule",
-                    new JsonObject("[{\"type\":\"text\",\"text\":\"Check my schedule\"}]"), null, now, now));
+                    new RawJson("[{\"type\":\"text\",\"text\":\"Check my schedule\"}]"), null, now, now));
         });
 
         AssistantService service = new AssistantService(
@@ -123,7 +123,7 @@ class AssistantServiceTest {
                 app.maltese.yuki.domain.assistant.MessageRole.USER,
                 app.maltese.yuki.domain.assistant.MessageSenderType.USER,
                 msg.runId(), null, "Check my schedule",
-                new JsonObject("[{\"type\":\"text\",\"text\":\"Check my schedule\"}]"), null, now, now);
+                new RawJson("[{\"type\":\"text\",\"text\":\"Check my schedule\"}]"), null, now, now);
         when(assistants.appendMessage(any(NewAssistantMessage.class))).thenReturn(existing);
         AssistantService.MessageView retryMsg = service.sendMessage(
                 userId, assistantId, "cli-msg-1", "Check my schedule", null, null);
@@ -134,7 +134,7 @@ class AssistantServiceTest {
         // 2. Mark read -> broadcasts assistant.unread_updated
         Assistant readAssistant = new Assistant(
                 assistantId, userId, "Yuki", null, "Personal AI", "Be helpful",
-                "gpt-5.2", JsonObject.EMPTY_OBJECT, JsonObject.EMPTY_OBJECT,
+                "gpt-5.2", RawJson.EMPTY_OBJECT, RawJson.EMPTY_OBJECT,
                 6L, 6L, 0, 1, 0L, false, false, now, now, now);
         when(assistants.markRead(userId, assistantId, 6L)).thenReturn(Optional.of(readAssistant));
         AssistantService.MarkReadView readView = service.markRead(userId, assistantId, 6L);

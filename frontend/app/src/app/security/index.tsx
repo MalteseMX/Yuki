@@ -27,7 +27,7 @@ import { GlassInput } from '@/components/ui/glass-input';
 import { ApiError } from '@/lib/api/client';
 import { yukiApi } from '@/lib/api/yuki';
 import { useAppTranslation } from '@/lib/i18n/provider';
-import type { OAuthIdentity, TOTPSetupResult, UserSessionItem } from '@/lib/types/api';
+import type { OAuthIdentity, TotpSetupResult, UserSessionItem } from '@/lib/types/api';
 import { useAuth } from '@/stores/auth-store';
 import { useAppTheme } from '@/theme/theme-provider';
 import { concentric, Radii } from '@/theme/tokens';
@@ -63,7 +63,7 @@ export default function AccountSecurityScreen() {
   const [pwdBusy, setPwdBusy] = useState(false);
 
   // TOTP enable / disable modals
-  const [totpSetup, setTotpSetup] = useState<TOTPSetupResult | null>(null);
+  const [totpSetup, setTotpSetup] = useState<TotpSetupResult | null>(null);
   const [totpCode, setTotpCode] = useState('');
   const [totpError, setTotpError] = useState('');
   const [totpBusy, setTotpBusy] = useState(false);
@@ -791,7 +791,7 @@ export default function AccountSecurityScreen() {
                 <JellyPressable
                   compact
                   onPress={() => {
-                    Linking.openURL(totpSetup.otpauthUri).catch(() => {
+                    Linking.openURL(totpSetup.otpAuthUri).catch(() => {
                       showAppToast(t('security.noAuthenticatorApp'), 'error');
                     });
                   }}

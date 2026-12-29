@@ -1,4 +1,4 @@
-package app.maltese.yuki.common.crypto;
+package app.maltese.yuki.common.path;
 
 import java.util.ArrayList;
 import java.util.List;

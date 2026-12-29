@@ -1,6 +1,6 @@
 package app.maltese.yuki.execution.search;
 
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import app.maltese.yuki.domain.tool.ProgramAccess;
 import app.maltese.yuki.domain.tool.ToolExecContext;
 import app.maltese.yuki.domain.tool.ToolHandler;
@@ -59,7 +59,7 @@ public final class TavilySearchTool implements ToolHandler {
     public static final ToolSpec SPEC = new ToolSpec(
             TOOL_NAME,
             "Search the live web using Tavily for up-to-date facts, documentation, and news.",
-            new JsonObject("""
+            new RawJson("""
                     {
                       "type": "object",
                       "properties": {

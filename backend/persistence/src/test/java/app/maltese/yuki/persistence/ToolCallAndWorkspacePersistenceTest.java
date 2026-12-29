@@ -6,7 +6,7 @@ import app.maltese.yuki.domain.agent.NewAgentRun;
 import app.maltese.yuki.domain.agent.TriggerType;
 import app.maltese.yuki.domain.assistant.Assistant;
 import app.maltese.yuki.domain.assistant.NewAssistant;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import app.maltese.yuki.domain.tool.NewToolApproval;
 import app.maltese.yuki.domain.tool.NewToolCall;
 import app.maltese.yuki.domain.tool.ReviewDecisionType;
@@ -79,10 +79,10 @@ class ToolCallAndWorkspacePersistenceTest {
         JooqWorkspaceNodeRepository ws = new JooqWorkspaceNodeRepository(dsl);
 
         UserAccount user = users.create(new NewUserAccount(
-                "workspace@yuki.dev", "workspace_user", "hash", "Workspace User", "", JsonObject.EMPTY_OBJECT));
+                "workspace@yuki.dev", "workspace_user", "hash", "Workspace User", "", RawJson.EMPTY_OBJECT));
         Assistant assistant = assistants.create(new NewAssistant(
                 user.id(), "Workspace Demo", null, "", "", "gpt-5.2",
-                JsonObject.EMPTY_OBJECT, JsonObject.EMPTY_OBJECT));
+                RawJson.EMPTY_OBJECT, RawJson.EMPTY_OBJECT));
         UUID runId = UUID.randomUUID();
         runs.create(new NewAgentRun(runId, user.id(), assistant.id(), runId, null, 0, "main",
                 "assistant-loop:" + user.id() + ":" + assistant.id(), TriggerType.USER_MESSAGE));

@@ -1,6 +1,6 @@
 package app.maltese.yuki.execution.workspace;
 
-import app.maltese.yuki.common.crypto.PathNormalizer;
+import app.maltese.yuki.common.path.PathNormalizer;
 import app.maltese.yuki.domain.workspace.WorkspaceFileContent;
 import app.maltese.yuki.domain.workspace.WorkspaceNode;
 import app.maltese.yuki.domain.workspace.WorkspaceNodeRepository;

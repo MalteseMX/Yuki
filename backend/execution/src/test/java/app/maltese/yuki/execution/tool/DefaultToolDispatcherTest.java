@@ -9,7 +9,7 @@ import app.maltese.yuki.domain.assistant.MessageSenderType;
 import app.maltese.yuki.domain.assistant.NewAssistantMessage;
 import app.maltese.yuki.domain.outbox.OutboxEvent;
 import app.maltese.yuki.domain.outbox.OutboxRepository;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import app.maltese.yuki.domain.tool.ProgramAccess;
 import app.maltese.yuki.domain.tool.ReviewDecisionType;
 import app.maltese.yuki.domain.tool.ToolAvcEvaluator;
@@ -48,7 +48,7 @@ class DefaultToolDispatcherTest {
         ToolSpec safeSpec = new ToolSpec(
                 "echo",
                 "Echo message",
-                new JsonObject("""
+                new RawJson("""
                         {"type":"object","properties":{"text":{"type":"string"}},"required":["text"]}
                         """),
                 ToolRisk.SAFE,
@@ -68,7 +68,7 @@ class DefaultToolDispatcherTest {
         ToolSpec riskySpec = new ToolSpec(
                 "delete_all",
                 "Dangerous op",
-                JsonObject.EMPTY_OBJECT,
+                RawJson.EMPTY_OBJECT,
                 ToolRisk.REVIEW_REQUIRED,
                 ProgramAccess.NONE);
         registry.register(new ToolHandler() {

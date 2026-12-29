@@ -1,6 +1,6 @@
 package app.maltese.yuki.execution.subagent;
 
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import app.maltese.yuki.domain.tool.ProgramAccess;
 import app.maltese.yuki.domain.tool.SubAgentSpawnMode;
 import app.maltese.yuki.domain.tool.SubAgentSpawnPlan;
@@ -36,7 +36,7 @@ public final class SpawnSubagentTool implements ToolHandler {
             TOOL_NAME,
             "Delegate one or more focused subtasks to temporary depth=1 sub-agents running in parallel "
                     + "or sequentially. Sub-agents cannot message the user or mutate long-term memory.",
-            new JsonObject("""
+            new RawJson("""
                     {
                       "type": "object",
                       "properties": {

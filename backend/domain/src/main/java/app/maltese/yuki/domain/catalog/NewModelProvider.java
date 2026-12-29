@@ -1,7 +1,7 @@
 package app.maltese.yuki.domain.catalog;
 
 import app.maltese.yuki.domain.shared.DomainPreconditions;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 
 public record NewModelProvider(
         String name,
@@ -16,7 +16,7 @@ public record NewModelProvider(
         boolean enabled,
         int rpmLimit,
         long tpmLimit,
-        JsonObject extraConfig,
+        RawJson extraConfig,
         boolean isDefault
 ) {
 
@@ -33,7 +33,7 @@ public record NewModelProvider(
         weight = weight <= 0 ? 100 : weight;
         DomainPreconditions.requireNonNegative(rpmLimit, "rpmLimit");
         DomainPreconditions.requireNonNegative(tpmLimit, "tpmLimit");
-        extraConfig = extraConfig == null ? JsonObject.EMPTY_OBJECT : extraConfig;
+        extraConfig = extraConfig == null ? RawJson.EMPTY_OBJECT : extraConfig;
     }
 
     public NewModelProvider(
@@ -49,6 +49,6 @@ public record NewModelProvider(
             long tpmLimit) {
         this(
                 name, "llm", protocol, baseUrl, apiKeyEnc, "", keyVersion,
-                weight, priority, enabled, rpmLimit, tpmLimit, JsonObject.EMPTY_OBJECT, false);
+                weight, priority, enabled, rpmLimit, tpmLimit, RawJson.EMPTY_OBJECT, false);
     }
 }

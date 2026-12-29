@@ -1,6 +1,6 @@
 package app.maltese.yuki.domain.account;
 
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 
 import java.time.Instant;
 import java.util.Optional;
@@ -18,7 +18,7 @@ public interface UserAccountRepository {
 
     Optional<UserAccount> findByIdentifier(String identifier);
 
-    Optional<UserAccount> updateProfile(UUID userId, String displayName, UUID avatarAssetId, JsonObject settingsJson);
+    Optional<UserAccount> updateProfile(UUID userId, String displayName, UUID avatarAssetId, RawJson settingsJson);
 
     boolean updatePasswordHash(UUID userId, String passwordHash);
 

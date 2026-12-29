@@ -1,7 +1,7 @@
 package app.maltese.yuki.domain.assistant;
 
 import app.maltese.yuki.domain.shared.DomainPreconditions;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 
 /**
  * Creation command for {@link AssistantTemplate}.
@@ -12,8 +12,8 @@ public record NewAssistantTemplate(
         String bio,
         String systemPrompt,
         String defaultModelName,
-        JsonObject defaultModelConfig,
-        JsonObject defaultToolConfig,
+        RawJson defaultModelConfig,
+        RawJson defaultToolConfig,
         int sortOrder,
         boolean enabled
 ) {
@@ -23,7 +23,7 @@ public record NewAssistantTemplate(
         bio = bio == null ? "" : bio.trim();
         systemPrompt = systemPrompt == null ? "" : systemPrompt;
         defaultModelName = defaultModelName == null ? "" : defaultModelName.trim();
-        defaultModelConfig = defaultModelConfig == null ? JsonObject.EMPTY_OBJECT : defaultModelConfig;
-        defaultToolConfig = defaultToolConfig == null ? JsonObject.EMPTY_OBJECT : defaultToolConfig;
+        defaultModelConfig = defaultModelConfig == null ? RawJson.EMPTY_OBJECT : defaultModelConfig;
+        defaultToolConfig = defaultToolConfig == null ? RawJson.EMPTY_OBJECT : defaultToolConfig;
     }
 }

@@ -15,7 +15,7 @@ import app.maltese.yuki.domain.assistant.NewAssistantMessage;
 import app.maltese.yuki.domain.outbox.OutboxEvent;
 import app.maltese.yuki.domain.outbox.OutboxRepository;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import app.maltese.yuki.domain.tool.ProgramAccess;
 import app.maltese.yuki.domain.tool.ToolExecContext;
 import app.maltese.yuki.domain.tool.ToolHandler;
@@ -42,7 +42,7 @@ public final class SendMessageTool implements ToolHandler {
     public static final ToolSpec SPEC = new ToolSpec(
             TOOL_NAME,
             "Send a message bubble directly to the user in the current assistant chat.",
-            new JsonObject("""
+            new RawJson("""
                     {
                       "type": "object",
                       "properties": {
@@ -117,7 +117,7 @@ public final class SendMessageTool implements ToolHandler {
                 context.runId(),
                 context.toolCallId(),
                 text,
-                new JsonObject(partsJson),
+                new RawJson(partsJson),
                 replyToSeq));
 
         Map<String, Object> wsPayload = new LinkedHashMap<>();

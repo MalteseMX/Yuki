@@ -147,7 +147,7 @@ func TestDaemonHealthAuthRfbAndControl(t *testing.T) {
 	clipValue := "复制的中文内容"
 
 	srv := httptest.NewServer(newDaemonMux(DaemonConfig{
-		VncAddr:           vncLn.Addr().String(),
+		VNCAddr:           vncLn.Addr().String(),
 		WorkspaceDir:      t.TempDir(),
 		TrafficToken:      "secret-tok-123",
 		ClipboardPollFreq: 30 * time.Millisecond,
@@ -304,7 +304,7 @@ func TestDaemonBrowserCdpAndShellEndpoints(t *testing.T) {
 
 	workDir := t.TempDir()
 	daemonSrv := httptest.NewServer(newDaemonMux(DaemonConfig{
-		CdpURL:       mockCdp.URL,
+		CDPURL:       mockCdp.URL,
 		WorkspaceDir: workDir,
 		TrafficToken: "tok-browser",
 	}))

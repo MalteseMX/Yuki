@@ -14,7 +14,7 @@ import app.maltese.yuki.domain.billing.CreditSourceType;
 import app.maltese.yuki.domain.browser.BrowserStatus;
 import app.maltese.yuki.domain.browser.ViewerProtocol;
 import app.maltese.yuki.domain.memory.CoreMemoryAuthor;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import app.maltese.yuki.domain.tool.ReviewDecisionType;
 import app.maltese.yuki.domain.tool.RiskLevel;
 import app.maltese.yuki.domain.tool.ToolApprovalStatus;
@@ -149,8 +149,8 @@ class AgentDomainContractsTests {
                 "Personal agent",
                 "You are Yuki.",
                 "gpt-5.2",
-                JsonObject.EMPTY_OBJECT,
-                JsonObject.EMPTY_OBJECT,
+                RawJson.EMPTY_OBJECT,
+                RawJson.EMPTY_OBJECT,
                 10,
                 8,
                 2,

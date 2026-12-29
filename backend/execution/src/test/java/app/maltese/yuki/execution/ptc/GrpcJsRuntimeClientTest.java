@@ -1,6 +1,6 @@
 package app.maltese.yuki.execution.ptc;
 
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import app.maltese.yuki.domain.tool.NewToolCall;
 import app.maltese.yuki.domain.tool.ProgramAccess;
 import app.maltese.yuki.domain.tool.ReviewDecisionType;
@@ -60,7 +60,7 @@ class GrpcJsRuntimeClientTest {
                 @Override
                 public ToolSpec spec() {
                     return new ToolSpec("get_price", "Get price",
-                            new JsonObject("{\"type\":\"object\",\"properties\":{\"symbol\":{\"type\":\"string\"}}}"),
+                            new RawJson("{\"type\":\"object\",\"properties\":{\"symbol\":{\"type\":\"string\"}}}"),
                             ToolRisk.SAFE, ProgramAccess.READ);
                 }
 

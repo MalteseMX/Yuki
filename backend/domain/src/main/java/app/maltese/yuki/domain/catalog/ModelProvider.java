@@ -1,7 +1,7 @@
 package app.maltese.yuki.domain.catalog;
 
 import app.maltese.yuki.domain.shared.DomainPreconditions;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -20,7 +20,7 @@ public record ModelProvider(
         boolean enabled,
         int rpmLimit,
         long tpmLimit,
-        JsonObject extraConfig,
+        RawJson extraConfig,
         boolean isDefault,
         Instant createdAt,
         Instant updatedAt
@@ -40,7 +40,7 @@ public record ModelProvider(
         DomainPreconditions.requirePositive(weight, "weight");
         DomainPreconditions.requireNonNegative(rpmLimit, "rpmLimit");
         DomainPreconditions.requireNonNegative(tpmLimit, "tpmLimit");
-        extraConfig = extraConfig == null ? JsonObject.EMPTY_OBJECT : extraConfig;
+        extraConfig = extraConfig == null ? RawJson.EMPTY_OBJECT : extraConfig;
         DomainPreconditions.requireNonNull(createdAt, "createdAt");
         DomainPreconditions.requireNonNull(updatedAt, "updatedAt");
     }
@@ -61,7 +61,7 @@ public record ModelProvider(
             Instant updatedAt) {
         this(
                 id, name, "llm", protocol, baseUrl, apiKeyEnc, "", keyVersion,
-                weight, priority, enabled, rpmLimit, tpmLimit, JsonObject.EMPTY_OBJECT, false,
+                weight, priority, enabled, rpmLimit, tpmLimit, RawJson.EMPTY_OBJECT, false,
                 createdAt, updatedAt);
     }
 

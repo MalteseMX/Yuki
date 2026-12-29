@@ -1,7 +1,7 @@
 package app.maltese.yuki.persistence;
 
 import app.maltese.yuki.common.id.UuidV7;
-import app.maltese.yuki.common.crypto.PathNormalizer;
+import app.maltese.yuki.common.path.PathNormalizer;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 import app.maltese.yuki.domain.workspace.WorkspaceNode;
 import app.maltese.yuki.domain.workspace.WorkspaceNodeRepository;

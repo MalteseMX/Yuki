@@ -1,7 +1,7 @@
 package app.maltese.yuki.domain.tool;
 
 import app.maltese.yuki.domain.shared.DomainPreconditions;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 
 /**
  * Declarative specification of a callable tool exposed to LLM models and PTC scripts.
@@ -9,7 +9,7 @@ import app.maltese.yuki.domain.shared.JsonObject;
 public record ToolSpec(
         String name,
         String description,
-        JsonObject parametersSchema,
+        RawJson parametersSchema,
         ToolRisk risk,
         ProgramAccess programAccess
 ) {
@@ -17,7 +17,7 @@ public record ToolSpec(
     public ToolSpec {
         DomainPreconditions.requireNonBlank(name, "name");
         description = description == null ? "" : description;
-        parametersSchema = parametersSchema == null ? JsonObject.EMPTY_OBJECT : parametersSchema;
+        parametersSchema = parametersSchema == null ? RawJson.EMPTY_OBJECT : parametersSchema;
         risk = risk == null ? ToolRisk.SAFE : risk;
         programAccess = programAccess == null ? ProgramAccess.NONE : programAccess;
     }

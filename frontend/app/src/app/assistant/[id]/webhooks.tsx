@@ -43,9 +43,9 @@ function buildFullWebhookUrl(wh: AssistantWebhook): string {
     return `${base}${wh.path.startsWith('/') ? wh.path : `/${wh.path}`}`;
   }
   if (wh.token) {
-    return `${base}/api/v1/webhooks/in/${wh.token}`;
+    return `${base}/api/v1/hooks/${wh.token}`;
   }
-  return `${base}/api/v1/webhooks/in/${wh.tokenPrefix}…`;
+  return `${base}/api/v1/hooks/${wh.tokenPrefix}…`;
 }
 
 export default function AssistantWebhooksScreen() {

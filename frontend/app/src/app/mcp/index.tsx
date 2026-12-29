@@ -27,7 +27,7 @@ import { showAppToast } from '@/components/glass/toast-host';
 import { ApiError } from '@/lib/api/client';
 import { yukiApi } from '@/lib/api/yuki';
 import { hapticToggle } from '@/lib/haptics';
-import type { MCPServer, ToolSpec } from '@/lib/types/api';
+import type { McpServer, ToolSpec } from '@/lib/types/api';
 import { useAppTheme } from '@/theme/theme-provider';
 import { concentric, Radii } from '@/theme/tokens';
 import { useAppTranslation } from '@/lib/i18n/provider';
@@ -42,19 +42,19 @@ function slugifyServerName(name: string): string {
     .replace(/^_+|_+$/g, '');
 }
 
-export default function MCPServersScreen() {
+export default function McpServersScreen() {
   const { t } = useAppTranslation();
   const { palette } = useAppTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
 
-  const [servers, setServers] = useState<MCPServer[]>([]);
+  const [servers, setServers] = useState<McpServer[]>([]);
   const [mcpTools, setMcpTools] = useState<ToolSpec[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
   const [editorOpen, setEditorOpen] = useState(false);
-  const [editing, setEditing] = useState<MCPServer | null>(null);
+  const [editing, setEditing] = useState<McpServer | null>(null);
   const [name, setName] = useState('');
   const [endpoint, setEndpoint] = useState('');
   const [bearerToken, setBearerToken] = useState('');
@@ -63,14 +63,14 @@ export default function MCPServersScreen() {
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
 
-  const [deleteTarget, setDeleteTarget] = useState<MCPServer | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<McpServer | null>(null);
   const [deleting, setDeleting] = useState(false);
 
   const loadData = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
     try {
       const [srvRes, toolRes] = await Promise.all([
-        yukiApi.listMCPServers(),
+        yukiApi.listMcpServers(),
         yukiApi.listTools().catch(() => ({ items: [] })),
       ]);
       setServers(srvRes.items ?? []);
@@ -114,7 +114,7 @@ export default function MCPServersScreen() {
     setEditorOpen(true);
   };
 
-  const openEdit = (srv: MCPServer) => {
+  const openEdit = (srv: McpServer) => {
     setEditing(srv);
     setName(srv.name);
     setEndpoint(srv.endpointOrCmd);
@@ -125,11 +125,11 @@ export default function MCPServersScreen() {
     setEditorOpen(true);
   };
 
-  const handleToggleEnabled = async (srv: MCPServer, next: boolean) => {
+  const handleToggleEnabled = async (srv: McpServer, next: boolean) => {
     hapticToggle(next);
     setServers((prev) => prev.map((s) => (s.id === srv.id ? { ...s, enabled: next } : s)));
     try {
-      await yukiApi.updateMCPServer(srv.id, { enabled: next });
+      await yukiApi.updateMcpServer(srv.id, { enabled: next });
       const toolRes = await yukiApi.listTools().catch(() => ({ items: [] }));
       setMcpTools((toolRes.items ?? []).filter((t) => t.source === 'mcp'));
     } catch {
@@ -169,13 +169,13 @@ export default function MCPServersScreen() {
     setSaving(true);
     try {
       if (editing) {
-        await yukiApi.updateMCPServer(editing.id, {
+        await yukiApi.updateMcpServer(editing.id, {
           name: name.trim(),
           endpointOrCmd: trimmedUrl,
           headers: Object.keys(headers).length > 0 ? headers : undefined,
         });
       } else {
-        await yukiApi.createMCPServer({
+        await yukiApi.createMcpServer({
           name: name.trim(),
           transport: 'http',
           endpointOrCmd: trimmedUrl,
@@ -196,7 +196,7 @@ export default function MCPServersScreen() {
     if (!deleteTarget) return;
     setDeleting(true);
     try {
-      await yukiApi.deleteMCPServer(deleteTarget.id);
+      await yukiApi.deleteMcpServer(deleteTarget.id);
       setServers((prev) => prev.filter((s) => s.id !== deleteTarget.id));
       setDeleteTarget(null);
     } catch (err) {
@@ -206,7 +206,7 @@ export default function MCPServersScreen() {
     }
   };
 
-  const toolsForServer = (srv: MCPServer): string[] => {
+  const toolsForServer = (srv: McpServer): string[] => {
     const prefix = `mcp_${slugifyServerName(srv.name)}_`;
     return mcpTools
       .filter((t) => t.name.startsWith(prefix))

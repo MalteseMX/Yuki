@@ -19,7 +19,7 @@ import app.maltese.yuki.domain.catalog.ModelProvider;
 import app.maltese.yuki.domain.catalog.NewModelPrice;
 import app.maltese.yuki.domain.catalog.NewModelProvider;
 import app.maltese.yuki.domain.catalog.ProviderUpdate;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import app.maltese.yuki.domain.tool.NewToolApproval;
 import app.maltese.yuki.domain.tool.NewToolCall;
 import app.maltese.yuki.domain.tool.RiskLevel;
@@ -86,12 +86,12 @@ class AdminConsolePersistenceTest {
         JooqAdminConsoleRepository admin = new JooqAdminConsoleRepository(dsl);
 
         UserAccount u = users.create(new NewUserAccount(
-                "alice@example.com", "alice", "hash", "Alice", "localKeyEnc", JsonObject.EMPTY_OBJECT));
+                "alice@example.com", "alice", "hash", "Alice", "localKeyEnc", RawJson.EMPTY_OBJECT));
         credits.ensureAccount(u.id());
 
         Assistant a = assistants.create(new NewAssistant(
                 u.id(), "Researcher", null, "Bio", "Prompt", "gpt-5",
-                JsonObject.EMPTY_OBJECT, JsonObject.EMPTY_OBJECT));
+                RawJson.EMPTY_OBJECT, RawJson.EMPTY_OBJECT));
 
         UUID rootRunId = UUID.randomUUID();
         AgentRun run = runs.create(new NewAgentRun(
@@ -134,7 +134,7 @@ class AdminConsolePersistenceTest {
         JooqAssistantTemplateRepository templates = new JooqAssistantTemplateRepository(dsl);
         AssistantTemplate tpl = templates.create(new NewAssistantTemplate(
                 "Coder", "", "Code helper", "Write clean Java", "gpt-5",
-                JsonObject.EMPTY_OBJECT, JsonObject.EMPTY_OBJECT, 10, true));
+                RawJson.EMPTY_OBJECT, RawJson.EMPTY_OBJECT, 10, true));
         assertThat(templates.listAll()).extracting(AssistantTemplate::id).contains(tpl.id());
         AssistantTemplate updatedTpl = templates.update(
                 tpl.id(), new AssistantTemplateUpdate(

@@ -6,7 +6,7 @@ import app.maltese.yuki.domain.assistant.AssistantTemplateRepository;
 import app.maltese.yuki.domain.assistant.AssistantTemplateUpdate;
 import app.maltese.yuki.domain.assistant.NewAssistantTemplate;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import app.maltese.yuki.persistence.jooq.tables.records.AssistantTemplatesRecord;
 import org.jooq.DSLContext;
 
@@ -125,8 +125,8 @@ public final class JooqAssistantTemplateRepository implements AssistantTemplateR
                 r.getBio(),
                 r.getSystemPrompt(),
                 r.getDefaultModelName(),
-                JooqSupport.fromJsonb(r.getDefaultModelConfig(), JsonObject.EMPTY_OBJECT),
-                JooqSupport.fromJsonb(r.getDefaultToolConfig(), JsonObject.EMPTY_OBJECT),
+                JooqSupport.fromJsonb(r.getDefaultModelConfig(), RawJson.EMPTY_OBJECT),
+                JooqSupport.fromJsonb(r.getDefaultToolConfig(), RawJson.EMPTY_OBJECT),
                 r.getSortOrder(),
                 Boolean.TRUE.equals(r.getEnabled()),
                 JooqSupport.toInstant(r.getCreatedAt()),

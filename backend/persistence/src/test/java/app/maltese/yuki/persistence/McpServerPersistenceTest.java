@@ -5,7 +5,7 @@ import app.maltese.yuki.domain.account.UserAccount;
 import app.maltese.yuki.domain.mcp.McpServer;
 import app.maltese.yuki.domain.mcp.McpServerUpdate;
 import app.maltese.yuki.domain.mcp.NewMcpServer;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import org.flywaydb.core.Flyway;
@@ -57,7 +57,7 @@ class McpServerPersistenceTest {
         JooqMcpServerRepository mcpServers = new JooqMcpServerRepository(dsl);
 
         UserAccount user = users.create(new NewUserAccount(
-                "mcp@example.com", "mcp_user", "MCP User", "hash", "c".repeat(64), new JsonObject("{}")));
+                "mcp@example.com", "mcp_user", "MCP User", "hash", "c".repeat(64), new RawJson("{}")));
 
         McpServer created = mcpServers.create(new NewMcpServer(
                 null, user.id(), "GitHub MCP", "https://mcp.example.com/rpc", "enc-headers", "v1", true, true));

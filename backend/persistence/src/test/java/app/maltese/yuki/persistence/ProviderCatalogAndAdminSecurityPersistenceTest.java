@@ -12,7 +12,7 @@ import app.maltese.yuki.domain.catalog.ProviderModel;
 import app.maltese.yuki.domain.catalog.ProviderModelUpdate;
 import app.maltese.yuki.domain.catalog.ProviderUpdate;
 import app.maltese.yuki.domain.settings.SystemSettings;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import org.flywaydb.core.Flyway;
@@ -84,7 +84,7 @@ class ProviderCatalogAndAdminSecurityPersistenceTest {
                         null, "https://api.tavily.com",
                         "enc-tvly", "tvly…9999", "v1", false,
                         null, null, true, null, null,
-                        new JsonObject("{\"timeoutSeconds\":25,\"cacheTtlSeconds\":900}"), true)).orElseThrow();
+                        new RawJson("{\"timeoutSeconds\":25,\"cacheTtlSeconds\":900}"), true)).orElseThrow();
         assertThat(tavilyUpdated.hasApiKey()).isTrue();
         assertThat(tavilyUpdated.apiKeyHint()).isEqualTo("tvly…9999");
         assertThat(catalog.findDefaultEnabledProvider("search")).isPresent();
@@ -95,7 +95,7 @@ class ProviderCatalogAndAdminSecurityPersistenceTest {
         ModelProvider customGateway = catalog.createProvider(new NewModelProvider(
                 "Custom Gateway", "llm", "openai_responses", "https://gateway.example.com/v1",
                 "enc-sk", "sk-g…1234", "v1", 100, 1, true, 120, 500_000,
-                new JsonObject("{\"timeoutSeconds\":300}"), true));
+                new RawJson("{\"timeoutSeconds\":300}"), true));
         assertThat(catalog.listEnabledProviders()).extracting(ModelProvider::id).containsExactly(customGateway.id());
 
         ProviderModel customModel = catalog.createModel(new NewProviderModel(

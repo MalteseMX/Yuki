@@ -5,7 +5,7 @@ import app.maltese.yuki.domain.account.UserAccount;
 import app.maltese.yuki.domain.audit.AuditEvent;
 import app.maltese.yuki.domain.audit.NewAuditEvent;
 import app.maltese.yuki.domain.audit.RiskPolicy;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import org.flywaydb.core.Flyway;
@@ -59,7 +59,7 @@ class RiskPolicyAndAuditPersistenceTest {
 
         UserAccount user = users.create(new NewUserAccount(
                 "governance@example.com", "governance_user", "Governance User",
-                "hash", "a".repeat(64), new JsonObject("{}")));
+                "hash", "a".repeat(64), new RawJson("{}")));
 
         RiskPolicy first = policies.publish("{\"rules\":[{\"id\":\"r1\",\"action\":\"DENY\"}]}", "initial", null);
         RiskPolicy second = policies.publish(

@@ -1,6 +1,6 @@
 package app.maltese.yuki.execution.tool;
 
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import app.maltese.yuki.domain.telemetry.AuditLogRecord;
 import app.maltese.yuki.domain.telemetry.LlmSpanRecord;
 import app.maltese.yuki.domain.telemetry.TelemetryPublisher;
@@ -49,7 +49,7 @@ class ToolTelemetryEmissionTest {
         ToolSpec echoSpec = new ToolSpec(
                 "echo_test",
                 "Echoes text",
-                new JsonObject("{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"}}}"),
+                new RawJson("{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"}}}"),
                 ToolRisk.SAFE,
                 ProgramAccess.READ);
         registry.register(new ToolHandler() {

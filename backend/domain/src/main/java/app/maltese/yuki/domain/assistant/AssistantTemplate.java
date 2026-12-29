@@ -1,7 +1,7 @@
 package app.maltese.yuki.domain.assistant;
 
 import app.maltese.yuki.domain.shared.DomainPreconditions;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -13,8 +13,8 @@ public record AssistantTemplate(
         String bio,
         String systemPrompt,
         String defaultModelName,
-        JsonObject defaultModelConfig,
-        JsonObject defaultToolConfig,
+        RawJson defaultModelConfig,
+        RawJson defaultToolConfig,
         int sortOrder,
         boolean enabled,
         Instant createdAt,
@@ -28,8 +28,8 @@ public record AssistantTemplate(
         bio = bio == null ? "" : bio;
         systemPrompt = systemPrompt == null ? "" : systemPrompt;
         defaultModelName = defaultModelName == null ? "" : defaultModelName.trim();
-        defaultModelConfig = defaultModelConfig == null ? JsonObject.EMPTY_OBJECT : defaultModelConfig;
-        defaultToolConfig = defaultToolConfig == null ? JsonObject.EMPTY_OBJECT : defaultToolConfig;
+        defaultModelConfig = defaultModelConfig == null ? RawJson.EMPTY_OBJECT : defaultModelConfig;
+        defaultToolConfig = defaultToolConfig == null ? RawJson.EMPTY_OBJECT : defaultToolConfig;
         DomainPreconditions.requireNonNull(createdAt, "createdAt");
         DomainPreconditions.requireNonNull(updatedAt, "updatedAt");
     }

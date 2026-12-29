@@ -29,8 +29,8 @@ type ClipboardReader func(ctx context.Context) (string, error)
 
 type DaemonConfig struct {
 	ListenAddr        string
-	VncAddr           string
-	CdpURL            string
+	VNCAddr           string
+	CDPURL            string
 	WorkspaceDir      string
 	TrafficToken      string
 	Display           string
@@ -45,11 +45,11 @@ type controlMessage struct {
 }
 
 func newDaemonMux(cfg DaemonConfig) http.Handler {
-	if cfg.VncAddr == "" {
-		cfg.VncAddr = "127.0.0.1:5900"
+	if cfg.VNCAddr == "" {
+		cfg.VNCAddr = "127.0.0.1:5900"
 	}
-	if cfg.CdpURL == "" {
-		cfg.CdpURL = "http://127.0.0.1:9222"
+	if cfg.CDPURL == "" {
+		cfg.CDPURL = "http://127.0.0.1:9222"
 	}
 	if cfg.WorkspaceDir == "" {
 		cfg.WorkspaceDir = "/workspace"
@@ -64,7 +64,7 @@ func newDaemonMux(cfg DaemonConfig) http.Handler {
 		cfg.ReadClipboard = defaultX11ClipboardReader(cfg.Display)
 	}
 
-	cdp := NewCDPController(cfg.CdpURL)
+	cdp := NewCDPController(cfg.CDPURL)
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
@@ -82,7 +82,7 @@ func newDaemonMux(cfg DaemonConfig) http.Handler {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
-		handleRFB(w, r, cfg.VncAddr)
+		handleRFB(w, r, cfg.VNCAddr)
 	})
 
 	// UTF-8/CJK IME injection & clipboard sync channel
@@ -452,8 +452,8 @@ func main() {
 
 	cfg := DaemonConfig{
 		ListenAddr:   *listenAddr,
-		VncAddr:      *vncAddr,
-		CdpURL:       *cdpURL,
+		VNCAddr:      *vncAddr,
+		CDPURL:       *cdpURL,
 		WorkspaceDir: *workspaceDir,
 		TrafficToken: os.Getenv("YUKI_TRAFFIC_TOKEN"),
 		Display:      *display,
@@ -470,7 +470,7 @@ func main() {
 
 	go func() {
 		log.Printf("yuki browser sandbox daemon listening on %s (vnc=%s cdp=%s display=%s workspace=%s)",
-			cfg.ListenAddr, cfg.VncAddr, cfg.CdpURL, cfg.Display, cfg.WorkspaceDir)
+			cfg.ListenAddr, cfg.VNCAddr, cfg.CDPURL, cfg.Display, cfg.WorkspaceDir)
 		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("daemon server failed: %v", err)
 		}

@@ -1,7 +1,7 @@
 package app.maltese.yuki.domain.account;
 
 import app.maltese.yuki.domain.shared.DomainPreconditions;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -18,7 +18,7 @@ public record UserAccount(
         String totpSecretEnc,
         boolean totpEnabled,
         String localDbKeyEnc,
-        JsonObject settingsJson,
+        RawJson settingsJson,
         Instant createdAt,
         Instant updatedAt,
         Instant deletedAt
@@ -33,7 +33,7 @@ public record UserAccount(
         DomainPreconditions.requireNonNull(status, "status");
         totpSecretEnc = totpSecretEnc == null ? "" : totpSecretEnc;
         localDbKeyEnc = localDbKeyEnc == null ? "" : localDbKeyEnc;
-        settingsJson = settingsJson == null ? JsonObject.EMPTY_OBJECT : settingsJson;
+        settingsJson = settingsJson == null ? RawJson.EMPTY_OBJECT : settingsJson;
         DomainPreconditions.requireNonNull(createdAt, "createdAt");
         DomainPreconditions.requireNonNull(updatedAt, "updatedAt");
     }

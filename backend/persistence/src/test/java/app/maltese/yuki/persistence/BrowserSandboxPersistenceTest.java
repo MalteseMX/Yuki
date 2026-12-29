@@ -6,7 +6,7 @@ import app.maltese.yuki.domain.assistant.Assistant;
 import app.maltese.yuki.domain.assistant.NewAssistant;
 import app.maltese.yuki.domain.browser.BrowserSandbox;
 import app.maltese.yuki.domain.browser.BrowserStatus;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import org.flywaydb.core.Flyway;
@@ -67,9 +67,9 @@ class BrowserSandboxPersistenceTest {
         JooqBrowserSandboxRepository browsers = new JooqBrowserSandboxRepository(dsl);
 
         UserAccount user = users.create(new NewUserAccount(
-                "browser-owner@example.com", "browser_owner", "bcrypt-hash", "Browser Owner", "", JsonObject.EMPTY_OBJECT));
+                "browser-owner@example.com", "browser_owner", "bcrypt-hash", "Browser Owner", "", RawJson.EMPTY_OBJECT));
         Assistant assistant = assistants.create(new NewAssistant(
-                user.id(), "Yuki Browser", null, "", "", "", JsonObject.EMPTY_OBJECT, JsonObject.EMPTY_OBJECT));
+                user.id(), "Yuki Browser", null, "", "", "", RawJson.EMPTY_OBJECT, RawJson.EMPTY_OBJECT));
 
         Instant started = Instant.now().minusSeconds(1200);
         BrowserSandbox initial = new BrowserSandbox(

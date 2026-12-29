@@ -1,4 +1,4 @@
-package app.maltese.yuki.common.crypto;
+package app.maltese.yuki.common.text;
 
 /**
  * Fast, dependency-free token estimator for context budgeting and TPM pre-reservation.

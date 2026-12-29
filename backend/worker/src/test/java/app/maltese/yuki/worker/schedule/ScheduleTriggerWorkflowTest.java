@@ -8,7 +8,7 @@ import app.maltese.yuki.domain.assistant.AssistantRepository;
 import app.maltese.yuki.domain.assistant.AssistantSchedule;
 import app.maltese.yuki.domain.assistant.AssistantScheduleRepository;
 import app.maltese.yuki.domain.assistant.ScheduleType;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import app.maltese.yuki.worker.dispatch.AssistantWorkflowDispatcher;
 import app.maltese.yuki.worker.temporal.AssistantMessageSignal;
 import app.maltese.yuki.worker.temporal.AssistantWorkflowIds;
@@ -54,7 +54,7 @@ class ScheduleTriggerWorkflowTest {
                 now, "UTC", "Remind me to stretch", true, "sched-1", null, now, now)));
         when(assistants.findById(userId, assistantId)).thenReturn(Optional.of(new Assistant(
                 assistantId, userId, "Yuki", null, "", "", "gpt-5.2",
-                JsonObject.EMPTY_OBJECT, JsonObject.EMPTY_OBJECT, 0, 0, 0, 1, 0, false, false, now, now, now)));
+                RawJson.EMPTY_OBJECT, RawJson.EMPTY_OBJECT, 0, 0, 0, 1, 0, false, false, now, now, now)));
 
         try (TestWorkflowEnvironment env = TestWorkflowEnvironment.newInstance()) {
             Worker worker = env.newWorker(AssistantWorkflowIds.TASK_QUEUE);

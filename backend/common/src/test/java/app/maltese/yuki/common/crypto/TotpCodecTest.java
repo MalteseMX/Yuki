@@ -26,16 +26,12 @@ class TotpCodecTest {
     }
 
     @Test
-    void buildsOtpAuthUriRecoveryCodesAndKeyHint() {
+    void buildsOtpAuthUriAndRecoveryCodes() {
         String uri = TotpCodec.buildOtpAuthUri("Yuki Admin", "admin@example.com", "JBSWY3DPEHPK3PXP");
         assertThat(uri).startsWith("otpauth://totp/Yuki%20Admin:admin%40example.com?secret=JBSWY3DPEHPK3PXP");
 
         List<String> codes = TotpCodec.generateRecoveryCodes(8);
         assertThat(codes).hasSize(8);
         assertThat(codes).allMatch(c -> c.matches("[A-Z2-9]{4}-[A-Z2-9]{4}"));
-
-        assertThat(TotpCodec.maskApiKey("sk-1234567890abcdef")).isEqualTo("sk-1…cdef");
-        assertThat(TotpCodec.maskApiKey("tvly-dev-abcdef1234")).isEqualTo("tvly…1234");
-        assertThat(TotpCodec.maskApiKey("")).isEmpty();
     }
 }

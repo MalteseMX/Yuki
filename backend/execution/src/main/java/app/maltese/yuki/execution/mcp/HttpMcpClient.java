@@ -5,7 +5,7 @@ import app.maltese.yuki.common.crypto.EncryptedSecret;
 import app.maltese.yuki.domain.mcp.McpServer;
 import app.maltese.yuki.domain.mcp.McpServerRepository;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import app.maltese.yuki.domain.tool.ProgramAccess;
 import app.maltese.yuki.domain.tool.ToolResult;
 import app.maltese.yuki.domain.tool.ToolRisk;
@@ -97,7 +97,7 @@ public final class HttpMcpClient {
                         specs.add(new ToolSpec(
                                 TOOL_PREFIX + slug + "__" + rawName,
                                 "[" + server.name() + "] " + desc,
-                                new JsonObject(schemaRaw),
+                                new RawJson(schemaRaw),
                                 ToolRisk.REVIEW_REQUIRED,
                                 ProgramAccess.NONE));
                     }

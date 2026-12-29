@@ -20,7 +20,7 @@ import type {
   CreditLedgerEntry,
   CreditMonthlySummary,
   InterestTopic,
-  MCPServer,
+  McpServer,
   MediaDownloadURLs,
   Message,
   MessagePart,
@@ -28,7 +28,7 @@ import type {
   OAuthIdentity,
   ToolConfig,
   ToolSpec,
-  TOTPSetupResult,
+  TotpSetupResult,
   User,
   UserSessionItem,
   UserSettings,
@@ -140,7 +140,7 @@ export const yukiApi = {
       body: { currentPassword, newPassword },
     }),
 
-  setupTotp: () => apiRequest<TOTPSetupResult>('/me/totp/setup', { method: 'POST' }),
+  setupTotp: () => apiRequest<TotpSetupResult>('/me/totp/setup', { method: 'POST' }),
 
   enableTotp: (code: string) =>
     apiRequest<{ recoveryCodes: string[] }>('/me/totp/enable', {
@@ -392,17 +392,17 @@ export const yukiApi = {
   // 自定义 MCP 与扩展能力
   listTools: () => apiRequest<{ items: ToolSpec[] }>('/tools'),
 
-  listMCPServers: () => apiRequest<{ items: MCPServer[] }>('/mcp-servers'),
+  listMcpServers: () => apiRequest<{ items: McpServer[] }>('/mcp-servers'),
 
-  createMCPServer: (payload: {
+  createMcpServer: (payload: {
     name: string;
     transport?: 'http';
     endpointOrCmd: string;
     headers?: Record<string, string>;
     enabled?: boolean;
-  }) => apiRequest<MCPServer>('/mcp-servers', { method: 'POST', body: payload }),
+  }) => apiRequest<McpServer>('/mcp-servers', { method: 'POST', body: payload }),
 
-  updateMCPServer: (
+  updateMcpServer: (
     id: string,
     payload: {
       name?: string;
@@ -410,7 +410,7 @@ export const yukiApi = {
       headers?: Record<string, string>;
       enabled?: boolean;
     },
-  ) => apiRequest<MCPServer>(`/mcp-servers/${id}`, { method: 'PATCH', body: payload }),
+  ) => apiRequest<McpServer>(`/mcp-servers/${id}`, { method: 'PATCH', body: payload }),
 
-  deleteMCPServer: (id: string) => apiRequest<void>(`/mcp-servers/${id}`, { method: 'DELETE' }),
+  deleteMcpServer: (id: string) => apiRequest<void>(`/mcp-servers/${id}`, { method: 'DELETE' }),
 };

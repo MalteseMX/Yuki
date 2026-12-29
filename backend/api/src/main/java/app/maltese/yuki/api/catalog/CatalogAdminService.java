@@ -3,7 +3,7 @@ package app.maltese.yuki.api.catalog;
 import app.maltese.yuki.api.admin.AdminConsoleService;
 import app.maltese.yuki.common.crypto.CredentialCipher;
 import app.maltese.yuki.common.crypto.EncryptedSecret;
-import app.maltese.yuki.common.crypto.TotpCodec;
+import app.maltese.yuki.common.crypto.SecretMasker;
 import app.maltese.yuki.common.id.UuidV7;
 import app.maltese.yuki.domain.audit.AuditEventRepository;
 import app.maltese.yuki.domain.audit.NewAuditEvent;
@@ -14,7 +14,7 @@ import app.maltese.yuki.domain.catalog.NewModelPrice;
 import app.maltese.yuki.domain.catalog.NewModelProvider;
 import app.maltese.yuki.domain.catalog.ProviderModel;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.databind.JsonNode;
@@ -87,13 +87,13 @@ public final class CatalogAdminService {
             String trimmed = body.apiKey().trim();
             EncryptedSecret secret = cipher.encrypt(trimmed);
             apiKeyEnc = secret.ciphertext();
-            apiKeyHint = TotpCodec.maskApiKey(trimmed);
+            apiKeyHint = SecretMasker.maskApiKey(trimmed);
             keyVersion = secret.keyVersion();
         }
         JsonNode extraNode = body.extraConfig();
-        JsonObject extra = extraNode == null || extraNode.isNull()
-                ? JsonObject.EMPTY_OBJECT
-                : new JsonObject(mapper.writeValueAsString(extraNode));
+        RawJson extra = extraNode == null || extraNode.isNull()
+                ? RawJson.EMPTY_OBJECT
+                : new RawJson(mapper.writeValueAsString(extraNode));
 
         ModelProvider created = catalog.createProvider(new NewModelProvider(
                 body.name(),

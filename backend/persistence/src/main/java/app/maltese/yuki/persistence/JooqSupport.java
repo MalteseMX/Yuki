@@ -1,6 +1,6 @@
 package app.maltese.yuki.persistence;
 
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import app.maltese.yuki.domain.shared.WireEnum;
 import app.maltese.yuki.domain.shared.WireEnums;
 import org.jooq.JSONB;
@@ -30,7 +30,7 @@ final class JooqSupport {
         return value.wireValue();
     }
 
-    static JSONB toJsonb(JsonObject json) {
+    static JSONB toJsonb(RawJson json) {
         return json == null ? JSONB.valueOf("{}") : JSONB.valueOf(json.raw());
     }
 
@@ -41,10 +41,10 @@ final class JooqSupport {
         return JSONB.valueOf(rawJson);
     }
 
-    static JsonObject fromJsonb(JSONB json, JsonObject fallback) {
+    static RawJson fromJsonb(JSONB json, RawJson fallback) {
         if (json == null || json.data() == null || json.data().isBlank()) {
             return fallback;
         }
-        return new JsonObject(json.data());
+        return new RawJson(json.data());
     }
 }

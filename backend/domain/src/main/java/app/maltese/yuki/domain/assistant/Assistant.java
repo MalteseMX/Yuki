@@ -1,7 +1,7 @@
 package app.maltese.yuki.domain.assistant;
 
 import app.maltese.yuki.domain.shared.DomainPreconditions;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -14,8 +14,8 @@ public record Assistant(
         String bio,
         String systemPrompt,
         String modelName,
-        JsonObject modelConfig,
-        JsonObject toolConfig,
+        RawJson modelConfig,
+        RawJson toolConfig,
         long lastSeq,
         long lastReadSeq,
         int unreadCount,
@@ -35,8 +35,8 @@ public record Assistant(
         bio = bio == null ? "" : bio;
         systemPrompt = systemPrompt == null ? "" : systemPrompt;
         modelName = modelName == null ? "" : modelName.trim();
-        modelConfig = modelConfig == null ? JsonObject.EMPTY_OBJECT : modelConfig;
-        toolConfig = toolConfig == null ? JsonObject.EMPTY_OBJECT : toolConfig;
+        modelConfig = modelConfig == null ? RawJson.EMPTY_OBJECT : modelConfig;
+        toolConfig = toolConfig == null ? RawJson.EMPTY_OBJECT : toolConfig;
         DomainPreconditions.requireNonNegative(lastSeq, "lastSeq");
         DomainPreconditions.requireNonNegative(lastReadSeq, "lastReadSeq");
         DomainPreconditions.requireNonNegative(unreadCount, "unreadCount");

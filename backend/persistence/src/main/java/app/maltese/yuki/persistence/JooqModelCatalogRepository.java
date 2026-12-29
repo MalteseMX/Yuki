@@ -11,7 +11,7 @@ import app.maltese.yuki.domain.catalog.ProviderModel;
 import app.maltese.yuki.domain.catalog.ProviderModelUpdate;
 import app.maltese.yuki.domain.catalog.ProviderUpdate;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import app.maltese.yuki.persistence.jooq.tables.records.ModelPricesRecord;
 import app.maltese.yuki.persistence.jooq.tables.records.ModelProvidersRecord;
 import org.jooq.Condition;
@@ -467,7 +467,7 @@ public final class JooqModelCatalogRepository implements ModelCatalogRepository 
                 Boolean.TRUE.equals(r.getEnabled()),
                 r.getRpmLimit(),
                 r.getTpmLimit(),
-                extra == null ? JsonObject.EMPTY_OBJECT : new JsonObject(extra.data()),
+                extra == null ? RawJson.EMPTY_OBJECT : new RawJson(extra.data()),
                 Boolean.TRUE.equals(r.getIsDefault()),
                 JooqSupport.toInstant(r.getCreatedAt()),
                 JooqSupport.toInstant(r.getUpdatedAt()));

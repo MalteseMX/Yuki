@@ -18,7 +18,7 @@ public interface AdminSessionRepository {
 
     List<AdminSession> listActiveByAdmin(UUID adminId, Instant now);
 
-    void touch(UUID id, Instant lastSeenAt);
+    void touchLastSeen(UUID sessionId, Instant lastSeenAt);
 
     void revoke(UUID id, Instant revokedAt);
 

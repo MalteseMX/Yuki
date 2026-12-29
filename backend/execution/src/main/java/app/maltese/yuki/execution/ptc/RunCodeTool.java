@@ -1,7 +1,7 @@
 package app.maltese.yuki.execution.ptc;
 
 import app.maltese.yuki.domain.shared.DomainPreconditions;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import app.maltese.yuki.domain.tool.ProgramAccess;
 import app.maltese.yuki.domain.tool.ProgramRuntimeClient;
 import app.maltese.yuki.domain.tool.ToolDispatcher;
@@ -33,7 +33,7 @@ public final class RunCodeTool implements ToolHandler {
             "Execute a sandboxed JavaScript program inside an isolated Deno/V8 runtime that orchestrates "
                     + "multiple allowed tools via `await tools.<name>(args)`, `await callTool(name, args)`, "
                     + "or parallel `await Promise.all([...])`, and returns a structured result.",
-            new JsonObject("""
+            new RawJson("""
                     {
                       "type": "object",
                       "properties": {

@@ -1,6 +1,6 @@
 package app.maltese.yuki.agent.context;
 
-import app.maltese.yuki.common.crypto.TokenEstimator;
+import app.maltese.yuki.common.text.TokenEstimator;
 import app.maltese.yuki.domain.agent.ContextCheckpoint;
 import app.maltese.yuki.domain.agent.ContextItem;
 import app.maltese.yuki.domain.agent.ContextItemType;

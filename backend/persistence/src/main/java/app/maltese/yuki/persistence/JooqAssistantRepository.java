@@ -10,7 +10,7 @@ import app.maltese.yuki.domain.assistant.MessageSenderType;
 import app.maltese.yuki.domain.assistant.NewAssistant;
 import app.maltese.yuki.domain.assistant.NewAssistantMessage;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import app.maltese.yuki.persistence.jooq.tables.records.AssistantsRecord;
 import app.maltese.yuki.persistence.jooq.tables.records.MessagesRecord;
 import org.jooq.Condition;
@@ -325,8 +325,8 @@ public final class JooqAssistantRepository implements AssistantRepository {
                 r.getBio(),
                 r.getSystemPrompt(),
                 r.getModelName(),
-                JooqSupport.fromJsonb(r.getModelConfig(), JsonObject.EMPTY_OBJECT),
-                JooqSupport.fromJsonb(r.getToolConfig(), JsonObject.EMPTY_OBJECT),
+                JooqSupport.fromJsonb(r.getModelConfig(), RawJson.EMPTY_OBJECT),
+                JooqSupport.fromJsonb(r.getToolConfig(), RawJson.EMPTY_OBJECT),
                 r.getLastSeq(),
                 r.getLastReadSeq(),
                 r.getUnreadCount(),
@@ -351,7 +351,7 @@ public final class JooqAssistantRepository implements AssistantRepository {
                 r.getRunId(),
                 r.getToolCallId(),
                 r.getContentText(),
-                JooqSupport.fromJsonb(r.getPartsJson(), JsonObject.EMPTY_ARRAY),
+                JooqSupport.fromJsonb(r.getPartsJson(), RawJson.EMPTY_ARRAY),
                 r.getReplyToSeq(),
                 JooqSupport.toInstant(r.getCreatedAt()),
                 JooqSupport.toInstant(r.getUpdatedAt()));

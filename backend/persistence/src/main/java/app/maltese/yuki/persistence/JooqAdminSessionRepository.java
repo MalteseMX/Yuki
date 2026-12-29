@@ -65,11 +65,11 @@ public final class JooqAdminSessionRepository implements AdminSessionRepository 
     }
 
     @Override
-    public void touch(UUID id, Instant lastSeenAt) {
-        DomainPreconditions.requireNonNull(id, "id");
+    public void touchLastSeen(UUID sessionId, Instant lastSeenAt) {
+        DomainPreconditions.requireNonNull(sessionId, "sessionId");
         dsl.update(ADMIN_SESSIONS)
                 .set(ADMIN_SESSIONS.LAST_SEEN_AT, JooqSupport.toOffsetDateTime(lastSeenAt == null ? Instant.now() : lastSeenAt))
-                .where(ADMIN_SESSIONS.ID.eq(id))
+                .where(ADMIN_SESSIONS.ID.eq(sessionId))
                 .execute();
     }
 

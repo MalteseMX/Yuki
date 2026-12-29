@@ -19,7 +19,7 @@ import app.maltese.yuki.domain.assistant.NewAssistantWebhook;
 import app.maltese.yuki.domain.assistant.ScheduleType;
 import app.maltese.yuki.domain.outbox.OutboxEvent;
 import app.maltese.yuki.domain.outbox.OutboxRepository;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.ObjectMapper;
@@ -55,7 +55,7 @@ class ScheduleAndWebhookServiceTest {
 
         when(assistants.findById(uid, aid)).thenReturn(Optional.of(new Assistant(
                 aid, uid, "Yuki", null, "", "", "gpt-5.2",
-                JsonObject.EMPTY_OBJECT, JsonObject.EMPTY_OBJECT, 0, 0, 0, 1, 0, false, false, now, now, now)));
+                RawJson.EMPTY_OBJECT, RawJson.EMPTY_OBJECT, 0, 0, 0, 1, 0, false, false, now, now, now)));
         when(schedules.create(any(NewAssistantSchedule.class))).thenAnswer(inv -> {
             NewAssistantSchedule req = inv.getArgument(0);
             return new AssistantSchedule(sid, uid, aid, req.name(), req.scheduleType(), req.cronExpr(),
@@ -100,7 +100,7 @@ class ScheduleAndWebhookServiceTest {
         OutboxRepository outbox = mock(OutboxRepository.class);
 
         Assistant assistant = new Assistant(aid, uid, "Yuki", null, "", "", "gpt-5.2",
-                JsonObject.EMPTY_OBJECT, JsonObject.EMPTY_OBJECT, 0, 0, 0, 1, 0, false, false, now, now, now);
+                RawJson.EMPTY_OBJECT, RawJson.EMPTY_OBJECT, 0, 0, 0, 1, 0, false, false, now, now, now);
         when(assistants.findById(uid, aid)).thenReturn(Optional.of(assistant));
         when(webhooks.create(any(NewAssistantWebhook.class))).thenAnswer(inv -> {
             NewAssistantWebhook req = inv.getArgument(0);

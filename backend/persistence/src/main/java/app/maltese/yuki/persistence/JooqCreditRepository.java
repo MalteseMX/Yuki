@@ -10,7 +10,7 @@ import app.maltese.yuki.domain.billing.CreditReservation;
 import app.maltese.yuki.domain.billing.CreditSourceType;
 import app.maltese.yuki.domain.billing.ReservationStatus;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import app.maltese.yuki.domain.shared.Money;
 import app.maltese.yuki.persistence.jooq.tables.records.CreditAccountsRecord;
 import app.maltese.yuki.persistence.jooq.tables.records.CreditLedgerRecord;
@@ -405,7 +405,7 @@ public final class JooqCreditRepository implements CreditRepository {
                 Boolean.TRUE.equals(r.getBillable()),
                 Money.ofMicros(r.getDeltaUsdMicros()),
                 Money.ofMicros(r.getBalanceAfterUsdMicros()),
-                JooqSupport.fromJsonb(r.getUsageLinesJson(), JsonObject.EMPTY_ARRAY),
+                JooqSupport.fromJsonb(r.getUsageLinesJson(), RawJson.EMPTY_ARRAY),
                 JooqSupport.toInstant(r.getCreatedAt()));
     }
 }

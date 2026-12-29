@@ -1,7 +1,7 @@
 package app.maltese.yuki.domain.assistant;
 
 import app.maltese.yuki.domain.shared.DomainPreconditions;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -17,7 +17,7 @@ public record AssistantMessage(
         UUID runId,
         UUID toolCallId,
         String contentText,
-        JsonObject partsJson,
+        RawJson partsJson,
         Long replyToSeq,
         Instant createdAt,
         Instant updatedAt
@@ -31,7 +31,7 @@ public record AssistantMessage(
         DomainPreconditions.requireNonNull(role, "role");
         DomainPreconditions.requireNonNull(senderType, "senderType");
         contentText = contentText == null ? "" : contentText;
-        partsJson = partsJson == null ? JsonObject.EMPTY_ARRAY : partsJson;
+        partsJson = partsJson == null ? RawJson.EMPTY_ARRAY : partsJson;
         DomainPreconditions.requireNonNull(createdAt, "createdAt");
         DomainPreconditions.requireNonNull(updatedAt, "updatedAt");
     }

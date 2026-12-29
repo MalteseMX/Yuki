@@ -3,12 +3,12 @@ package app.maltese.yuki.domain.shared;
 /**
  * Raw JSON payload wrapper stored in JSONB or passed through wire contracts without pulling Jackson into domain.
  */
-public record JsonObject(String raw) {
+public record RawJson(String raw) {
 
-    public static final JsonObject EMPTY_OBJECT = new JsonObject("{}");
-    public static final JsonObject EMPTY_ARRAY = new JsonObject("[]");
+    public static final RawJson EMPTY_OBJECT = new RawJson("{}");
+    public static final RawJson EMPTY_ARRAY = new RawJson("[]");
 
-    public JsonObject {
+    public RawJson {
         DomainPreconditions.requireNonBlank(raw, "raw");
     }
 }

@@ -15,7 +15,7 @@ import java.util.Locale;
 
 /**
  * Zero-dependency RFC 6238 / RFC 4226 TOTP authenticator codec (HMAC-SHA1, 6 digits, 30s period)
- * plus API key display masking and recovery-code generation.
+ * plus recovery-code generation.
  */
 public final class TotpCodec {
 
@@ -109,20 +109,6 @@ public final class TotpCodec {
             return "";
         }
         return raw.trim().toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");
-    }
-
-    public static String maskApiKey(String rawKey) {
-        if (rawKey == null) {
-            return "";
-        }
-        String trimmed = rawKey.trim();
-        if (trimmed.isEmpty()) {
-            return "";
-        }
-        if (trimmed.length() <= 8) {
-            return "****";
-        }
-        return trimmed.substring(0, 4) + "…" + trimmed.substring(trimmed.length() - 4);
     }
 
     static String encodeBase32(byte[] data) {

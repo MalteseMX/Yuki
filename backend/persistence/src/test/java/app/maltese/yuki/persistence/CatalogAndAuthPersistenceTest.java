@@ -12,7 +12,7 @@ import app.maltese.yuki.domain.catalog.ModelPrice;
 import app.maltese.yuki.domain.catalog.ModelProvider;
 import app.maltese.yuki.domain.catalog.NewModelPrice;
 import app.maltese.yuki.domain.catalog.NewModelProvider;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import org.flywaydb.core.Flyway;
@@ -105,7 +105,7 @@ class CatalogAndAuthPersistenceTest {
         JooqAdminAccountRepository admins = new JooqAdminAccountRepository(dsl);
 
         UserAccount u = users.create(new NewUserAccount(
-                "Sess@Example.com", "SessUser", "hash", "Sess", "enc-db-key", JsonObject.EMPTY_OBJECT));
+                "Sess@Example.com", "SessUser", "hash", "Sess", "enc-db-key", RawJson.EMPTY_OBJECT));
         assertThat(users.findByIdentifier("sess@example.com")).isPresent();
         assertThat(users.findByIdentifier("sessuser")).isPresent();
         assertThat(users.updateTotp(u.id(), "enc-totp", true)).isTrue();

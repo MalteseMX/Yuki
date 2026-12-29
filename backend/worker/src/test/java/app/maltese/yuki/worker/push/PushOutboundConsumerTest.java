@@ -7,7 +7,7 @@ import app.maltese.yuki.domain.account.UserDevice;
 import app.maltese.yuki.domain.account.UserDeviceRepository;
 import app.maltese.yuki.domain.assistant.Assistant;
 import app.maltese.yuki.domain.assistant.AssistantRepository;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -54,7 +54,7 @@ class PushOutboundConsumerTest {
                         "ExponentPushToken[abc]", now, now)));
         when(assistants.findById(userId, assistantId)).thenReturn(Optional.of(new Assistant(
                 assistantId, userId, "Yuki", null, "", "", "gpt-5.2",
-                JsonObject.EMPTY_OBJECT, JsonObject.EMPTY_OBJECT, 0, 0, 0, 1, 0, false, false, now, now, now)));
+                RawJson.EMPTY_OBJECT, RawJson.EMPTY_OBJECT, 0, 0, 0, 1, 0, false, false, now, now, now)));
         when(valueOps.setIfAbsent(eq(keys.dispatchDedup(eventId)), eq("1"), any(Duration.class)))
                 .thenReturn(true, false);
 

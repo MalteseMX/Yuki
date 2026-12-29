@@ -15,7 +15,7 @@ import app.maltese.yuki.domain.memory.CoreMemoryAuthor;
 import app.maltese.yuki.domain.memory.CoreMemoryEntry;
 import app.maltese.yuki.domain.memory.CoreMemoryRevision;
 import app.maltese.yuki.domain.memory.CoreMemoryTree;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import org.flywaydb.core.Flyway;
@@ -73,13 +73,13 @@ class MemoryScheduleWebhookPersistenceTest {
         JooqAssistantWebhookRepository webhookRepo = new JooqAssistantWebhookRepository(dsl);
 
         UserAccount user = users.create(new NewUserAccount(
-                "mem@example.com", "memuser", "hash", "Mem User", "", JsonObject.EMPTY_OBJECT));
+                "mem@example.com", "memuser", "hash", "Mem User", "", RawJson.EMPTY_OBJECT));
         Assistant a1 = assistants.create(new NewAssistant(
                 user.id(), "Researcher", null, "Bio", "Prompt", "gpt-5.2",
-                JsonObject.EMPTY_OBJECT, JsonObject.EMPTY_OBJECT));
+                RawJson.EMPTY_OBJECT, RawJson.EMPTY_OBJECT));
         Assistant a2 = assistants.create(new NewAssistant(
                 user.id(), "Planner", null, "Bio", "Prompt", "gpt-5.2",
-                JsonObject.EMPTY_OBJECT, JsonObject.EMPTY_OBJECT));
+                RawJson.EMPTY_OBJECT, RawJson.EMPTY_OBJECT));
 
         // 1. L1 Core Memory: upsert, revision tracking, assistant isolation, delete
         CoreMemoryEntry e1 = coreRepo.upsertEntry(

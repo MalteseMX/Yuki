@@ -9,7 +9,7 @@ import app.maltese.yuki.agent.context.ContextItemCodec;
 import app.maltese.yuki.agent.context.ReminderBuilder;
 import app.maltese.yuki.agent.context.ReminderInput;
 import app.maltese.yuki.agent.context.ReminderOutput;
-import app.maltese.yuki.common.crypto.TokenEstimator;
+import app.maltese.yuki.common.text.TokenEstimator;
 import app.maltese.yuki.domain.account.UserAccount;
 import app.maltese.yuki.domain.account.UserAccountRepository;
 import app.maltese.yuki.domain.agent.AgentRunRepository;
@@ -37,7 +37,7 @@ import app.maltese.yuki.domain.llm.LlmStreamListener;
 import app.maltese.yuki.domain.settings.SystemSettings;
 import app.maltese.yuki.domain.settings.SystemSettingsRepository;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import app.maltese.yuki.domain.shared.PlatformLimits;
 import app.maltese.yuki.domain.shared.ReasoningEffort;
 import app.maltese.yuki.domain.tool.SubAgentToolPolicy;
@@ -366,7 +366,7 @@ public final class AgentLoopEngine {
                     req.runId(),
                     null,
                     text,
-                    new JsonObject(mapper.writeValueAsString(parts)),
+                    new RawJson(mapper.writeValueAsString(parts)),
                     null));
             persistedMessageId = savedMsg.id();
             persistedMessageSeq = savedMsg.seq();
@@ -799,7 +799,7 @@ public final class AgentLoopEngine {
         return false;
     }
 
-    private ReasoningEffort resolveReasoningEffort(JsonObject modelConfig, SystemSettings settings) {
+    private ReasoningEffort resolveReasoningEffort(RawJson modelConfig, SystemSettings settings) {
         if (modelConfig != null) {
             try {
                 JsonNode node = mapper.readTree(modelConfig.raw());

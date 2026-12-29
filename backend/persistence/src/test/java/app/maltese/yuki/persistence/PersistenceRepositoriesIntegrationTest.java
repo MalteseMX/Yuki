@@ -24,7 +24,7 @@ import app.maltese.yuki.domain.media.MediaAsset;
 import app.maltese.yuki.domain.media.MediaUploadStatus;
 import app.maltese.yuki.domain.media.NewMediaAsset;
 import app.maltese.yuki.domain.outbox.OutboxEvent;
-import app.maltese.yuki.domain.shared.JsonObject;
+import app.maltese.yuki.domain.shared.RawJson;
 import app.maltese.yuki.domain.shared.Money;
 import app.maltese.yuki.domain.workspace.WorkspaceNode;
 import com.zaxxer.hikari.HikariConfig;
@@ -99,17 +99,17 @@ class PersistenceRepositoriesIntegrationTest {
         JooqOutboxRepository outbox = new JooqOutboxRepository(dsl);
 
         UserAccount user = users.create(new NewUserAccount(
-                "Alice@Example.com", "alice", "bcrypt-hash", "Alice", "", JsonObject.EMPTY_OBJECT));
+                "Alice@Example.com", "alice", "bcrypt-hash", "Alice", "", RawJson.EMPTY_OBJECT));
         assertThat(users.findByEmail("alice@example.com")).isPresent();
 
         Assistant yuki = assistants.create(new NewAssistant(
                 user.id(), "Yuki", null, "Personal agent", "You are Yuki.",
-                "gpt-5.2", JsonObject.EMPTY_OBJECT, JsonObject.EMPTY_OBJECT));
+                "gpt-5.2", RawJson.EMPTY_OBJECT, RawJson.EMPTY_OBJECT));
         assertThat(assistants.listByUser(user.id(), false)).hasSize(1);
 
         AssistantMessage m1 = assistants.appendMessage(new NewAssistantMessage(
                 user.id(), yuki.id(), "client-msg-1", MessageRole.USER, MessageSenderType.USER,
-                null, null, "Help me plan this week.", JsonObject.EMPTY_ARRAY, null));
+                null, null, "Help me plan this week.", RawJson.EMPTY_ARRAY, null));
         UUID runId = UUID.randomUUID();
         runs.create(new NewAgentRun(
                 runId, user.id(), yuki.id(), runId, null, 0, "main",
@@ -119,14 +119,14 @@ class PersistenceRepositoriesIntegrationTest {
 
         AssistantMessage m1Retry = assistants.appendMessage(new NewAssistantMessage(
                 user.id(), yuki.id(), "client-msg-1", MessageRole.USER, MessageSenderType.USER,
-                null, null, "Help me plan this week.", JsonObject.EMPTY_ARRAY, null));
+                null, null, "Help me plan this week.", RawJson.EMPTY_ARRAY, null));
         assertThat(m1Retry.id()).isEqualTo(m1.id());
         assertThat(m1Retry.seq()).isEqualTo(1L);
         assertThat(m1Retry.runId()).isEqualTo(runId);
 
         AssistantMessage m2 = assistants.appendMessage(new NewAssistantMessage(
                 user.id(), yuki.id(), null, MessageRole.ASSISTANT, MessageSenderType.SEND_MESSAGE_TOOL,
-                null, null, "Sure, here is a plan.", JsonObject.EMPTY_ARRAY, 1L));
+                null, null, "Sure, here is a plan.", RawJson.EMPTY_ARRAY, 1L));
         assertThat(m2.seq()).isEqualTo(2L);
         assertThat(m2.replyToSeq()).isEqualTo(1L);
 
@@ -162,11 +162,11 @@ class PersistenceRepositoriesIntegrationTest {
         JooqWorkspaceNodeRepository nodes = new JooqWorkspaceNodeRepository(dsl);
 
         UserAccount user = users.create(new NewUserAccount(
-                "ws@example.com", "wsuser", "hash", "WS", "", JsonObject.EMPTY_OBJECT));
+                "ws@example.com", "wsuser", "hash", "WS", "", RawJson.EMPTY_OBJECT));
         Assistant a1 = assistants.create(new NewAssistant(
-                user.id(), "Coder", null, "", "", "gpt-5.2", JsonObject.EMPTY_OBJECT, JsonObject.EMPTY_OBJECT));
+                user.id(), "Coder", null, "", "", "gpt-5.2", RawJson.EMPTY_OBJECT, RawJson.EMPTY_OBJECT));
         Assistant a2 = assistants.create(new NewAssistant(
-                user.id(), "Planner", null, "", "", "gpt-5.2", JsonObject.EMPTY_OBJECT, JsonObject.EMPTY_OBJECT));
+                user.id(), "Planner", null, "", "", "gpt-5.2", RawJson.EMPTY_OBJECT, RawJson.EMPTY_OBJECT));
 
         nodes.upsertDirectory(user.id(), a1.id(), "research-notes");
         WorkspaceNode v1 = nodes.upsertFile(
@@ -199,9 +199,9 @@ class PersistenceRepositoriesIntegrationTest {
         JooqCreditRepository credits = new JooqCreditRepository(dsl);
 
         UserAccount user = users.create(new NewUserAccount(
-                "billing@example.com", "billinguser", "hash", "Billing", "", JsonObject.EMPTY_OBJECT));
+                "billing@example.com", "billinguser", "hash", "Billing", "", RawJson.EMPTY_OBJECT));
         Assistant assistant = assistants.create(new NewAssistant(
-                user.id(), "Yuki", null, "", "", "gpt-5.2", JsonObject.EMPTY_OBJECT, JsonObject.EMPTY_OBJECT));
+                user.id(), "Yuki", null, "", "", "gpt-5.2", RawJson.EMPTY_OBJECT, RawJson.EMPTY_OBJECT));
 
         // Grant $1.00 = 1,000,000 micros.
         CreditAccount toppedUp = credits.adjust(
@@ -286,9 +286,9 @@ class PersistenceRepositoriesIntegrationTest {
         JooqMediaAssetRepository media = new JooqMediaAssetRepository(dsl);
 
         UserAccount owner = users.create(new NewUserAccount(
-                "media-owner@example.com", "mediaowner", "hash", "Owner", "", JsonObject.EMPTY_OBJECT));
+                "media-owner@example.com", "mediaowner", "hash", "Owner", "", RawJson.EMPTY_OBJECT));
         UserAccount other = users.create(new NewUserAccount(
-                "media-other@example.com", "mediaother", "hash", "Other", "", JsonObject.EMPTY_OBJECT));
+                "media-other@example.com", "mediaother", "hash", "Other", "", RawJson.EMPTY_OBJECT));
 
         UUID assetId = UUID.randomUUID();
         MediaAsset created = media.create(new NewMediaAsset(

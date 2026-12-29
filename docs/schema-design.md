@@ -95,7 +95,7 @@
 
 ### 1.4 分助手长期热记忆（L1 Core Memory，严格按 `assistant_id` 隔离）
 - **`core_memory_sections`**：`id`, `user_id`, `assistant_id (FK)`, `slug`, `title`, `description`, `sort_order`, `created_at`；唯一约束 `(assistant_id, slug)`
-- **`core_memory_entries`**：`id`, `user_id`, `assistant_id (FK)`, `section_id (FK)`, `entry_key`, `content (TEXT)`, `rev (BIGINT NOT NULL)`, `updated_by (main_agent / memory_curator / user)`, `updated_at`, `deleted_at`；唯一约束 `(section_id, entry_key) WHERE deleted_at IS NULL`
+- **`core_memory_entries`**：`id`, `user_id`, `assistant_id (FK)`, `section_id (FK)`, `entry_key`, `content (TEXT)`, `rev (BIGINT NOT NULL)`, `updated_by (main_agent / user)`, `updated_at`, `deleted_at`；唯一约束 `(section_id, entry_key) WHERE deleted_at IS NULL`
 - **`core_memory_revisions`**：`rev (BIGSERIAL PK)`, `user_id`, `assistant_id (FK)`, `section_slug`, `entry_key`, `op (upsert / delete)`, `value_after`, `source_run_id`, `source_step_no`, `updated_by`, `created_at`；索引 `(assistant_id, rev ASC)`
 
 > 长期语义记忆与时间线目录统一由 Neo4j 5.x 承载，PG 仅保留 L1 Core Memory 与原始上下文 `context_items`。
