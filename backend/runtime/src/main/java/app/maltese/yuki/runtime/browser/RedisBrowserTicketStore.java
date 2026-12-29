@@ -57,6 +57,9 @@ public final class RedisBrowserTicketStore implements BrowserTicketStore {
         hash.put("externalId", ticket.externalId());
         hash.put("upstreamBaseUrl", ticket.upstreamBaseUrl());
         hash.put("trafficToken", ticket.trafficToken());
+        if (!ticket.e2bTrafficToken().isBlank()) {
+            hash.put("e2bTrafficToken", ticket.e2bTrafficToken());
+        }
         hash.put("expiresAt", ticket.expiresAt().toString());
 
         redis.opsForHash().putAll(ticketKey, hash);
@@ -96,6 +99,7 @@ public final class RedisBrowserTicketStore implements BrowserTicketStore {
                     str(entries.get("externalId")),
                     str(entries.get("upstreamBaseUrl")),
                     str(entries.get("trafficToken")),
+                    str(entries.get("e2bTrafficToken")),
                     expiresAt));
         } catch (RuntimeException ex) {
             log.warn("Malformed Redis browser ticket (prefix={}): {}",

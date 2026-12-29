@@ -94,8 +94,10 @@ func (h *RelayHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	upstreamURL := ticket.UpstreamWSURL(h.mode.UpstreamPath)
 	headers := http.Header{}
-	headers.Set("e2b-traffic-access-token", ticket.TrafficToken)
 	headers.Set("X-Yuki-Sandbox-Token", ticket.TrafficToken)
+	if ticket.E2BTrafficToken != "" {
+		headers.Set("e2b-traffic-access-token", ticket.E2BTrafficToken)
+	}
 
 	rawUpstream, resp, err := h.dialer.DialContext(r.Context(), upstreamURL, headers)
 	if resp != nil && resp.Body != nil {

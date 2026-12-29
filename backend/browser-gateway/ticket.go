@@ -19,6 +19,7 @@ type ResolvedTicket struct {
 	ExternalID      string
 	UpstreamBaseURL string
 	TrafficToken    string
+	E2BTrafficToken string
 	ExpiresAt       time.Time
 }
 
@@ -133,6 +134,7 @@ func (l *RedisTicketLookup) Resolve(ctx context.Context, token string) (Resolved
 	externalID := strings.TrimSpace(entries["externalId"])
 	upstreamBase := strings.TrimSpace(entries["upstreamBaseUrl"])
 	trafficToken := strings.TrimSpace(entries["trafficToken"])
+	e2bTrafficToken := strings.TrimSpace(entries["e2bTrafficToken"])
 	expiresRaw := strings.TrimSpace(entries["expiresAt"])
 
 	if userID == "" || assistantID == "" || sandboxID == "" || upstreamBase == "" || trafficToken == "" || expiresRaw == "" {
@@ -154,6 +156,7 @@ func (l *RedisTicketLookup) Resolve(ctx context.Context, token string) (Resolved
 		ExternalID:      externalID,
 		UpstreamBaseURL: upstreamBase,
 		TrafficToken:    trafficToken,
+		E2BTrafficToken: e2bTrafficToken,
 		ExpiresAt:       expiresAt,
 	}
 	if ticket.IsExpired(l.now()) {

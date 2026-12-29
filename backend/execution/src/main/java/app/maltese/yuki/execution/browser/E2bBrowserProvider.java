@@ -11,6 +11,7 @@ import app.maltese.yuki.domain.browser.ViewerProtocol;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import tools.jackson.databind.ObjectMapper;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -43,6 +44,7 @@ import java.util.function.Function;
 public final class E2bBrowserProvider implements BrowserProvider {
 
     private static final Logger log = LoggerFactory.getLogger(E2bBrowserProvider.class);
+    private static final ObjectMapper TOKEN_MAPPER = new ObjectMapper();
     private static final String VNC_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
     private static final int VNC_PASSWORD_LEN = 8;
     private static final SecureRandom RNG = new SecureRandom();
@@ -129,10 +131,13 @@ public final class E2bBrowserProvider implements BrowserProvider {
             dekBytes = Base64.getDecoder().decode(decryptToken(dekWrapped));
         }
 
-        String trafficToken = (current.trafficTokenEnc() != null && !current.trafficTokenEnc().isBlank())
-                ? decryptToken(current.trafficTokenEnc())
+        SandboxAuthTokens existingTokens = resolveAuthTokens(current);
+        String daemonToken = !existingTokens.daemonToken().isBlank()
+                ? existingTokens.daemonToken()
                 : randomToken(32);
-        String trafficTokenEnc = cipher.encrypt(trafficToken).ciphertext();
+        String e2bTrafficToken = existingTokens.e2bTrafficToken();
+        SandboxAuthTokens authTokens = new SandboxAuthTokens(daemonToken, e2bTrafficToken);
+        String trafficTokenEnc = encryptAuthTokens(authTokens);
         String vncPassword = randomVncPassword();
         int timeoutSec = (int) config.sandboxTimeout().toSeconds();
 
@@ -145,7 +150,7 @@ public final class E2bBrowserProvider implements BrowserProvider {
                         current.id(), userId, assistantId, current.externalId(), current.templateId(),
                         BrowserStatus.RUNNING, "", dekWrapped, current.envdTokenEnc(), trafficTokenEnc,
                         now, current.pausedAt(), current.lastBackupAt(), current.createdAt(), now));
-                ViewerTicket viewer = issueTicketInternal(updated, trafficToken, vncPassword, now);
+                ViewerTicket viewer = issueTicketInternal(updated, authTokens, vncPassword, now);
                 return new StartResult(updated, viewer);
             }
 
@@ -165,7 +170,7 @@ public final class E2bBrowserProvider implements BrowserProvider {
             if (handle == null) {
                 sandboxRepository.upsert(withStatus(current, BrowserStatus.CREATING, "", now));
                 Map<String, String> envVars = new LinkedHashMap<>();
-                envVars.put("YUKI_TRAFFIC_TOKEN", trafficToken);
+                envVars.put("YUKI_TRAFFIC_TOKEN", daemonToken);
                 envVars.put("YUKI_VNC_PASSWORD", vncPassword);
                 if (!config.proxyUrl().isBlank()) {
                     envVars.put("HTTP_PROXY", config.proxyUrl());
@@ -182,8 +187,10 @@ public final class E2bBrowserProvider implements BrowserProvider {
                     : decryptTokenOrEmpty(current.envdTokenEnc());
             String envdTokenEnc = envdToken.isBlank() ? "" : cipher.encrypt(envdToken).ciphertext();
             if (handle.trafficAccessToken() != null && !handle.trafficAccessToken().isBlank()) {
-                trafficToken = handle.trafficAccessToken();
-                trafficTokenEnc = cipher.encrypt(trafficToken).ciphertext();
+                // Keep daemonToken intact for YUKI_TRAFFIC_TOKEN; store E2B edge-proxy token separately.
+                e2bTrafficToken = handle.trafficAccessToken().trim();
+                authTokens = new SandboxAuthTokens(daemonToken, e2bTrafficToken);
+                trafficTokenEnc = encryptAuthTokens(authTokens);
             }
 
             BrowserSandbox initializing = sandboxRepository.upsert(new BrowserSandbox(
@@ -197,14 +204,14 @@ public final class E2bBrowserProvider implements BrowserProvider {
             }
             configureVncPassword(handle.sandboxId(), envdToken, vncPassword);
             if (syncService != null) {
-                syncService.syncToSandbox(userId, assistantId, daemonBaseUrl(handle.sandboxId()), trafficToken);
+                syncService.syncToSandbox(userId, assistantId, daemonBaseUrl(handle.sandboxId()), authTokens);
             }
 
             BrowserSandbox running = sandboxRepository.upsert(new BrowserSandbox(
                     initializing.id(), userId, assistantId, handle.sandboxId(), initializing.templateId(),
                     BrowserStatus.RUNNING, "", dekWrapped, envdTokenEnc, trafficTokenEnc,
                     now, current.pausedAt(), current.lastBackupAt(), current.createdAt(), clock.instant()));
-            ViewerTicket viewer = issueTicketInternal(running, trafficToken, vncPassword, clock.instant());
+            ViewerTicket viewer = issueTicketInternal(running, authTokens, vncPassword, clock.instant());
             return new StartResult(running, viewer);
         } catch (RuntimeException ex) {
             sandboxRepository.upsert(withStatus(current, BrowserStatus.FAILED, truncate(ex.getMessage(), 500), clock.instant()));
@@ -225,7 +232,7 @@ public final class E2bBrowserProvider implements BrowserProvider {
             if (config.isLocalMode() && syncService != null && current.status() == BrowserStatus.RUNNING) {
                 try {
                     syncService.syncFromSandbox(
-                            userId, assistantId, daemonBaseUrl(current.externalId()), resolveTrafficToken(current));
+                            userId, assistantId, daemonBaseUrl(current.externalId()), resolveAuthTokens(current));
                 } catch (RuntimeException ex) {
                     log.warn("Local sandbox sync before pause failed for assistant {}: {}", assistantId, ex.getMessage());
                 }
@@ -239,9 +246,9 @@ public final class E2bBrowserProvider implements BrowserProvider {
         sandboxRepository.updateLifecycle(assistantId, BrowserStatus.PAUSING, "", null, null, null);
         try {
             String envdToken = decryptTokenOrEmpty(current.envdTokenEnc());
-            String trafficToken = resolveTrafficToken(current);
+            SandboxAuthTokens authTokens = resolveAuthTokens(current);
             if (syncService != null) {
-                syncService.syncFromSandbox(userId, assistantId, daemonBaseUrl(current.externalId()), trafficToken);
+                syncService.syncFromSandbox(userId, assistantId, daemonBaseUrl(current.externalId()), authTokens);
             }
             Instant backupTime = current.lastBackupAt();
             if (config.restic().enabled() && !current.dekWrapped().isBlank()) {
@@ -287,35 +294,35 @@ public final class E2bBrowserProvider implements BrowserProvider {
     public List<BrowserTab> listTabs(UUID userId, UUID assistantId) {
         ensureEnabled();
         BrowserSandbox running = ensureRunningSandbox(userId, assistantId);
-        return daemonClient.listTabs(daemonBaseUrl(running.externalId()), resolveTrafficToken(running));
+        return daemonClient.listTabs(daemonBaseUrl(running.externalId()), resolveAuthTokens(running));
     }
 
     @Override
     public NavigateResult navigate(UUID userId, UUID assistantId, NavigateRequest request) {
         ensureEnabled();
         BrowserSandbox running = ensureRunningSandbox(userId, assistantId);
-        return daemonClient.navigate(daemonBaseUrl(running.externalId()), resolveTrafficToken(running), request);
+        return daemonClient.navigate(daemonBaseUrl(running.externalId()), resolveAuthTokens(running), request);
     }
 
     @Override
     public SnapshotResult snapshot(UUID userId, UUID assistantId, SnapshotOptions options) {
         ensureEnabled();
         BrowserSandbox running = ensureRunningSandbox(userId, assistantId);
-        return daemonClient.snapshot(daemonBaseUrl(running.externalId()), resolveTrafficToken(running), options);
+        return daemonClient.snapshot(daemonBaseUrl(running.externalId()), resolveAuthTokens(running), options);
     }
 
     @Override
     public ActResult act(UUID userId, UUID assistantId, ActRequest request) {
         ensureEnabled();
         BrowserSandbox running = ensureRunningSandbox(userId, assistantId);
-        return daemonClient.act(daemonBaseUrl(running.externalId()), resolveTrafficToken(running), request);
+        return daemonClient.act(daemonBaseUrl(running.externalId()), resolveAuthTokens(running), request);
     }
 
     @Override
     public EvalResult evalJs(UUID userId, UUID assistantId, String expression) {
         ensureEnabled();
         BrowserSandbox running = ensureRunningSandbox(userId, assistantId);
-        return daemonClient.evalJs(daemonBaseUrl(running.externalId()), resolveTrafficToken(running), expression);
+        return daemonClient.evalJs(daemonBaseUrl(running.externalId()), resolveAuthTokens(running), expression);
     }
 
     @Override
@@ -325,7 +332,7 @@ public final class E2bBrowserProvider implements BrowserProvider {
         BrowserSandbox running = ensureRunningSandbox(userId, assistantId);
         return daemonClient.execShell(
                 daemonBaseUrl(running.externalId()),
-                resolveTrafficToken(running),
+                resolveAuthTokens(running),
                 command,
                 workdir,
                 timeoutSeconds);
@@ -339,7 +346,7 @@ public final class E2bBrowserProvider implements BrowserProvider {
         }
         BrowserSandbox running = ensureRunningSandbox(userId, assistantId);
         return syncService.syncToSandbox(
-                userId, assistantId, daemonBaseUrl(running.externalId()), resolveTrafficToken(running));
+                userId, assistantId, daemonBaseUrl(running.externalId()), resolveAuthTokens(running));
     }
 
     @Override
@@ -350,14 +357,16 @@ public final class E2bBrowserProvider implements BrowserProvider {
         }
         BrowserSandbox running = ensureRunningSandbox(userId, assistantId);
         return syncService.syncFromSandbox(
-                userId, assistantId, daemonBaseUrl(running.externalId()), resolveTrafficToken(running));
+                userId, assistantId, daemonBaseUrl(running.externalId()), resolveAuthTokens(running));
     }
 
     private StartResult startLocalMode(BrowserSandbox current, Instant now) {
-        String trafficToken = !config.localTrafficToken().isBlank()
+        SandboxAuthTokens existing = resolveAuthTokens(current);
+        String daemonToken = !config.localTrafficToken().isBlank()
                 ? config.localTrafficToken()
-                : (!current.trafficTokenEnc().isBlank() ? decryptToken(current.trafficTokenEnc()) : randomToken(24));
-        String trafficTokenEnc = cipher.encrypt(trafficToken).ciphertext();
+                : (!existing.daemonToken().isBlank() ? existing.daemonToken() : randomToken(24));
+        SandboxAuthTokens authTokens = SandboxAuthTokens.daemonOnly(daemonToken);
+        String trafficTokenEnc = encryptAuthTokens(authTokens);
         String externalId = current.externalId().isBlank() ? "local-daemon" : current.externalId();
         BrowserSandbox running = sandboxRepository.upsert(new BrowserSandbox(
                 current.id(), current.userId(), current.assistantId(), externalId, "local",
@@ -366,13 +375,13 @@ public final class E2bBrowserProvider implements BrowserProvider {
         if (syncService != null && current.status() != BrowserStatus.RUNNING) {
             try {
                 syncService.syncToSandbox(
-                        current.userId(), current.assistantId(), daemonBaseUrl(externalId), trafficToken);
+                        current.userId(), current.assistantId(), daemonBaseUrl(externalId), authTokens);
             } catch (RuntimeException ex) {
                 log.warn("Local sandbox initial sync skipped for assistant {}: {}",
                         current.assistantId(), ex.getMessage());
             }
         }
-        ViewerTicket viewer = issueTicketInternal(running, trafficToken, config.localVncPassword(), now);
+        ViewerTicket viewer = issueTicketInternal(running, authTokens, config.localVncPassword(), now);
         return new StartResult(running, viewer);
     }
 
@@ -388,16 +397,20 @@ public final class E2bBrowserProvider implements BrowserProvider {
         return daemonBaseUrlResolver.apply(externalId);
     }
 
-    private String resolveTrafficToken(BrowserSandbox sandbox) {
+    private SandboxAuthTokens resolveAuthTokens(BrowserSandbox sandbox) {
         if (config.isLocalMode() && !config.localTrafficToken().isBlank()) {
-            return config.localTrafficToken();
+            return SandboxAuthTokens.daemonOnly(config.localTrafficToken());
         }
-        return decryptTokenOrEmpty(sandbox.trafficTokenEnc());
+        return SandboxAuthTokens.decode(decryptTokenOrEmpty(sandbox.trafficTokenEnc()), TOKEN_MAPPER);
+    }
+
+    private String encryptAuthTokens(SandboxAuthTokens authTokens) {
+        return cipher.encrypt(authTokens.encode(TOKEN_MAPPER)).ciphertext();
     }
 
     private ViewerTicket issueTicketInternal(
             BrowserSandbox sandbox,
-            String trafficToken,
+            SandboxAuthTokens authTokens,
             String vncPassword,
             Instant now) {
         String token = randomToken(32);
@@ -412,7 +425,8 @@ public final class E2bBrowserProvider implements BrowserProvider {
                 sandbox.id(),
                 sandbox.externalId(),
                 upstreamBase,
-                trafficToken,
+                authTokens.daemonToken(),
+                authTokens.e2bTrafficToken(),
                 expiresAt), ttl);
 
         String encodedTicket = URLEncoder.encode(token, StandardCharsets.UTF_8);

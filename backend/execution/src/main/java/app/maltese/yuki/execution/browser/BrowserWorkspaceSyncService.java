@@ -42,11 +42,19 @@ public final class BrowserWorkspaceSyncService {
             UUID assistantId,
             String daemonBaseUrl,
             String trafficToken) {
-        Map<String, String> remoteHashes = listRemoteHashes(daemonBaseUrl, trafficToken);
+        return syncToSandbox(userId, assistantId, daemonBaseUrl, SandboxAuthTokens.daemonOnly(trafficToken));
+    }
+
+    public BrowserProvider.SyncStats syncToSandbox(
+            UUID userId,
+            UUID assistantId,
+            String daemonBaseUrl,
+            SandboxAuthTokens authTokens) {
+        Map<String, String> remoteHashes = listRemoteHashes(daemonBaseUrl, authTokens);
         List<WorkspaceTreeNode> tree = workspaceFileSystem.listTree(userId, assistantId, "", MAX_TREE_DEPTH);
 
         int[] counters = new int[2]; // [0] = uploaded, [1] = skipped
-        uploadTree(userId, assistantId, daemonBaseUrl, trafficToken, tree, remoteHashes, counters);
+        uploadTree(userId, assistantId, daemonBaseUrl, authTokens, tree, remoteHashes, counters);
         return new BrowserProvider.SyncStats(counters[0], 0, counters[1]);
     }
 
@@ -55,7 +63,15 @@ public final class BrowserWorkspaceSyncService {
             UUID assistantId,
             String daemonBaseUrl,
             String trafficToken) {
-        Map<String, String> remoteHashes = listRemoteHashes(daemonBaseUrl, trafficToken);
+        return syncFromSandbox(userId, assistantId, daemonBaseUrl, SandboxAuthTokens.daemonOnly(trafficToken));
+    }
+
+    public BrowserProvider.SyncStats syncFromSandbox(
+            UUID userId,
+            UUID assistantId,
+            String daemonBaseUrl,
+            SandboxAuthTokens authTokens) {
+        Map<String, String> remoteHashes = listRemoteHashes(daemonBaseUrl, authTokens);
         if (remoteHashes.isEmpty()) {
             return new BrowserProvider.SyncStats(0, 0, 0);
         }
@@ -78,7 +94,7 @@ public final class BrowserWorkspaceSyncService {
                 skipped++;
                 continue;
             }
-            byte[] remoteBytes = daemonClient.readFile(daemonBaseUrl, trafficToken, relPath);
+            byte[] remoteBytes = daemonClient.readFile(daemonBaseUrl, authTokens, relPath);
             if (remoteBytes.length > MAX_SYNC_FILE_BYTES) {
                 skipped++;
                 continue;
@@ -100,13 +116,13 @@ public final class BrowserWorkspaceSyncService {
             UUID userId,
             UUID assistantId,
             String daemonBaseUrl,
-            String trafficToken,
+            SandboxAuthTokens authTokens,
             List<WorkspaceTreeNode> nodes,
             Map<String, String> remoteHashes,
             int[] counters) {
         for (WorkspaceTreeNode treeNode : nodes) {
             if (treeNode.nodeType() == WorkspaceNodeType.DIRECTORY) {
-                uploadTree(userId, assistantId, daemonBaseUrl, trafficToken, treeNode.children(), remoteHashes, counters);
+                uploadTree(userId, assistantId, daemonBaseUrl, authTokens, treeNode.children(), remoteHashes, counters);
                 continue;
             }
             String relPath;
@@ -131,15 +147,15 @@ public final class BrowserWorkspaceSyncService {
                 counters[1]++;
                 continue;
             }
-            daemonClient.writeFile(daemonBaseUrl, trafficToken, relPath, bytes);
+            daemonClient.writeFile(daemonBaseUrl, authTokens, relPath, bytes);
             counters[0]++;
         }
     }
 
-    private Map<String, String> listRemoteHashes(String daemonBaseUrl, String trafficToken) {
+    private Map<String, String> listRemoteHashes(String daemonBaseUrl, SandboxAuthTokens authTokens) {
         BrowserProvider.ShellResult res = daemonClient.execShell(
                 daemonBaseUrl,
-                trafficToken,
+                authTokens,
                 "find . -maxdepth 16 -type f -size -10M -exec sha256sum {} + 2>/dev/null || true",
                 "",
                 30);

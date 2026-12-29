@@ -57,6 +57,9 @@ class E2bBrowserProviderTest {
     private final Map<String, byte[]> remoteFiles = new ConcurrentHashMap<>();
     private final AtomicInteger createCount = new AtomicInteger();
     private final AtomicInteger pauseCount = new AtomicInteger();
+    private final List<String> seenDaemonTokens = new ArrayList<>();
+    private final List<String> seenE2bTrafficTokens = new ArrayList<>();
+    private volatile String createdEnvTrafficToken;
     private final ObjectMapper mapper = new ObjectMapper();
 
     @BeforeEach
@@ -64,6 +67,9 @@ class E2bBrowserProviderTest {
         envdCommands.clear();
         shellCommands.clear();
         remoteFiles.clear();
+        seenDaemonTokens.clear();
+        seenE2bTrafficTokens.clear();
+        createdEnvTrafficToken = null;
         createCount.set(0);
         pauseCount.set(0);
 
@@ -74,6 +80,8 @@ class E2bBrowserProviderTest {
             byte[] resp;
             if ("POST".equals(method) && "/sandboxes".equals(path)) {
                 createCount.incrementAndGet();
+                var reqJson = mapper.readTree(exchange.getRequestBody().readAllBytes());
+                createdEnvTrafficToken = reqJson.path("envVars").path("YUKI_TRAFFIC_TOKEN").asString("");
                 resp = """
                         {"sandboxID":"sbx-browser-42","templateID":"yuki-browser-v1","envdAccessToken":"envd-secret-1","trafficAccessToken":"traffic-secret-1"}
                         """.getBytes(StandardCharsets.UTF_8);
@@ -120,6 +128,8 @@ class E2bBrowserProviderTest {
             exchange.close();
         });
         mockServer.createContext("/api/browser/navigate", exchange -> {
+            seenDaemonTokens.add(exchange.getRequestHeaders().getFirst("X-Yuki-Sandbox-Token"));
+            seenE2bTrafficTokens.add(exchange.getRequestHeaders().getFirst("e2b-traffic-access-token"));
             var body = mapper.readTree(exchange.getRequestBody().readAllBytes());
             String url = body.path("url").asString("https://example.com");
             byte[] resp = mapper.writeValueAsBytes(Map.of(
@@ -267,6 +277,10 @@ class E2bBrowserProviderTest {
         assertThat(started.viewer().controlWsUrl()).startsWith("wss://browser-gw.example.com/ws/control?ticket=");
         assertThat(started.viewer().vncPassword()).hasSize(8);
         assertThat(ticketStore.tickets).hasSize(1);
+        BrowserTicketStore.TicketRecord issuedTicket = ticketStore.tickets.values().iterator().next();
+        assertThat(createdEnvTrafficToken).isNotBlank().isNotEqualTo("traffic-secret-1");
+        assertThat(issuedTicket.trafficToken()).isEqualTo(createdEnvTrafficToken);
+        assertThat(issuedTicket.e2bTrafficToken()).isEqualTo("traffic-secret-1");
         assertThat(remoteFiles).containsKey("data.csv");
 
         // Exercise all BrowserTools (CDP browser controls + sandbox_shell)
@@ -281,6 +295,8 @@ class E2bBrowserProviderTest {
         ToolResult navRes = findTool(tools, "browser_navigate").execute(ctx, "{\"action\":\"goto\",\"url\":\"https://example.com\"}");
         assertThat(navRes.error()).isFalse();
         assertThat(navRes.output()).contains("https://example.com").contains("Example Domain");
+        assertThat(seenDaemonTokens).containsExactly(createdEnvTrafficToken);
+        assertThat(seenE2bTrafficTokens).containsExactly("traffic-secret-1");
 
         ToolResult snapRes = findTool(tools, "browser_snapshot").execute(ctx, "{\"includeScreenshot\":true,\"filename\":\"page.png\"}");
         assertThat(snapRes.error()).isFalse();

@@ -38,13 +38,24 @@ public final class BrowserDaemonClient {
     }
 
     public List<BrowserProvider.BrowserTab> listTabs(String daemonBaseUrl, String trafficToken) {
-        JsonNode resp = sendJson(daemonBaseUrl, trafficToken, "GET", "/api/browser/tabs", null, Duration.ofSeconds(20));
+        return listTabs(daemonBaseUrl, SandboxAuthTokens.daemonOnly(trafficToken));
+    }
+
+    public List<BrowserProvider.BrowserTab> listTabs(String daemonBaseUrl, SandboxAuthTokens authTokens) {
+        JsonNode resp = sendJson(daemonBaseUrl, authTokens, "GET", "/api/browser/tabs", null, Duration.ofSeconds(20));
         return parseTabs(resp.path("tabs"));
     }
 
     public BrowserProvider.NavigateResult navigate(
             String daemonBaseUrl,
             String trafficToken,
+            BrowserProvider.NavigateRequest request) {
+        return navigate(daemonBaseUrl, SandboxAuthTokens.daemonOnly(trafficToken), request);
+    }
+
+    public BrowserProvider.NavigateResult navigate(
+            String daemonBaseUrl,
+            SandboxAuthTokens authTokens,
             BrowserProvider.NavigateRequest request) {
         DomainPreconditions.requireNonNull(request, "request");
         Map<String, Object> body = new LinkedHashMap<>();
@@ -55,7 +66,7 @@ public final class BrowserDaemonClient {
         if (!request.targetId().isBlank()) {
             body.put("targetId", request.targetId());
         }
-        JsonNode resp = sendJson(daemonBaseUrl, trafficToken, "POST", "/api/browser/navigate", body, Duration.ofSeconds(45));
+        JsonNode resp = sendJson(daemonBaseUrl, authTokens, "POST", "/api/browser/navigate", body, Duration.ofSeconds(45));
         return new BrowserProvider.NavigateResult(
                 resp.path("ok").asBoolean(true),
                 resp.path("targetId").asString(""),
@@ -68,12 +79,19 @@ public final class BrowserDaemonClient {
             String daemonBaseUrl,
             String trafficToken,
             BrowserProvider.SnapshotOptions options) {
+        return snapshot(daemonBaseUrl, SandboxAuthTokens.daemonOnly(trafficToken), options);
+    }
+
+    public BrowserProvider.SnapshotResult snapshot(
+            String daemonBaseUrl,
+            SandboxAuthTokens authTokens,
+            BrowserProvider.SnapshotOptions options) {
         BrowserProvider.SnapshotOptions opt = options == null ? BrowserProvider.SnapshotOptions.defaults() : options;
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("includeScreenshot", opt.includeScreenshot());
         body.put("maxElements", opt.maxElements());
         body.put("maxTextChars", opt.maxTextChars());
-        JsonNode resp = sendJson(daemonBaseUrl, trafficToken, "POST", "/api/browser/snapshot", body, Duration.ofSeconds(45));
+        JsonNode resp = sendJson(daemonBaseUrl, authTokens, "POST", "/api/browser/snapshot", body, Duration.ofSeconds(45));
         List<BrowserProvider.BrowserElement> elements = new ArrayList<>();
         JsonNode elemArr = resp.path("elements");
         if (elemArr.isArray()) {
@@ -105,6 +123,13 @@ public final class BrowserDaemonClient {
             String daemonBaseUrl,
             String trafficToken,
             BrowserProvider.ActRequest request) {
+        return act(daemonBaseUrl, SandboxAuthTokens.daemonOnly(trafficToken), request);
+    }
+
+    public BrowserProvider.ActResult act(
+            String daemonBaseUrl,
+            SandboxAuthTokens authTokens,
+            BrowserProvider.ActRequest request) {
         DomainPreconditions.requireNonNull(request, "request");
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("action", request.action());
@@ -129,7 +154,7 @@ public final class BrowserDaemonClient {
         if (request.waitMs() > 0) {
             body.put("waitMs", request.waitMs());
         }
-        JsonNode resp = sendJson(daemonBaseUrl, trafficToken, "POST", "/api/browser/act", body, Duration.ofSeconds(45));
+        JsonNode resp = sendJson(daemonBaseUrl, authTokens, "POST", "/api/browser/act", body, Duration.ofSeconds(45));
         return new BrowserProvider.ActResult(
                 resp.path("ok").asBoolean(true),
                 resp.path("url").asString(""),
@@ -138,10 +163,14 @@ public final class BrowserDaemonClient {
     }
 
     public BrowserProvider.EvalResult evalJs(String daemonBaseUrl, String trafficToken, String expression) {
+        return evalJs(daemonBaseUrl, SandboxAuthTokens.daemonOnly(trafficToken), expression);
+    }
+
+    public BrowserProvider.EvalResult evalJs(String daemonBaseUrl, SandboxAuthTokens authTokens, String expression) {
         DomainPreconditions.requireNonBlank(expression, "expression");
         JsonNode resp = sendJson(
                 daemonBaseUrl,
-                trafficToken,
+                authTokens,
                 "POST",
                 "/api/browser/eval",
                 Map.of("expression", expression),
@@ -162,6 +191,15 @@ public final class BrowserDaemonClient {
             String command,
             String workdir,
             int timeoutSeconds) {
+        return execShell(daemonBaseUrl, SandboxAuthTokens.daemonOnly(trafficToken), command, workdir, timeoutSeconds);
+    }
+
+    public BrowserProvider.ShellResult execShell(
+            String daemonBaseUrl,
+            SandboxAuthTokens authTokens,
+            String command,
+            String workdir,
+            int timeoutSeconds) {
         DomainPreconditions.requireNonBlank(command, "command");
         int bounded = Math.max(5, Math.min(300, timeoutSeconds <= 0 ? 60 : timeoutSeconds));
         Map<String, Object> body = new LinkedHashMap<>();
@@ -172,7 +210,7 @@ public final class BrowserDaemonClient {
         body.put("timeoutSeconds", bounded);
         JsonNode resp = sendJson(
                 daemonBaseUrl,
-                trafficToken,
+                authTokens,
                 "POST",
                 "/api/shell/exec",
                 body,
@@ -184,13 +222,17 @@ public final class BrowserDaemonClient {
     }
 
     public void writeFile(String daemonBaseUrl, String trafficToken, String relPath, byte[] bytes) {
+        writeFile(daemonBaseUrl, SandboxAuthTokens.daemonOnly(trafficToken), relPath, bytes);
+    }
+
+    public void writeFile(String daemonBaseUrl, SandboxAuthTokens authTokens, String relPath, byte[] bytes) {
         String encoded = URLEncoder.encode(relPath, StandardCharsets.UTF_8);
         HttpRequest.Builder req = HttpRequest.newBuilder()
                 .uri(URI.create(stripTrailingSlash(daemonBaseUrl) + "/api/files?path=" + encoded))
                 .timeout(Duration.ofSeconds(30))
                 .header("Content-Type", "application/octet-stream")
                 .PUT(HttpRequest.BodyPublishers.ofByteArray(bytes == null ? new byte[0] : bytes));
-        applyAuth(req, trafficToken);
+        applyAuth(req, authTokens);
         HttpResponse<String> resp = send(req.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
             throw new IllegalStateException("Sandbox daemon writeFile failed HTTP "
@@ -199,12 +241,16 @@ public final class BrowserDaemonClient {
     }
 
     public byte[] readFile(String daemonBaseUrl, String trafficToken, String relPath) {
+        return readFile(daemonBaseUrl, SandboxAuthTokens.daemonOnly(trafficToken), relPath);
+    }
+
+    public byte[] readFile(String daemonBaseUrl, SandboxAuthTokens authTokens, String relPath) {
         String encoded = URLEncoder.encode(relPath, StandardCharsets.UTF_8);
         HttpRequest.Builder req = HttpRequest.newBuilder()
                 .uri(URI.create(stripTrailingSlash(daemonBaseUrl) + "/api/files?path=" + encoded))
                 .timeout(Duration.ofSeconds(30))
                 .GET();
-        applyAuth(req, trafficToken);
+        applyAuth(req, authTokens);
         HttpResponse<byte[]> resp = send(req.build(), HttpResponse.BodyHandlers.ofByteArray());
         if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
             throw new IllegalStateException("Sandbox daemon readFile failed HTTP " + resp.statusCode());
@@ -214,7 +260,7 @@ public final class BrowserDaemonClient {
 
     private JsonNode sendJson(
             String daemonBaseUrl,
-            String trafficToken,
+            SandboxAuthTokens authTokens,
             String method,
             String path,
             Object body,
@@ -224,7 +270,7 @@ public final class BrowserDaemonClient {
                 .uri(URI.create(base + path))
                 .timeout(timeout)
                 .header("Accept", "application/json");
-        applyAuth(req, trafficToken);
+        applyAuth(req, authTokens);
         if (body != null) {
             req.header("Content-Type", "application/json");
             req.method(method, HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body), StandardCharsets.UTF_8));
@@ -256,10 +302,15 @@ public final class BrowserDaemonClient {
         return tabs;
     }
 
-    private static void applyAuth(HttpRequest.Builder req, String trafficToken) {
-        if (trafficToken != null && !trafficToken.isBlank()) {
-            req.header("X-Yuki-Sandbox-Token", trafficToken.trim());
-            req.header("e2b-traffic-access-token", trafficToken.trim());
+    private static void applyAuth(HttpRequest.Builder req, SandboxAuthTokens authTokens) {
+        if (authTokens == null) {
+            return;
+        }
+        if (!authTokens.daemonToken().isBlank()) {
+            req.header("X-Yuki-Sandbox-Token", authTokens.daemonToken());
+        }
+        if (!authTokens.e2bTrafficToken().isBlank()) {
+            req.header("e2b-traffic-access-token", authTokens.e2bTrafficToken());
         }
     }
 

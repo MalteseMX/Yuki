@@ -33,6 +33,7 @@ func (m *memoryTicketLookup) Resolve(_ context.Context, token string) (ResolvedT
 
 func TestGatewayRelaysRfbControlMetricsAndEvicts(t *testing.T) {
 	const expectedToken = "sandbox-secret-token"
+	const expectedE2BToken = "e2b-proxy-secret-token"
 	var lastAuth atomic.Value
 	lastAuth.Store("")
 
@@ -41,7 +42,7 @@ func TestGatewayRelaysRfbControlMetricsAndEvicts(t *testing.T) {
 	mockDaemon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		tok := r.Header.Get("X-Yuki-Sandbox-Token")
 		lastAuth.Store(tok)
-		if tok != expectedToken || r.Header.Get("e2b-traffic-access-token") != expectedToken {
+		if tok != expectedToken || r.Header.Get("e2b-traffic-access-token") != expectedE2BToken {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -132,6 +133,7 @@ func TestGatewayRelaysRfbControlMetricsAndEvicts(t *testing.T) {
 		ExternalID:      "sbx-test",
 		UpstreamBaseURL: mockDaemon.URL,
 		TrafficToken:    expectedToken,
+		E2BTrafficToken: expectedE2BToken,
 		ExpiresAt:       time.Now().Add(5 * time.Minute),
 	}
 

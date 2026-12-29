@@ -21,6 +21,7 @@ public interface BrowserTicketStore {
             String externalId,
             String upstreamBaseUrl,
             String trafficToken,
+            String e2bTrafficToken,
             Instant expiresAt
     ) {
         public TicketRecord {
@@ -31,7 +32,20 @@ public interface BrowserTicketStore {
             externalId = externalId == null ? "" : externalId.trim();
             DomainPreconditions.requireNonBlank(upstreamBaseUrl, "upstreamBaseUrl");
             DomainPreconditions.requireNonBlank(trafficToken, "trafficToken");
+            e2bTrafficToken = e2bTrafficToken == null ? "" : e2bTrafficToken.trim();
             DomainPreconditions.requireNonNull(expiresAt, "expiresAt");
+        }
+
+        public TicketRecord(
+                String token,
+                UUID userId,
+                UUID assistantId,
+                UUID sandboxId,
+                String externalId,
+                String upstreamBaseUrl,
+                String trafficToken,
+                Instant expiresAt) {
+            this(token, userId, assistantId, sandboxId, externalId, upstreamBaseUrl, trafficToken, "", expiresAt);
         }
     }
 
