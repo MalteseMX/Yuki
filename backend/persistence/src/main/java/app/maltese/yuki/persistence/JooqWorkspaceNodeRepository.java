@@ -6,6 +6,7 @@ import app.maltese.yuki.domain.shared.DomainPreconditions;
 import app.maltese.yuki.domain.workspace.WorkspaceNode;
 import app.maltese.yuki.domain.workspace.WorkspaceNodeRepository;
 import app.maltese.yuki.domain.workspace.WorkspaceNodeType;
+import app.maltese.yuki.domain.workspace.WorkspaceOperationException;
 import app.maltese.yuki.persistence.jooq.tables.records.WorkspaceNodesRecord;
 import org.jooq.DSLContext;
 
@@ -72,7 +73,7 @@ public final class JooqWorkspaceNodeRepository implements WorkspaceNodeRepositor
             if (existing.isPresent()) {
                 WorkspaceNodesRecord r = existing.get();
                 if (!WorkspaceNodeType.DIRECTORY.wireValue().equals(r.getNodeType())) {
-                    throw new IllegalStateException("file already exists at path: " + path);
+                    throw WorkspaceOperationException.conflict("file already exists at path: " + path);
                 }
                 return map(r);
             }
@@ -123,10 +124,10 @@ public final class JooqWorkspaceNodeRepository implements WorkspaceNodeRepositor
             if (existing.isPresent()) {
                 WorkspaceNodesRecord current = existing.get();
                 if (!WorkspaceNodeType.FILE.wireValue().equals(current.getNodeType())) {
-                    throw new IllegalStateException("directory exists at path: " + path);
+                    throw WorkspaceOperationException.conflict("directory exists at path: " + path);
                 }
                 if (expectedEtag != null && !expectedEtag.equals(current.getEtag())) {
-                    throw new IllegalStateException(
+                    throw WorkspaceOperationException.conflict(
                             "etag mismatch for " + path + ": expected=" + expectedEtag + " actual=" + current.getEtag());
                 }
                 WorkspaceNodesRecord updated = tx.update(WORKSPACE_NODES)
@@ -144,7 +145,7 @@ public final class JooqWorkspaceNodeRepository implements WorkspaceNodeRepositor
             }
 
             if (expectedEtag != null && !expectedEtag.isBlank()) {
-                throw new IllegalStateException("expected etag on non-existent path: " + path);
+                throw WorkspaceOperationException.conflict("expected etag on non-existent path: " + path);
             }
             WorkspaceNodesRecord inserted = tx.insertInto(WORKSPACE_NODES)
                     .set(WORKSPACE_NODES.ID, UuidV7.next())
@@ -226,7 +227,7 @@ public final class JooqWorkspaceNodeRepository implements WorkspaceNodeRepositor
         String dst = PathNormalizer.normalizeNonRoot(toPath);
         if (src.equals(dst)) {
             return findActiveByPath(userId, assistantId, src)
-                    .orElseThrow(() -> new IllegalStateException("source path not found: " + src));
+                    .orElseThrow(() -> WorkspaceOperationException.notFound("source path not found: " + src));
         }
         if (dst.startsWith(src + "/")) {
             throw new IllegalArgumentException("cannot move directory into itself: " + src + " -> " + dst);
@@ -243,7 +244,7 @@ public final class JooqWorkspaceNodeRepository implements WorkspaceNodeRepositor
                             .and(WORKSPACE_NODES.DELETED_AT.isNull()))
                     .forUpdate()
                     .fetchOptional()
-                    .orElseThrow(() -> new IllegalStateException("source path not found: " + src));
+                    .orElseThrow(() -> WorkspaceOperationException.notFound("source path not found: " + src));
 
             boolean targetExists = tx.fetchExists(tx.selectOne()
                     .from(WORKSPACE_NODES)
@@ -252,7 +253,7 @@ public final class JooqWorkspaceNodeRepository implements WorkspaceNodeRepositor
                             .and(WORKSPACE_NODES.PATH.eq(dst))
                             .and(WORKSPACE_NODES.DELETED_AT.isNull())));
             if (targetExists) {
-                throw new IllegalStateException("target path already exists: " + dst);
+                throw WorkspaceOperationException.conflict("target path already exists: " + dst);
             }
 
             List<WorkspaceNodesRecord> descendants = tx.selectFrom(WORKSPACE_NODES)

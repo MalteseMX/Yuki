@@ -17,4 +17,18 @@ public record WorkspaceFileContent(
     public byte[] bytes() {
         return bytes.clone();
     }
+
+    public boolean isText() {
+        return node != null && isTextMime(node.mimeType());
+    }
+
+    public static boolean isTextMime(String mimeType) {
+        if (mimeType == null) {
+            return false;
+        }
+        return mimeType.startsWith("text/")
+                || mimeType.equals("application/json")
+                || mimeType.equals("application/xml")
+                || mimeType.equals("image/svg+xml");
+    }
 }

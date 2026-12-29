@@ -14,6 +14,7 @@ import app.maltese.yuki.domain.browser.ViewerProtocol;
 import app.maltese.yuki.domain.workspace.WorkspaceFileSystem;
 import app.maltese.yuki.domain.workspace.WorkspaceNode;
 import app.maltese.yuki.domain.workspace.WorkspaceNodeType;
+import app.maltese.yuki.domain.workspace.WorkspaceOperationException;
 import app.maltese.yuki.execution.browser.DisabledBrowserProvider;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
@@ -51,12 +52,19 @@ class WorkspaceAndBrowserControllerTest {
         assertThat(saved.assistantId()).isEqualTo(assistantId);
 
         when(fs.writeTextFile(eq(userId), eq(assistantId), eq("weekly-plan.md"), eq("stale"), eq("bad-etag")))
-                .thenThrow(new IllegalStateException("etag mismatch"));
+                .thenThrow(WorkspaceOperationException.conflict("etag mismatch"));
         assertThatThrownBy(() -> ws.writeFile(principal, "bad-etag", assistantId,
                 new WorkspaceController.WriteFileRequest("weekly-plan.md", "stale")))
                 .isInstanceOf(ApiException.class)
                 .extracting(e -> ((ApiException) e).code())
                 .isEqualTo(ErrorCode.CONFLICT);
+
+        when(fs.delete(eq(userId), eq(assistantId), eq("missing.md"), eq(false)))
+                .thenThrow(WorkspaceOperationException.notFound("path not found: missing.md"));
+        assertThatThrownBy(() -> ws.deleteNode(principal, assistantId, "missing.md", false))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).code())
+                .isEqualTo(ErrorCode.NOT_FOUND);
 
         BrowserController browser = new BrowserController(
                 new BrowserControlService(null, new DisabledBrowserProvider()));

@@ -8,9 +8,9 @@ import app.maltese.yuki.api.error.ErrorCode;
 import app.maltese.yuki.domain.workspace.WorkspaceFileContent;
 import app.maltese.yuki.domain.workspace.WorkspaceFileSystem;
 import app.maltese.yuki.domain.workspace.WorkspaceNode;
+import app.maltese.yuki.domain.workspace.WorkspaceOperationException;
 import app.maltese.yuki.domain.workspace.WorkspaceSearchHit;
 import app.maltese.yuki.domain.workspace.WorkspaceTreeNode;
-import app.maltese.yuki.execution.workspace.ManagedWorkspaceFileSystem;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import org.springframework.http.ContentDisposition;
@@ -33,7 +33,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -78,7 +77,7 @@ public final class WorkspaceController {
                     n.etag(),
                     n.version(),
                     n.updatedAt(),
-                    ManagedWorkspaceFileSystem.isTextMime(n.mimeType()),
+                    fc.isText(),
                     fc.textContent());
         }
     }
@@ -210,16 +209,15 @@ public final class WorkspaceController {
             return action.get();
         } catch (IllegalArgumentException ex) {
             throw new ApiException(ErrorCode.VALIDATION_ERROR, ex.getMessage());
+        } catch (WorkspaceOperationException ex) {
+            ErrorCode code = switch (ex.reason()) {
+                case NOT_FOUND -> ErrorCode.NOT_FOUND;
+                case CONFLICT -> ErrorCode.CONFLICT;
+                case VALIDATION_ERROR -> ErrorCode.VALIDATION_ERROR;
+            };
+            throw new ApiException(code, ex.getMessage());
         } catch (IllegalStateException ex) {
-            String msg = ex.getMessage() == null ? "conflict" : ex.getMessage();
-            String lower = msg.toLowerCase(Locale.ROOT);
-            if (lower.contains("not found")) {
-                throw new ApiException(ErrorCode.NOT_FOUND, msg);
-            }
-            if (lower.contains("etag mismatch") || lower.contains("already exists") || lower.contains("not empty")) {
-                throw new ApiException(ErrorCode.CONFLICT, msg);
-            }
-            throw new ApiException(ErrorCode.VALIDATION_ERROR, msg);
+            throw new ApiException(ErrorCode.CONFLICT, ex.getMessage() == null ? "conflict" : ex.getMessage());
         }
     }
 }

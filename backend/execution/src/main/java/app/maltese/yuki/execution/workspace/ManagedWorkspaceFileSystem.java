@@ -8,6 +8,7 @@ import app.maltese.yuki.domain.workspace.WorkspaceFileSystem;
 import app.maltese.yuki.domain.workspace.WorkspaceNode;
 import app.maltese.yuki.domain.workspace.WorkspaceNodeRepository;
 import app.maltese.yuki.domain.workspace.WorkspaceNodeType;
+import app.maltese.yuki.domain.workspace.WorkspaceOperationException;
 import app.maltese.yuki.domain.workspace.WorkspaceSearchHit;
 import app.maltese.yuki.domain.workspace.WorkspaceTreeNode;
 
@@ -79,7 +80,7 @@ public final class ManagedWorkspaceFileSystem implements WorkspaceFileSystem {
         }
         WorkspaceNode node = nodeOpt.get();
         if (node.nodeType() != WorkspaceNodeType.FILE) {
-            throw new IllegalStateException("path is a directory, not a file: " + normalized);
+            throw WorkspaceOperationException.validation("path is a directory, not a file: " + normalized);
         }
         byte[] bytes = (node.storageKey() != null && !node.storageKey().isBlank())
                 ? storage.getObject(node.storageKey())
@@ -151,11 +152,12 @@ public final class ManagedWorkspaceFileSystem implements WorkspaceFileSystem {
         DomainPreconditions.requireNonNull(assistantId, "assistantId");
         String normalized = PathNormalizer.normalizeNonRoot(path);
         WorkspaceNode target = repository.findActiveByPath(userId, assistantId, normalized)
-                .orElseThrow(() -> new IllegalStateException("path not found: " + normalized));
+                .orElseThrow(() -> WorkspaceOperationException.notFound("path not found: " + normalized));
 
         if (target.nodeType() == WorkspaceNodeType.DIRECTORY && !recursive) {
             if (!repository.listChildren(userId, assistantId, normalized).isEmpty()) {
-                throw new IllegalStateException("directory is not empty (pass recursive=true): " + normalized);
+                throw WorkspaceOperationException.conflict(
+                        "directory is not empty (pass recursive=true): " + normalized);
             }
         }
         return repository.softDeleteSubtree(userId, assistantId, normalized);
@@ -257,13 +259,7 @@ public final class ManagedWorkspaceFileSystem implements WorkspaceFileSystem {
     }
 
     public static boolean isTextMime(String mimeType) {
-        if (mimeType == null) {
-            return false;
-        }
-        return mimeType.startsWith("text/")
-                || mimeType.equals("application/json")
-                || mimeType.equals("application/xml")
-                || mimeType.equals("image/svg+xml");
+        return WorkspaceFileContent.isTextMime(mimeType);
     }
 
     private static String buildPreview(byte[] bytes) {
