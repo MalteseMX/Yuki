@@ -111,7 +111,7 @@ public class Assistants extends TableImpl<AssistantsRecord> {
     /**
      * The column <code>public.assistants.model_name</code>.
      */
-    public final TableField<AssistantsRecord, String> MODEL_NAME = createField(DSL.name("model_name"), SQLDataType.CLOB.nullable(false).defaultValue(DSL.field(DSL.raw("'gpt-5.2'::text"), SQLDataType.CLOB)), this, "");
+    public final TableField<AssistantsRecord, String> MODEL_NAME = createField(DSL.name("model_name"), SQLDataType.CLOB.nullable(false).defaultValue(DSL.field(DSL.raw("'gpt-6.3-astra'::text"), SQLDataType.CLOB)), this, "");
 
     /**
      * The column <code>public.assistants.model_config</code>.

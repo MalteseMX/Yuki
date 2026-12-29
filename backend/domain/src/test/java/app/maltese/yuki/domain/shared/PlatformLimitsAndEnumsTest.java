@@ -9,11 +9,12 @@ class PlatformLimitsAndEnumsTest {
 
     @Test
     void computesCompactionThresholdAndExposesPlatformConstants() {
-        assertThat(PlatformLimits.compactThresholdTokens(1_000_000, 0.80)).isEqualTo(800_000);
-        assertThat(PlatformLimits.shouldCompact(799_999, 1_000_000, 0.80)).isFalse();
-        assertThat(PlatformLimits.shouldCompact(800_000, 1_000_000, 0.80)).isTrue();
+        assertThat(PlatformLimits.compactThresholdTokens(272_000, 0.80)).isEqualTo(217_600);
+        assertThat(PlatformLimits.shouldCompact(217_599, 272_000, 0.80)).isFalse();
+        assertThat(PlatformLimits.shouldCompact(217_600, 272_000, 0.80)).isTrue();
         assertThat(PlatformLimits.MAX_SUBAGENT_DEPTH).isEqualTo(1);
-        assertThat(PlatformLimits.DEFAULT_COALESCE_MS).isEqualTo(1_500);
+        assertThat(PlatformLimits.DEFAULT_MAX_INPUT_TOKENS).isEqualTo(272_000);
+        assertThat(PlatformLimits.DEFAULT_COALESCE_MS).isEqualTo(800);
     }
 
     @Test

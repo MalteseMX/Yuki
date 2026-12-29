@@ -96,7 +96,7 @@ yuki:
     expo-url: ${YUKI_PUSH_EXPO_URL:https://exp.host/--/api/v2/push/send}
     expo-access-token: ${YUKI_PUSH_EXPO_ACCESS_TOKEN:}
   safety:
-    reviewer-model: ${YUKI_REVIEWER_MODEL:gpt-4.1-mini}
+    reviewer-model: ${YUKI_REVIEWER_MODEL:gpt-6-luna}
   ptc:
     enabled: ${YUKI_PTC_ENABLED:false}
     js-runtime-address: ${YUKI_JS_RUNTIME_ADDRESS:localhost:50055}

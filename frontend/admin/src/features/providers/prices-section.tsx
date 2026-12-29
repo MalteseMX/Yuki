@@ -164,7 +164,7 @@ export function PricesSection({ prices, isLoading }: PricesSectionProps) {
               <Input
                 id="price-model"
                 spellCheck={false}
-                placeholder="例如 gpt-5.4"
+                placeholder="例如 gpt-6.3-astra"
                 className="font-mono"
                 {...form.register('modelName')}
               />

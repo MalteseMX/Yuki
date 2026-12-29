@@ -6,6 +6,7 @@ import app.maltese.yuki.domain.llm.LlmInputItem;
 import app.maltese.yuki.domain.llm.LlmRequest;
 import app.maltese.yuki.domain.llm.LlmResponse;
 import app.maltese.yuki.domain.llm.LlmStreamListener;
+import app.maltese.yuki.domain.settings.SystemSettings;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 import app.maltese.yuki.domain.shared.ReasoningEffort;
 import app.maltese.yuki.domain.tool.RiskLevel;
@@ -57,7 +58,9 @@ public final class LlmToolReviewer implements ToolReviewer {
     public LlmToolReviewer(LlmClient llmClient, String reviewerModel, ObjectMapper mapper) {
         this(
                 llmClient,
-                () -> (reviewerModel == null || reviewerModel.isBlank()) ? "gpt-4.1-mini" : reviewerModel.trim(),
+                () -> (reviewerModel == null || reviewerModel.isBlank())
+                        ? SystemSettings.DEFAULTS.reviewerModel()
+                        : reviewerModel.trim(),
                 () -> ReasoningEffort.NONE,
                 mapper);
     }
@@ -68,7 +71,9 @@ public final class LlmToolReviewer implements ToolReviewer {
             Supplier<ReasoningEffort> effortSupplier,
             ObjectMapper mapper) {
         this.llmClient = DomainPreconditions.requireNonNull(llmClient, "llmClient");
-        this.reviewerModelSupplier = reviewerModelSupplier == null ? () -> "gpt-4.1-mini" : reviewerModelSupplier;
+        this.reviewerModelSupplier = reviewerModelSupplier == null
+                ? () -> SystemSettings.DEFAULTS.reviewerModel()
+                : reviewerModelSupplier;
         this.effortSupplier = effortSupplier == null ? () -> ReasoningEffort.NONE : effortSupplier;
         this.mapper = mapper == null ? new ObjectMapper() : mapper;
     }
@@ -94,7 +99,7 @@ public final class LlmToolReviewer implements ToolReviewer {
         try {
             String model = reviewerModelSupplier.get();
             if (model == null || model.isBlank()) {
-                model = "gpt-4.1-mini";
+                model = SystemSettings.DEFAULTS.reviewerModel();
             }
             ReasoningEffort effort = effortSupplier.get();
             if (effort == null) {

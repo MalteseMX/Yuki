@@ -132,26 +132,6 @@ public final class JooqContextRepository implements ContextRepository {
     }
 
     @Override
-    public List<ContextItem> searchByText(UUID userId, UUID assistantId, String query, int limit) {
-        DomainPreconditions.requireNonNull(userId, "userId");
-        DomainPreconditions.requireNonNull(assistantId, "assistantId");
-        if (query == null || query.isBlank()) {
-            return List.of();
-        }
-        int bounded = Math.max(1, Math.min(100, limit));
-        String pattern = "%" + escapeLike(query.trim().toLowerCase(Locale.ROOT)) + "%";
-        return dsl.selectFrom(CONTEXT_ITEMS)
-                .where(CONTEXT_ITEMS.USER_ID.eq(userId)
-                        .and(CONTEXT_ITEMS.ASSISTANT_ID.eq(assistantId))
-                        .and(CONTEXT_ITEMS.ITEM_TYPE.notIn(EXCLUDED_RECALL_TYPES))
-                        .and(CONTEXT_ITEMS.SEARCH_TEXT.ne(""))
-                        .and(DSL.lower(CONTEXT_ITEMS.SEARCH_TEXT).like(pattern, '\\')))
-                .orderBy(CONTEXT_ITEMS.ID.desc())
-                .limit(bounded)
-                .fetch(JooqContextRepository::mapItem);
-    }
-
-    @Override
     public ContextHistoryPage fetchHistory(
             UUID userId,
             UUID assistantId,

@@ -41,7 +41,7 @@ class ModelCatalogAndSettingsPersistenceTest {
         JooqModelCatalogRepository catalog = new JooqModelCatalogRepository(db.dsl());
         JooqSystemSettingsRepository settingsRepo = new JooqSystemSettingsRepository(db.dsl());
 
-        // Initial migration seeds OpenAI (llm, unconfigured) + Tavily (search, unconfigured) + 2 models.
+        // Initial migration seeds OpenAI (llm, unconfigured) + Tavily (search, unconfigured) + 3 models (2 chat, 1 embedding).
         assertThat(catalog.listAllProvidersByCategory("llm")).hasSize(1);
         assertThat(catalog.listAllProvidersByCategory("search")).hasSize(1);
         assertThat(catalog.listEnabledProviders()).isEmpty();
@@ -82,7 +82,7 @@ class ModelCatalogAndSettingsPersistenceTest {
                 500_000, 128_000, 0, true, true, "high", true, true, 5));
         assertThat(customModel.providerName()).isEqualTo("openai-primary");
         assertThat(customModel.isDefault()).isTrue();
-        assertThat(catalog.listModels(null, "chat", true)).hasSize(2);
+        assertThat(catalog.listModels(null, "chat", true)).hasSize(3);
         assertThat(catalog.listModels(null, "chat", false).stream().filter(ProviderModel::isDefault).count())
                 .isEqualTo(1);
 
@@ -108,7 +108,7 @@ class ModelCatalogAndSettingsPersistenceTest {
 
         // System settings upsert and reload.
         SystemSettings baseline = settingsRepo.load();
-        assertThat(baseline.defaultModel()).isEqualTo("gpt-5.4");
+        assertThat(baseline.defaultModel()).isEqualTo("gpt-6.3-astra");
         SystemSettings updatedSettings = settingsRepo.upsert(Map.of(
                 "defaultModel", "\"gpt-5.4-pro\"",
                 "reviewerModel", "\"gpt-5.4-mini\"",

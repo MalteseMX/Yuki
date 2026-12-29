@@ -264,11 +264,6 @@ class AgentLoopEngineTest {
                 public boolean advanceEpoch(UUID uid, UUID aid, int expectedEpoch, int newEpoch) {
                     return true;
                 }
-
-                @Override
-                public long incrementCoreMemoryRev(UUID uid, UUID aid) {
-                    return 1L;
-                }
             };
 
             UserAccountRepository userRepo = new UserAccountRepository() {

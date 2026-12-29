@@ -153,7 +153,7 @@ CREATE TABLE assistant_templates (
     avatar_url           text NOT NULL DEFAULT '',
     bio                  text NOT NULL DEFAULT '',
     system_prompt        text NOT NULL DEFAULT '',
-    default_model_name   text NOT NULL DEFAULT 'gpt-5.2',
+    default_model_name   text NOT NULL DEFAULT 'gpt-6.3-astra',
     default_model_config jsonb NOT NULL DEFAULT '{}'::jsonb,
     default_tool_config  jsonb NOT NULL DEFAULT '{}'::jsonb,
     sort_order           int NOT NULL DEFAULT 0,
@@ -173,7 +173,7 @@ CREATE TABLE assistants (
     avatar_asset_id uuid,
     bio             text NOT NULL DEFAULT '',
     system_prompt   text NOT NULL DEFAULT '',
-    model_name      text NOT NULL DEFAULT 'gpt-5.2',
+    model_name      text NOT NULL DEFAULT 'gpt-6.3-astra',
     model_config    jsonb NOT NULL DEFAULT '{}'::jsonb,
     tool_config     jsonb NOT NULL DEFAULT '{}'::jsonb,
     last_seq        bigint NOT NULL DEFAULT 0 CHECK (last_seq >= 0),
@@ -633,8 +633,8 @@ INSERT INTO provider_models (
 SELECT
     '01950000-0000-7000-8000-000000000101'::uuid,
     p.id,
-    'gpt-5.4',
-    'GPT-5.4',
+    'gpt-6.3-astra',
+    'GPT-6.3 Astra',
     'chat',
     272000,
     128000,
@@ -645,6 +645,31 @@ SELECT
     true,
     true,
     10
+FROM model_providers p
+WHERE p.name = 'OpenAI'
+ON CONFLICT DO NOTHING;
+
+INSERT INTO provider_models (
+    id, provider_id, model_id, display_name, model_type,
+    max_input_tokens, max_output_tokens, embedding_dimensions,
+    supports_reasoning, supports_vision, default_reasoning_effort,
+    is_default, enabled, sort_order
+)
+SELECT
+    '01950000-0000-7000-8000-000000000103'::uuid,
+    p.id,
+    'gpt-6-luna',
+    'GPT-6 Luna',
+    'chat',
+    272000,
+    128000,
+    0,
+    true,
+    true,
+    'low',
+    false,
+    true,
+    15
 FROM model_providers p
 WHERE p.name = 'OpenAI'
 ON CONFLICT DO NOTHING;
@@ -682,11 +707,11 @@ CREATE TABLE system_settings (
 );
 
 INSERT INTO system_settings (key, value_json) VALUES
-    ('defaultModel', '"gpt-5.4"'::jsonb),
+    ('defaultModel', '"gpt-6.3-astra"'::jsonb),
     ('defaultReasoningEffort', '"medium"'::jsonb),
-    ('reviewerModel', '"gpt-4.1-mini"'::jsonb),
+    ('reviewerModel', '"gpt-6-luna"'::jsonb),
     ('reviewerReasoningEffort', '"low"'::jsonb),
-    ('compactModel', '"gpt-4.1-mini"'::jsonb),
+    ('compactModel', '"gpt-6-luna"'::jsonb),
     ('compactReasoningEffort', '"low"'::jsonb),
     ('embeddingModel', '"text-embedding-3-small"'::jsonb),
     ('maxInputTokens', '272000'::jsonb),

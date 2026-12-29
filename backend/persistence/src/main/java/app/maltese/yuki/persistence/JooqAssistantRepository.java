@@ -301,21 +301,6 @@ public final class JooqAssistantRepository implements AssistantRepository {
                 .execute() > 0;
     }
 
-    @Override
-    public long incrementCoreMemoryRev(UUID userId, UUID assistantId) {
-        DomainPreconditions.requireNonNull(userId, "userId");
-        DomainPreconditions.requireNonNull(assistantId, "assistantId");
-        return dsl.update(ASSISTANTS)
-                .set(ASSISTANTS.CORE_MEMORY_REV, DSL.coalesce(ASSISTANTS.CORE_MEMORY_REV, 0L).plus(1L))
-                .set(ASSISTANTS.UPDATED_AT, OffsetDateTime.now(ZoneOffset.UTC))
-                .where(ASSISTANTS.USER_ID.eq(userId)
-                        .and(ASSISTANTS.ID.eq(assistantId))
-                        .and(ASSISTANTS.DELETED_AT.isNull()))
-                .returningResult(ASSISTANTS.CORE_MEMORY_REV)
-                .fetchOptional(r -> r.value1())
-                .orElseThrow(() -> new IllegalStateException("assistant not found: " + assistantId));
-    }
-
     private static Assistant mapAssistant(AssistantsRecord r) {
         return new Assistant(
                 r.getId(),

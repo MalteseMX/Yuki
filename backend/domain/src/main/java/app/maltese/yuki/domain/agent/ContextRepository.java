@@ -16,10 +16,6 @@ public interface ContextRepository {
 
     int sumEpochTokens(UUID assistantId, int epoch);
 
-    default List<ContextItem> searchByText(UUID userId, UUID assistantId, String query, int limit) {
-        return List.of();
-    }
-
     /**
      * Cursor-paginated recall of {@code context_items} strictly excluding {@code reasoning} and
      * {@code system_reminder}. Preserves {@code user_message}, {@code assistant_message},

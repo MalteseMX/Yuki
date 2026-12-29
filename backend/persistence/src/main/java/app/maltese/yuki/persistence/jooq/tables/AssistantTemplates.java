@@ -85,7 +85,7 @@ public class AssistantTemplates extends TableImpl<AssistantTemplatesRecord> {
     /**
      * The column <code>public.assistant_templates.default_model_name</code>.
      */
-    public final TableField<AssistantTemplatesRecord, String> DEFAULT_MODEL_NAME = createField(DSL.name("default_model_name"), SQLDataType.CLOB.nullable(false).defaultValue(DSL.field(DSL.raw("'gpt-5.2'::text"), SQLDataType.CLOB)), this, "");
+    public final TableField<AssistantTemplatesRecord, String> DEFAULT_MODEL_NAME = createField(DSL.name("default_model_name"), SQLDataType.CLOB.nullable(false).defaultValue(DSL.field(DSL.raw("'gpt-6.3-astra'::text"), SQLDataType.CLOB)), this, "");
 
     /**
      * The column <code>public.assistant_templates.default_model_config</code>.

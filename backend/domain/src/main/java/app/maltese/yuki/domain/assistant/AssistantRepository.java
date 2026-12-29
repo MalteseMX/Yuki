@@ -35,6 +35,4 @@ public interface AssistantRepository {
     Optional<Assistant> markRead(UUID userId, UUID assistantId, long lastReadSeq);
 
     boolean advanceEpoch(UUID userId, UUID assistantId, int expectedEpoch, int newEpoch);
-
-    long incrementCoreMemoryRev(UUID userId, UUID assistantId);
 }

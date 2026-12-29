@@ -221,10 +221,5 @@ class ContextCompactorTest {
                     current.lastMessageAt(), current.createdAt(), Instant.now());
             return true;
         }
-
-        @Override
-        public long incrementCoreMemoryRev(UUID userId, UUID assistantId) {
-            return current.coreMemoryRev() + 1;
-        }
     }
 }

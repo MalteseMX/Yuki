@@ -1,5 +1,7 @@
 package app.maltese.yuki.domain.settings;
 
+import app.maltese.yuki.domain.shared.PlatformLimits;
+
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -23,19 +25,19 @@ public record SystemSettings(
 ) {
 
     public static final SystemSettings DEFAULTS = new SystemSettings(
-            "gpt-5.4",
+            "gpt-6.3-astra",
             "medium",
-            "gpt-4.1-mini",
+            "gpt-6-luna",
             "low",
-            "gpt-4.1-mini",
+            "gpt-6-luna",
             "low",
             "text-embedding-3-small",
-            272_000,
-            128_000,
-            0.8,
-            500,
-            50,
-            800);
+            PlatformLimits.DEFAULT_MAX_INPUT_TOKENS,
+            PlatformLimits.DEFAULT_MAX_OUTPUT_TOKENS,
+            PlatformLimits.DEFAULT_COMPACT_RATIO,
+            PlatformLimits.DEFAULT_SOFT_STEP_WARN,
+            PlatformLimits.DEFAULT_HARD_STEP_GRACE,
+            PlatformLimits.DEFAULT_COALESCE_MS);
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new LinkedHashMap<>();

@@ -57,7 +57,7 @@ public class WorkerLlmConfig {
     public ToolReviewer workerToolReviewer(
             LlmClient llmClient,
             SystemSettingsRepository settingsRepo,
-            @Value("${yuki.safety.reviewer-model:gpt-4.1-mini}") String fallbackReviewerModel,
+            @Value("${yuki.safety.reviewer-model:gpt-6-luna}") String fallbackReviewerModel,
             ObjectMapper mapper) {
         return new LlmToolReviewer(
                 llmClient,

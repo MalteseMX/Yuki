@@ -71,7 +71,6 @@ class AssistantAndContextPersistenceTest {
                 "Morning Coach", null, false, null, null, null, null, null, true, false)).orElseThrow();
         assertThat(patched.name()).isEqualTo("Morning Coach");
         assertThat(patched.pinned()).isTrue();
-        assertThat(assistants.incrementCoreMemoryRev(user.id(), assistant.id())).isEqualTo(1L);
         assertThat(assistants.advanceEpoch(user.id(), assistant.id(), 1, 2)).isTrue();
         assertThat(assistants.advanceEpoch(user.id(), assistant.id(), 1, 2)).isFalse();
 
