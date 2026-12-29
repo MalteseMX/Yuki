@@ -9,7 +9,7 @@
 在修改任何代码之前：
 
 1. 阅读 `README.md`。
-2. 阅读 `docs/` 下与任务相关的文档（`docs/architecture.md`、`docs/schema-design.md`、`docs/event-contracts.md`、`docs/api-contracts.md`、`docs/todo.md`）；若存在 `docs/adr/`，阅读相关架构决策。
+2. 阅读 `docs/` 下与任务相关的文档（`docs/architecture.md`、`docs/schema-design.md`、`docs/event-contracts.md`、`docs/api-contracts.md`、`docs/memory-design.md`）；若存在 `docs/adr/`，阅读相关架构决策。
 3. 阅读任务涉及的模块代码、测试、迁移脚本和配置。
 
 要求：
@@ -23,7 +23,7 @@
 
 - 先说明目标、计划、影响面、风险，得到确认后再改代码。
 - 保持改动最小；不做与任务无关的重构、格式化、依赖升级。
-- 严格遵守 `docs/architecture.md` 约定的 10 模块依赖 DAG（`common` 零框架、`domain` 仅依赖 `common`、`persistence/memory/audit/execution/agent` 互不直接依赖、`api` 与 `worker` 组装）。
+- 严格遵守 `docs/architecture.md` 约定的核心模块依赖 DAG（`common` 零框架、`domain` 仅依赖 `common`、`persistence/memory/audit/execution/agent` 互不直接依赖、`runtime` 提供共享 Spring 胶水层、`api` 与 `worker` 组装）。
 - 数据库 schema、事件 schema、公共 API、配置项、错误码发生变更时，同步更新 `docs/`。
 - 架构级决策记录到 ADR（若项目采用 ADR）。
 - 不提交密钥、token、真实凭证；使用 `.env.example` 提供安全示例。
@@ -35,7 +35,6 @@
 - 阅读并遵守 `CONTRIBUTING.md`：
   - 原子化提交规范（Conventional Commits）；
   - 验证规范：测试、format、lint、`git diff --check`。
-- 按 `docs/todo.md` 更新任务状态。
 - 在最终回复或 PR 中说明：
   - 改了什么、为什么；
   - 影响面与风险；

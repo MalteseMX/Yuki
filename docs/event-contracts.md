@@ -10,18 +10,19 @@
 
 ```json
 {
-  "event_id": "0194f3a1-...",
-  "schema_version": 1,
-  "event_type": "assistant.message.created",
-  "occurred_at": "2026-12-15T10:00:00.123Z",
-  "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
-  "user_id": "0194f000-...",
+  "eventId": "0194f3a1-...",
+  "eventType": "assistant.message.created",
+  "schemaVersion": 1,
+  "occurredAt": "2026-12-15T10:00:00.123Z",
+  "producer": "api",
+  "userId": "0194f000-...",
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
   "payload": {}
 }
 ```
 
-- **幂等性**：消费端基于 `event_id` 保证幂等（Redis `SETNX` 去重 / ClickHouse `ReplacingMergeTree`）。
-- **追踪透传**：`traceparent` 写入 Kafka Headers 与 `EventEnvelope.trace_id`，消费者恢复 Span Context。
+- **幂等性**：消费端基于 `eventId` 保证幂等（Redis `SETNX` 去重 / ClickHouse `ReplacingMergeTree`）；消费失败路由至 DLQ 时立即释放去重键，避免重放被吞。
+- **追踪透传**：`traceparent` 写入 Kafka Headers 与 `EventEnvelope.traceId`，消费者恢复 Span Context。
 
 ---
 
@@ -81,7 +82,7 @@ WSS /api/v1/ws?ticket=<one_time_ticket>
 | `subagent.permission_requested` | `rootRunId`, `runId`, `toolName`, `reason` | 子分身越界请求主助手审批 |
 | `subagent.completed` | `rootRunId`, `runId`, `status`, `summary` | 临时 Sub-Agent 子分身完成 |
 | `approval.requested` | `approvalId`, `runId`, `toolName`, `riskLevel`, `userSummary`, `reason`, `expiresAt` | 自动审批拒绝敏感操作后发起用户气泡审批 |
-| `approval.resolved` | `approvalId`, `status`, `decidedAt` | 用户允许/拒绝或超时后多端同步关闭气泡按钮 |
+| `approval.resolved` | 完整 `ToolApprovalView`（含 `id`, `assistantId`, `status`, `decidedAt`, `decidedNote`） | 用户允许/拒绝或超时后多端同步关闭气泡按钮 |
 | `run.completed` | `runId`, `usage` | 运行正常完成 |
 | `run.failed` | `runId`, `code`, `error` | 运行异常终止（含余额不足等） |
 | `run.cancelled` | `runId` | 用户主动取消完成 |
@@ -98,7 +99,8 @@ WSS /api/v1/ws?ticket=<one_time_ticket>
 | String | `yuki:{env}:ws:ticket:{ticket}` | 60s | 一次性 WebSocket 握手票据（存 `userId`，消费即删） |
 | Pub/Sub | `yuki:{env}:ws:user:{userId}` | — | `worker` / `api` 向该用户全部在线 WebSocket 连接跨节点广播 `WSEnvelope` |
 | String | `yuki:{env}:cancel:run:{runId}` | 30m | 运行取消快通道标记，秒级中断活动中的 LLM 流式步骤 |
-| String | `yuki:{env}:dedup:dispatch:{eventId}` | 24h | Kafka 消费幂等去重锁 |
+| String | `yuki:{env}:dedup:dispatch:{eventId}` | 24h | `assistant.dispatch` 消费幂等去重锁（失败入 DLQ 前释放） |
+| String | `yuki:{env}:dedup:push:{eventId}` | 24h | `push.outbound` 消费幂等去重锁（与 `dispatch` 隔离，失败入 DLQ 前释放） |
 | Pub/Sub | `yuki:{env}:policy:risk` | — | 广播新版本风控策略，触发全集群 `PolicyCache` 热更新 |
 | Pub/Sub | `yuki:{env}:cache:invalidate` | — | 广播模型路由、定价变更，清理各节点 Caffeine 本地缓存 |
 | String/Lua | `yuki:{env}:rl:rpm:{scope}:{id}` / `yuki:{env}:rl:tpm:{scope}:{id}` | 60s | RPM + TPM 双层分布式限流（预扣 + 实耗回调修正） |

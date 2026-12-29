@@ -2,7 +2,7 @@
 
 ## 1. 产品定位与范围
 
-Yuki 是一个可自部署、长期在线的多助手（Multi-Assistant）个人 AI Agent 平台，面向移动端（`frontend/app`）与 Web 端（`frontend/web`）提供一致的长期陪伴与自主执行体验：
+Yuki 是一个可自部署、长期在线的多助手（Multi-Assistant）个人 AI Agent 平台，面向移动端（`frontend/app`）、Web 端（`frontend/web`）与跨平台桌面端（`frontend/desktop`，Tauri v2，复用 `frontend/web` 界面）提供一致的长期陪伴与自主执行体验：
 
 - **多 Assistant 独立体**：每个用户可基于内置模板或自定义人设创建多个独立助手（`Assistant`），各自拥有独立人格（`system_prompt`）、模型与推理配置、消息时间线、分层长期记忆、定时日程、入站 Webhook 与持久化工作区。
 - **事件驱动 IM 交互模型**：客户端通过长连接 WebSocket（`/api/v1/ws`）与增量同步（`/sync/bootstrap`、`/sync/delta`）实时收发气泡消息；助手在认知循环内通过内置 `send_message` 工具主动向用户发送消息（支持文本、多模态图片/文件、网页来源卡片、浏览器入口卡片与上下文分隔标记），无须局限在一问一答。
@@ -25,7 +25,7 @@ Yuki 是一个可自部署、长期在线的多助手（Multi-Assistant）个人
 
 1. **无状态上游 LLM 调用**：永远通过 HTTP POST SSE 调用 OpenAI Responses API，`store=false`，禁用 `previous_response_id`，不依赖厂商私有 Compact 端点，确保随时可跨模型/跨服务商热切换。
 2. **推理密文原样保真**：请求恒带 `include=["reasoning.encrypted_content"]`，同 Epoch 内跨步与跨模型切换均原样回放 `reasoning` 项；仅在 Compact 生成纯文本摘要时跳过不透明密文。
-3. **80% 同步自压缩（Compact）**：上下文达到上限的 80%（默认 `1,000,000 * 0.80 = 800,000`）时同步发起无状态摘要压缩，保留最近约 25% 完整轮次（绝不拆断 `function_call` 与 `function_call_output` 配对），递增 `current_epoch` 并固化 Checkpoint。
+3. **80% 同步自压缩（Compact）**：上下文达到上限的 80%（默认 `272,000 * 0.80 = 217,600`，支持在管理后台按模型窗口动态调整）时同步发起无状态摘要压缩，保留最近约 25% 完整轮次（绝不拆断 `function_call` 与 `function_call_output` 配对），递增 `current_epoch` 并固化 Checkpoint。
 4. **多模态 Base64 水合**：L0 上下文与消息仅持久化 `asset_id` 引用；发起 LLM 请求时强制从 RustFS 读取并转为 `data:image/...;base64,...`，严禁向上游传递外链或 S3 URL。
 5. **L1 Core Memory 增量 Delta 注入**：新 Epoch 首步注入当前助手的 Baseline，后续步骤仅按 `last_injected_core_rev` 注入 Delta 变更，禁止每步全量 dump，保护 Prompt Cache 命中率。
 6. **软步数警告而非硬截断**：默认 `soft_step_warn = 500` 注入策略反思提醒，`500 + hard_step_grace(50) = 550` 步触发 `force_stopped`。
@@ -114,7 +114,7 @@ Yuki 是一个可自部署、长期在线的多助手（Multi-Assistant）个人
 ## 5. 基础设施拓扑
 
 ```text
-[ frontend/app (Expo RN + Native VNC) ]  &  [ frontend/web ]
+[ frontend/app (Expo RN + Native VNC) ]  &  [ frontend/web & frontend/desktop (Tauri v2) ]
         │ HTTPS REST + WSS /api/v1/ws              │ WSS RFB/Control
         ▼                                          ▼
    [ yuki-api ]                            [ browser-gateway (独立无状态) ]

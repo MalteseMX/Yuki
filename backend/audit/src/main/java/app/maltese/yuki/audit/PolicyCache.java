@@ -15,7 +15,7 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.regex.Pattern;
 
 /**
- * In-memory Access Vector Cache (AVC) backed by {@link ReentrantReadWriteLock} for lock-free
+ * In-memory Access Vector Cache (AVC) backed by {@link ReentrantReadWriteLock} for concurrent
  * high-throughput static tool policy evaluation, hot-reloaded via Redis Pub/Sub
  * ({@code yuki:{env}:policy:risk}).
  */

@@ -22,7 +22,7 @@ import java.util.zip.GZIPOutputStream;
 /**
  * Compresses sanitized LLM request/response payloads as concatenated RFC 1952 GZIP members into
  * a single batch object in RustFS and returns exact {@code (bucket, key, offset, length)} pointers
- * so individual spans can later be fetched via HTTP {@code Range} reads without inflating the whole batch.
+ * so individual spans can later be sliced cleanly by byte offset and length via {@link #readEntry}.
  */
 public final class RustFsArchiveWriter {
 
