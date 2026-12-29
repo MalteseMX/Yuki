@@ -79,7 +79,10 @@ public final class BillingLlmClient implements LlmClient {
         usageLine.put("usdMicros", creditService.calculateActualCost(request.model(), response.usage()).micros());
         usageLine.put("dimensions", Map.of(
                 "modelId", request.model(),
-                "responseId", response.responseId() == null ? "" : response.responseId()));
+                "responseId", response.responseId() == null ? "" : response.responseId(),
+                "inputTokens", response.usage().inputTokens(),
+                "cachedInputTokens", response.usage().cachedTokens(),
+                "outputTokens", response.usage().outputTokens()));
         String usageLinesJson = mapper.writeValueAsString(List.of(usageLine));
 
         creditService.settleLlm(

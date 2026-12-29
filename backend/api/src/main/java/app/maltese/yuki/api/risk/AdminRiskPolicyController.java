@@ -3,9 +3,7 @@ package app.maltese.yuki.api.risk;
 import app.maltese.yuki.api.auth.AccessLevel;
 import app.maltese.yuki.api.auth.AuthPrincipal;
 import app.maltese.yuki.api.auth.RequireAuth;
-import app.maltese.yuki.domain.admin.AdminConsoleRepository;
 import app.maltese.yuki.domain.telemetry.AuditLogQuery;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -25,15 +23,9 @@ import java.util.UUID;
 public final class AdminRiskPolicyController {
 
     private final RiskPolicyService riskPolicyService;
-    private final AdminConsoleRepository adminConsoleRepository;
 
-    public AdminRiskPolicyController(
-            RiskPolicyService riskPolicyService,
-            ObjectProvider<AdminConsoleRepository> adminConsoleRepositoryProvider) {
+    public AdminRiskPolicyController(RiskPolicyService riskPolicyService) {
         this.riskPolicyService = riskPolicyService;
-        this.adminConsoleRepository = adminConsoleRepositoryProvider == null
-                ? null
-                : adminConsoleRepositoryProvider.getIfAvailable();
     }
 
     public record PublishPolicyRequest(JsonNode spec, String note) {
@@ -47,12 +39,7 @@ public final class AdminRiskPolicyController {
     @GetMapping("/risk/policy/history")
     public Map<String, List<RiskPolicyService.RiskPolicyView>> listPolicyHistory(
             @RequestParam(value = "limit", defaultValue = "20") int limit) {
-        if (adminConsoleRepository == null) {
-            return Map.of("items", List.of(riskPolicyService.getActivePolicy()));
-        }
-        return Map.of("items", adminConsoleRepository.listRiskPolicyHistory(limit).stream()
-                .map(riskPolicyService::toView)
-                .toList());
+        return Map.of("items", riskPolicyService.listPolicyHistory(limit));
     }
 
     @PutMapping("/risk/policy")

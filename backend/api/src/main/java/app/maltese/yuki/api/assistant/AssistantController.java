@@ -3,14 +3,9 @@ package app.maltese.yuki.api.assistant;
 import app.maltese.yuki.api.auth.AccessLevel;
 import app.maltese.yuki.api.auth.AuthPrincipal;
 import app.maltese.yuki.api.auth.RequireAuth;
-import app.maltese.yuki.execution.browser.BrowserConfig;
-import app.maltese.yuki.execution.mcp.HttpMcpClient;
-import app.maltese.yuki.execution.tool.BuiltinToolCatalog;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,7 +19,6 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -35,20 +29,13 @@ import java.util.UUID;
 public final class AssistantController {
 
     private final AssistantService assistantService;
-    private final boolean browserEnabled;
-    private final boolean ptcEnabled;
-    private final HttpMcpClient mcpClient;
+    private final AssistantToolCatalogService toolCatalogService;
 
     public AssistantController(
             AssistantService assistantService,
-            ObjectProvider<BrowserConfig> browserConfigProvider,
-            @Value("${yuki.ptc.enabled:false}") boolean ptcEnabled,
-            ObjectProvider<HttpMcpClient> mcpClientProvider) {
+            AssistantToolCatalogService toolCatalogService) {
         this.assistantService = assistantService;
-        BrowserConfig browserConfig = browserConfigProvider == null ? null : browserConfigProvider.getIfAvailable();
-        this.browserEnabled = browserConfig != null && browserConfig.enabled();
-        this.ptcEnabled = ptcEnabled;
-        this.mcpClient = mcpClientProvider == null ? null : mcpClientProvider.getIfAvailable();
+        this.toolCatalogService = toolCatalogService;
     }
 
     public record CreateAssistantRequest(
@@ -232,15 +219,6 @@ public final class AssistantController {
 
     @GetMapping("/tools")
     public Map<String, List<ToolSpecView>> listTools(AuthPrincipal principal) {
-        List<ToolSpecView> items = new ArrayList<>();
-        BuiltinToolCatalog.listSpecs(browserEnabled, ptcEnabled).stream()
-                .map(s -> new ToolSpecView(s.name(), s.description(), s.risk().wireValue(), "builtin"))
-                .forEach(items::add);
-        if (mcpClient != null) {
-            mcpClient.listUserToolSpecs(principal.subjectId()).stream()
-                    .map(s -> new ToolSpecView(s.name(), s.description(), s.risk().wireValue(), "mcp"))
-                    .forEach(items::add);
-        }
-        return Map.of("items", items);
+        return Map.of("items", toolCatalogService.listTools(principal.subjectId()));
     }
 }

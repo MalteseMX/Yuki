@@ -5,6 +5,7 @@ import app.maltese.yuki.api.error.ApiException;
 import app.maltese.yuki.api.error.ErrorCode;
 import app.maltese.yuki.audit.PolicyCache;
 import app.maltese.yuki.common.redis.RedisKeys;
+import app.maltese.yuki.domain.admin.AdminConsoleRepository;
 import app.maltese.yuki.domain.audit.AuditEvent;
 import app.maltese.yuki.domain.audit.AuditEventRepository;
 import app.maltese.yuki.domain.audit.NewAuditEvent;
@@ -62,6 +63,7 @@ public final class RiskPolicyService {
     private final RiskPolicyRepository policyRepository;
     private final AuditEventRepository auditRepository;
     private final AnalyticsQueryRepository analyticsRepository;
+    private final AdminConsoleRepository adminConsoleRepository;
     private final PolicyCache policyCache;
     private final StringRedisTemplate redis;
     private final RedisKeys redisKeys;
@@ -74,7 +76,7 @@ public final class RiskPolicyService {
             StringRedisTemplate redis,
             RedisKeys redisKeys,
             ObjectMapper mapper) {
-        this(policyRepository, auditRepository, null, policyCache, redis, redisKeys, mapper);
+        this(policyRepository, auditRepository, null, null, policyCache, redis, redisKeys, mapper);
     }
 
     public RiskPolicyService(
@@ -85,9 +87,22 @@ public final class RiskPolicyService {
             StringRedisTemplate redis,
             RedisKeys redisKeys,
             ObjectMapper mapper) {
+        this(policyRepository, auditRepository, analyticsRepository, null, policyCache, redis, redisKeys, mapper);
+    }
+
+    public RiskPolicyService(
+            RiskPolicyRepository policyRepository,
+            AuditEventRepository auditRepository,
+            AnalyticsQueryRepository analyticsRepository,
+            AdminConsoleRepository adminConsoleRepository,
+            PolicyCache policyCache,
+            StringRedisTemplate redis,
+            RedisKeys redisKeys,
+            ObjectMapper mapper) {
         this.policyRepository = DomainPreconditions.requireNonNull(policyRepository, "policyRepository");
         this.auditRepository = auditRepository;
         this.analyticsRepository = analyticsRepository;
+        this.adminConsoleRepository = adminConsoleRepository;
         this.policyCache = DomainPreconditions.requireNonNull(policyCache, "policyCache");
         this.redis = redis;
         this.redisKeys = DomainPreconditions.requireNonNull(redisKeys, "redisKeys");
@@ -104,6 +119,15 @@ public final class RiskPolicyService {
                         "builtin-default",
                         null,
                         Instant.now()));
+    }
+
+    public List<RiskPolicyView> listPolicyHistory(int limit) {
+        if (adminConsoleRepository == null) {
+            return List.of(getActivePolicy());
+        }
+        return adminConsoleRepository.listRiskPolicyHistory(limit).stream()
+                .map(this::toView)
+                .toList();
     }
 
     public RiskPolicyView publishPolicy(UUID adminId, JsonNode specNode, String note) {

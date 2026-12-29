@@ -2,7 +2,11 @@ package app.maltese.yuki.api.config;
 
 import app.maltese.yuki.api.admin.AdminConsoleService;
 import app.maltese.yuki.api.assistant.AssistantService;
+import app.maltese.yuki.api.assistant.AssistantToolCatalogService;
 import app.maltese.yuki.api.auth.AuthService;
+import app.maltese.yuki.api.billing.CreditBillingService;
+import app.maltese.yuki.api.catalog.CatalogAdminService;
+import app.maltese.yuki.api.memory.CoreMemoryService;
 import app.maltese.yuki.api.ws.UserWsHub;
 import app.maltese.yuki.domain.llm.RateLimitPort;
 import app.maltese.yuki.runtime.config.YukiBrowserAutoConfiguration;
@@ -46,7 +50,11 @@ class ApiWiringTest {
                     assertThat(context).hasNotFailed();
                     assertThat(context).hasSingleBean(AuthService.class);
                     assertThat(context).hasSingleBean(AssistantService.class);
+                    assertThat(context).hasSingleBean(AssistantToolCatalogService.class);
                     assertThat(context).hasSingleBean(AdminConsoleService.class);
+                    assertThat(context).hasSingleBean(CatalogAdminService.class);
+                    assertThat(context).hasSingleBean(CreditBillingService.class);
+                    assertThat(context).hasSingleBean(CoreMemoryService.class);
                     assertThat(context).hasSingleBean(UserWsHub.class);
                     assertThat(context.getBean(RateLimitPort.class))
                             .isInstanceOf(RedisRpmTpmRateLimiter.class);

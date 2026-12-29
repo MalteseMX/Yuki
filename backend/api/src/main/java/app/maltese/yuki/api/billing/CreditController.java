@@ -1,15 +1,10 @@
 package app.maltese.yuki.api.billing;
 
-import app.maltese.yuki.agent.billing.CreditService;
 import app.maltese.yuki.api.auth.AccessLevel;
 import app.maltese.yuki.api.auth.AuthPrincipal;
 import app.maltese.yuki.api.auth.RequireAuth;
 import app.maltese.yuki.domain.billing.CreditAccount;
 import app.maltese.yuki.domain.billing.CreditLedgerEntry;
-import app.maltese.yuki.domain.billing.CreditLedgerKind;
-import app.maltese.yuki.domain.billing.CreditRepository;
-import app.maltese.yuki.domain.billing.CreditSourceType;
-import app.maltese.yuki.domain.shared.Money;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,13 +18,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Instant;
-import java.time.LocalDate;
-import java.time.YearMonth;
-import java.time.ZoneOffset;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -37,17 +26,10 @@ import java.util.UUID;
 @RequestMapping("/api/v1")
 public final class CreditController {
 
-    private final CreditService creditService;
-    private final CreditRepository creditRepository;
-    private final ObjectMapper mapper;
+    private final CreditBillingService billingService;
 
-    public CreditController(
-            CreditService creditService,
-            CreditRepository creditRepository,
-            ObjectMapper mapper) {
-        this.creditService = creditService;
-        this.creditRepository = creditRepository;
-        this.mapper = mapper == null ? new ObjectMapper() : mapper;
+    public CreditController(CreditBillingService billingService) {
+        this.billingService = billingService;
     }
 
     public record CreditAccountView(
@@ -155,8 +137,7 @@ public final class CreditController {
     @GetMapping("/credits/account")
     @RequireAuth(AccessLevel.USER)
     public CreditAccountView getMyAccount(AuthPrincipal principal) {
-        CreditAccount account = creditService.getOrCreateAccount(principal.subjectId());
-        return CreditAccountView.from(account);
+        return billingService.getAccount(principal.subjectId());
     }
 
     @GetMapping("/credits/ledger")
@@ -166,14 +147,7 @@ public final class CreditController {
             @RequestParam(value = "category", required = false) String category,
             @RequestParam(value = "beforeId", required = false) Long beforeId,
             @RequestParam(value = "limit", defaultValue = "30") int limit) {
-        CreditSourceType sourceFilter = parseSourceFilter(category);
-        int boundedLimit = Math.max(1, Math.min(200, limit));
-        List<CreditLedgerEntryView> items = creditRepository
-                .listLedger(principal.subjectId(), sourceFilter, beforeId, boundedLimit)
-                .stream()
-                .map(e -> CreditLedgerEntryView.from(e, mapper))
-                .toList();
-        return Map.of("items", items);
+        return Map.of("items", billingService.listLedger(principal.subjectId(), category, beforeId, limit));
     }
 
     @GetMapping("/credits/summary")
@@ -182,86 +156,7 @@ public final class CreditController {
             AuthPrincipal principal,
             @RequestParam(value = "month", required = false) String monthRaw,
             @RequestParam(value = "tzOffset", defaultValue = "0") int tzOffsetMinutes) {
-        ZoneOffset offset = ZoneOffset.ofTotalSeconds(Math.max(-14 * 3600, Math.min(14 * 3600, tzOffsetMinutes * 60)));
-        YearMonth ym = (monthRaw == null || monthRaw.isBlank())
-                ? YearMonth.now(offset)
-                : YearMonth.parse(monthRaw.trim());
-
-        CreditAccount account = creditService.getOrCreateAccount(principal.subjectId());
-        List<CreditLedgerEntry> entries = creditRepository.listLedger(principal.subjectId(), null, null, 500);
-
-        Map<LocalDate, long[]> buckets = new LinkedHashMap<>();
-        for (int day = 1; day <= ym.lengthOfMonth(); day++) {
-            buckets.put(ym.atDay(day), new long[7]);
-        }
-
-        long[] totals = new long[7];
-        for (CreditLedgerEntry entry : entries) {
-            if (entry.kind() != CreditLedgerKind.USAGE || entry.delta().micros() >= 0) {
-                continue;
-            }
-            LocalDate localDate = entry.createdAt().atOffset(offset).toLocalDate();
-            long[] dayAcc = buckets.get(localDate);
-            if (dayAcc == null) {
-                continue;
-            }
-            long spend = -entry.delta().micros();
-            dayAcc[0] += spend;
-            totals[0] += spend;
-
-            try {
-                JsonNode lines = mapper.readTree(entry.usageLinesJson().raw());
-                if (lines.isArray()) {
-                    for (JsonNode line : lines) {
-                        String meter = line.has("meter") ? line.get("meter").asString() : "";
-                        long qty = line.has("quantity") ? line.get("quantity").asLong() : 0L;
-                        switch (meter) {
-                            case "input_tokens" -> {
-                                dayAcc[2] += qty;
-                                dayAcc[1] += qty;
-                                totals[2] += qty;
-                                totals[1] += qty;
-                            }
-                            case "cached_input_tokens" -> {
-                                dayAcc[3] += qty;
-                                dayAcc[1] += qty;
-                                totals[3] += qty;
-                                totals[1] += qty;
-                            }
-                            case "output_tokens" -> {
-                                dayAcc[4] += qty;
-                                dayAcc[1] += qty;
-                                totals[4] += qty;
-                                totals[1] += qty;
-                            }
-                            case "sandbox_seconds" -> {
-                                dayAcc[5] += qty;
-                                totals[5] += qty;
-                            }
-                            case "search_calls" -> {
-                                dayAcc[6] += qty;
-                                totals[6] += qty;
-                            }
-                            default -> {
-                            }
-                        }
-                    }
-                }
-            } catch (RuntimeException ignored) {
-            }
-        }
-
-        List<CreditDailyBucket> days = new ArrayList<>(buckets.size());
-        for (Map.Entry<LocalDate, long[]> e : buckets.entrySet()) {
-            long[] a = e.getValue();
-            days.add(new CreditDailyBucket(e.getKey().toString(), a[0], a[1], a[2], a[3], a[4], a[5], a[6]));
-        }
-
-        return new CreditMonthlySummaryView(
-                ym.toString(),
-                CreditAccountView.from(account),
-                new CreditMonthlySummaryTotals(totals[0], totals[1], totals[2], totals[3], totals[4], totals[5], totals[6]),
-                days);
+        return billingService.getMonthlySummary(principal.subjectId(), monthRaw, tzOffsetMinutes);
     }
 
     @PostMapping("/admin/credits/{userId}/adjust")
@@ -270,29 +165,11 @@ public final class CreditController {
             AuthPrincipal admin,
             @PathVariable UUID userId,
             @Valid @RequestBody AdjustCreditRequest body) {
-        String reason = (body.reason() == null || body.reason().isBlank())
-                ? "admin adjustment by " + admin.subjectId()
-                : body.reason().trim();
-        CreditLedgerKind kind = body.deltaUsdMicros() >= 0 ? CreditLedgerKind.GRANT : CreditLedgerKind.ADJUSTMENT;
-        CreditAccount updated = creditService.adjust(
+        return billingService.adminAdjust(
+                admin.subjectId(),
                 userId,
                 body.idempotencyKey(),
-                kind,
-                reason,
-                Money.ofMicros(body.deltaUsdMicros()),
-                "[]");
-        return CreditAccountView.from(updated);
-    }
-
-    private static CreditSourceType parseSourceFilter(String category) {
-        if (category == null || category.isBlank()) {
-            return null;
-        }
-        String norm = category.trim().toLowerCase(Locale.ROOT);
-        try {
-            return CreditSourceType.fromWire(norm);
-        } catch (IllegalArgumentException ex) {
-            return null;
-        }
+                body.deltaUsdMicros(),
+                body.reason());
     }
 }

@@ -3,12 +3,7 @@ package app.maltese.yuki.api.memory;
 import app.maltese.yuki.api.auth.AccessLevel;
 import app.maltese.yuki.api.auth.AuthPrincipal;
 import app.maltese.yuki.api.auth.RequireAuth;
-import app.maltese.yuki.api.error.ApiException;
-import app.maltese.yuki.api.error.ErrorCode;
-import app.maltese.yuki.domain.assistant.AssistantRepository;
-import app.maltese.yuki.domain.memory.CoreMemoryAuthor;
 import app.maltese.yuki.domain.memory.CoreMemoryEntry;
-import app.maltese.yuki.domain.memory.CoreMemoryRepository;
 import app.maltese.yuki.domain.memory.CoreMemorySection;
 import app.maltese.yuki.domain.memory.CoreMemoryTree;
 import org.springframework.http.HttpStatus;
@@ -28,14 +23,10 @@ import java.util.UUID;
 @RequireAuth(AccessLevel.USER)
 public final class CoreMemoryController {
 
-    private final AssistantRepository assistants;
-    private final CoreMemoryRepository coreMemory;
+    private final CoreMemoryService coreMemoryService;
 
-    public CoreMemoryController(
-            AssistantRepository assistants,
-            CoreMemoryRepository coreMemory) {
-        this.assistants = assistants;
-        this.coreMemory = coreMemory;
+    public CoreMemoryController(CoreMemoryService coreMemoryService) {
+        this.coreMemoryService = coreMemoryService;
     }
 
     public record CoreMemoryEntryView(
@@ -79,9 +70,7 @@ public final class CoreMemoryController {
 
     @GetMapping
     public CoreMemoryTreeView getCoreMemory(AuthPrincipal principal, @PathVariable UUID assistantId) {
-        assistants.findById(principal.subjectId(), assistantId)
-                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "assistant not found"));
-        return CoreMemoryTreeView.from(coreMemory.loadTree(principal.subjectId(), assistantId));
+        return CoreMemoryTreeView.from(coreMemoryService.loadTree(principal.subjectId(), assistantId));
     }
 
     @DeleteMapping("/entries/{entryId}")
@@ -90,9 +79,6 @@ public final class CoreMemoryController {
             AuthPrincipal principal,
             @PathVariable UUID assistantId,
             @PathVariable UUID entryId) {
-        assistants.findById(principal.subjectId(), assistantId)
-                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "assistant not found"));
-        coreMemory.deleteEntryById(principal.subjectId(), assistantId, entryId, CoreMemoryAuthor.USER)
-                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "core memory entry not found"));
+        coreMemoryService.deleteEntry(principal.subjectId(), assistantId, entryId);
     }
 }

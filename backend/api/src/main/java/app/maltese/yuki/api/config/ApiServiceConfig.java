@@ -1,12 +1,17 @@
 package app.maltese.yuki.api.config;
 
+import app.maltese.yuki.agent.billing.CreditService;
 import app.maltese.yuki.agent.context.ContextItemCodec;
 import app.maltese.yuki.api.admin.AdminConsoleService;
 import app.maltese.yuki.api.analytics.AdminOverviewService;
 import app.maltese.yuki.api.assistant.AssistantService;
+import app.maltese.yuki.api.assistant.AssistantToolCatalogService;
+import app.maltese.yuki.api.billing.CreditBillingService;
 import app.maltese.yuki.api.browser.BrowserControlService;
+import app.maltese.yuki.api.catalog.CatalogAdminService;
 import app.maltese.yuki.api.mcp.McpServerService;
 import app.maltese.yuki.api.media.MediaService;
+import app.maltese.yuki.api.memory.CoreMemoryService;
 import app.maltese.yuki.api.risk.RiskPolicyService;
 import app.maltese.yuki.api.schedule.ScheduleService;
 import app.maltese.yuki.api.webhook.WebhookService;
@@ -27,14 +32,17 @@ import app.maltese.yuki.domain.audit.AuditEventRepository;
 import app.maltese.yuki.domain.audit.RiskPolicyRepository;
 import app.maltese.yuki.domain.billing.CreditRepository;
 import app.maltese.yuki.domain.browser.BrowserProvider;
+import app.maltese.yuki.domain.catalog.ModelCatalogRepository;
 import app.maltese.yuki.domain.llm.RateLimitPort;
 import app.maltese.yuki.domain.mcp.McpServerRepository;
 import app.maltese.yuki.domain.media.MediaAssetRepository;
 import app.maltese.yuki.domain.media.MediaStoragePort;
+import app.maltese.yuki.domain.memory.CoreMemoryRepository;
 import app.maltese.yuki.domain.outbox.OutboxRepository;
 import app.maltese.yuki.domain.settings.SystemSettingsRepository;
 import app.maltese.yuki.domain.telemetry.AnalyticsQueryRepository;
 import app.maltese.yuki.domain.tool.ToolApprovalRepository;
+import app.maltese.yuki.execution.browser.BrowserConfig;
 import app.maltese.yuki.execution.mcp.HttpMcpClient;
 import app.maltese.yuki.runtime.cache.CacheInvalidationPublisher;
 import app.maltese.yuki.runtime.cache.CachedAssistantTemplateRepository;
@@ -170,16 +178,55 @@ public class ApiServiceConfig {
     }
 
     @Bean
+    public AssistantToolCatalogService assistantToolCatalogService(
+            ObjectProvider<BrowserConfig> browserConfigProvider,
+            @Value("${yuki.ptc.enabled:false}") boolean ptcEnabled,
+            ObjectProvider<HttpMcpClient> mcpClientProvider) {
+        return new AssistantToolCatalogService(
+                browserConfigProvider.getIfAvailable(),
+                ptcEnabled,
+                mcpClientProvider.getIfAvailable());
+    }
+
+    @Bean
+    public CoreMemoryService coreMemoryService(
+            AssistantRepository assistants,
+            CoreMemoryRepository coreMemory) {
+        return new CoreMemoryService(assistants, coreMemory);
+    }
+
+    @Bean
+    public CreditBillingService creditBillingService(
+            CreditService creditService,
+            CreditRepository creditRepository,
+            AuditEventRepository auditEventRepository,
+            ObjectMapper mapper) {
+        return new CreditBillingService(creditService, creditRepository, auditEventRepository, mapper);
+    }
+
+    @Bean
+    public CatalogAdminService catalogAdminService(
+            ModelCatalogRepository catalog,
+            CredentialCipher cipher,
+            AdminConsoleService adminConsoleService,
+            AuditEventRepository auditEventRepository,
+            ObjectMapper mapper) {
+        return new CatalogAdminService(catalog, cipher, adminConsoleService, auditEventRepository, mapper);
+    }
+
+    @Bean
     public RiskPolicyService riskPolicyService(
             RiskPolicyRepository policyRepository,
             AuditEventRepository auditRepository,
             ObjectProvider<AnalyticsQueryRepository> analyticsProvider,
+            ObjectProvider<AdminConsoleRepository> adminConsoleRepositoryProvider,
             PolicyCache policyCache,
             StringRedisTemplate redis,
             RedisKeys keys,
             ObjectMapper mapper) {
         return new RiskPolicyService(
                 policyRepository, auditRepository, analyticsProvider.getIfAvailable(),
+                adminConsoleRepositoryProvider.getIfAvailable(),
                 policyCache, redis, keys, mapper);
     }
 }
