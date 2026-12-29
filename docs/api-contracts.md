@@ -1,6 +1,6 @@
 # Yuki REST 与 WebSocket 接口契约
 
-所有业务接口统一挂载在 `/api/v1` 前缀下，健康检查挂载在 `GET /healthz`。
+所有业务接口统一挂载在 `/api/v1` 前缀下，健康检查挂载在 `GET /healthz`（Actuator 探针 `/actuator/health/{liveness,readiness}` 与指标 `/actuator/prometheus` 独立监听管理端口：`api` 默认 `:9080`、`worker` 默认 `:9081`，不与业务端口混用）。
 
 ### 序列化与错误约定
 - **字段命名**：JSON 请求体、响应体及查询参数统一采用 **`camelCase`**（与 Spring Boot 4 / Jackson 3 默认策略及 TypeScript 习惯一致）；
@@ -18,9 +18,9 @@
 ## 1. 认证、安全与设备（`/api/v1/auth`, `/api/v1/me`, `/api/v1/devices`）
 
 ### 已实现接口
-- `POST /api/v1/auth/register` — 邮箱 + 用户名注册（含 `displayName`, `deviceId`, `deviceName`, `platform`, `timezone`，密码至少 8 位），返回 `AuthTokens`（含 `accessToken`, `refreshToken`, `expiresAt`, `user`, `localDbKey`）
-- `POST /api/v1/auth/login` — 邮箱或用户名登录（`identifier`, `password`, 设备信息），返回 `AuthTokens`
-- `POST /api/v1/auth/refresh` — 轮换 Refresh Token（`{ refreshToken }`）并签发新 `AuthTokens`
+- `POST /api/v1/auth/register` — 邮箱 + 用户名注册（含 `displayName`, `deviceId`, `deviceName`, `platform`, `timezone`，密码至少 8 位；支持 `YUKI_AUTH_REGISTRATION_ENABLED=false` 关闭公开注册并返回 `403`，按来源 IP 限流），返回 `AuthTokens`（含 `accessToken`, `refreshToken`, `expiresAt`, `user`, `localDbKey`）
+- `POST /api/v1/auth/login` — 邮箱或用户名登录（`identifier`, `password`, 设备信息；按 IP 与账号维度防爆破限流），返回 `AuthTokens`
+- `POST /api/v1/auth/refresh` — 轮换 Refresh Token（`{ refreshToken }`；按 IP 限流）并签发新 `AuthTokens`
 - `POST /api/v1/auth/logout` — 吊销当前设备 Session
 - `GET /api/v1/auth/oauth/providers` — 查询启用的第三方 OAuth 登录提供方列表（当前默认返回空数组）
 - `GET /api/v1/auth/local-key` — 获取端侧加密数据库密钥 `{ localDbKey }`（64 位十六进制）
@@ -104,7 +104,7 @@
 ---
 
 ## 8. 管理后台、风控与 ClickHouse 分析（`/api/v1/admin/*`）
-- `POST /api/v1/admin/auth/login` / `POST /api/v1/admin/auth/mfa` — 独立管理员登录（开启 TOTP 两步验证时返回 `{ mfaRequired: true, mfaToken }`，随后提交 6 位动态码或备用恢复码完成登录并创建 `admin_sessions`）
+- `POST /api/v1/admin/auth/login` / `POST /api/v1/admin/auth/mfa` — 独立管理员登录（按 IP 与邮箱防爆破限流；开启 TOTP 两步验证时返回 `{ mfaRequired: true, mfaToken }`，单次挑战令牌限尝试 5 次且校验成功后立即一次性作废，随后创建 `admin_sessions`）
 - `GET /api/v1/admin/me` / `POST /api/v1/admin/me/password` / `POST /api/v1/admin/me/totp/{setup,enable,disable}` / `GET /api/v1/admin/me/sessions` / `DELETE /api/v1/admin/me/sessions/{sessionId}` — 管理员自身安全设置（修改密码自动吊销其他会话、两步验证绑定/恢复码/关闭、活跃会话管理）
 - `GET /api/v1/admin/admins` / `POST /api/v1/admin/admins` / `PATCH /api/v1/admin/admins/{adminId}` — 多管理员账号与角色（`super_admin` / `admin` / `auditor`）管理（创建与变更需 `super_admin` 权限，防自我降权/自我停用，停用立即吊销全部会话）
 - `GET /api/v1/models?modelType=chat` — 已登录用户查询当前启用的可用模型目录 `{ items }`

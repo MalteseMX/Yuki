@@ -87,6 +87,14 @@ public final class RedisKeys {
         return prefix + "inspect:media:" + requireId(userId, "userId") + ":" + requireId(mediaId, "mediaId");
     }
 
+    public String adminMfaAttempts(String tokenSha256) {
+        return prefix + "auth:admin_mfa:attempts:" + segment(tokenSha256, "tokenSha256");
+    }
+
+    public String adminMfaConsumed(String tokenSha256) {
+        return prefix + "auth:admin_mfa:consumed:" + segment(tokenSha256, "tokenSha256");
+    }
+
     private static String segment(String value, String name) {
         if (value == null) {
             throw new IllegalArgumentException(name + " must not be null");

@@ -11,6 +11,8 @@ import app.maltese.yuki.domain.account.UserAccountRepository;
 import app.maltese.yuki.domain.account.UserDeviceRepository;
 import app.maltese.yuki.domain.account.UserSessionRepository;
 import app.maltese.yuki.domain.billing.CreditRepository;
+import app.maltese.yuki.domain.llm.RateLimitPort;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Bean;
@@ -58,10 +60,14 @@ public class ApiAuthConfig {
             StringRedisTemplate redis,
             RedisKeys redisKeys,
             ObjectMapper mapper,
-            Clock clock) {
+            Clock clock,
+            ObjectProvider<RateLimitPort> rateLimitPortProvider,
+            @Value("${yuki.auth.registration-enabled:true}") boolean registrationEnabled) {
         return new AuthService(
                 users, sessions, devices, admins, adminSessions, credits, passwordHasher,
-                jwtService, cipher, redis, redisKeys, mapper, clock);
+                jwtService, cipher, redis, redisKeys, mapper, clock,
+                rateLimitPortProvider.getIfAvailable(),
+                registrationEnabled);
     }
 
     @Bean

@@ -1,6 +1,7 @@
 server:
   address: ${YUKI_WORKER_HOST:0.0.0.0}
   port: ${YUKI_WORKER_PORT:8081}
+  shutdown: graceful
 
 spring:
   application:
@@ -8,12 +9,18 @@ spring:
   threads:
     virtual:
       enabled: true
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
   datasource:
     url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:yuki}
     username: ${POSTGRES_USER:yuki}
     password: ${POSTGRES_PASSWORD:yukipassword}
+    hikari:
+      maximum-pool-size: ${POSTGRES_POOL_MAX_SIZE:30}
+      minimum-idle: ${POSTGRES_POOL_MIN_IDLE:5}
+      connection-timeout: ${POSTGRES_POOL_TIMEOUT_MS:15000}
   flyway:
-    enabled: true
+    enabled: ${YUKI_FLYWAY_ENABLED:false}
     locations: classpath:db/migration
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:29092}
@@ -31,13 +38,19 @@ spring:
       password: ${REDIS_PASSWORD:}
 
 management:
+  server:
+    port: ${YUKI_WORKER_MANAGEMENT_PORT:9081}
+  endpoint:
+    health:
+      probes:
+        enabled: true
   endpoints:
     web:
       exposure:
         include: health,info,prometheus
   tracing:
     sampling:
-      probability: ${OTEL_TRACING_SAMPLE_PROBABILITY:1.0}
+      probability: ${OTEL_TRACING_SAMPLE_PROBABILITY:0.1}
   otlp:
     metrics:
       export:
@@ -106,6 +119,10 @@ yuki:
   billing:
     reconcile-interval-ms: 60000
     reconcile-batch-size: 100
+  media:
+    reaper-interval-ms: ${YUKI_MEDIA_REAPER_INTERVAL_MS:3600000}
+    stale-upload-max-age-hours: ${YUKI_MEDIA_STALE_UPLOAD_HOURS:24}
+    reaper-batch-size: ${YUKI_MEDIA_REAPER_BATCH_SIZE:100}
   workspace:
     storage: ${YUKI_WORKSPACE_STORAGE:s3}
   s3:

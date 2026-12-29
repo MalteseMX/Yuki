@@ -103,7 +103,10 @@ public final class AuthController {
 
     @PostMapping("/auth/register")
     @RequireAuth(AccessLevel.PUBLIC)
-    public AuthService.AuthTokensView register(@Valid @RequestBody RegisterRequest body) {
+    public AuthService.AuthTokensView register(
+            @Valid @RequestBody RegisterRequest body,
+            HttpServletRequest request) {
+        String ip = request == null ? "" : request.getRemoteAddr();
         return authService.register(
                 body.email(),
                 body.username(),
@@ -112,24 +115,32 @@ public final class AuthController {
                 body.timezone(),
                 body.deviceId(),
                 body.deviceName(),
-                body.platform());
+                body.platform(),
+                ip);
     }
 
     @PostMapping("/auth/login")
     @RequireAuth(AccessLevel.PUBLIC)
-    public AuthService.AuthTokensView login(@Valid @RequestBody LoginRequest body) {
+    public AuthService.AuthTokensView login(
+            @Valid @RequestBody LoginRequest body,
+            HttpServletRequest request) {
+        String ip = request == null ? "" : request.getRemoteAddr();
         return authService.login(
                 body.effectiveIdentifier(),
                 body.password(),
                 body.deviceId(),
                 body.deviceName(),
-                body.platform());
+                body.platform(),
+                ip);
     }
 
     @PostMapping("/auth/refresh")
     @RequireAuth(AccessLevel.PUBLIC)
-    public AuthService.AuthTokensView refresh(@Valid @RequestBody RefreshRequest body) {
-        return authService.refresh(body.refreshToken(), body.deviceId(), body.deviceName(), body.platform());
+    public AuthService.AuthTokensView refresh(
+            @Valid @RequestBody RefreshRequest body,
+            HttpServletRequest request) {
+        String ip = request == null ? "" : request.getRemoteAddr();
+        return authService.refresh(body.refreshToken(), body.deviceId(), body.deviceName(), body.platform(), ip);
     }
 
     @PostMapping("/auth/logout")

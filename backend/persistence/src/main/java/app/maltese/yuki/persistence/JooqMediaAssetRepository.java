@@ -8,6 +8,10 @@ import app.maltese.yuki.domain.shared.DomainPreconditions;
 import app.maltese.yuki.persistence.jooq.tables.records.MediaAssetsRecord;
 import org.jooq.DSLContext;
 
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -77,6 +81,19 @@ public final class JooqMediaAssetRepository implements MediaAssetRepository {
                         .and(MEDIA_ASSETS.UPLOAD_STATUS.eq(JooqSupport.wire(MediaUploadStatus.PENDING))))
                 .returning()
                 .fetchOptional(JooqMediaAssetRepository::map);
+    }
+
+    @Override
+    public List<MediaAsset> listStalePending(Instant createdBefore, int limit) {
+        DomainPreconditions.requireNonNull(createdBefore, "createdBefore");
+        int bounded = Math.max(1, Math.min(500, limit));
+        OffsetDateTime cutoff = OffsetDateTime.ofInstant(createdBefore, ZoneOffset.UTC);
+        return dsl.selectFrom(MEDIA_ASSETS)
+                .where(MEDIA_ASSETS.UPLOAD_STATUS.eq(JooqSupport.wire(MediaUploadStatus.PENDING))
+                        .and(MEDIA_ASSETS.CREATED_AT.lt(cutoff)))
+                .orderBy(MEDIA_ASSETS.CREATED_AT.asc())
+                .limit(bounded)
+                .fetch(JooqMediaAssetRepository::map);
     }
 
     private static MediaAsset map(MediaAssetsRecord r) {

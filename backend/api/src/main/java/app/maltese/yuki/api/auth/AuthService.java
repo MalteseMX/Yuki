@@ -21,6 +21,7 @@ import app.maltese.yuki.domain.account.UserDeviceRepository;
 import app.maltese.yuki.domain.account.UserSession;
 import app.maltese.yuki.domain.account.UserSessionRepository;
 import app.maltese.yuki.domain.billing.CreditRepository;
+import app.maltese.yuki.domain.llm.RateLimitPort;
 import app.maltese.yuki.domain.shared.RawJson;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import tools.jackson.databind.JsonNode;
@@ -169,6 +170,8 @@ public final class AuthService {
     private final ObjectMapper mapper;
     private final Clock clock;
     private final AdminAccountManager adminManager;
+    private final AuthRateLimiter authRateLimiter;
+    private final boolean registrationEnabled;
 
     public AuthService(
             UserAccountRepository users,
@@ -183,7 +186,7 @@ public final class AuthService {
             RedisKeys redisKeys,
             ObjectMapper mapper,
             Clock clock) {
-        this(users, sessions, devices, admins, null, credits, passwordHasher, jwtService, cipher, redis, redisKeys, mapper, clock);
+        this(users, sessions, devices, admins, null, credits, passwordHasher, jwtService, cipher, redis, redisKeys, mapper, clock, null, true);
     }
 
     public AuthService(
@@ -200,6 +203,25 @@ public final class AuthService {
             RedisKeys redisKeys,
             ObjectMapper mapper,
             Clock clock) {
+        this(users, sessions, devices, admins, adminSessions, credits, passwordHasher, jwtService, cipher, redis, redisKeys, mapper, clock, null, true);
+    }
+
+    public AuthService(
+            UserAccountRepository users,
+            UserSessionRepository sessions,
+            UserDeviceRepository devices,
+            AdminAccountRepository admins,
+            AdminSessionRepository adminSessions,
+            CreditRepository credits,
+            PasswordHasher passwordHasher,
+            JwtService jwtService,
+            CredentialCipher cipher,
+            StringRedisTemplate redis,
+            RedisKeys redisKeys,
+            ObjectMapper mapper,
+            Clock clock,
+            RateLimitPort rateLimitPort,
+            boolean registrationEnabled) {
         this.users = users;
         this.sessions = sessions;
         this.devices = devices;
@@ -215,6 +237,8 @@ public final class AuthService {
         this.clock = clock == null ? Clock.systemUTC() : clock;
         this.adminManager = new AdminAccountManager(
                 admins, adminSessions, passwordHasher, jwtService, cipher, this.clock);
+        this.authRateLimiter = new AuthRateLimiter(rateLimitPort, redis, redisKeys);
+        this.registrationEnabled = registrationEnabled;
     }
 
     public AuthTokensView register(
@@ -226,6 +250,23 @@ public final class AuthService {
             String deviceId,
             String deviceName,
             String platform) {
+        return register(email, username, password, displayName, timezone, deviceId, deviceName, platform, "");
+    }
+
+    public AuthTokensView register(
+            String email,
+            String username,
+            String password,
+            String displayName,
+            String timezone,
+            String deviceId,
+            String deviceName,
+            String platform,
+            String clientIp) {
+        if (!registrationEnabled) {
+            throw new ApiException(ErrorCode.FORBIDDEN, "public registration is disabled");
+        }
+        authRateLimiter.checkRegister(clientIp);
         String normalizedEmail = normalizeEmail(email);
         String normalizedUsername = normalizeUsername(username, normalizedEmail);
         if (password == null || password.length() < 8) {
@@ -263,6 +304,17 @@ public final class AuthService {
             String deviceId,
             String deviceName,
             String platform) {
+        return login(identifier, password, deviceId, deviceName, platform, "");
+    }
+
+    public AuthTokensView login(
+            String identifier,
+            String password,
+            String deviceId,
+            String deviceName,
+            String platform,
+            String clientIp) {
+        authRateLimiter.checkUserLogin(clientIp, identifier);
         if (identifier == null || identifier.isBlank() || password == null || password.isBlank()) {
             throw new ApiException(ErrorCode.UNAUTHORIZED, "invalid credentials");
         }
@@ -283,6 +335,16 @@ public final class AuthService {
             String deviceId,
             String deviceName,
             String platform) {
+        return refresh(refreshToken, deviceId, deviceName, platform, "");
+    }
+
+    public AuthTokensView refresh(
+            String refreshToken,
+            String deviceId,
+            String deviceName,
+            String platform,
+            String clientIp) {
+        authRateLimiter.checkRefresh(clientIp);
         if (refreshToken == null || refreshToken.isBlank()) {
             throw new ApiException(ErrorCode.UNAUTHORIZED, "missing refresh token");
         }
@@ -427,6 +489,7 @@ public final class AuthService {
             String deviceName,
             String ipAddress,
             String userAgent) {
+        authRateLimiter.checkAdminLogin(ipAddress, email);
         return adminManager.loginAdminWithSession(email, password, deviceName, ipAddress, userAgent);
     }
 
@@ -436,7 +499,10 @@ public final class AuthService {
             String deviceName,
             String ipAddress,
             String userAgent) {
-        return adminManager.verifyAdminMfa(mfaToken, code, deviceName, ipAddress, userAgent);
+        authRateLimiter.checkAdminMfaAttempt(ipAddress, mfaToken);
+        AdminLoginResult result = adminManager.verifyAdminMfa(mfaToken, code, deviceName, ipAddress, userAgent);
+        authRateLimiter.markAdminMfaConsumed(mfaToken);
+        return result;
     }
 
     public AdminAccountView getAdminProfile(UUID adminId) {
