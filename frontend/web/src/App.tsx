@@ -1,5 +1,12 @@
 import { Loader2 } from 'lucide-react';
+import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router';
+import { AssistantDetailPage } from '@/features/assistant/assistant-detail-page.tsx';
+import { AssistantEditPage } from '@/features/assistant/assistant-edit-page.tsx';
+import { AssistantMemoryPage } from '@/features/assistant/assistant-memory-page.tsx';
+import { AssistantNewPage } from '@/features/assistant/assistant-new-page.tsx';
+import { AssistantSchedulesPage } from '@/features/assistant/assistant-schedules-page.tsx';
+import { AssistantWebhooksPage } from '@/features/assistant/assistant-webhooks-page.tsx';
 import { LoginPage } from '@/features/auth/login-page.tsx';
 import { OAuthCallbackPage } from '@/features/auth/oauth-callback-page.tsx';
 import { OnboardingPage } from '@/features/auth/onboarding-page.tsx';
@@ -11,6 +18,10 @@ import { AdaptiveSplitShell } from '@/layouts/adaptive-shell.tsx';
 import { useAuth } from '@/stores/auth-context.tsx';
 import { ChatProvider } from '@/stores/chat-context.tsx';
 import { useAppTranslation } from '@/stores/i18n-context.tsx';
+
+const AssistantBrowserPage = lazy(
+  () => import('@/features/assistant/assistant-browser-page.tsx'),
+);
 
 function EmptyDetailStage() {
   const { t } = useAppTranslation();
@@ -26,19 +37,39 @@ function AuthenticatedShell() {
   const location = useLocation();
   const pathname = location.pathname;
 
+  if (pathname === '/onboarding') {
+    return <OnboardingPage />;
+  }
+
   const primaryPane = <ChatsListPane />;
 
   const detailPane = (
     <Routes>
       <Route path="/chat/:id" element={<ChatRoomPage />} />
+      <Route path="/assistant/new" element={<AssistantNewPage />} />
+      <Route path="/assistant/:id" element={<AssistantDetailPage />} />
+      <Route path="/assistant/:id/edit" element={<AssistantEditPage />} />
+      <Route path="/assistant/:id/memory" element={<AssistantMemoryPage />} />
+      <Route path="/assistant/:id/schedules" element={<AssistantSchedulesPage />} />
+      <Route path="/assistant/:id/webhooks" element={<AssistantWebhooksPage />} />
+      <Route
+        path="/assistant/:id/browser"
+        element={
+          <Suspense
+            fallback={
+              <div className="flex h-full items-center justify-center bg-[#09090b]">
+                <Loader2 className="size-6 animate-spin text-[#0A84FF]" />
+              </div>
+            }
+          >
+            <AssistantBrowserPage />
+          </Suspense>
+        }
+      />
       <Route path="/server" element={<ServerConfigPage />} />
       <Route path="*" element={<EmptyDetailStage />} />
     </Routes>
   );
-
-  if (pathname === '/onboarding') {
-    return <OnboardingPage />;
-  }
 
   return <AdaptiveSplitShell primaryPane={primaryPane} detailPane={detailPane} />;
 }
