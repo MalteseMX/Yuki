@@ -257,4 +257,80 @@ class AssistantLoopWorkflowTest {
         assertThat(seenGoal.get()).isEqualTo("Hello via signalWithStart");
         assertThat(finishedStatus.get()).isEqualTo("completed");
     }
+
+    @Test
+    void onSteeringInjectsIntoActiveRunWithoutStartingNewRunWhenIdle() {
+        AtomicInteger stepCalls = new AtomicInteger();
+        List<String> capturedSteering = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+
+        worker.registerActivitiesImplementations(new AssistantLoopActivities() {
+            @Override
+            public void markRunStarted(String runId, String assistantId, String userId, String triggerType) {
+            }
+
+            @Override
+            public StepActivityOutput executeAgentStep(StepActivityInput input) {
+                int call = stepCalls.incrementAndGet();
+                if (input.steeringMessages != null) {
+                    capturedSteering.addAll(input.steeringMessages);
+                }
+                if (call == 1) {
+                    return new StepActivityOutput(AgentStepOutcome.CONTINUE_TOOL_LOOP.name(), input.stepNo, 1, 1, null, null);
+                }
+                return new StepActivityOutput(AgentStepOutcome.COMPLETED.name(), input.stepNo, 1, 0, null, null);
+            }
+
+            @Override
+            public void finishRun(String runId, String assistantId, String userId, String status, String errorCode, String errorMessage) {
+            }
+
+            @Override
+            public void runManualCompact(String userId, String assistantId) {
+            }
+
+            @Override
+            public void resolveApprovalOutcome(ApprovalResolutionInput input) {
+            }
+
+            @Override
+            public SubAgentOutput executeSubAgent(SubAgentInput input) {
+                return new SubAgentOutput(input.taskId, "", true, "", "", 0, null, null);
+            }
+
+            @Override
+            public void recordSubAgentResults(String userId, String assistantId, String runId,
+                                              int epoch, int stepNo, String providerCallId, List<SubAgentOutput> outputs) {
+            }
+        });
+        testEnv.start();
+
+        UUID userId = UUID.randomUUID();
+        UUID assistantId = UUID.randomUUID();
+        UUID runId = UUID.randomUUID();
+        AssistantLoopState state = AssistantLoopState.initial(userId.toString(), assistantId.toString());
+        state.idleHibernationSeconds = 30;
+
+        AssistantLoopWorkflow stub = client.newWorkflowStub(
+                AssistantLoopWorkflow.class,
+                WorkflowOptions.newBuilder()
+                        .setWorkflowId(AssistantWorkflowIds.assistantLoop(userId, assistantId))
+                        .setTaskQueue(AssistantWorkflowIds.TASK_QUEUE)
+                        .build());
+
+        WorkflowClient.start(stub::run, state);
+        // Steering while idle should NOT trigger a run.
+        stub.onSteering("Ignored while idle");
+        testEnv.sleep(Duration.ofSeconds(2));
+        assertThat(stepCalls.get()).isZero();
+
+        // Start a run, then inject browser-takeover steering mid-run.
+        stub.onMessage(new AssistantMessageSignal(
+                UUID.randomUUID().toString(), runId.toString(), UUID.randomUUID().toString(),
+                "Browse website", "user_message", "", 0));
+        stub.onSteering("[Browser control interrupted by user]");
+        testEnv.sleep(Duration.ofSeconds(10));
+
+        assertThat(stepCalls.get()).isGreaterThanOrEqualTo(2);
+        assertThat(capturedSteering).contains("[Browser control interrupted by user]");
+    }
 }

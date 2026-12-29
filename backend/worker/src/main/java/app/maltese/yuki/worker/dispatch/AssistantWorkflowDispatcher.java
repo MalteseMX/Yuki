@@ -17,4 +17,7 @@ public interface AssistantWorkflowDispatcher {
     void signalCompact(UUID userId, UUID assistantId);
 
     void signalApprovalDecision(UUID userId, UUID assistantId, ApprovalDecisionSignal decision);
+
+    default void signalSteering(UUID userId, UUID assistantId, String text) {
+    }
 }

@@ -10,6 +10,7 @@ public enum EventType {
     ASSISTANT_WEBHOOK_TRIGGERED("assistant.webhook.triggered"),
     ASSISTANT_RUN_CANCEL("assistant.run.cancel"),
     ASSISTANT_APPROVAL_DECIDED("assistant.approval.decided"),
+    ASSISTANT_STEERING_INJECTED("assistant.steering.injected"),
     ASSISTANT_COMPACT_REQUESTED("assistant.compact.requested"),
     PUSH_OUTBOUND_SEND("push.outbound.send"),
     TELEMETRY_LLM_SPAN("telemetry.llm_span"),

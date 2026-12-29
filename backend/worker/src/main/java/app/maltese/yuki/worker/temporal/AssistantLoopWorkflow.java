@@ -26,4 +26,7 @@ public interface AssistantLoopWorkflow {
 
     @SignalMethod
     void onApprovalDecision(ApprovalDecisionSignal decision);
+
+    @SignalMethod
+    void onSteering(String text);
 }

@@ -24,7 +24,13 @@ import java.util.UUID;
 @RequireAuth(AccessLevel.USER)
 public final class BrowserController {
 
-    public record ResolveTakeoverRequest(String action, String note) {
+    public record ClaimTakeoverRequest(String note) {
+    }
+
+    public record ResolveTakeoverRequest(String action, String note, Boolean resume) {
+        public ResolveTakeoverRequest(String action, String note) {
+            this(action, note, null);
+        }
     }
 
     private final BrowserControlService browserControlService;
@@ -70,6 +76,15 @@ public final class BrowserController {
         return out;
     }
 
+    @PostMapping("/takeover/claim")
+    public BrowserControlService.BrowserTakeoverView claimTakeover(
+            AuthPrincipal principal,
+            @PathVariable UUID assistantId,
+            @RequestBody(required = false) ClaimTakeoverRequest body) {
+        String note = body == null ? "" : body.note();
+        return browserControlService.claimTakeover(principal.subjectId(), assistantId, note);
+    }
+
     @PostMapping("/takeover/{takeoverId}/resolve")
     public BrowserControlService.BrowserTakeoverView resolveTakeover(
             AuthPrincipal principal,
@@ -78,6 +93,7 @@ public final class BrowserController {
             @RequestBody(required = false) ResolveTakeoverRequest body) {
         String action = body == null ? "completed" : body.action();
         String note = body == null ? "" : body.note();
-        return browserControlService.resolveTakeover(principal.subjectId(), assistantId, takeoverId, action, note);
+        Boolean resume = body == null ? null : body.resume();
+        return browserControlService.resolveTakeover(principal.subjectId(), assistantId, takeoverId, action, note, resume);
     }
 }

@@ -20,6 +20,7 @@ public enum WsEventType implements WireEnum {
     SUBAGENT_COMPLETED("subagent.completed"),
     APPROVAL_REQUESTED("approval.requested"),
     APPROVAL_RESOLVED("approval.resolved"),
+    BROWSER_TAKEOVER_CHANGED("browser.takeover_changed"),
     RUN_COMPLETED("run.completed"),
     RUN_FAILED("run.failed"),
     RUN_CANCELLED("run.cancelled"),

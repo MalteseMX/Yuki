@@ -64,6 +64,15 @@ public final class ReminderBuilder {
                     .append("</schedule_trigger>\n");
         }
 
+        if (input.browserTakeoverActive()) {
+            sb.append("<browser_control owner=\"user\">\n");
+            sb.append("The user has interrupted and currently holds manual control of the browser. "
+                    + "Do NOT call any browser_* tools while control is with the user. "
+                    + "Pause browser automation immediately, briefly acknowledge if appropriate, "
+                    + "and wait until the user hands control back.\n");
+            sb.append("</browser_control>\n");
+        }
+
         if (!input.steeringMessages().isEmpty()) {
             sb.append("<mid_loop_steering>\n");
             sb.append("The user sent follow-up guidance while you were working. Incorporate it before continuing:\n");

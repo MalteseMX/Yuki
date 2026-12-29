@@ -16,8 +16,23 @@ public record ReminderInput(
         int softWarnStep,
         long lastInjectedCoreRev,
         List<String> steeringMessages,
-        String scheduleNotice
+        String scheduleNotice,
+        boolean browserTakeoverActive
 ) {
+
+    public ReminderInput(
+            UUID userId,
+            UUID assistantId,
+            String timezone,
+            Instant now,
+            int stepNo,
+            int softWarnStep,
+            long lastInjectedCoreRev,
+            List<String> steeringMessages,
+            String scheduleNotice) {
+        this(userId, assistantId, timezone, now, stepNo, softWarnStep, lastInjectedCoreRev,
+                steeringMessages, scheduleNotice, false);
+    }
 
     public ReminderInput {
         DomainPreconditions.requireNonNull(userId, "userId");

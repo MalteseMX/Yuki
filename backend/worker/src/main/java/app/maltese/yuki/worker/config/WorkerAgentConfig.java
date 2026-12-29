@@ -74,7 +74,8 @@ public class WorkerAgentConfig {
             ObjectMapper mapper,
             Clock clock,
             SystemSettingsRepository systemSettingsRepository,
-            ModelCatalogRepository modelCatalogRepository) {
+            ModelCatalogRepository modelCatalogRepository,
+            ObjectProvider<BrowserLockPort> browserLockPortProvider) {
         return new AgentLoopEngine(
                 assistantRepository,
                 userAccountRepository,
@@ -91,7 +92,8 @@ public class WorkerAgentConfig {
                 mapper,
                 clock,
                 systemSettingsRepository,
-                modelCatalogRepository);
+                modelCatalogRepository,
+                browserLockPortProvider.getIfAvailable(BrowserLockPort::inMemory));
     }
 
     @Bean

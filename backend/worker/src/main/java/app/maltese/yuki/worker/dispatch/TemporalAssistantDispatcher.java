@@ -72,6 +72,20 @@ public final class TemporalAssistantDispatcher implements AssistantWorkflowDispa
         }
     }
 
+    @Override
+    public void signalSteering(UUID userId, UUID assistantId, String text) {
+        if (text == null || text.isBlank()) {
+            return;
+        }
+        String wfId = AssistantWorkflowIds.assistantLoop(userId, assistantId);
+        try {
+            AssistantLoopWorkflow wf = workflowClient.newWorkflowStub(AssistantLoopWorkflow.class, wfId);
+            wf.onSteering(text);
+        } catch (WorkflowNotFoundException ignored) {
+            log.debug("Workflow {} not running when steering signal arrived", wfId);
+        }
+    }
+
     private AssistantLoopWorkflow newStub(String workflowId) {
         return workflowClient.newWorkflowStub(
                 AssistantLoopWorkflow.class,

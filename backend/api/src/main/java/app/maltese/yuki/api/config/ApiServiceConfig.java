@@ -141,6 +141,9 @@ public class ApiServiceConfig {
             ObjectProvider<BrowserLockPort> lockPortProvider,
             ObjectProvider<OutboxRepository> outboxRepositoryProvider,
             ObjectProvider<WsEventPublisher> wsPublisherProvider,
+            ObjectProvider<AgentRunRepository> agentRunRepositoryProvider,
+            ObjectProvider<ContextRepository> contextRepositoryProvider,
+            ObjectProvider<ContextItemCodec> codecProvider,
             ObjectMapper mapper) {
         return new BrowserControlService(
                 assistantRepository,
@@ -149,6 +152,9 @@ public class ApiServiceConfig {
                 lockPortProvider.getIfAvailable(BrowserLockPort::inMemory),
                 outboxRepositoryProvider.getIfAvailable(),
                 wsPublisherProvider.getIfAvailable(WsEventPublisher::noop),
+                agentRunRepositoryProvider.getIfAvailable(),
+                contextRepositoryProvider.getIfAvailable(),
+                codecProvider.getIfAvailable(),
                 mapper);
     }
 

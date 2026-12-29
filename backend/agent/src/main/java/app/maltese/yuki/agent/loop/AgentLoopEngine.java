@@ -27,6 +27,7 @@ import app.maltese.yuki.domain.billing.InsufficientCreditsException;
 import app.maltese.yuki.domain.assistant.MessageRole;
 import app.maltese.yuki.domain.assistant.MessageSenderType;
 import app.maltese.yuki.domain.assistant.NewAssistantMessage;
+import app.maltese.yuki.domain.browser.BrowserLockPort;
 import app.maltese.yuki.domain.catalog.ModelCatalogRepository;
 import app.maltese.yuki.domain.catalog.ProviderModel;
 import app.maltese.yuki.domain.llm.LlmClient;
@@ -115,6 +116,7 @@ public final class AgentLoopEngine {
     private final Clock clock;
     private final SystemSettingsRepository systemSettingsRepository;
     private final ModelCatalogRepository modelCatalogRepository;
+    private final BrowserLockPort browserLockPort;
     private final AgentStepSupport stepSupport;
 
     public AgentLoopEngine(
@@ -154,6 +156,30 @@ public final class AgentLoopEngine {
             Clock clock,
             SystemSettingsRepository systemSettingsRepository,
             ModelCatalogRepository modelCatalogRepository) {
+        this(assistantRepository, userAccountRepository, agentRunRepository, contextRepository,
+                contextAssembler, reminderBuilder, contextCompactor, llmClient, toolDispatcher,
+                wsPublisher, cancellationPort, codec, mapper, clock,
+                systemSettingsRepository, modelCatalogRepository, null);
+    }
+
+    public AgentLoopEngine(
+            AssistantRepository assistantRepository,
+            UserAccountRepository userAccountRepository,
+            AgentRunRepository agentRunRepository,
+            ContextRepository contextRepository,
+            ContextAssembler contextAssembler,
+            ReminderBuilder reminderBuilder,
+            ContextCompactor contextCompactor,
+            LlmClient llmClient,
+            ToolDispatcher toolDispatcher,
+            WsEventPublisher wsPublisher,
+            RunCancellationPort cancellationPort,
+            ContextItemCodec codec,
+            ObjectMapper mapper,
+            Clock clock,
+            SystemSettingsRepository systemSettingsRepository,
+            ModelCatalogRepository modelCatalogRepository,
+            BrowserLockPort browserLockPort) {
         this.assistantRepository = DomainPreconditions.requireNonNull(assistantRepository, "assistantRepository");
         this.userAccountRepository = DomainPreconditions.requireNonNull(userAccountRepository, "userAccountRepository");
         this.agentRunRepository = DomainPreconditions.requireNonNull(agentRunRepository, "agentRunRepository");
@@ -170,6 +196,7 @@ public final class AgentLoopEngine {
         this.clock = clock == null ? Clock.systemUTC() : clock;
         this.systemSettingsRepository = systemSettingsRepository;
         this.modelCatalogRepository = modelCatalogRepository;
+        this.browserLockPort = browserLockPort;
         this.stepSupport = new AgentStepSupport(
                 modelCatalogRepository, this.wsPublisher, this.mapper, DEFAULT_INSTRUCTIONS);
     }
@@ -203,6 +230,8 @@ public final class AgentLoopEngine {
         // Build dynamic system reminder (time, per-assistant L1 delta, schedule, steering, soft step warn).
         String timezone = extractUserTimezone(userAccountRepository.findById(req.userId()).orElse(null));
         long lastInjectedCoreRev = findLatestInjectedCoreRev(assembled);
+        boolean browserTakeoverActive = browserLockPort != null
+                && browserLockPort.isTakeoverLocked(req.assistantId());
         ReminderOutput reminder = reminderBuilder.build(new ReminderInput(
                 req.userId(),
                 req.assistantId(),
@@ -212,7 +241,8 @@ public final class AgentLoopEngine {
                 req.softWarnStep(),
                 lastInjectedCoreRev,
                 req.steeringMessages(),
-                req.scheduleNotice()));
+                req.scheduleNotice(),
+                browserTakeoverActive));
 
         // Run synchronous 80% self-compaction if over threshold.
         int projectedTokens = assembled.estimatedTokens() + reminder.estimatedTokens();

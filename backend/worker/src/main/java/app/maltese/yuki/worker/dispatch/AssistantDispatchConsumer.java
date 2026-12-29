@@ -193,6 +193,12 @@ public class AssistantDispatchConsumer {
                         defaultIfBlank(textAny(payload, "comment", "decisionComment"), ""));
                 dispatcher.signalApprovalDecision(userId, assistantId, decision);
             }
+            case ASSISTANT_STEERING_INJECTED -> {
+                String steeringText = textAny(payload, "contentText", "content_text", "text");
+                if (steeringText != null && !steeringText.isBlank()) {
+                    dispatcher.signalSteering(userId, assistantId, steeringText);
+                }
+            }
             default -> log.warn("Ignoring unsupported event type {} on {}", eventType, KafkaTopics.ASSISTANT_DISPATCH);
         }
     }

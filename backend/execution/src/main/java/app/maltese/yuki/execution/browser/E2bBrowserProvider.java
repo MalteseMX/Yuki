@@ -518,7 +518,8 @@ public final class E2bBrowserProvider implements BrowserProvider {
     private void ensureNotTakeoverLocked(UUID assistantId) {
         if (lockPort.isTakeoverLocked(assistantId)) {
             throw new IllegalStateException(
-                    "Browser is currently locked for human takeover; wait until the user hands control back.");
+                    "Human user interrupted and currently holds manual control of the browser. "
+                            + "Stop calling browser tools immediately and wait until the user hands control back.");
         }
     }
 

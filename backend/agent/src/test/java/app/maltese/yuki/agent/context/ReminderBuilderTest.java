@@ -45,4 +45,24 @@ class ReminderBuilderTest {
                 .contains("Focus on the Tuesday schedule first")
                 .contains("<step_budget_warning step=\"500\" hard_limit=\"550\">");
     }
+
+    @Test
+    void injectsBrowserControlUserOwnershipWhenTakeoverLockActive() {
+        ReminderBuilder builder = new ReminderBuilder(null);
+        ReminderOutput output = builder.build(new ReminderInput(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                "UTC",
+                Instant.parse("2026-12-29T12:00:00Z"),
+                3,
+                500,
+                0L,
+                List.of(),
+                "",
+                true));
+
+        assertThat(output.renderedText())
+                .contains("<browser_control owner=\"user\">")
+                .contains("Do NOT call any browser_* tools");
+    }
 }

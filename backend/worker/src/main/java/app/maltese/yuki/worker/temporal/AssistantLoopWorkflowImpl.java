@@ -255,6 +255,16 @@ public final class AssistantLoopWorkflowImpl implements AssistantLoopWorkflow {
         state.pendingApprovalDecisions.put(decision.approvalId, decision);
     }
 
+    @Override
+    public void onSteering(String text) {
+        if (state == null || text == null || text.isBlank()) {
+            return;
+        }
+        if (state.activeRunId != null || !state.pendingRuns.isEmpty()) {
+            state.pendingSteering.add(text.trim());
+        }
+    }
+
     private boolean handlePendingApprovals(StepActivityOutput output) {
         if (output.pendingApprovals == null || output.pendingApprovals.isEmpty()) {
             return false;
