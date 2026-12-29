@@ -1,22 +1,15 @@
 import * as Clipboard from 'expo-clipboard';
-import { Directory, File as ExpoFile, Paths } from 'expo-file-system';
-import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import * as Sharing from 'expo-sharing';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
-  Linking,
-  Modal,
-  Platform,
   ScrollView,
   StyleSheet,
   View,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
-import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, {
   FadeIn,
   FadeOut,
@@ -25,12 +18,13 @@ import Animated, {
   useSharedValue,
   withRepeat,
   withSequence,
-  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ApprovalCard } from '@/components/chat/approval-card';
 import { GlassComposer, type PendingAttachment } from '@/components/chat/glass-composer';
 import { MessageBubble } from '@/components/chat/message-bubble';
+import { ZoomableLightbox } from '@/components/chat/zoomable-lightbox';
 import { GlassModal } from '@/components/glass/glass-modal';
 import { GlassStage } from '@/components/glass/glass-stage';
 import { JellyPressable } from '@/components/glass/jelly-pressable';
@@ -49,14 +43,12 @@ import {
 import { hapticSuccess } from '@/lib/haptics';
 import type { Assistant, Message, MessagePart } from '@/lib/types/api';
 import type { MessageSearchHit } from '@/lib/storage/chat-db';
-import { ApprovalCard } from '@/components/chat/approval-card';
 import {
   useChatActions,
   useChatAssistants,
   useChatDrafts,
   useChatTimeline,
 } from '@/stores/chat-store';
-import { SPRING_JELLY_PRESS } from '@/theme/motion';
 import { useAppTheme } from '@/theme/theme-provider';
 import { Radii, Typography } from '@/theme/tokens';
 import { useAppTranslation } from '@/lib/i18n/provider';
@@ -66,192 +58,6 @@ const QUICK_STARTERS = [
   'chat.suggestNews',
   'chat.suggestReminder',
 ] as const;
-
-function ZoomableLightbox({
-  uri,
-  onClose,
-  onNotify,
-}: {
-  uri: string | null;
-  onClose: () => void;
-  onNotify: (msg: string) => void;
-}) {
-  const { t } = useAppTranslation();
-  const insets = useSafeAreaInsets();
-  const [imgLoading, setImgLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const scale = useSharedValue(1);
-  const savedScale = useSharedValue(1);
-  const tx = useSharedValue(0);
-  const ty = useSharedValue(0);
-  const savedTx = useSharedValue(0);
-  const savedTy = useSharedValue(0);
-
-  const [prevUri, setPrevUri] = useState(uri);
-  if (prevUri !== uri) {
-    setPrevUri(uri);
-    setImgLoading(Boolean(uri));
-  }
-
-  useEffect(() => {
-    scale.set(1);
-    savedScale.set(1);
-    tx.set(0);
-    ty.set(0);
-    savedTx.set(0);
-    savedTy.set(0);
-  }, [uri, scale, savedScale, tx, ty, savedTx, savedTy]);
-
-  const pinch = useMemo(
-    () =>
-      Gesture.Pinch()
-        .onUpdate((e) => {
-          scale.set(Math.max(1, Math.min(4, savedScale.get() * e.scale)));
-        })
-        .onEnd(() => {
-          const cur = scale.get();
-          if (cur <= 1.05) {
-            scale.set(withSpring(1, SPRING_JELLY_PRESS));
-            savedScale.set(1);
-            tx.set(withSpring(0, SPRING_JELLY_PRESS));
-            ty.set(withSpring(0, SPRING_JELLY_PRESS));
-            savedTx.set(0);
-            savedTy.set(0);
-          } else {
-            savedScale.set(cur);
-          }
-        }),
-    [scale, savedScale, tx, ty, savedTx, savedTy],
-  );
-
-  const pan = useMemo(
-    () =>
-      Gesture.Pan()
-        .onUpdate((e) => {
-          if (savedScale.get() <= 1.05) return;
-          tx.set(savedTx.get() + e.translationX);
-          ty.set(savedTy.get() + e.translationY);
-        })
-        .onEnd(() => {
-          if (savedScale.get() <= 1.05) return;
-          savedTx.set(tx.get());
-          savedTy.set(ty.get());
-        }),
-    [savedScale, savedTx, savedTy, tx, ty],
-  );
-
-  const doubleTap = useMemo(
-    () =>
-      Gesture.Tap()
-        .numberOfTaps(2)
-        .onEnd(() => {
-          if (savedScale.get() > 1.1) {
-            scale.set(withSpring(1, SPRING_JELLY_PRESS));
-            savedScale.set(1);
-            tx.set(withSpring(0, SPRING_JELLY_PRESS));
-            ty.set(withSpring(0, SPRING_JELLY_PRESS));
-            savedTx.set(0);
-            savedTy.set(0);
-          } else {
-            scale.set(withSpring(2.2, SPRING_JELLY_PRESS));
-            savedScale.set(2.2);
-          }
-        }),
-    [scale, savedScale, tx, ty, savedTx, savedTy],
-  );
-
-  const gesture = useMemo(
-    () => Gesture.Simultaneous(pinch, pan, doubleTap),
-    [pinch, pan, doubleTap],
-  );
-
-  const imgAnimStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: tx.value }, { translateY: ty.value }, { scale: scale.value }],
-  }));
-
-  const handleSaveOrShare = async () => {
-    if (!uri || saving) return;
-    setSaving(true);
-    try {
-      if (Platform.OS === 'web') {
-        await Linking.openURL(uri);
-        return;
-      }
-      let shareUri = uri;
-      if (!uri.startsWith('file://')) {
-        const dir = new Directory(Paths.cache, 'yuki-lightbox');
-        if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
-        const target = new ExpoFile(dir, `yuki-image-${Date.now()}.jpg`);
-        if (target.exists) target.delete();
-        const downloaded = await ExpoFile.downloadFileAsync(uri, target, { idempotent: true });
-        shareUri = downloaded.uri;
-      }
-      if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(shareUri);
-      } else {
-        onNotify(t('chat.imageSaved'));
-      }
-    } catch {
-      onNotify(t('chat.saveImageFailed'));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <Modal
-      visible={uri !== null}
-      transparent
-      animationType="fade"
-      statusBarTranslucent
-      onRequestClose={onClose}
-    >
-      <GestureHandlerRootView style={styles.lightboxBackdrop}>
-        <View style={[styles.lightboxHeader, { paddingTop: insets.top + 10 }]}>
-          <JellyPressable compact accessibilityLabel={t('common.close')} onPress={onClose}>
-            <View style={styles.lightboxBtn}>
-              <AppIcon name="close" size={20} color="#FFFFFF" />
-            </View>
-          </JellyPressable>
-          <JellyPressable
-            compact
-            accessibilityLabel={t('chat.saveImage')}
-            onPress={() => void handleSaveOrShare()}
-            disabled={saving}
-          >
-            <View style={styles.lightboxBtn}>
-              {saving ? (
-                <ActivityIndicator size="small" color="#FFFFFF" />
-              ) : (
-                <AppIcon name="share" size={19} color="#FFFFFF" />
-              )}
-            </View>
-          </JellyPressable>
-        </View>
-
-        <GestureDetector gesture={gesture}>
-          <Animated.View style={[styles.lightboxStage, imgAnimStyle]}>
-            {uri ? (
-              <Image
-                source={{ uri }}
-                style={styles.lightboxImage}
-                contentFit="contain"
-                onLoadEnd={() => setImgLoading(false)}
-                onError={() => setImgLoading(false)}
-              />
-            ) : null}
-          </Animated.View>
-        </GestureDetector>
-
-        {imgLoading ? (
-          <View style={styles.lightboxSpinner} pointerEvents="none">
-            <ActivityIndicator size="large" color="#FFFFFF" />
-          </View>
-        ) : null}
-      </GestureHandlerRootView>
-    </Modal>
-  );
-}
 
 export default function ChatScreen() {
   const { t, locale } = useAppTranslation();
@@ -1393,43 +1199,6 @@ const styles = StyleSheet.create({
   sheetRowText: {
     fontSize: 15.5,
     fontWeight: '500',
-  },
-  lightboxBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.94)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  lightboxHeader: {
-    position: 'absolute',
-    top: 0,
-    left: 16,
-    right: 16,
-    zIndex: 10,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  lightboxBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.16)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  lightboxStage: {
-    width: '100%',
-    height: '82%',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  lightboxImage: {
-    width: '100%',
-    height: '100%',
-  },
-  lightboxSpinner: {
-    position: 'absolute',
   },
   rightActions: {
     flexDirection: 'row',

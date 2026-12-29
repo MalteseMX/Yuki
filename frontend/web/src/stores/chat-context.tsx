@@ -4,14 +4,12 @@ import {
   extractSearchSnippet,
   isRetryableSendError,
   mergeMessages,
-  normalizeApprovalEvent,
   outboxRecordToOptimisticMessage,
   selectAutoRetryCandidates,
   sortAssistants,
   syncChatDeltaPages,
   YukiWsClient,
   type Assistant,
-  type AssistantStatus,
   type ChatDraft,
   type DraftAttachment,
   type Message,
@@ -50,71 +48,25 @@ import {
   upsertMessagesToDB,
 } from '@/adapters/chat-db.ts';
 import { useAuth } from '@/stores/auth-context.tsx';
+import type {
+  ActiveRunMeta,
+  ChatActionsValue,
+  ChatAssistantsValue,
+  ChatContextValue,
+  ChatDraftsValue,
+  ChatTimelineValue,
+} from '@/stores/chat-context-types.ts';
+import { applyWebChatWsEvent } from '@/stores/chat-ws-handler.ts';
 import { useAppTranslation } from '@/stores/i18n-context.tsx';
 
-export interface ActiveRunMeta {
-  runId: string;
-  toolName?: string | null;
-  cancelling?: boolean;
-}
-
-export interface ChatAssistantsValue {
-  assistants: Assistant[];
-  bootstrapping: boolean;
-  wsState: WsConnectionState;
-  totalUnread: number;
-}
-
-export interface ChatTimelineValue {
-  messagesByAssistant: Record<string, Message[]>;
-  activeRuns: Record<string, ActiveRunMeta>;
-  approvalsByAssistant: Record<string, ToolApproval[]>;
-}
-
-export interface ChatDraftsValue {
-  draftsByAssistant: Record<string, ChatDraft>;
-}
-
-export interface ChatActionsValue {
-  refreshBootstrap: () => Promise<void>;
-  loadMessages: (assistantId: string, beforeSeq?: number) => Promise<Message[]>;
-  loadPendingApprovals: (assistantId: string) => Promise<ToolApproval[]>;
-  decideApproval: (
-    assistantId: string,
-    approvalId: string,
-    decision: 'approved' | 'rejected',
-    note?: string,
-  ) => Promise<ToolApproval>;
-  searchMessages: (
-    query: string,
-    assistantId?: string,
-    limit?: number,
-  ) => Promise<MessageSearchHit[]>;
-  ensureMessageSeqLoaded: (assistantId: string, targetSeq: number) => Promise<boolean>;
-  setAssistantDraft: (
-    assistantId: string,
-    draft: { text: string; attachments: DraftAttachment[]; replyToSeq?: number | null },
-  ) => void;
-  clearAssistantDraft: (assistantId: string) => void;
-  sendMessage: (
-    assistantId: string,
-    text: string,
-    parts?: MessagePart[],
-    replyToSeq?: number,
-  ) => Promise<Message>;
-  retryMessage: (assistantId: string, optimisticId: string) => Promise<void>;
-  discardFailedMessage: (assistantId: string, optimisticId: string) => void;
-  markRead: (assistantId: string, seq: number) => void;
-  cancelActiveRun: (assistantId: string) => Promise<void>;
-  upsertAssistantLocal: (assistant: Assistant) => void;
-  removeAssistantLocal: (assistantId: string) => void;
-  setActiveChatId: (assistantId: string | null) => void;
-}
-
-export type ChatContextValue = ChatAssistantsValue &
-  ChatTimelineValue &
-  ChatDraftsValue &
-  ChatActionsValue;
+export type {
+  ActiveRunMeta,
+  ChatActionsValue,
+  ChatAssistantsValue,
+  ChatContextValue,
+  ChatDraftsValue,
+  ChatTimelineValue,
+} from '@/stores/chat-context-types.ts';
 
 const ChatAssistantsContext = createContext<ChatAssistantsValue | null>(null);
 const ChatTimelineContext = createContext<ChatTimelineValue | null>(null);
@@ -417,134 +369,15 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
   const handleWsEvent = useCallback(
     (env: WSEnvelope) => {
-      const data = env.data ?? {};
-      const assistantId =
-        env.assistantId || (typeof data.assistantId === 'string' ? data.assistantId : '');
-
-      switch (env.type) {
-        case 'message.created':
-        case 'message.updated': {
-          const msg = (data.message ?? data) as Message;
-          const aid = msg.assistantId || assistantId;
-          if (aid && msg.id) {
-            applyIncomingMessage(aid, msg);
-          }
-          break;
-        }
-        case 'assistant.status': {
-          const status = data.status as AssistantStatus | undefined;
-          const runId = typeof data.runId === 'string' ? data.runId : '';
-          const toolName = typeof data.toolName === 'string' ? data.toolName : null;
-          if (assistantId && status) {
-            setAssistants((prev) =>
-              prev.map((a) => (a.id === assistantId ? { ...a, status } : a)),
-            );
-            if (status === 'idle') {
-              setActiveRuns((prev) => {
-                if (!prev[assistantId]) return prev;
-                const next = { ...prev };
-                delete next[assistantId];
-                return next;
-              });
-            } else {
-              setActiveRuns((prev) => ({
-                ...prev,
-                [assistantId]: {
-                  runId: runId || prev[assistantId]?.runId || '',
-                  toolName,
-                },
-              }));
-            }
-          }
-          break;
-        }
-        case 'run.started': {
-          const runId = typeof data.runId === 'string' ? data.runId : '';
-          if (assistantId && runId) {
-            setActiveRuns((prev) => ({ ...prev, [assistantId]: { runId } }));
-            setAssistants((prev) =>
-              prev.map((a) => (a.id === assistantId ? { ...a, status: 'typing' } : a)),
-            );
-          }
-          break;
-        }
-        case 'run.completed':
-        case 'run.failed':
-        case 'run.cancelled': {
-          if (assistantId) {
-            setActiveRuns((prev) => {
-              const next = { ...prev };
-              delete next[assistantId];
-              return next;
-            });
-            setAssistants((prev) =>
-              prev.map((a) => (a.id === assistantId ? { ...a, status: 'idle' } : a)),
-            );
-          }
-          break;
-        }
-        case 'approval.requested': {
-          const approval = normalizeApprovalEvent(data, assistantId);
-          if (approval) {
-            const aid = approval.assistantId;
-            setApprovalsByAssistant((prev) => {
-              const list = prev[aid] ?? [];
-              const next = list.some((x) => x.id === approval.id)
-                ? list.map((x) => (x.id === approval.id ? approval : x))
-                : [approval, ...list];
-              return { ...prev, [aid]: next };
-            });
-          }
-          break;
-        }
-        case 'approval.resolved': {
-          const resolved = normalizeApprovalEvent(data, assistantId);
-          const approvalId =
-            resolved?.id ||
-            (typeof data.approvalId === 'string'
-              ? data.approvalId
-              : typeof data.id === 'string'
-                ? data.id
-                : '');
-          const aid = resolved?.assistantId || assistantId;
-          if (aid && approvalId) {
-            setApprovalsByAssistant((prev) => ({
-              ...prev,
-              [aid]: (prev[aid] ?? []).filter((x) => x.id !== approvalId),
-            }));
-          }
-          break;
-        }
-        case 'assistant.updated': {
-          const updated = (data.assistant ?? data) as Assistant;
-          if (updated?.id) upsertAssistantLocal(updated);
-          break;
-        }
-        case 'assistant.deleted': {
-          if (assistantId) removeAssistantLocal(assistantId);
-          break;
-        }
-        case 'unread.updated': {
-          const unreadCount = typeof data.unreadCount === 'number' ? data.unreadCount : undefined;
-          const lastReadSeq = typeof data.lastReadSeq === 'number' ? data.lastReadSeq : undefined;
-          if (assistantId && unreadCount !== undefined) {
-            setAssistants((prev) =>
-              prev.map((a) =>
-                a.id === assistantId
-                  ? {
-                      ...a,
-                      unreadCount: activeChatRef.current === assistantId ? 0 : unreadCount,
-                      lastReadSeq: lastReadSeq ?? a.lastReadSeq,
-                    }
-                  : a,
-              ),
-            );
-          }
-          break;
-        }
-        default:
-          break;
-      }
+      applyWebChatWsEvent(env, {
+        activeChatRef,
+        setAssistants,
+        setActiveRuns,
+        setApprovalsByAssistant,
+        applyIncomingMessage,
+        upsertAssistantLocal,
+        removeAssistantLocal,
+      });
     },
     [applyIncomingMessage, removeAssistantLocal, upsertAssistantLocal],
   );

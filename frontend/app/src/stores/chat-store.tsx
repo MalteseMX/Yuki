@@ -9,7 +9,6 @@ import {
   type ReactNode,
 } from 'react';
 import { AppState } from 'react-native';
-import { normalizeApprovalEvent } from '@yuki/core/formatters';
 import { mergeMessages, sortAssistants } from '@yuki/core/sync';
 import { ApiError } from '@/lib/api/client';
 import { yukiApi } from '@/lib/api/yuki';
@@ -48,7 +47,6 @@ import {
 import { extractSearchSnippet } from '@/lib/chat-search';
 import type {
   Assistant,
-  AssistantStatus,
   Message,
   MessagePart,
   ToolApproval,
@@ -56,65 +54,24 @@ import type {
 } from '@/lib/types/api';
 import { YukiWsClient, type WsConnectionState } from '@/lib/ws/client';
 import { useAuth } from '@/stores/auth-store';
+import type {
+  ActiveRunMeta,
+  ChatActionsValue,
+  ChatAssistantsValue,
+  ChatContextValue,
+  ChatDraftsValue,
+  ChatTimelineValue,
+} from '@/stores/chat-store-types';
+import { applyAppChatWsEvent } from '@/stores/chat-ws-handler';
 
-export interface ActiveRunMeta {
-  runId: string;
-  toolName?: string | null;
-}
-
-export interface ChatAssistantsValue {
-  assistants: Assistant[];
-  bootstrapping: boolean;
-  wsState: WsConnectionState;
-  totalUnread: number;
-}
-
-export interface ChatTimelineValue {
-  messagesByAssistant: Record<string, Message[]>;
-  activeRuns: Record<string, ActiveRunMeta>;
-  approvalsByAssistant: Record<string, ToolApproval[]>;
-}
-
-export interface ChatDraftsValue {
-  draftsByAssistant: Record<string, ChatDraft>;
-}
-
-export interface ChatActionsValue {
-  refreshBootstrap: () => Promise<void>;
-  loadMessages: (assistantId: string, beforeSeq?: number) => Promise<Message[]>;
-  loadPendingApprovals: (assistantId: string) => Promise<ToolApproval[]>;
-  decideApproval: (
-    assistantId: string,
-    approvalId: string,
-    decision: 'approved' | 'rejected',
-    note?: string,
-  ) => Promise<ToolApproval>;
-  searchMessages: (query: string, assistantId?: string, limit?: number) => Promise<MessageSearchHit[]>;
-  ensureMessageSeqLoaded: (assistantId: string, targetSeq: number) => Promise<boolean>;
-  setAssistantDraft: (
-    assistantId: string,
-    draft: { text: string; attachments: DraftAttachment[]; replyToSeq?: number | null },
-  ) => void;
-  clearAssistantDraft: (assistantId: string) => void;
-  sendMessage: (
-    assistantId: string,
-    text: string,
-    parts?: MessagePart[],
-    replyToSeq?: number,
-  ) => Promise<Message>;
-  retryMessage: (assistantId: string, optimisticId: string) => Promise<void>;
-  discardFailedMessage: (assistantId: string, optimisticId: string) => void;
-  markRead: (assistantId: string, seq: number) => void;
-  cancelActiveRun: (assistantId: string) => Promise<void>;
-  upsertAssistantLocal: (assistant: Assistant) => void;
-  removeAssistantLocal: (assistantId: string) => void;
-  setActiveChatId: (assistantId: string | null) => void;
-}
-
-export type ChatContextValue = ChatAssistantsValue &
-  ChatTimelineValue &
-  ChatDraftsValue &
-  ChatActionsValue;
+export type {
+  ActiveRunMeta,
+  ChatActionsValue,
+  ChatAssistantsValue,
+  ChatContextValue,
+  ChatDraftsValue,
+  ChatTimelineValue,
+} from '@/stores/chat-store-types';
 
 const ChatAssistantsContext = createContext<ChatAssistantsValue | null>(null);
 const ChatTimelineContext = createContext<ChatTimelineValue | null>(null);
@@ -591,185 +548,19 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
   const handleWsEvent = useCallback(
     (evt: WSEnvelope) => {
-      const aid = evt.assistantId;
-      const data = evt.data ?? {};
-      if (aid && evt.type === 'assistant.deleted') {
-        removeAssistantLocal(aid);
-        return;
-      }
-      if (aid && removedAssistantIds.current.has(aid)) return;
-
-      if (evt.type === 'message.created' && aid) {
-        const msg = data as unknown as Message;
-        if (!msg || !msg.id) return;
-        if (msg.clientMsgId) {
-          removeOutboxLocal(msg.clientMsgId);
-        }
-
-        setMessagesByAssistant((prev) => {
-          const merged = mergeMessages(prev[aid] ?? [], [msg]);
-          schedulePersistMessages(aid, merged);
-          return {
-            ...prev,
-            [aid]: merged,
-          };
-        });
-
-        const isViewing = activeChatRef.current === aid;
-        setAssistants((prev) => {
-          const sorted = sortAssistants(
-            prev.map((a) => {
-              if (a.id !== aid) return a;
-              if (msg.seq <= a.lastSeq) return a;
-              const unreadDelta = msg.role === 'assistant' && !isViewing ? 1 : 0;
-              return {
-                ...a,
-                lastSeq: Math.max(a.lastSeq, msg.seq),
-                lastMessage: msg,
-                lastMessageAt: msg.createdAt,
-                unreadCount: isViewing ? 0 : a.unreadCount + unreadDelta,
-              };
-            }),
-          );
-          schedulePersistAssistants(sorted);
-          return sorted;
-        });
-
-        if (isViewing && msg.seq > 0) {
-          wsRef.current?.sendAckRead(aid, msg.seq);
-        }
-        return;
-      }
-
-      if (evt.type === 'assistant.status' && aid) {
-        const status = (data.status as AssistantStatus | undefined) ?? 'idle';
-        setAssistants((prev) => prev.map((a) => (a.id === aid ? { ...a, status } : a)));
-        if (status === 'idle') {
-          setActiveRuns((prev) => {
-            if (!prev[aid]) return prev;
-            const next = { ...prev };
-            delete next[aid];
-            return next;
-          });
-        }
-        return;
-      }
-
-      if (evt.type === 'assistant.unread_updated' && aid) {
-        const unread = typeof data.unreadCount === 'number' ? data.unreadCount : undefined;
-        const readSeq = typeof data.lastReadSeq === 'number' ? data.lastReadSeq : undefined;
-        setAssistants((prev) => {
-          const updated = prev.map((a) =>
-            a.id === aid
-              ? {
-                  ...a,
-                  unreadCount: unread ?? a.unreadCount,
-                  lastReadSeq: readSeq ?? a.lastReadSeq,
-                }
-              : a,
-          );
-          schedulePersistAssistants(updated);
-          return updated;
-        });
-        return;
-      }
-
-      if (evt.type === 'run.started' && aid) {
-        const runId = typeof data.runId === 'string' ? data.runId : '';
-        if (runId) {
-          setActiveRuns((prev) => ({ ...prev, [aid]: { runId, toolName: null } }));
-        }
-        return;
-      }
-
-      if (evt.type === 'run.tool.started' && aid) {
-        const toolName = typeof data.toolName === 'string' ? data.toolName : null;
-        const runId = typeof data.runId === 'string' ? data.runId : '';
-        setActiveRuns((prev) => ({
-          ...prev,
-          [aid]: { runId: runId || prev[aid]?.runId || '', toolName },
-        }));
-        return;
-      }
-
-      if (evt.type === 'run.tool.finished' && aid) {
-        setActiveRuns((prev) => {
-          if (!prev[aid]) return prev;
-          return { ...prev, [aid]: { ...prev[aid], toolName: null } };
-        });
-        return;
-      }
-
-      if (evt.type === 'approval.requested') {
-        const approval = normalizeApprovalEvent(data, aid);
-        if (approval && !removedAssistantIds.current.has(approval.assistantId)) {
-          const targetAid = approval.assistantId;
-          setApprovalsByAssistant((prev) => {
-            const list = prev[targetAid] ?? [];
-            const next = list.some((x) => x.id === approval.id)
-              ? list.map((x) => (x.id === approval.id ? approval : x))
-              : [approval, ...list];
-            return { ...prev, [targetAid]: next };
-          });
-        }
-        return;
-      }
-
-      if (evt.type === 'approval.resolved') {
-        const resolved = normalizeApprovalEvent(data, aid);
-        const approvalId =
-          resolved?.id ||
-          (typeof data.approvalId === 'string'
-            ? data.approvalId
-            : typeof data.id === 'string'
-              ? data.id
-              : '');
-        const targetAid = resolved?.assistantId || aid;
-        if (targetAid && approvalId) {
-          setApprovalsByAssistant((prev) => {
-            const list = prev[targetAid];
-            if (!list) return prev;
-            return {
-              ...prev,
-              [targetAid]: list.filter((x) => x.id !== approvalId),
-            };
-          });
-        }
-        return;
-      }
-
-      if (
-        (evt.type === 'run.completed' ||
-          evt.type === 'run.failed' ||
-          evt.type === 'run.cancelled' ||
-          evt.type === 'run.force_stopped') &&
-        aid
-      ) {
-        setActiveRuns((prev) => {
-          if (!prev[aid]) return prev;
-          const next = { ...prev };
-          delete next[aid];
-          return next;
-        });
-        setAssistants((prev) => prev.map((a) => (a.id === aid ? { ...a, status: 'idle' } : a)));
-        if (evt.type === 'run.failed') {
-          const runStatus = typeof data.status === 'string' ? data.status.toLowerCase() : '';
-          const runErr = typeof data.error === 'string' ? data.error.toLowerCase() : '';
-          const isCreditErr =
-            runStatus === 'insufficient_credits' ||
-            runErr.includes('insufficient_credits') ||
-            runErr.includes('insufficient credits');
-          const isFrozenErr =
-            runErr.includes('credit_account_frozen') || runErr.includes('credit account is frozen');
-          if (isCreditErr) {
-            showAppToast(t('chat.runFailedCredits'), 'error', 3600);
-          } else if (isFrozenErr) {
-            showAppToast(t('error.creditFrozen'), 'error', 3600);
-          } else if (activeChatRef.current === aid) {
-            showAppToast(t('chat.runFailed'), 'error', 3200);
-          }
-        }
-      }
+      applyAppChatWsEvent(evt, {
+        removedAssistantIds,
+        activeChatRef,
+        wsRef,
+        setAssistants,
+        setMessagesByAssistant,
+        setActiveRuns,
+        setApprovalsByAssistant,
+        removeAssistantLocal,
+        removeOutboxLocal,
+        schedulePersistAssistants,
+        schedulePersistMessages,
+      });
     },
     [removeAssistantLocal, removeOutboxLocal, schedulePersistAssistants, schedulePersistMessages],
   );

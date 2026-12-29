@@ -31,7 +31,7 @@ const RULE_RE = /^\s*(?:[-*_]\s*){3,}$/;
 const QUOTE_RE = /^\s*>\s?(.*)$/;
 const UNORDERED_RE = /^(\s*)[-*+]\s+(.+)$/;
 const ORDERED_RE = /^(\s*)(\d+)\.\s+(.+)$/;
-const TABLE_SEP_RE = /^\s*\|?(?:\s*:?-{3,}:?\s*\|)+\s*:?-{3,}:?\s*\|?\s*$/;
+const TABLE_SEP_RE = /^\s*\|?(?:\s*:?-{2,}:?\s*\|)+\s*:?-{2,}:?\s*\|?\s*$/;
 
 function splitTableRow(line: string): string[] {
   const trimmed = line.trim().replace(/^\|/, '').replace(/\|$/, '');
@@ -92,19 +92,62 @@ export function parseMarkdownBlocks(raw: string): MarkdownBlock[] {
         codeLines.push(lines[i]);
         i += 1;
       }
-      if (i < lines.length && closeRe.test(lines[i])) i += 1;
+      if (i < lines.length && closeRe.test(lines[i])) {
+        i += 1;
+      }
       blocks.push({ type: 'code', lang, code: codeLines.join('\n') });
       continue;
     }
 
     const headingMatch = line.match(HEADING_RE);
     if (headingMatch) {
-      blocks.push({
-        type: 'heading',
-        level: Math.min(4, headingMatch[1].length) as 1 | 2 | 3 | 4,
-        text: headingMatch[2],
-      });
+      const level = Math.min(4, Math.max(1, headingMatch[1].length)) as 1 | 2 | 3 | 4;
+      blocks.push({ type: 'heading', level, text: headingMatch[2].trim() });
       i += 1;
+      continue;
+    }
+
+    if (QUOTE_RE.test(line)) {
+      const quoteLines: string[] = [];
+      while (i < lines.length) {
+        const qm = lines[i].match(QUOTE_RE);
+        if (!qm) break;
+        quoteLines.push(qm[1]);
+        i += 1;
+      }
+      blocks.push({ type: 'quote', text: quoteLines.join('\n').trim() });
+      continue;
+    }
+
+    if (UNORDERED_RE.test(line) && !RULE_RE.test(line)) {
+      const items: { marker: string; indent: number; text: string }[] = [];
+      while (i < lines.length) {
+        const um = lines[i].match(UNORDERED_RE);
+        if (!um || RULE_RE.test(lines[i])) break;
+        items.push({
+          marker: '•',
+          indent: Math.min(2, Math.floor(um[1].length / 2)),
+          text: um[2].trim(),
+        });
+        i += 1;
+      }
+      blocks.push({ type: 'list', ordered: false, items });
+      continue;
+    }
+
+    if (ORDERED_RE.test(line)) {
+      const items: { marker: string; indent: number; text: string }[] = [];
+      while (i < lines.length) {
+        const om = lines[i].match(ORDERED_RE);
+        if (!om) break;
+        items.push({
+          marker: `${om[2]}.`,
+          indent: Math.min(2, Math.floor(om[1].length / 2)),
+          text: om[3].trim(),
+        });
+        i += 1;
+      }
+      blocks.push({ type: 'list', ordered: true, items });
       continue;
     }
 
@@ -119,7 +162,12 @@ export function parseMarkdownBlocks(raw: string): MarkdownBlock[] {
       const alignments = parseTableAlignments(lines[i + 1]);
       i += 2;
       const rows: string[][] = [];
-      while (i < lines.length && lines[i].trim() !== '' && lines[i].includes('|')) {
+      while (
+        i < lines.length &&
+        lines[i].trim() !== '' &&
+        lines[i].includes('|') &&
+        !isSpecialLine(lines[i])
+      ) {
         rows.push(splitTableRow(lines[i]));
         i += 1;
       }
@@ -127,93 +175,217 @@ export function parseMarkdownBlocks(raw: string): MarkdownBlock[] {
       continue;
     }
 
-    if (QUOTE_RE.test(line)) {
-      const qLines: string[] = [];
-      while (i < lines.length && QUOTE_RE.test(lines[i])) {
-        const m = lines[i].match(QUOTE_RE);
-        qLines.push(m ? m[1] : '');
-        i += 1;
-      }
-      blocks.push({ type: 'quote', text: qLines.join('\n') });
-      continue;
-    }
-
-    if (UNORDERED_RE.test(line) || ORDERED_RE.test(line)) {
-      const ordered = ORDERED_RE.test(line);
-      const items: { marker: string; indent: number; text: string }[] = [];
-      while (i < lines.length) {
-        const u = lines[i].match(UNORDERED_RE);
-        const o = lines[i].match(ORDERED_RE);
-        if (ordered && o) {
-          items.push({ marker: `${o[2]}.`, indent: Math.floor(o[1].length / 2), text: o[3] });
-          i += 1;
-        } else if (!ordered && u) {
-          items.push({ marker: '•', indent: Math.floor(u[1].length / 2), text: u[2] });
-          i += 1;
-        } else {
-          break;
-        }
-      }
-      blocks.push({ type: 'list', ordered, items });
-      continue;
-    }
-
-    const pLines: string[] = [];
+    const paraLines: string[] = [line];
+    i += 1;
     while (
       i < lines.length &&
       lines[i].trim() !== '' &&
       !isSpecialLine(lines[i]) &&
       !isTableStart(lines, i)
     ) {
-      pLines.push(lines[i]);
+      paraLines.push(lines[i]);
       i += 1;
     }
-    if (pLines.length > 0) {
-      blocks.push({ type: 'paragraph', text: pLines.join('\n') });
-    } else {
-      blocks.push({ type: 'paragraph', text: line });
-      i += 1;
-    }
+    blocks.push({ type: 'paragraph', text: paraLines.join('\n') });
   }
 
   return blocks;
 }
 
-const INLINE_RE =
-  /(`[^`\n]+`)|(\[([^\]]+)\]\((https?:\/\/[^\s)]+)\))|(\*\*\*([^*]+)\*\*\*)|(\*\*([^*]+)\*\*)|(__([^_]+)__)|(\*([^*\n]+)\*)|(~~([^~\n]+)~~)|(https?:\/\/[^\s<>()]+)/g;
+const TRAILING_PUNCT_RE = /[.,;:!?'"，。；：！？、》」』】）]+$/;
+const INLINE_TRIGGER_RE =
+  /`[^`\n]+`|\[[^\]]+\]\((?:https?:\/\/[^\s)]+|mailto:[^\s)]+)\)|https?:\/\/[^\s<>[\]{}"'「」『』（）【】《》，。！？；：、]+|\*\*\*[^*\n]+?\*\*\*|\*\*[^*\n]+?\*\*|~~[^~\n]+?~~|__[^_\n]+?__|\*[^*\n]+?\*|_[^_\n]+?_/;
+const BARE_URL_RE = /https?:\/\/[^\s<>[\]{}"'「」『』（）【】《》，。！？；：、]+/g;
 
-export function parseInlineTokens(text: string): InlineToken[] {
+function trimTrailingUrlPunctuation(rawUrl: string): { url: string; trailing: string } {
+  let url = rawUrl;
+  let trailing = '';
+
+  const punctMatch = url.match(TRAILING_PUNCT_RE);
+  if (punctMatch) {
+    trailing = punctMatch[0] + trailing;
+    url = url.slice(0, -punctMatch[0].length);
+  }
+
+  while (url.endsWith(')')) {
+    const opens = (url.match(/\(/g) ?? []).length;
+    const closes = (url.match(/\)/g) ?? []).length;
+    if (closes > opens) {
+      url = url.slice(0, -1);
+      trailing = ')' + trailing;
+    } else {
+      break;
+    }
+  }
+
+  return { url, trailing };
+}
+
+function isWordBoundaryBefore(text: string, idx: number): boolean {
+  if (idx <= 0) return true;
+  return !/[A-Za-z0-9]/.test(text[idx - 1]);
+}
+
+function isWordBoundaryAfter(text: string, idxAfter: number): boolean {
+  if (idxAfter >= text.length) return true;
+  return !/[A-Za-z0-9]/.test(text[idxAfter]);
+}
+
+export function parseInlineTokens(text: string, depth = 0): InlineToken[] {
+  if (!text || depth > 4) {
+    return text ? [{ type: 'text', text }] : [];
+  }
+
+  const tokens: InlineToken[] = [];
+  let cursor = 0;
+
+  while (cursor < text.length) {
+    const slice = text.slice(cursor);
+    const match = slice.match(INLINE_TRIGGER_RE);
+    if (!match || match.index === undefined) {
+      tokens.push({ type: 'text', text: slice });
+      break;
+    }
+
+    const absStart = cursor + match.index;
+    const raw = match[0];
+    const absEnd = absStart + raw.length;
+
+    if (match.index > 0) {
+      tokens.push({ type: 'text', text: slice.slice(0, match.index) });
+    }
+
+    if (raw.startsWith('`') && raw.endsWith('`') && raw.length >= 3) {
+      tokens.push({ type: 'code', text: raw.slice(1, -1) });
+      cursor = absEnd;
+      continue;
+    }
+
+    if (raw.startsWith('[')) {
+      const linkMatch = raw.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)$/);
+      if (linkMatch) {
+        tokens.push({ type: 'link', label: linkMatch[1], url: linkMatch[2] });
+        cursor = absEnd;
+        continue;
+      }
+    }
+
+    if (raw.startsWith('http://') || raw.startsWith('https://')) {
+      const { url, trailing } = trimTrailingUrlPunctuation(raw);
+      if (url.length > 8) {
+        tokens.push({ type: 'link', label: url, url });
+        if (trailing) {
+          tokens.push({ type: 'text', text: trailing });
+        }
+        cursor = absEnd;
+        continue;
+      }
+    }
+
+    if (raw.startsWith('***') && raw.endsWith('***') && raw.length > 6) {
+      tokens.push({
+        type: 'bold-italic',
+        children: parseInlineTokens(raw.slice(3, -3), depth + 1),
+      });
+      cursor = absEnd;
+      continue;
+    }
+
+    if (raw.startsWith('**') && raw.endsWith('**') && raw.length > 4) {
+      tokens.push({
+        type: 'bold',
+        children: parseInlineTokens(raw.slice(2, -2), depth + 1),
+      });
+      cursor = absEnd;
+      continue;
+    }
+
+    if (raw.startsWith('__') && raw.endsWith('__') && raw.length > 4) {
+      if (isWordBoundaryBefore(text, absStart) && isWordBoundaryAfter(text, absEnd)) {
+        tokens.push({
+          type: 'bold',
+          children: parseInlineTokens(raw.slice(2, -2), depth + 1),
+        });
+        cursor = absEnd;
+        continue;
+      }
+      tokens.push({ type: 'text', text: raw[0] });
+      cursor = absStart + 1;
+      continue;
+    }
+
+    if (raw.startsWith('~~') && raw.endsWith('~~') && raw.length > 4) {
+      tokens.push({
+        type: 'strike',
+        children: parseInlineTokens(raw.slice(2, -2), depth + 1),
+      });
+      cursor = absEnd;
+      continue;
+    }
+
+    if (raw.startsWith('*') && raw.endsWith('*') && raw.length > 2) {
+      const inner = raw.slice(1, -1);
+      if (inner.trim().length > 0 && !inner.startsWith(' ') && !inner.endsWith(' ')) {
+        tokens.push({
+          type: 'italic',
+          children: parseInlineTokens(inner, depth + 1),
+        });
+        cursor = absEnd;
+        continue;
+      }
+      tokens.push({ type: 'text', text: raw[0] });
+      cursor = absStart + 1;
+      continue;
+    }
+
+    if (raw.startsWith('_') && raw.endsWith('_') && raw.length > 2) {
+      const inner = raw.slice(1, -1);
+      if (
+        inner.trim().length > 0 &&
+        !inner.startsWith(' ') &&
+        !inner.endsWith(' ') &&
+        isWordBoundaryBefore(text, absStart) &&
+        isWordBoundaryAfter(text, absEnd)
+      ) {
+        tokens.push({
+          type: 'italic',
+          children: parseInlineTokens(inner, depth + 1),
+        });
+        cursor = absEnd;
+        continue;
+      }
+      tokens.push({ type: 'text', text: raw[0] });
+      cursor = absStart + 1;
+      continue;
+    }
+
+    tokens.push({ type: 'text', text: raw });
+    cursor = absEnd;
+  }
+
+  return tokens;
+}
+
+export function parsePlainLinks(text: string): InlineToken[] {
   const tokens: InlineToken[] = [];
   let lastIndex = 0;
 
-  for (const match of text.matchAll(INLINE_RE)) {
-    const idx = match.index ?? 0;
-    if (idx > lastIndex) {
-      tokens.push({ type: 'text', text: text.slice(lastIndex, idx) });
+  for (const match of text.matchAll(BARE_URL_RE)) {
+    const start = match.index ?? 0;
+    const raw = match[0];
+    if (start > lastIndex) {
+      tokens.push({ type: 'text', text: text.slice(lastIndex, start) });
     }
-
-    if (match[1]) {
-      tokens.push({ type: 'code', text: match[1].slice(1, -1) });
-    } else if (match[2]) {
-      tokens.push({ type: 'link', label: match[3], url: match[4] });
-    } else if (match[5]) {
-      tokens.push({ type: 'bold-italic', children: parseInlineTokens(match[6]) });
-    } else if (match[7]) {
-      tokens.push({ type: 'bold', children: parseInlineTokens(match[8]) });
-    } else if (match[9]) {
-      tokens.push({ type: 'bold', children: parseInlineTokens(match[10]) });
-    } else if (match[11]) {
-      tokens.push({ type: 'italic', children: parseInlineTokens(match[12]) });
-    } else if (match[13]) {
-      tokens.push({ type: 'strike', children: parseInlineTokens(match[14]) });
-    } else if (match[15]) {
-      const cleanUrl = match[15].replace(/[.,!?;:]+$/, '');
-      const trailing = match[15].slice(cleanUrl.length);
-      tokens.push({ type: 'link', label: cleanUrl, url: cleanUrl });
-      if (trailing) tokens.push({ type: 'text', text: trailing });
+    const { url, trailing } = trimTrailingUrlPunctuation(raw);
+    if (url.length > 8) {
+      tokens.push({ type: 'link', label: url, url });
+      if (trailing) {
+        tokens.push({ type: 'text', text: trailing });
+      }
+    } else {
+      tokens.push({ type: 'text', text: raw });
     }
-
-    lastIndex = idx + match[0].length;
+    lastIndex = start + raw.length;
   }
 
   if (lastIndex < text.length) {
@@ -226,7 +398,7 @@ export function parseInlineTokens(text: string): InlineToken[] {
 export function isSafeHttpUrl(raw: string): boolean {
   try {
     const parsed = new URL(raw);
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' || parsed.protocol === 'mailto:';
   } catch {
     return false;
   }

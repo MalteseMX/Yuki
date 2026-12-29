@@ -39,113 +39,23 @@ import type {
   CreditMonthlySummary,
   CreditUsageLine,
 } from '@/lib/types/api';
+import { KpiTile } from '@/components/credits/kpi-tile';
+import {
+  formatCompactTokens,
+  formatDayShort,
+  formatExactInt,
+  formatFullTimestamp,
+  formatLedgerTimestamp,
+  formatMonthLabel,
+  formatSignedUsdMicros,
+  getCurrentYearMonth,
+  shiftYearMonth,
+} from '@/components/credits/credits-formatters';
 import { useAppTheme } from '@/theme/theme-provider';
 import { concentric, Radii, Typography } from '@/theme/tokens';
 
 const PAGE_SIZE = 30;
-const KPI_RADIUS = 18;
 const HEATMAP_RADIUS = 22;
-
-function getCurrentYearMonth(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-}
-
-function shiftYearMonth(ym: string, deltaMonths: number): string {
-  const [yStr, mStr] = ym.split('-');
-  const d = new Date(Number(yStr), Number(mStr) - 1 + deltaMonths, 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-}
-
-function formatMonthLabel(ym: string, locale: string): string {
-  const [yStr, mStr] = ym.split('-');
-  const year = Number(yStr);
-  const month = Number(mStr);
-  if (!Number.isFinite(year) || !Number.isFinite(month)) return ym;
-  if (locale.startsWith('zh') || locale.startsWith('ja')) {
-    return `${year}年${month}月`;
-  }
-  try {
-    return new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'short' }).format(
-      new Date(year, month - 1, 1),
-    );
-  } catch {
-    return ym;
-  }
-}
-
-function formatDayShort(dateStr: string, locale: string): string {
-  const [yStr, mStr, dStr] = dateStr.split('-');
-  const y = Number(yStr);
-  const m = Number(mStr);
-  const d = Number(dStr);
-  if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) return dateStr;
-  if (locale.startsWith('zh') || locale.startsWith('ja')) {
-    return `${m}月${d}日`;
-  }
-  try {
-    return new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(
-      new Date(y, m - 1, d),
-    );
-  } catch {
-    return dateStr;
-  }
-}
-
-function formatCompactTokens(tokens: number): string {
-  if (!Number.isFinite(tokens) || tokens <= 0) return '0';
-  if (tokens >= 1_000_000_000) return `${(tokens / 1_000_000_000).toFixed(2)}B`;
-  if (tokens >= 1_000_000) return `${(tokens / 1_000_000).toFixed(2)}M`;
-  if (tokens >= 1_000) return `${(tokens / 1_000).toFixed(1)}K`;
-  return String(Math.round(tokens));
-}
-
-function formatExactInt(n: number, locale: string): string {
-  try {
-    return new Intl.NumberFormat(locale).format(Math.round(n));
-  } catch {
-    return String(Math.round(n));
-  }
-}
-
-function formatLedgerTimestamp(iso: string, locale: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  try {
-    return new Intl.DateTimeFormat(locale, {
-      month: 'numeric',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    }).format(d);
-  } catch {
-    return iso.slice(5, 16).replace('T', ' ');
-  }
-}
-
-function formatFullTimestamp(iso: string, locale: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  try {
-    return new Intl.DateTimeFormat(locale, {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      hour12: false,
-    }).format(d);
-  } catch {
-    return iso;
-  }
-}
-
-function formatSignedUsdMicros(deltaMicros: number): string {
-  const sign = deltaMicros > 0 ? '+' : deltaMicros < 0 ? '-' : '';
-  return `${sign}${formatUsdMicros(Math.abs(deltaMicros))}`;
-}
 
 export default function CreditsLedgerScreen() {
   const { t, locale } = useAppTranslation();
@@ -951,69 +861,6 @@ export default function CreditsLedgerScreen() {
   );
 }
 
-interface KpiTileProps {
-  label: string;
-  value: string;
-  active: boolean;
-  accent: string;
-  valueColor?: string;
-  onPress: () => void;
-}
-
-function KpiTile({
-  label,
-  value,
-  active,
-  accent,
-  valueColor,
-  onPress,
-}: KpiTileProps) {
-  const { palette } = useAppTheme();
-
-  return (
-    <JellyPressable onPress={onPress} style={styles.kpiTileWrap}>
-      <View
-        style={[
-          styles.kpiTile,
-          {
-            backgroundColor: palette.cardSurface,
-          },
-        ]}
-      >
-        <View style={styles.kpiLabelRow}>
-          <View
-            style={[
-              styles.kpiIndicator,
-              { backgroundColor: active ? accent : palette.fillSubtle },
-            ]}
-          />
-          <Text
-            numberOfLines={1}
-            style={[
-              styles.kpiLabel,
-              { color: active ? accent : palette.textSecondary },
-            ]}
-          >
-            {label}
-          </Text>
-        </View>
-        <Text
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          minimumFontScale={0.78}
-          style={[
-            styles.kpiValue,
-            Typography.tabular,
-            { color: valueColor ?? palette.text },
-          ]}
-        >
-          {value}
-        </Text>
-      </View>
-    </JellyPressable>
-  );
-}
-
 const styles = StyleSheet.create({
   root: {
     flex: 1,
@@ -1083,35 +930,6 @@ const styles = StyleSheet.create({
   kpiRow: {
     flexDirection: 'row',
     gap: 8,
-  },
-  kpiTileWrap: {
-    flex: 1,
-  },
-  kpiTile: {
-    borderRadius: KPI_RADIUS,
-    paddingHorizontal: 13,
-    paddingVertical: 11,
-    gap: 5,
-  },
-  kpiLabelRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  kpiIndicator: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-  },
-  kpiLabel: {
-    flex: 1,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  kpiValue: {
-    fontSize: 18,
-    fontWeight: '700',
-    letterSpacing: -0.3,
   },
   heatmapCard: {
     width: '100%',

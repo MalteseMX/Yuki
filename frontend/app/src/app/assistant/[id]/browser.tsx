@@ -18,6 +18,11 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  BrowserVncBridge,
+  formatCountdown,
+  type PointerMode,
+} from '@/components/browser/browser-vnc-bridge';
 import { StickyKeyboardBar } from '@/components/browser/sticky-keyboard-bar';
 import type { KeyEventStep } from '@/components/browser/keysym';
 import { GlassConfirmModal } from '@/components/glass/glass-modal';
@@ -28,7 +33,7 @@ import { AppIcon } from '@/components/ui/app-icon';
 import { AppText as Text } from '@/components/ui/app-text';
 import { ApiError } from '@/lib/api/client';
 import { yukiApi } from '@/lib/api/yuki';
-import { hapticConfirm, hapticLongPress, hapticTap, hapticToggle } from '@/lib/haptics';
+import { hapticConfirm, hapticTap, hapticToggle } from '@/lib/haptics';
 import { useAppTranslation } from '@/lib/i18n/provider';
 import type { BrowserViewer } from '@/lib/types/api';
 import {
@@ -37,7 +42,6 @@ import {
   type YukiVncDisconnectedEvent,
   type YukiVncErrorEvent,
   type YukiVncResizedEvent,
-  type YukiVncViewRef,
 } from '@/lib/vnc';
 import { useChatAssistants } from '@/stores/chat-store';
 import { SPRING_ISLAND_MORPH } from '@/theme/motion';
@@ -46,157 +50,11 @@ import { concentric, PALETTES, Radii, Typography } from '@/theme/tokens';
 const HUD = PALETTES.dark;
 const STATUS_BTN_RADIUS = concentric(Radii.modal, 16);
 
-type PointerMode = 'touchpad' | 'direct';
 type ConnectionPhase = 'starting' | 'connecting' | 'connected' | 'error';
 
 const MIN_SCALE = 1;
 const MAX_SCALE = 4;
 const TOUCHPAD_SENSITIVITY = 1.35;
-
-/**
- * Imperative VNC pointer/keyboard bridge held outside React render state so
- * 120fps gesture callbacks can dispatch RFB commands without React re-renders.
- */
-class BrowserVncBridge {
-  private view: YukiVncViewRef | null = null;
-  fbWidth = 1440;
-  fbHeight = 900;
-  baseW = 1440;
-  baseH = 900;
-  offsetX = 0;
-  offsetY = 0;
-  winWidth = 1440;
-  winHeight = 900;
-  cursorX = 720;
-  cursorY = 450;
-  pointerMode: PointerMode = 'touchpad';
-  dragHeld = false;
-
-  attach(view: YukiVncViewRef | null) {
-    this.view = view;
-  }
-
-  updateMetrics(metrics: {
-    fbWidth: number;
-    fbHeight: number;
-    baseW: number;
-    baseH: number;
-    offsetX: number;
-    offsetY: number;
-    winWidth: number;
-    winHeight: number;
-    pointerMode: PointerMode;
-  }) {
-    this.fbWidth = metrics.fbWidth;
-    this.fbHeight = metrics.fbHeight;
-    this.baseW = metrics.baseW;
-    this.baseH = metrics.baseH;
-    this.offsetX = metrics.offsetX;
-    this.offsetY = metrics.offsetY;
-    this.winWidth = metrics.winWidth;
-    this.winHeight = metrics.winHeight;
-    this.pointerMode = metrics.pointerMode;
-  }
-
-  setCursor(x: number, y: number) {
-    this.cursorX = x;
-    this.cursorY = y;
-  }
-
-  sendKeySteps(steps: KeyEventStep[]) {
-    const vnc = this.view;
-    if (!vnc) return;
-    void (async () => {
-      for (const step of steps) {
-        await vnc.sendKeyEvent(step.keysym, step.down);
-      }
-    })();
-  }
-
-  requestDesktopSize(w: number, h: number) {
-    void this.view?.requestDesktopSize(w, h);
-  }
-
-  disconnect(): Promise<void> {
-    return this.view?.disconnect().catch(() => undefined) ?? Promise.resolve();
-  }
-
-  screenToFb(sx: number, sy: number, curScale: number, curTx: number, curTy: number) {
-    const centerX = this.winWidth / 2;
-    const centerY = this.winHeight / 2;
-    const unscaledX = (sx - centerX - curTx) / Math.max(0.1, curScale) + centerX;
-    const unscaledY = (sy - centerY - curTy) / Math.max(0.1, curScale) + centerY;
-    const relX = (unscaledX - this.offsetX) / Math.max(1, this.baseW);
-    const relY = (unscaledY - this.offsetY) / Math.max(1, this.baseH);
-    return {
-      x: Math.max(0, Math.min(this.fbWidth - 1, Math.round(relX * this.fbWidth))),
-      y: Math.max(0, Math.min(this.fbHeight - 1, Math.round(relY * this.fbHeight))),
-    };
-  }
-
-  clickAt(x: number, y: number, buttonMask: number) {
-    this.cursorX = x;
-    this.cursorY = y;
-    const vnc = this.view;
-    if (!vnc) return;
-    void vnc.sendPointerEvent(x, y, buttonMask).then(() => vnc.sendPointerEvent(x, y, 0));
-  }
-
-  handleSingleTap(sx: number, sy: number, curScale: number, curTx: number, curTy: number) {
-    hapticTap();
-    if (this.pointerMode === 'touchpad') {
-      this.clickAt(this.cursorX, this.cursorY, 1);
-    } else {
-      const pt = this.screenToFb(sx, sy, curScale, curTx, curTy);
-      this.clickAt(pt.x, pt.y, 1);
-    }
-  }
-
-  handleRightClick(sx: number, sy: number, curScale: number, curTx: number, curTy: number) {
-    hapticLongPress();
-    if (this.pointerMode === 'touchpad') {
-      this.clickAt(this.cursorX, this.cursorY, 4);
-    } else {
-      const pt = this.screenToFb(sx, sy, curScale, curTx, curTy);
-      this.clickAt(pt.x, pt.y, 4);
-    }
-  }
-
-  sendPointer(x: number, y: number, buttonMask: number) {
-    this.cursorX = Math.max(0, Math.min(this.fbWidth - 1, Math.round(x)));
-    this.cursorY = Math.max(0, Math.min(this.fbHeight - 1, Math.round(y)));
-    this.dragHeld = buttonMask === 1;
-    void this.view?.sendPointerEvent(this.cursorX, this.cursorY, buttonMask);
-  }
-
-  directMove(sx: number, sy: number, curScale: number, curTx: number, curTy: number, mask: number) {
-    const pt = this.screenToFb(sx, sy, curScale, curTx, curTy);
-    this.sendPointer(pt.x, pt.y, mask);
-  }
-
-  wheelScroll(direction: 'up' | 'down') {
-    const mask = direction === 'up' ? 8 : 16;
-    const x = this.cursorX;
-    const y = this.cursorY;
-    void this.view
-      ?.sendPointerEvent(x, y, mask)
-      .then(() => this.view?.sendPointerEvent(x, y, 0));
-  }
-
-  releaseDragIfNeeded() {
-    if (this.dragHeld) {
-      this.dragHeld = false;
-      void this.view?.sendPointerEvent(this.cursorX, this.cursorY, 0);
-    }
-  }
-}
-
-function formatCountdown(seconds: number): string {
-  const safe = Math.max(0, Math.floor(seconds));
-  const mins = Math.floor(safe / 60);
-  const secs = safe % 60;
-  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-}
 
 export default function AssistantBrowserScreen() {
   const { t } = useAppTranslation();
