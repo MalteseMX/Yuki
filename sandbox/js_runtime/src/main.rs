@@ -323,4 +323,116 @@ mod tests {
 
         server_task.abort();
     }
+
+    #[tokio::test]
+    async fn empty_allowed_tools_fails_closed_and_early_disconnect_reclaims_worker() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server_task = tokio::spawn(async move {
+            // Single concurrency slot proves a disconnected spinning script cannot wedge the server.
+            Server::builder()
+                .add_service(JsRuntimeServiceServer::new(JsRuntimeServer::new(
+                    1,
+                    DEFAULT_MAX_HEAP_MB * 1024 * 1024,
+                )))
+                .serve_with_incoming(TcpListenerStream::new(listener))
+                .await
+                .unwrap();
+        });
+        let mut client = JsRuntimeServiceClient::connect(format!("http://{addr}"))
+            .await
+            .unwrap();
+
+        // 1. Empty available_tools must deny callTool() rather than failing open.
+        let (tx_deny, rx_deny) = tokio::sync::mpsc::channel(4);
+        tx_deny
+            .send(HostMessage {
+                payload: Some(host_message::Payload::Start(StartProgram {
+                    run_id: "run-deny".into(),
+                    parent_tool_call_id: "call-deny".into(),
+                    code: r#"return await callTool("forbidden_tool", {});"#.into(),
+                    available_tools: vec![],
+                    timeout_ms: 5_000,
+                    max_tool_calls: 5,
+                })),
+            })
+            .await
+            .unwrap();
+        let mut deny_stream = client
+            .execute_program(ReceiverStream::new(rx_deny))
+            .await
+            .unwrap()
+            .into_inner();
+        let deny_fin = loop {
+            let msg = deny_stream.next().await.unwrap().unwrap();
+            if let Some(runtime_message::Payload::Finished(f)) = msg.payload {
+                break f;
+            }
+        };
+        assert!(!deny_fin.success);
+        assert!(
+            deny_fin.error.contains("not available"),
+            "expected fail-closed tool error, got: {}",
+            deny_fin.error
+        );
+
+        // 2. Start an infinite loop and immediately drop the client stream (early disconnect).
+        {
+            let (tx_drop, rx_drop) = tokio::sync::mpsc::channel(4);
+            tx_drop
+                .send(HostMessage {
+                    payload: Some(host_message::Payload::Start(StartProgram {
+                        run_id: "run-disconnect".into(),
+                        parent_tool_call_id: "call-disconnect".into(),
+                        code: "while (true) {}".into(),
+                        available_tools: vec![],
+                        timeout_ms: 30_000,
+                        max_tool_calls: 5,
+                    })),
+                })
+                .await
+                .unwrap();
+            let _drop_stream = client
+                .execute_program(ReceiverStream::new(rx_drop))
+                .await
+                .unwrap()
+                .into_inner();
+            // Dropping tx_drop immediately closes the inbound stream before or during V8 startup.
+        }
+
+        // 3. With concurrency = 1, a subsequent program must complete quickly (not stuck for 30s).
+        let (tx_ok, rx_ok) = tokio::sync::mpsc::channel(4);
+        tx_ok
+            .send(HostMessage {
+                payload: Some(host_message::Payload::Start(StartProgram {
+                    run_id: "run-after-drop".into(),
+                    parent_tool_call_id: "call-after-drop".into(),
+                    code: "6 * 7".into(),
+                    available_tools: vec![],
+                    timeout_ms: 5_000,
+                    max_tool_calls: 5,
+                })),
+            })
+            .await
+            .unwrap();
+        let mut ok_stream = client
+            .execute_program(ReceiverStream::new(rx_ok))
+            .await
+            .unwrap()
+            .into_inner();
+        let ok_fin = tokio::time::timeout(std::time::Duration::from_secs(4), async {
+            loop {
+                let msg = ok_stream.next().await.unwrap().unwrap();
+                if let Some(runtime_message::Payload::Finished(f)) = msg.payload {
+                    break f;
+                }
+            }
+        })
+        .await
+        .expect("server remained wedged after early disconnect");
+        assert!(ok_fin.success, "error: {}", ok_fin.error);
+        assert_eq!(ok_fin.output, "42");
+
+        server_task.abort();
+    }
 }

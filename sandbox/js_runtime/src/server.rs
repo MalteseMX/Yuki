@@ -1,11 +1,9 @@
 use std::collections::HashMap;
 use std::pin::Pin;
-use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use deno_core::v8;
-use tokio::sync::{Semaphore, mpsc as tokio_mpsc, oneshot};
+use tokio::sync::{Semaphore, mpsc as tokio_mpsc};
 use tokio_stream::wrappers::ReceiverStream;
 use tokio_stream::{Stream, StreamExt};
 use tonic::{Request, Response, Status, Streaming};
@@ -13,7 +11,7 @@ use tonic::{Request, Response, Status, Streaming};
 use crate::proto::js_runtime_service_server::JsRuntimeService;
 use crate::proto::{HostMessage, ProgramFinished, RuntimeMessage, host_message, runtime_message};
 use crate::runtime::{
-    DEFAULT_MAX_HEAP_MB, PendingToolCalls, ProgramSpec, TerminationFlags, execute_js_blocking,
+    DEFAULT_MAX_HEAP_MB, PendingToolCalls, ProgramSpec, TerminationController, execute_js_blocking,
 };
 
 pub const DEFAULT_MAX_CONCURRENCY: usize = 16;
@@ -138,23 +136,18 @@ impl JsRuntimeService for JsRuntimeServer {
             let pending_calls: PendingToolCalls = Arc::new(Mutex::new(HashMap::new()));
             let worker_pending = Arc::clone(&pending_calls);
             let worker_out_tx = out_tx.clone();
-            let (handle_tx, mut handle_rx) = oneshot::channel::<v8::IsolateHandle>();
-            let flags = TerminationFlags::default();
-            let worker_flags = flags.clone();
+            let controller = TerminationController::default();
+            let worker_controller = controller.clone();
 
             let mut js_handle = tokio::task::spawn_blocking(move || {
-                execute_js_blocking(spec, worker_out_tx, worker_pending, handle_tx, worker_flags)
+                execute_js_blocking(spec, worker_out_tx, worker_pending, worker_controller)
             });
 
-            let mut isolate_handle: Option<v8::IsolateHandle> = None;
             let timeout_sleep = tokio::time::sleep(Duration::from_millis(timeout_ms));
             tokio::pin!(timeout_sleep);
 
             loop {
                 tokio::select! {
-                    Ok(h) = &mut handle_rx, if isolate_handle.is_none() => {
-                        isolate_handle = Some(h);
-                    }
                     res = &mut js_handle => {
                         let finished = match res {
                             Ok(f) => f,
@@ -189,12 +182,8 @@ impl JsRuntimeService for JsRuntimeServer {
                                         } else {
                                             c.reason
                                         };
-                                        flags.cancelled.store(true, Ordering::SeqCst);
-                                        if let Ok(mut guard) = flags.cancel_reason.lock() {
-                                            *guard = Some(reason.clone());
-                                        }
                                         cancel_pending(&pending_calls);
-                                        terminate_isolate(&mut isolate_handle, &mut handle_rx);
+                                        controller.cancel(Some(reason.clone()));
                                         let finished = await_worker_or_fallback(
                                             &mut js_handle,
                                             &reason,
@@ -208,17 +197,20 @@ impl JsRuntimeService for JsRuntimeServer {
                                 }
                             }
                             Some(Err(_)) | None => {
-                                flags.cancelled.store(true, Ordering::SeqCst);
                                 cancel_pending(&pending_calls);
-                                terminate_isolate(&mut isolate_handle, &mut handle_rx);
+                                controller.cancel(Some("Host stream disconnected".to_string()));
+                                // Wait for the V8 blocking worker to terminate before releasing the concurrency permit.
+                                let _ = await_worker_or_fallback(
+                                    &mut js_handle,
+                                    "Host stream disconnected",
+                                ).await;
                                 break;
                             }
                         }
                     }
                     _ = &mut timeout_sleep => {
-                        flags.timed_out.store(true, Ordering::SeqCst);
                         cancel_pending(&pending_calls);
-                        terminate_isolate(&mut isolate_handle, &mut handle_rx);
+                        controller.timeout();
                         let finished = await_worker_or_fallback(
                             &mut js_handle,
                             "PTC program execution exceeded wall-clock timeout",
@@ -239,20 +231,6 @@ impl JsRuntimeService for JsRuntimeServer {
 fn cancel_pending(pending: &PendingToolCalls) {
     if let Ok(mut map) = pending.lock() {
         map.clear();
-    }
-}
-
-fn terminate_isolate(
-    isolate_handle: &mut Option<v8::IsolateHandle>,
-    handle_rx: &mut oneshot::Receiver<v8::IsolateHandle>,
-) {
-    if isolate_handle.is_none() {
-        if let Ok(h) = handle_rx.try_recv() {
-            *isolate_handle = Some(h);
-        }
-    }
-    if let Some(handle) = isolate_handle.as_ref() {
-        handle.terminate_execution();
     }
 }
 

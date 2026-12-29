@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::fmt;
 use std::os::raw::c_void;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
@@ -30,21 +31,106 @@ pub struct ProgramSpec {
     pub max_heap_bytes: usize,
 }
 
-#[derive(Clone)]
-pub struct TerminationFlags {
-    pub timed_out: Arc<AtomicBool>,
-    pub cancelled: Arc<AtomicBool>,
-    pub oom: Arc<AtomicBool>,
-    pub cancel_reason: Arc<Mutex<Option<String>>>,
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RuntimeError {
+    TokioInit(String),
+    Bootstrap(String),
+    HeapLimitExceeded,
+    Cancelled(String),
+    Timeout,
+    JsException(String),
 }
 
-impl Default for TerminationFlags {
-    fn default() -> Self {
-        Self {
-            timed_out: Arc::new(AtomicBool::new(false)),
-            cancelled: Arc::new(AtomicBool::new(false)),
-            oom: Arc::new(AtomicBool::new(false)),
-            cancel_reason: Arc::new(Mutex::new(None)),
+impl fmt::Display for RuntimeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::TokioInit(err) => write!(f, "Failed to initialize sandbox tokio runtime: {err}"),
+            Self::Bootstrap(err) => write!(f, "Failed to initialize Deno/V8 sandbox bindings: {err}"),
+            Self::HeapLimitExceeded => write!(f, "PTC program exceeded V8 heap memory limit"),
+            Self::Cancelled(reason) => write!(f, "{reason}"),
+            Self::Timeout => write!(f, "PTC program execution exceeded wall-clock timeout"),
+            Self::JsException(err) => write!(f, "{err}"),
+        }
+    }
+}
+
+/// Thread-safe termination coordinator shared between the gRPC task and the blocking V8 thread.
+/// Eliminates the race where a host cancel/disconnect arrives before the V8 isolate handle is registered.
+#[derive(Clone, Default)]
+pub struct TerminationController {
+    timed_out: Arc<AtomicBool>,
+    cancelled: Arc<AtomicBool>,
+    oom: Arc<AtomicBool>,
+    cancel_reason: Arc<Mutex<Option<String>>>,
+    isolate_handle: Arc<Mutex<Option<v8::IsolateHandle>>>,
+}
+
+impl TerminationController {
+    /// Registers the V8 isolate handle. Returns `false` and immediately terminates the isolate
+    /// if cancellation or timeout was already requested before V8 finished initializing.
+    pub fn register_isolate(&self, handle: v8::IsolateHandle) -> bool {
+        let mut slot = self.isolate_handle.lock().unwrap_or_else(|e| e.into_inner());
+        if self.is_terminated() {
+            handle.terminate_execution();
+            return false;
+        }
+        *slot = Some(handle);
+        true
+    }
+
+    pub fn clear_isolate(&self) {
+        let mut slot = self.isolate_handle.lock().unwrap_or_else(|e| e.into_inner());
+        *slot = None;
+    }
+
+    pub fn cancel(&self, reason: Option<String>) {
+        if let Some(r) = reason {
+            if !r.is_empty() {
+                if let Ok(mut guard) = self.cancel_reason.lock() {
+                    if guard.is_none() {
+                        *guard = Some(r);
+                    }
+                }
+            }
+        }
+        self.cancelled.store(true, Ordering::SeqCst);
+        self.terminate_if_registered();
+    }
+
+    pub fn timeout(&self) {
+        self.timed_out.store(true, Ordering::SeqCst);
+        self.terminate_if_registered();
+    }
+
+    pub fn is_terminated(&self) -> bool {
+        self.cancelled.load(Ordering::SeqCst)
+            || self.timed_out.load(Ordering::SeqCst)
+            || self.oom.load(Ordering::SeqCst)
+    }
+
+    pub fn classify_error(&self, fallback: impl fmt::Display) -> RuntimeError {
+        if self.oom.load(Ordering::SeqCst) {
+            return RuntimeError::HeapLimitExceeded;
+        }
+        if self.cancelled.load(Ordering::SeqCst) {
+            let reason = self
+                .cancel_reason
+                .lock()
+                .ok()
+                .and_then(|g| g.clone())
+                .unwrap_or_else(|| "Cancelled by host".to_string());
+            return RuntimeError::Cancelled(reason);
+        }
+        if self.timed_out.load(Ordering::SeqCst) {
+            return RuntimeError::Timeout;
+        }
+        RuntimeError::JsException(fallback.to_string())
+    }
+
+    fn terminate_if_registered(&self) {
+        let slot = self.isolate_handle.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(handle) = slot.as_ref() {
+            handle.terminate_execution();
         }
     }
 }
@@ -92,7 +178,8 @@ async fn op_yuki_call_tool(
             .ok_or_else(|| JsErrorBox::generic("PTC bridge state unavailable"))?
     };
 
-    if !bridge.allowed_tools.is_empty() && !bridge.allowed_tools.contains(&tool_name) {
+    // Fail closed: an empty allowed_tools set permits zero tool invocations.
+    if !bridge.allowed_tools.contains(&tool_name) {
         return Err(JsErrorBox::generic(format!(
             "Tool '{tool_name}' is not available in this PTC sandbox"
         )));
@@ -175,7 +262,9 @@ unsafe extern "C" fn near_heap_limit_callback(
     _initial_heap_limit: usize,
 ) -> usize {
     if !data.is_null() {
-        // SAFETY: `data` points to `HeapGuard` alive for the entire lifetime of the JsRuntime.
+        // SAFETY: `GuardedJsRuntime` unregisters this callback in `Drop` before dropping
+        // `js_runtime`, and declares `_heap_guard` after `js_runtime` so the `Box<HeapGuard>`
+        // always outlives the V8 isolate even during panic unwind.
         let guard = unsafe { &*(data as *const HeapGuard) };
         guard.oom.store(true, Ordering::SeqCst);
         guard.isolate_handle.terminate_execution();
@@ -188,16 +277,79 @@ struct HeapGuard {
     oom: Arc<AtomicBool>,
 }
 
+/// Owns a `JsRuntime` alongside its pinned `Box<HeapGuard>`.
+/// Field declaration order guarantees `js_runtime` is dropped strictly BEFORE `_heap_guard`,
+/// and `Drop` unregisters the V8 callback first so panic unwinding can never dereference freed memory.
+struct GuardedJsRuntime {
+    js_runtime: JsRuntime,
+    max_heap_bytes: usize,
+    controller: TerminationController,
+    _heap_guard: Box<HeapGuard>,
+}
+
+impl GuardedJsRuntime {
+    fn new(
+        ext: Extension,
+        max_heap_bytes: usize,
+        bridge: Arc<BridgeState>,
+        controller: TerminationController,
+    ) -> Self {
+        let create_params = v8::CreateParams::default().heap_limits(0, max_heap_bytes);
+        let mut js_runtime = JsRuntime::new(RuntimeOptions {
+            extensions: vec![ext],
+            create_params: Some(create_params),
+            ..Default::default()
+        });
+        js_runtime.op_state().borrow_mut().put(bridge);
+
+        let isolate_handle = js_runtime.v8_isolate().thread_safe_handle();
+        let heap_guard = Box::new(HeapGuard {
+            isolate_handle,
+            oom: Arc::clone(&controller.oom),
+        });
+        let guard_ptr: *mut c_void = (&*heap_guard as *const HeapGuard) as *mut c_void;
+        js_runtime
+            .v8_isolate()
+            .add_near_heap_limit_callback(near_heap_limit_callback, guard_ptr);
+
+        Self {
+            js_runtime,
+            max_heap_bytes,
+            controller,
+            _heap_guard: heap_guard,
+        }
+    }
+}
+
+impl Drop for GuardedJsRuntime {
+    fn drop(&mut self) {
+        self.controller.clear_isolate();
+        self.js_runtime
+            .v8_isolate()
+            .remove_near_heap_limit_callback(near_heap_limit_callback, self.max_heap_bytes);
+    }
+}
+
 /// Runs a single isolated Deno/V8 program on a dedicated current-thread Tokio runtime.
-/// Sends the thread-safe `v8::IsolateHandle` back immediately so the gRPC server can
-/// hard-terminate execution on wall-clock timeout or host cancellation.
+/// Registers the thread-safe `v8::IsolateHandle` with `TerminationController` so the gRPC
+/// server can hard-terminate execution on wall-clock timeout, host cancellation, or disconnect.
 pub fn execute_js_blocking(
     spec: ProgramSpec,
     out_tx: tokio_mpsc::Sender<Result<RuntimeMessage, tonic::Status>>,
     pending_calls: PendingToolCalls,
-    isolate_handle_tx: oneshot::Sender<v8::IsolateHandle>,
-    flags: TerminationFlags,
+    controller: TerminationController,
 ) -> ProgramFinished {
+    if controller.is_terminated() {
+        return ProgramFinished {
+            success: false,
+            output: String::new(),
+            error: controller
+                .classify_error("Execution terminated before start")
+                .to_string(),
+            tool_calls_executed: 0,
+        };
+    }
+
     let timeout = Duration::from_millis(spec.timeout_ms.clamp(500, 60_000));
     let max_calls = spec.max_tool_calls.clamp(1, 50);
     let max_heap_bytes = spec
@@ -224,14 +376,14 @@ pub fn execute_js_blocking(
             return ProgramFinished {
                 success: false,
                 output: String::new(),
-                error: format!("Failed to initialize sandbox tokio runtime: {err}"),
+                error: RuntimeError::TokioInit(err.to_string()).to_string(),
                 tool_calls_executed: 0,
             };
         }
     };
 
     let local = tokio::task::LocalSet::new();
-    let result = local.block_on(&rt, async move {
+    let result: Result<String, RuntimeError> = local.block_on(&rt, async move {
         const OPS: &[OpDecl] = &[op_yuki_log(), op_yuki_call_tool()];
         let ext = Extension {
             name: "yuki_ptc",
@@ -239,63 +391,38 @@ pub fn execute_js_blocking(
             ..Default::default()
         };
 
-        let create_params = v8::CreateParams::default().heap_limits(0, max_heap_bytes);
-        let mut js_runtime = JsRuntime::new(RuntimeOptions {
-            extensions: vec![ext],
-            create_params: Some(create_params),
-            ..Default::default()
-        });
-
-        js_runtime.op_state().borrow_mut().put(bridge);
-
-        let isolate_handle = js_runtime.v8_isolate().thread_safe_handle();
-        let heap_guard = Box::new(HeapGuard {
-            isolate_handle: isolate_handle.clone(),
-            oom: Arc::clone(&flags.oom),
-        });
-        let guard_ptr: *mut c_void = (&*heap_guard as *const HeapGuard) as *mut c_void;
-        js_runtime
-            .v8_isolate()
-            .add_near_heap_limit_callback(near_heap_limit_callback, guard_ptr);
-
-        let _ = isolate_handle_tx.send(isolate_handle);
+        let mut guarded = GuardedJsRuntime::new(ext, max_heap_bytes, bridge, controller.clone());
+        let isolate_handle = guarded.js_runtime.v8_isolate().thread_safe_handle();
+        if !controller.register_isolate(isolate_handle) {
+            return Err(controller.classify_error("Execution terminated before start"));
+        }
 
         let bootstrap = build_bootstrap_script(&spec.available_tools);
-        if let Err(err) = js_runtime.execute_script("<yuki:bootstrap>", bootstrap) {
-            // Keep heap_guard alive until after js_runtime drops.
-            drop(js_runtime);
-            drop(heap_guard);
-            return Err(format!(
-                "Failed to initialize Deno/V8 sandbox bindings: {err}"
-            ));
+        if let Err(err) = guarded
+            .js_runtime
+            .execute_script("<yuki:bootstrap>", bootstrap)
+        {
+            return Err(RuntimeError::Bootstrap(err.to_string()));
         }
 
         let program_script = wrap_async_program(&spec.code);
-        let eval_outcome: Result<String, String> = async {
-            let promise_global = js_runtime
-                .execute_script("<yuki:program>", program_script)
-                .map_err(|e| format_js_error(e, &flags))?;
+        let promise_global = guarded
+            .js_runtime
+            .execute_script("<yuki:program>", program_script)
+            .map_err(|e| controller.classify_error(e))?;
 
-            let resolve_fut = js_runtime.resolve(promise_global);
-            js_runtime
-                .run_event_loop(PollEventLoopOptions::default())
-                .await
-                .map_err(|e| format_js_error(e, &flags))?;
+        let resolve_fut = guarded.js_runtime.resolve(promise_global);
+        guarded
+            .js_runtime
+            .run_event_loop(PollEventLoopOptions::default())
+            .await
+            .map_err(|e| controller.classify_error(e))?;
 
-            let resolved = resolve_fut.await.map_err(|e| format_js_error(e, &flags))?;
+        let resolved = resolve_fut
+            .await
+            .map_err(|e| controller.classify_error(e))?;
 
-            Ok(format_v8_value(&mut js_runtime, resolved))
-        }
-        .await;
-
-        // Remove near-heap-limit callback before dropping HeapGuard.
-        js_runtime
-            .v8_isolate()
-            .remove_near_heap_limit_callback(near_heap_limit_callback, max_heap_bytes);
-        drop(js_runtime);
-        drop(heap_guard);
-
-        eval_outcome
+        Ok(format_v8_value(&mut guarded.js_runtime, resolved))
     });
 
     let executed = call_count.load(Ordering::SeqCst);
@@ -306,31 +433,13 @@ pub fn execute_js_blocking(
             error: String::new(),
             tool_calls_executed: executed,
         },
-        Err(error) => ProgramFinished {
+        Err(err) => ProgramFinished {
             success: false,
             output: String::new(),
-            error,
+            error: err.to_string(),
             tool_calls_executed: executed,
         },
     }
-}
-
-fn format_js_error(err: impl std::fmt::Display, flags: &TerminationFlags) -> String {
-    if flags.oom.load(Ordering::SeqCst) {
-        return "PTC program exceeded V8 heap memory limit".to_string();
-    }
-    if flags.cancelled.load(Ordering::SeqCst) {
-        if let Ok(guard) = flags.cancel_reason.lock() {
-            if let Some(reason) = guard.as_ref() {
-                return reason.clone();
-            }
-        }
-        return "Cancelled by host".to_string();
-    }
-    if flags.timed_out.load(Ordering::SeqCst) {
-        return "PTC program execution exceeded wall-clock timeout".to_string();
-    }
-    err.to_string()
 }
 
 fn format_v8_value(js_runtime: &mut JsRuntime, global: v8::Global<v8::Value>) -> String {
