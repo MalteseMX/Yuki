@@ -1,19 +1,30 @@
 {
-  "name": "web",
+  "name": "@yuki/web",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "lint": "oxlint",
+    "lint": "oxlint src",
+    "test": "vitest run",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@novnc/novnc": "^1.7.0",
+    "@tailwindcss/vite": "^4.2.2",
+    "@yuki/core": "workspace:*",
+    "clsx": "^2.1.1",
+    "lucide-react": "^1.0.1",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "react-router": "^7.13.1",
+    "sonner": "^2.0.7",
+    "tailwindcss": "^4.2.2"
   },
   "devDependencies": {
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.2",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
@@ -21,8 +32,10 @@
     "@vitejs/devtools-rolldown": "^0.8.3",
     "@vitejs/devtools-vite": "^0.8.3",
     "@vitejs/plugin-react": "^6.4.0",
+    "jsdom": "^28.1.0",
     "oxlint": "^1.99.0",
     "typescript": "~7.0.2",
-    "vite": "^8.4.5"
+    "vite": "^8.4.5",
+    "vitest": "^4.1.4"
   }
 }

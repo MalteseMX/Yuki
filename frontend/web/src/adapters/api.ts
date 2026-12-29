@@ -1,0 +1,232 @@
+import {
+  createYukiApi,
+  normalizeApiBaseUrl,
+  testApiConnection,
+  YukiHttpClient,
+  type DeviceInfoProvider,
+} from '@yuki/core';
+import { webAuthStorage } from './auth-storage.ts';
+
+const KEY_API_BASE_URL = 'yuki_client_api_base_url';
+
+function readStoredCustomUrl(): string | null {
+  try {
+    const raw = window.localStorage.getItem(KEY_API_BASE_URL)?.trim();
+    if (!raw) return null;
+    const normalized = normalizeApiBaseUrl(raw);
+    return normalized.ok ? normalized.url : null;
+  } catch {
+    return null;
+  }
+}
+
+let customApiBaseUrlMem: string | null =
+  typeof window !== 'undefined' ? readStoredCustomUrl() : null;
+
+const apiBaseUrlListeners = new Set<(url: string) => void>();
+
+function notifyApiBaseUrlListeners(): void {
+  const current = getDisplayApiBaseUrl();
+  for (const listener of apiBaseUrlListeners) {
+    listener(current);
+  }
+}
+
+export function getDefaultApiBaseUrl(): string {
+  const configured = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim();
+  if (configured) {
+    const normalized = normalizeApiBaseUrl(configured);
+    return normalized.ok ? normalized.url : configured.replace(/\/+$/, '');
+  }
+  return '';
+}
+
+export function getDefaultDisplayApiBaseUrl(): string {
+  const def = getDefaultApiBaseUrl();
+  if (def) return def;
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    return window.location.origin;
+  }
+  return 'http://localhost:8080';
+}
+
+export function getStoredCustomApiBaseUrl(): string | null {
+  return customApiBaseUrlMem;
+}
+
+/** Returns '' when using same-origin proxy (Vite/Nginx), or full custom URL when overridden. */
+export function getApiBaseUrl(): string {
+  return customApiBaseUrlMem ?? getDefaultApiBaseUrl();
+}
+
+/** Returns a concrete URL suitable for display, webhook URLs, and server-config input. */
+export function getDisplayApiBaseUrl(): string {
+  return customApiBaseUrlMem ?? getDefaultDisplayApiBaseUrl();
+}
+
+export function subscribeApiBaseUrl(cb: (url: string) => void): () => void {
+  apiBaseUrlListeners.add(cb);
+  return () => {
+    apiBaseUrlListeners.delete(cb);
+  };
+}
+
+export function saveCustomApiBaseUrl(raw: string | null): string {
+  const defaultDisplay = getDefaultDisplayApiBaseUrl();
+  if (raw === null || !raw.trim()) {
+    customApiBaseUrlMem = null;
+    try {
+      window.localStorage.removeItem(KEY_API_BASE_URL);
+    } catch {
+      // ignore
+    }
+    notifyApiBaseUrlListeners();
+    return getDisplayApiBaseUrl();
+  }
+
+  const normalized = normalizeApiBaseUrl(raw);
+  if (!normalized.ok) {
+    throw new Error(normalized.error);
+  }
+
+  if (normalized.url === defaultDisplay || normalized.url === getDefaultApiBaseUrl()) {
+    customApiBaseUrlMem = null;
+    try {
+      window.localStorage.removeItem(KEY_API_BASE_URL);
+    } catch {
+      // ignore
+    }
+  } else {
+    customApiBaseUrlMem = normalized.url;
+    try {
+      window.localStorage.setItem(KEY_API_BASE_URL, normalized.url);
+    } catch {
+      // ignore
+    }
+  }
+  notifyApiBaseUrlListeners();
+  return getDisplayApiBaseUrl();
+}
+
+export { normalizeApiBaseUrl, testApiConnection };
+
+/**
+ * Rewrites backend-issued loopback gateway URLs (ws://127.0.0.1:8085/ws/...)
+ * to the browser's current origin so LAN devices reach browser-gateway cleanly
+ * through Vite/Nginx proxy (or the custom API host if configured).
+ */
+export function resolveGatewayWsUrl(rawUrl: string): string {
+  if (typeof window === 'undefined' || !rawUrl) return rawUrl;
+  try {
+    const parsed = new URL(rawUrl);
+    const isLoopback =
+      parsed.hostname === '127.0.0.1' ||
+      parsed.hostname === 'localhost' ||
+      parsed.hostname === '::1';
+    if (!isLoopback) return rawUrl;
+    const browserHost = window.location.hostname;
+    const browserIsLoopback =
+      browserHost === '127.0.0.1' || browserHost === 'localhost' || browserHost === '::1';
+    if (!browserIsLoopback || !customApiBaseUrlMem) {
+      const wsProto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      return `${wsProto}//${window.location.host}${parsed.pathname}${parsed.search}`;
+    }
+    return rawUrl;
+  } catch {
+    return rawUrl;
+  }
+}
+
+function resolveBrowserDeviceName(): string {
+  if (typeof navigator === 'undefined') return 'Yuki Web';
+  const ua = navigator.userAgent;
+  if (ua.includes('Edg/')) return 'Yuki Web (Edge)';
+  if (ua.includes('Chrome/')) return 'Yuki Web (Chrome)';
+  if (ua.includes('Firefox/')) return 'Yuki Web (Firefox)';
+  if (ua.includes('Safari/')) return 'Yuki Web (Safari)';
+  return 'Yuki Web';
+}
+
+const webDeviceInfo: DeviceInfoProvider = {
+  getDeviceName: resolveBrowserDeviceName,
+  getPlatform: () => 'web',
+};
+
+export const httpClient = new YukiHttpClient({
+  getApiBaseUrl,
+  storage: webAuthStorage,
+});
+
+export const yukiApi = createYukiApi(httpClient, webDeviceInfo);
+
+/* ---------- Signed Media URL Cache ---------- */
+
+interface CachedMediaUrl {
+  url: string;
+  thumb: string;
+  expiresAtMs: number;
+}
+
+const MEDIA_URL_TTL_MS = 10 * 60 * 1000;
+const MIN_MEDIA_URL_TTL_MS = 30 * 1000;
+const mediaUrlCache = new Map<string, CachedMediaUrl>();
+const mediaUrlInflight = new Map<string, Promise<CachedMediaUrl>>();
+
+export function clearSignedMediaCache(): void {
+  mediaUrlCache.clear();
+  mediaUrlInflight.clear();
+}
+
+export function invalidateSignedMediaUrl(assetId: string): void {
+  mediaUrlCache.delete(assetId);
+}
+
+export function getCachedSignedMediaUrl(assetId: string): CachedMediaUrl | null {
+  const entry = mediaUrlCache.get(assetId);
+  if (!entry) return null;
+  if (entry.expiresAtMs <= Date.now()) {
+    mediaUrlCache.delete(assetId);
+    return null;
+  }
+  return entry;
+}
+
+export async function fetchSignedMediaUrl(
+  assetId: string,
+  forceRefresh = false,
+): Promise<CachedMediaUrl> {
+  if (!forceRefresh) {
+    const cached = getCachedSignedMediaUrl(assetId);
+    if (cached) return cached;
+  } else {
+    mediaUrlCache.delete(assetId);
+  }
+
+  const inflight = mediaUrlInflight.get(assetId);
+  if (inflight && !forceRefresh) return inflight;
+
+  const task = yukiApi
+    .getMediaUrl(assetId)
+    .then((res) => {
+      const now = Date.now();
+      const parsedExp = res.expiresAt ? Date.parse(res.expiresAt) : Number.NaN;
+      const serverSafeExp = Number.isFinite(parsedExp) ? parsedExp - 60_000 : now + MEDIA_URL_TTL_MS;
+      const expiresAtMs = Math.max(
+        now + MIN_MEDIA_URL_TTL_MS,
+        Math.min(now + MEDIA_URL_TTL_MS, serverSafeExp),
+      );
+      const entry: CachedMediaUrl = {
+        url: res.url,
+        thumb: res.thumbnailUrl || res.url,
+        expiresAtMs,
+      };
+      mediaUrlCache.set(assetId, entry);
+      return entry;
+    })
+    .finally(() => {
+      mediaUrlInflight.delete(assetId);
+    });
+
+  mediaUrlInflight.set(assetId, task);
+  return task;
+}
