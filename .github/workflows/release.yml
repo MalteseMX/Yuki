@@ -636,9 +636,9 @@ jobs:
             ~/.cache/ccache
             frontend/app/.expo
             /tmp/metro-cache
-          key: android-native-v2-${{ runner.os }}-${{ runner.arch }}-${{ matrix.abi }}-${{ inputs.build_type || 'release' }}-${{ hashFiles('frontend/app/pnpm-lock.yaml', 'frontend/app/app.json', 'frontend/app/plugins/**', 'frontend/app/modules/**') }}
+          key: android-native-v3-${{ runner.os }}-${{ runner.arch }}-${{ matrix.abi }}-${{ inputs.build_type || 'release' }}-${{ hashFiles('frontend/pnpm-lock.yaml', 'frontend/app/app.json', 'frontend/app/plugins/**', 'frontend/app/modules/**') }}
           restore-keys: |
-            android-native-v2-${{ runner.os }}-${{ runner.arch }}-${{ matrix.abi }}-${{ inputs.build_type || 'release' }}-
+            android-native-v3-${{ runner.os }}-${{ runner.arch }}-${{ matrix.abi }}-${{ inputs.build_type || 'release' }}-
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --prefer-offline
@@ -697,7 +697,7 @@ jobs:
           ANDROID_ABI: ${{ matrix.abi }}
           APP_VERSION: ${{ needs.android-prepare.outputs.app_version }}
           VERSION_CODE: ${{ needs.android-prepare.outputs.version_code }}
-          EXPO_PUBLIC_API_URL: ${{ inputs.api_url }}
+          EXPO_PUBLIC_API_URL: ${{ inputs.api_url || 'https://yuki-api.maltese.app' }}
           GRADLE_OPTS: "-Xmx6g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
         run: |
           GRADLE_TASK="assembleRelease"
@@ -854,16 +854,31 @@ jobs:
           fi
         shell: bash
 
+      - name: Stage flat desktop installers
+        shell: bash
+        run: |
+          OUT_DIR="${RUNNER_TEMP}/desktop-assets"
+          mkdir -p "$OUT_DIR"
+          shopt -s nullglob globstar
+          for f in \
+            frontend/desktop/src-tauri/target/**/release/bundle/nsis/*.exe \
+            frontend/desktop/src-tauri/target/**/release/bundle/msi/*.msi \
+            frontend/desktop/src-tauri/target/**/release/bundle/dmg/*.dmg \
+            frontend/desktop/src-tauri/target/**/release/bundle/appimage/*.AppImage \
+            frontend/desktop/src-tauri/target/**/release/bundle/deb/*.deb; do
+            cp "$f" "$OUT_DIR/"
+          done
+          ls -lh "$OUT_DIR"
+          if [ -z "$(ls -A "$OUT_DIR")" ]; then
+            echo "No desktop installer artifacts found!" >&2
+            exit 1
+          fi
+
       - name: Upload desktop installers
         uses: actions/upload-artifact@v4
         with:
           name: yuki-desktop-${{ matrix.platform }}
-          path: |
-            frontend/desktop/src-tauri/target/**/release/bundle/nsis/*.exe
-            frontend/desktop/src-tauri/target/**/release/bundle/msi/*.msi
-            frontend/desktop/src-tauri/target/**/release/bundle/dmg/*.dmg
-            frontend/desktop/src-tauri/target/**/release/bundle/appimage/*.AppImage
-            frontend/desktop/src-tauri/target/**/release/bundle/deb/*.deb
+          path: ${{ runner.temp }}/desktop-assets/*
           retention-days: 30
           if-no-files-found: error
 
@@ -896,6 +911,9 @@ jobs:
           pattern: yuki-desktop-*
           path: ${{ runner.temp }}/release-assets
           merge-multiple: true
+
+      - name: List staged release assets
+        run: ls -lh "${{ runner.temp }}/release-assets"
 
       - name: Attach release assets to GitHub Release
         uses: softprops/action-gh-release@v2
