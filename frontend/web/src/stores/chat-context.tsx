@@ -529,13 +529,15 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       wsRef.current?.stop();
       wsRef.current = null;
       closeUserChatDB();
-      setAssistants([]);
-      setMessagesByAssistant({});
-      setDraftsByAssistant({});
-      setActiveRuns({});
-      setApprovalsByAssistant({});
       outboxRef.current = [];
       removedIdsRef.current.clear();
+      queueMicrotask(() => {
+        setAssistants([]);
+        setMessagesByAssistant({});
+        setDraftsByAssistant({});
+        setActiveRuns({});
+        setApprovalsByAssistant({});
+      });
       return;
     }
 
@@ -940,6 +942,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
 }
 
+// oxlint-disable-next-line react/only-export-components
 export function useChat(): ChatContextValue {
   const ctx = useContext(ChatContext);
   if (!ctx) throw new Error('useChat must be used inside ChatProvider');

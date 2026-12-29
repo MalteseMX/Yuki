@@ -6,7 +6,7 @@ import {
   type AssistantWebhook,
 } from '@yuki/core';
 import { Loader2 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { getDisplayApiBaseUrl, yukiApi } from '@/adapters/api.ts';
@@ -58,21 +58,24 @@ export function AssistantWebhooksPage() {
   const [deleteTarget, setDeleteTarget] = useState<AssistantWebhook | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  const loadList = useCallback(async () => {
-    if (!assistantId) return;
-    try {
-      const res = await yukiApi.listWebhooks(assistantId);
-      setItems(res.items ?? []);
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : t('webhook.loadFailed'));
-    } finally {
-      setLoading(false);
-    }
-  }, [assistantId, t]);
-
   useEffect(() => {
-    void loadList();
-  }, [loadList]);
+    if (!assistantId) return;
+    let active = true;
+    yukiApi
+      .listWebhooks(assistantId)
+      .then((res) => {
+        if (active) setItems(res.items ?? []);
+      })
+      .catch((err) => {
+        if (active) toast.error(err instanceof ApiError ? err.message : t('webhook.loadFailed'));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [assistantId, t]);
 
   const openCreate = () => {
     setEditing(null);
@@ -205,7 +208,7 @@ export function AssistantWebhooksPage() {
                 type="button"
                 onClick={openCreate}
                 className="yuki-pressable flex h-[44px] items-center gap-1.5 rounded-full border-0 px-5 text-[15px] font-semibold text-white"
-                style={{ backgroundColor: 'var(--accent)' }}
+                style={{ backgroundColor: 'var(--accent-fill)' }}
               >
                 <AppIcon name="plus" size={16} color="#FFFFFF" />
                 <span>{t('webhook.addFirst')}</span>
@@ -374,7 +377,7 @@ export function AssistantWebhooksPage() {
             disabled={saving}
             onClick={() => void handleSave()}
             className="yuki-pressable mt-1 flex h-[48px] w-full items-center justify-center border-0 text-[15.5px] font-semibold text-white disabled:opacity-50"
-            style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent)' }}
+            style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent-fill)' }}
           >
             {saving ? t('common.saving') : t('common.save')}
           </button>

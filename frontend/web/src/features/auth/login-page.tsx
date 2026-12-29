@@ -278,7 +278,7 @@ export function LoginPage() {
             type="submit"
             disabled={submitting}
             className="yuki-pressable flex h-[50px] w-full items-center justify-center border-0 text-[16px] font-semibold text-white disabled:opacity-50"
-            style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent)' }}
+            style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent-fill)' }}
           >
             {submitting ? t('auth.signingIn') : t('auth.login')}
           </button>
@@ -359,7 +359,7 @@ export function LoginPage() {
             type="submit"
             disabled={mfaSubmitting}
             className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[16px] font-semibold text-white disabled:opacity-50"
-            style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent)' }}
+            style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent-fill)' }}
           >
             {mfaSubmitting ? t('auth.signingIn') : t('common.confirm')}
           </button>
@@ -399,7 +399,7 @@ export function LoginPage() {
               type="submit"
               disabled={resetBusy}
               className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[16px] font-semibold text-white disabled:opacity-50"
-              style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent)' }}
+              style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent-fill)' }}
             >
               {resetBusy ? t('error.processing') : t('auth.sendResetCode')}
             </button>
@@ -438,7 +438,7 @@ export function LoginPage() {
               type="submit"
               disabled={resetBusy}
               className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[16px] font-semibold text-white disabled:opacity-50"
-              style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent)' }}
+              style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent-fill)' }}
             >
               {resetBusy ? t('error.processing') : t('auth.resetPasswordSubmit')}
             </button>

@@ -20,9 +20,9 @@ import { yukiApi } from '@/adapters/api.ts';
 import {
   getDailyMetricValue,
   METRIC_ACCENT,
-  MonthlyHeatmap,
   type HeatmapMetric,
-} from '@/components/credits/monthly-heatmap.tsx';
+} from '@/components/credits/heatmap-utils.ts';
+import { MonthlyHeatmap } from '@/components/credits/monthly-heatmap.tsx';
 import { GlassModal, MODAL_INNER_RADIUS } from '@/components/glass/glass-modal.tsx';
 import {
   BentoCard,
@@ -167,8 +167,8 @@ export function CreditsPage() {
   const isDark = mode === 'dark';
   const navigate = useNavigate();
 
-  const currentMonth = useMemo(() => getCurrentYearMonth(), []);
-  const tzOffsetMinutes = useMemo(() => -new Date().getTimezoneOffset(), []);
+  const [currentMonth] = useState(() => getCurrentYearMonth());
+  const [tzOffsetMinutes] = useState(() => -new Date().getTimezoneOffset());
 
   const [month, setMonth] = useState(currentMonth);
   const [metric, setMetric] = useState<HeatmapMetric>('tokens');
@@ -635,7 +635,7 @@ export function CreditsPage() {
             type="button"
             onClick={() => setBalanceModalOpen(false)}
             className="yuki-pressable flex h-[46px] w-full items-center justify-center border-0 text-[15px] font-semibold text-white"
-            style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent)' }}
+            style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent-fill)' }}
           >
             {t('common.confirm')}
           </button>

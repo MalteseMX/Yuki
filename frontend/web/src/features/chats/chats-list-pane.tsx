@@ -11,23 +11,25 @@ import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { yukiApi } from '@/adapters/api.ts';
-import { DOCK_RESERVED_HEIGHT } from '@/components/glass/floating-island-dock.tsx';
+import { DOCK_RESERVED_HEIGHT } from '@/components/glass/dock-constants.ts';
 import { GlassConfirmModal, GlassModal } from '@/components/glass/glass-modal.tsx';
 import { AppIcon } from '@/components/ui/app-icon.tsx';
 import { AvatarBadge } from '@/components/ui/avatar-badge.tsx';
+import { useIsRegularWidth } from '@/layouts/shell-utils.ts';
 import { cn } from '@/lib/cn.ts';
 import { useChat } from '@/stores/chat-context.tsx';
 import { useAppTranslation } from '@/stores/i18n-context.tsx';
 
 /**
  * 1:1 Web mirror of frontend/app/src/app/(tabs)/index.tsx:
- * 30px bold title + circular + button, rounded search bar, horizontal pinned avatar rail,
+ * 30px bold title + circular + button, rounded search bar, horizontal snap pinned avatar rail,
  * grouped 24px-radius BentoCard chat rows, message history search hits, context sheet & confirm delete.
  */
 export function ChatsListPane() {
   const { t, locale } = useAppTranslation();
   const navigate = useNavigate();
   const location = useLocation();
+  const isRegular = useIsRegularWidth();
   const {
     assistants,
     bootstrapping,
@@ -124,7 +126,7 @@ export function ChatsListPane() {
   return (
     <div
       className="min-h-full px-4 pt-3"
-      style={{ paddingBottom: DOCK_RESERVED_HEIGHT + 24 }}
+      style={{ paddingBottom: isRegular ? 24 : DOCK_RESERVED_HEIGHT + 24 }}
     >
       {/* Header: 30px title + reconnecting chip + circular + button */}
       <div className="mb-3.5 flex flex-col gap-3">
@@ -150,7 +152,7 @@ export function ChatsListPane() {
             type="button"
             onClick={() => navigate('/assistant/new')}
             aria-label={t('assistant.new')}
-            className="yuki-pressable flex size-[38px] items-center justify-center rounded-full border-0 bg-[var(--card-surface)]"
+            className="yuki-pressable yuki-touch-target flex size-[40px] items-center justify-center rounded-full border-0 bg-[var(--card-surface)]"
           >
             <AppIcon name="plus" size={20} color="var(--accent)" />
           </button>
@@ -158,7 +160,7 @@ export function ChatsListPane() {
 
         {/* Search box */}
         <div
-          className="flex h-[40px] items-center gap-2 px-3"
+          className="yuki-focus-ring flex h-[40px] items-center gap-2 px-3"
           style={{
             backgroundColor: 'var(--fill-subtle)',
             borderRadius: Radii.control,
@@ -170,13 +172,14 @@ export function ChatsListPane() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t('chats.search')}
-            className="h-full min-w-0 flex-1 bg-transparent text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none"
+            aria-label={t('chats.search')}
+            className="h-full min-w-0 flex-1 border-0 bg-transparent text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none"
           />
           {query ? (
             <button
               type="button"
               onClick={() => setQuery('')}
-              aria-label={t('common.cancel')}
+              aria-label={t('common.close')}
               className="yuki-pressable flex size-6 items-center justify-center rounded-full border-0 bg-transparent"
             >
               <AppIcon name="close" size={16} color="var(--text-tertiary)" />
@@ -186,7 +189,7 @@ export function ChatsListPane() {
 
         {/* Horizontal Pinned Assistants Strip */}
         {pinnedList.length > 0 ? (
-          <div className="flex gap-3.5 overflow-x-auto px-0.5 py-1">
+          <div className="yuki-snap-x flex gap-3.5 overflow-x-auto px-0.5 py-1">
             {pinnedList.map((item) => {
               const busy = Boolean(
                 formatAssistantLiveStatus(item.status, activeRuns[item.id]?.toolName, t),
@@ -214,7 +217,7 @@ export function ChatsListPane() {
                     {item.unreadCount > 0 ? (
                       <span
                         className="tabular-nums absolute -top-[3px] -right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[10px] font-bold text-white"
-                        style={{ backgroundColor: 'var(--danger)' }}
+                        style={{ backgroundColor: 'var(--danger-fill)' }}
                       >
                         {item.unreadCount > 9 ? '9+' : item.unreadCount}
                       </span>
@@ -323,7 +326,7 @@ export function ChatsListPane() {
                       {item.unreadCount > 0 ? (
                         <span
                           className="tabular-nums flex h-[22px] min-w-[22px] shrink-0 items-center justify-center rounded-full px-1.5 text-[12px] font-bold text-white"
-                          style={{ backgroundColor: 'var(--accent)' }}
+                          style={{ backgroundColor: 'var(--accent-fill)' }}
                         >
                           {item.unreadCount > 99 ? '99+' : item.unreadCount}
                         </span>
@@ -338,8 +341,8 @@ export function ChatsListPane() {
                     e.stopPropagation();
                     setMenuTarget(item);
                   }}
-                  aria-label={item.name}
-                  className="yuki-pressable mr-2 flex size-8 shrink-0 items-center justify-center rounded-full border-0 bg-transparent opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+                  aria-label={`${t('chat.moreActions')}: ${item.name}`}
+                  className="yuki-pressable yuki-hover-reveal yuki-touch-target mr-2 flex size-8 shrink-0 items-center justify-center rounded-full border-0 bg-transparent hover:bg-[var(--fill-subtle)]"
                 >
                   <AppIcon name="more" size={18} color="var(--text-tertiary)" />
                 </button>
@@ -363,7 +366,7 @@ export function ChatsListPane() {
               type="button"
               onClick={() => navigate('/assistant/new')}
               className="yuki-pressable mt-1 flex h-[44px] items-center justify-center border-0 px-6 text-[14.5px] font-semibold text-white"
-              style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent)' }}
+              style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent-fill)' }}
             >
               {t('chats.createFirst')}
             </button>
@@ -422,12 +425,13 @@ export function ChatsListPane() {
         visible={menuTarget !== null}
         onClose={() => setMenuTarget(null)}
         position="bottom"
+        ariaLabel={menuTarget?.name}
       >
         {menuTarget ? (
           <div className="flex flex-col gap-0.5 pt-0.5">
-            <h2 className="pb-2.5 text-center text-[16px] font-bold text-[var(--text-primary)]">
+            <h1 className="pb-2.5 text-center text-[16px] font-bold text-[var(--text-primary)]">
               {menuTarget.name}
-            </h2>
+            </h1>
 
             <button
               type="button"

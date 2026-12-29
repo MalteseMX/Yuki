@@ -132,7 +132,24 @@ export function AppIcon({ name, size = 20, color, className, style }: AppIconPro
     case 'clock':
       return <Clock {...props} />;
     case 'clock-filled':
-      return <Clock {...props} fill="currentColor" stroke="var(--card-surface)" strokeWidth={1.8} />;
+      return (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="none"
+          className={className}
+          style={iconStyle}
+          aria-hidden="true"
+        >
+          <path
+            fillRule="evenodd"
+            clipRule="evenodd"
+            fill="currentColor"
+            d="M12 2C6.477 2 2 6.477 2 12s4.477 10 10 10 10-4.477 10-10S17.523 2 12 2Zm1 5a1 1 0 1 0-2 0v5a1 1 0 0 0 .553.894l3.5 1.75a1 1 0 1 0 .894-1.788L13 11.382V7Z"
+          />
+        </svg>
+      );
     case 'sparkles':
       return <Sparkles {...props} />;
     case 'globe':

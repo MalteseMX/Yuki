@@ -24,7 +24,7 @@ const VARIANT_RADIUS: Record<GlassVariant, number> = {
 /**
  * 1:1 Web mirror of App's LiquidGlassSurface:
  * - Non-floating 'bento': borderless solid #FFFFFF / #1C1C1E card (Radii.card = 24px).
- * - Floating 'island' / 'chip' / 'sheet': borderless Liquid Glass with backdrop blur and diffused shadow.
+ * - Floating 'island' / 'chip' / 'sheet': borderless Liquid Glass with backdrop blur, subtle rim highlight, and diffused shadow.
  */
 export function LiquidGlassSurface({
   variant = 'bento',
@@ -93,7 +93,7 @@ export function BentoCard({
         type="button"
         onClick={onClick}
         className={cn(
-          'yuki-pressable block w-full overflow-hidden bg-[var(--card-surface)] text-left',
+          'yuki-pressable block w-full overflow-hidden border-0 bg-[var(--card-surface)] text-left',
           className,
         )}
         style={{ borderRadius: radius, ...style }}
@@ -143,7 +143,7 @@ export function FloatingNavCircle({
       disabled={disabled}
       aria-label={ariaLabel}
       className={cn(
-        'yuki-pressable flex shrink-0 items-center justify-center rounded-full disabled:opacity-45',
+        'yuki-pressable yuki-touch-target flex shrink-0 items-center justify-center rounded-full border-0 disabled:opacity-45',
         tone === 'dark' ? 'yuki-glass-island-dark' : 'yuki-glass-island',
         className,
       )}
@@ -158,18 +158,26 @@ interface FloatingTopBarProps {
   left?: ReactNode;
   center?: ReactNode;
   right?: ReactNode;
+  withScrollEdge?: boolean;
   className?: string;
 }
 
 /**
  * 1:1 Web mirror of App's floating topOverlay (circular glass buttons + floating center pill).
- * Hovers cleanly above scrollable content without a solid bordered navbar.
+ * Includes a soft scroll-edge fade band so scrolling content dissolves gently behind the bar.
  */
-export function FloatingTopBar({ left, center, right, className }: FloatingTopBarProps) {
+export function FloatingTopBar({
+  left,
+  center,
+  right,
+  withScrollEdge = true,
+  className,
+}: FloatingTopBarProps) {
   return (
-    <div
+    <header
       className={cn(
-        'pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-2.5 px-4 pt-3',
+        'pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-2.5 px-4 pt-3 pb-3',
+        withScrollEdge ? 'yuki-scroll-edge-top' : '',
         className,
       )}
     >
@@ -195,6 +203,6 @@ export function FloatingTopBar({ left, center, right, className }: FloatingTopBa
       <div className="pointer-events-auto flex min-w-[42px] items-center justify-end gap-2">
         {right ?? <div className="size-[42px]" />}
       </div>
-    </div>
+    </header>
   );
 }

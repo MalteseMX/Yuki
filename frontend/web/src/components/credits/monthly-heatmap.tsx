@@ -1,8 +1,10 @@
-import type { CreditDailyBucket } from '@yuki/core';
+import { formatUsdMicros, type CreditDailyBucket } from '@yuki/core';
 import { useMemo } from 'react';
+import {
+  getDailyMetricValue,
+  type HeatmapMetric,
+} from '@/components/credits/heatmap-utils.ts';
 import { useAppTheme } from '@/stores/theme-context.tsx';
-
-export type HeatmapMetric = 'spend' | 'tokens' | 'sandbox';
 
 const EMPTY_COLOR: Record<'light' | 'dark', string> = {
   light: '#EFEFF4',
@@ -14,33 +16,27 @@ const METRIC_LEVELS: Record<
   Record<'light' | 'dark', readonly [string, string, string, string]>
 > = {
   spend: {
-    light: ['#FDE68A', '#FBBF24', '#F97316', '#EA580C'],
-    dark: ['#5C3B0B', '#92540A', '#D97706', '#FF9F0A'],
+    light: ['#FDE68A', '#FBBF24', '#C2410C', '#9A3412'],
+    dark: ['#5C3B0B', '#92540A', '#B45309', '#D97706'],
   },
   tokens: {
-    light: ['#BFDBFE', '#60A5FA', '#2563EB', '#007AFF'],
-    dark: ['#12335C', '#1D569E', '#0A74EB', '#389BFF'],
+    light: ['#DBEAFE', '#93C5FD', '#1D4ED8', '#0052AD'],
+    dark: ['#12335C', '#1D569E', '#0066D6', '#2563EB'],
   },
   sandbox: {
-    light: ['#BBF7D0', '#4ADE80', '#10B981', '#059669'],
-    dark: ['#103D27', '#176640', '#1FA862', '#30D158'],
+    light: ['#DCFCE7', '#86EFAC', '#15803D', '#166534'],
+    dark: ['#103D27', '#166534', '#15803D', '#16A34A'],
   },
 };
 
-export const METRIC_ACCENT: Record<HeatmapMetric, { light: string; dark: string }> = {
-  spend: { light: '#EA580C', dark: '#FF9F0A' },
-  tokens: { light: '#007AFF', dark: '#0A84FF' },
-  sandbox: { light: '#10B981', dark: '#30D158' },
-};
-
-export function getDailyMetricValue(day: CreditDailyBucket, metric: HeatmapMetric): number {
+function formatCellMetricLabel(bucket: CreditDailyBucket, metric: HeatmapMetric): string {
   switch (metric) {
     case 'spend':
-      return day.spendUsdMicros;
+      return `${bucket.date}: ${formatUsdMicros(bucket.spendUsdMicros)}`;
     case 'tokens':
-      return day.totalTokens;
+      return `${bucket.date}: ${bucket.totalTokens.toLocaleString()} tokens`;
     case 'sandbox':
-      return day.sandboxSeconds;
+      return `${bucket.date}: ${bucket.sandboxSeconds}s`;
   }
 }
 
@@ -75,6 +71,7 @@ function parseYearMonth(month: string): { year: number; monthIndex: number } {
 
 /**
  * 1:1 Web mirror of frontend/app/src/components/credits/monthly-heatmap.tsx
+ * Accessible 34px cells with descriptive aria-label & tooltip so color is never the only cue.
  */
 export function MonthlyHeatmap({
   month,
@@ -167,23 +164,27 @@ export function MonthlyHeatmap({
           <div key={`w-${rowIdx}`} className="grid grid-cols-7 gap-[5px]">
             {week.map((cell) => {
               if (!cell.bucket || cell.dayNum === null) {
-                return <div key={cell.key} className="h-[26px]" />;
+                return <div key={cell.key} className="h-[34px]" />;
               }
               const bg = cell.level === 0 ? emptyBg : levelColors[cell.level - 1];
               const isSelected = selectedDate === cell.bucket.date;
-              const isHighContrast = cell.level >= 3 || (isDark && cell.level >= 2);
-              const textColor = isHighContrast
+              const isDarkBg = cell.level >= 3 || (isDark && cell.level >= 1);
+              const textColor = isDarkBg
                 ? '#FFFFFF'
                 : cell.level === 0
-                  ? palette.textTertiary
-                  : palette.text;
+                  ? palette.textSecondary
+                  : '#000000';
+              const cellLabel = formatCellMetricLabel(cell.bucket, metric);
 
               return (
                 <button
                   key={cell.key}
                   type="button"
+                  title={cellLabel}
+                  aria-label={cellLabel}
+                  aria-pressed={isSelected}
                   onClick={() => onSelectDate(isSelected ? null : cell.bucket)}
-                  className="yuki-pressable tabular-nums flex h-[26px] items-center justify-center rounded-[7px] text-[11px] font-semibold"
+                  className="yuki-pressable tabular-nums flex h-[34px] items-center justify-center rounded-[8px] text-[12px] font-semibold"
                   style={{
                     backgroundColor: bg,
                     color: textColor,
@@ -199,18 +200,18 @@ export function MonthlyHeatmap({
       </div>
 
       <div className="mt-1 flex items-center justify-between px-0.5">
-        <span className="tabular-nums text-[11px] font-semibold text-[var(--text-tertiary)]">
+        <span className="tabular-nums text-[11.5px] font-semibold text-[var(--text-tertiary)]">
           {month}
         </span>
         <div className="flex items-center gap-1">
-          <span className="text-[11px] font-medium text-[var(--text-tertiary)]">
+          <span className="text-[11.5px] font-medium text-[var(--text-tertiary)]">
             {legendLowLabel}
           </span>
           <span className="size-2.5 rounded-[3px]" style={{ backgroundColor: emptyBg }} />
           {levelColors.map((color, idx) => (
             <span key={idx} className="size-2.5 rounded-[3px]" style={{ backgroundColor: color }} />
           ))}
-          <span className="text-[11px] font-medium text-[var(--text-tertiary)]">
+          <span className="text-[11.5px] font-medium text-[var(--text-tertiary)]">
             {legendHighLabel}
           </span>
         </div>

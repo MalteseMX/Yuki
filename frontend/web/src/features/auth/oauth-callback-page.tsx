@@ -11,17 +11,12 @@ export function OAuthCallbackPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const ranRef = useRef(false);
-  const [error, setError] = useState<string | null>(null);
+  const code = params.get('code');
+  const [exchangeError, setExchangeError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (ranRef.current) return;
+    if (!code || ranRef.current) return;
     ranRef.current = true;
-
-    const code = params.get('code');
-    if (!code) {
-      setError(t('auth.oauthFailed'));
-      return;
-    }
 
     completeOAuthExchange(code)
       .then((res) => {
@@ -32,19 +27,23 @@ export function OAuthCallbackPage() {
         }
       })
       .catch((err) => {
-        setError(err instanceof ApiError ? err.message : t('auth.oauthFailed'));
+        setExchangeError(err instanceof ApiError ? err.message : t('auth.oauthFailed'));
       });
-  }, [completeOAuthExchange, navigate, params, t]);
+  }, [code, completeOAuthExchange, navigate, t]);
+
+  const error = !code ? t('auth.oauthFailed') : exchangeError;
 
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-[var(--canvas-base)] px-5">
       {error ? (
         <>
-          <p className="text-[15px] font-medium text-[var(--danger)]">{error}</p>
+          <p role="alert" className="text-[15px] font-medium text-[var(--danger)]">
+            {error}
+          </p>
           <button
             type="button"
             onClick={() => navigate('/login', { replace: true })}
-            className="yuki-pressable h-[44px] rounded-[14px] border-0 bg-[var(--accent)] px-6 text-[15px] font-semibold text-white"
+            className="yuki-pressable h-[44px] rounded-[14px] border-0 bg-[var(--accent-fill)] px-6 text-[15px] font-semibold text-white"
           >
             {t('auth.backToLogin')}
           </button>

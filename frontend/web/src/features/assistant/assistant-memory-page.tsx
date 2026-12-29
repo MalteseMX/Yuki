@@ -39,8 +39,27 @@ export function AssistantMemoryPage() {
   }, [assistantId, t]);
 
   useEffect(() => {
-    void loadMemory();
-  }, [loadMemory]);
+    if (!assistantId) return;
+    let active = true;
+    yukiApi
+      .getCoreMemory(assistantId)
+      .then((tree) => {
+        if (!active) return;
+        setSections((tree.sections ?? []).filter((s) => (s.entries?.length ?? 0) > 0));
+        setLoadFailed(false);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setLoadFailed(true);
+        toast.error(err instanceof ApiError ? err.message : t('error.requestFailed'));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [assistantId, t]);
 
   const handleConfirmDelete = async () => {
     if (!assistantId || !deleteTarget) return;
@@ -91,7 +110,7 @@ export function AssistantMemoryPage() {
                   void loadMemory();
                 }}
                 className="yuki-pressable mt-1 h-[40px] border-0 px-5 text-[14px] font-semibold text-white"
-                style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent)' }}
+                style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent-fill)' }}
               >
                 {t('error.reload')}
               </button>

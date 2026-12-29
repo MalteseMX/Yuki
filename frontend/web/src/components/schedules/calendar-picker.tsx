@@ -48,7 +48,7 @@ export function CalendarMonthPicker({
     }
   }
 
-  const today = startOfDay(new Date());
+  const [today] = useState(() => startOfDay(new Date()));
   const todayKey = toDateKey(today);
   const minDayMs = minDate ? startOfDay(minDate).getTime() : null;
 
@@ -117,7 +117,7 @@ export function CalendarMonthPicker({
             type="button"
             onClick={goPrevMonth}
             aria-label={t('calendar.previousMonth')}
-            className="yuki-pressable flex size-[30px] items-center justify-center rounded-full border-0"
+            className="yuki-pressable yuki-touch-target flex size-[34px] items-center justify-center rounded-full border-0"
             style={{ backgroundColor: 'var(--fill-secondary)' }}
           >
             <AppIcon name="back" size={16} color="var(--text-primary)" />
@@ -127,7 +127,7 @@ export function CalendarMonthPicker({
             type="button"
             onClick={goNextMonth}
             aria-label={t('calendar.nextMonth')}
-            className="yuki-pressable flex size-[30px] items-center justify-center rounded-full border-0"
+            className="yuki-pressable yuki-touch-target flex size-[34px] items-center justify-center rounded-full border-0"
             style={{ backgroundColor: 'var(--fill-secondary)' }}
           >
             <AppIcon name="chevron-right" size={16} color="var(--text-primary)" />
@@ -163,11 +163,13 @@ export function CalendarMonthPicker({
               <button
                 type="button"
                 disabled={isDisabled}
+                aria-pressed={isSelected}
+                aria-current={isToday ? 'date' : undefined}
                 onClick={() => onSelectDate(cellDate)}
                 className="relative flex size-[38px] items-center justify-center rounded-full border-0 bg-transparent p-0 disabled:cursor-not-allowed"
                 style={{
                   backgroundColor: isSelected
-                    ? 'var(--accent)'
+                    ? 'var(--accent-fill)'
                     : isToday
                       ? 'var(--accent-soft)'
                       : 'transparent',
@@ -224,10 +226,11 @@ export function MonthDayGridPicker({ selectedDay, onSelectDay }: MonthDayGridPic
             <div key={day} className="flex items-center justify-center py-[3px]">
               <button
                 type="button"
+                aria-pressed={active}
                 onClick={() => onSelectDay(day)}
-                className="yuki-pressable tabular-nums flex size-[34px] items-center justify-center rounded-full border-0 text-[13.5px]"
+                className="yuki-pressable tabular-nums flex size-[36px] items-center justify-center rounded-full border-0 text-[13.5px]"
                 style={{
-                  backgroundColor: active ? 'var(--accent)' : 'var(--fill-secondary)',
+                  backgroundColor: active ? 'var(--accent-fill)' : 'var(--fill-secondary)',
                   color: active ? '#FFFFFF' : 'var(--text-primary)',
                   fontWeight: active ? 700 : 500,
                 }}

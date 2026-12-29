@@ -30,7 +30,7 @@ export class ErrorBoundary extends Component<Props, State> {
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="yuki-pressable h-[44px] rounded-[14px] border-0 bg-[var(--accent)] px-6 text-[15px] font-semibold text-white"
+            className="yuki-pressable h-[44px] rounded-[14px] border-0 bg-[var(--accent-fill)] px-6 text-[15px] font-semibold text-white"
           >
             {translate('error.reload')}
           </button>

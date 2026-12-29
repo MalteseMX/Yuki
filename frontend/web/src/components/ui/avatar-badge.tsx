@@ -23,10 +23,9 @@ export function AvatarBadge({
 }: AvatarBadgeProps) {
   const cached = assetId ? getCachedSignedMediaUrl(assetId) : null;
   const [fetched, setFetched] = useState<{ assetId: string; url: string } | null>(null);
-  const [imgError, setImgError] = useState(false);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
 
   useEffect(() => {
-    setImgError(false);
     if (imageUrl || !assetId || cached) return;
     let active = true;
     fetchSignedMediaUrl(assetId)
@@ -39,10 +38,9 @@ export function AvatarBadge({
     };
   }, [assetId, imageUrl, cached]);
 
-  const effectiveUrl =
-    !imgError
-      ? imageUrl || (assetId && fetched?.assetId === assetId ? fetched.url : null) || cached?.thumb || null
-      : null;
+  const candidateUrl =
+    imageUrl || (assetId && fetched?.assetId === assetId ? fetched.url : null) || cached?.thumb || null;
+  const effectiveUrl = candidateUrl && failedUrl !== candidateUrl ? candidateUrl : null;
 
   const initial = (name.trim().charAt(0) || 'Y').toUpperCase();
   const [start, end] = pickAvatarGradient(seed || name || 'yuki');
@@ -57,7 +55,7 @@ export function AvatarBadge({
         <img
           src={effectiveUrl}
           alt={name}
-          onError={() => setImgError(true)}
+          onError={() => setFailedUrl(effectiveUrl)}
           className="size-full rounded-full object-cover"
         />
       ) : (

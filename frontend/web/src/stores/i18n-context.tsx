@@ -84,12 +84,14 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }
 
+// oxlint-disable-next-line react/only-export-components
 export function useAppTranslation() {
   const ctx = useContext(I18nContext);
   if (!ctx) throw new Error('useAppTranslation must be used inside I18nProvider');
   return { t: ctx.t, locale: ctx.locale };
 }
 
+// oxlint-disable-next-line react/only-export-components
 export function useLanguageSettings() {
   const ctx = useContext(I18nContext);
   if (!ctx) throw new Error('useLanguageSettings must be used inside I18nProvider');

@@ -1,46 +1,19 @@
 import { YUKI_LAYOUT } from '@yuki/core';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import {
   FloatingIslandDock,
   type MainTabKey,
 } from '@/components/glass/floating-island-dock.tsx';
+import { FloatingNavCircle } from '@/components/glass/liquid-glass-surface.tsx';
+import { AppIcon } from '@/components/ui/app-icon.tsx';
+import {
+  isRootTabRoute,
+  resolveActiveTab,
+  useIsRegularWidth,
+} from '@/layouts/shell-utils.ts';
 import { useChat } from '@/stores/chat-context.tsx';
-
-export function useIsRegularWidth(): boolean {
-  const [isRegular, setIsRegular] = useState<boolean>(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return true;
-    return window.matchMedia(`(min-width: ${YUKI_LAYOUT.splitBreakpointPx}px)`).matches;
-  });
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return;
-    const mq = window.matchMedia(`(min-width: ${YUKI_LAYOUT.splitBreakpointPx}px)`);
-    const onChange = (e: MediaQueryListEvent) => setIsRegular(e.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
-
-  return isRegular;
-}
-
-export function resolveActiveTab(pathname: string): MainTabKey {
-  if (pathname.startsWith('/schedules') || pathname.startsWith('/schedule/')) return 'schedules';
-  if (
-    pathname.startsWith('/profile') ||
-    pathname.startsWith('/security') ||
-    pathname.startsWith('/mcp') ||
-    pathname.startsWith('/credits') ||
-    pathname.startsWith('/server')
-  ) {
-    return 'profile';
-  }
-  return 'chats';
-}
-
-export function isRootTabRoute(pathname: string): boolean {
-  return pathname === '/' || pathname === '/chats' || pathname === '/schedules' || pathname === '/profile';
-}
+import { useAppTranslation } from '@/stores/i18n-context.tsx';
 
 interface AdaptiveSplitShellProps {
   primaryPane: ReactNode;
@@ -48,16 +21,18 @@ interface AdaptiveSplitShellProps {
 }
 
 /**
- * 1:1 App Tablet-adapted Split View:
- * - Regular (>= 840px): Fixed 360px Primary Pane (exact App Tab screen + FloatingIslandDock)
- *   beside fluid Detail Pane on pure canvasBase with a hairline split divider.
- * - Compact (< 840px): 100% Phone App — Root Tab screen with FloatingIslandDock OR pushed Detail screen.
+ * 1:1 Unified Adaptive Split View (matching App's Tablet/Phone Size-Class layout):
+ * - Regular (>= 840px): Fluid Primary Column (300–360px, collapsible) with top Liquid Glass pill dock
+ *   beside fluid Detail Pane separated by a 0.5px hairline divider.
+ * - Compact (< 840px): Phone layout — Root Tab screen with bottom FloatingIslandDock OR pushed Detail screen.
  */
 export function AdaptiveSplitShell({ primaryPane, detailPane }: AdaptiveSplitShellProps) {
   const isRegular = useIsRegularWidth();
   const location = useLocation();
   const navigate = useNavigate();
   const { totalUnread } = useChat();
+  const { t } = useAppTranslation();
+  const [sidebarHidden, setSidebarHidden] = useState(false);
 
   const activeTab = resolveActiveTab(location.pathname);
   const atRoot = isRootTabRoute(location.pathname);
@@ -69,21 +44,51 @@ export function AdaptiveSplitShell({ primaryPane, detailPane }: AdaptiveSplitShe
   if (isRegular) {
     return (
       <div className="flex h-dvh w-full overflow-hidden bg-[var(--canvas-base)]">
-        <aside
-          className="relative flex h-full shrink-0 flex-col bg-[var(--canvas-base)]"
-          style={{
-            width: YUKI_LAYOUT.primaryColumnPx,
-            borderRight: '0.5px solid var(--split-divider)',
-          }}
-        >
-          <div className="min-h-0 flex-1 overflow-y-auto">{primaryPane}</div>
-          <FloatingIslandDock
-            activeTab={activeTab}
-            totalUnread={totalUnread}
-            onSelect={handleSelectTab}
-          />
-        </aside>
+        {!sidebarHidden ? (
+          <aside
+            className="relative flex h-full shrink-0 flex-col bg-[var(--canvas-base)]"
+            style={{
+              width: `clamp(${YUKI_LAYOUT.primaryColumnMinPx}px, 30vw, ${YUKI_LAYOUT.primaryColumnPx}px)`,
+              borderRight: '0.5px solid var(--split-divider)',
+            }}
+          >
+            <FloatingIslandDock
+              activeTab={activeTab}
+              totalUnread={totalUnread}
+              placement="top"
+              onSelect={handleSelectTab}
+            />
+            <div className="yuki-scroll min-h-0 flex-1 overflow-y-auto">{primaryPane}</div>
+          </aside>
+        ) : null}
         <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--canvas-base)]">
+          {!atRoot ? (
+            <div className="pointer-events-none absolute top-3 left-3.5 z-30">
+              <FloatingNavCircle
+                onClick={() => setSidebarHidden((v) => !v)}
+                ariaLabel={t('common.toggleSidebar')}
+                size={40}
+                className="pointer-events-auto"
+              >
+                <AppIcon
+                  name={sidebarHidden ? 'chevron-right' : 'back'}
+                  size={18}
+                  color="var(--text-primary)"
+                />
+              </FloatingNavCircle>
+            </div>
+          ) : sidebarHidden ? (
+            <div className="pointer-events-none absolute top-3 left-3.5 z-30">
+              <FloatingNavCircle
+                onClick={() => setSidebarHidden(false)}
+                ariaLabel={t('common.toggleSidebar')}
+                size={40}
+                className="pointer-events-auto"
+              >
+                <AppIcon name="chevron-right" size={18} color="var(--text-primary)" />
+              </FloatingNavCircle>
+            </div>
+          ) : null}
           {detailPane}
         </main>
       </div>
@@ -93,10 +98,11 @@ export function AdaptiveSplitShell({ primaryPane, detailPane }: AdaptiveSplitShe
   if (atRoot) {
     return (
       <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-[var(--canvas-base)]">
-        <main className="min-h-0 flex-1 overflow-y-auto">{primaryPane}</main>
+        <main className="yuki-scroll min-h-0 flex-1 overflow-y-auto">{primaryPane}</main>
         <FloatingIslandDock
           activeTab={activeTab}
           totalUnread={totalUnread}
+          placement="bottom"
           onSelect={handleSelectTab}
         />
       </div>

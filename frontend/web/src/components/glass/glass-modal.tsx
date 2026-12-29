@@ -1,40 +1,71 @@
-import { concentric, Radii } from '@yuki/core';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { Radii } from '@yuki/core';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { MODAL_INNER_RADIUS, MODAL_PADDING } from '@/components/glass/modal-constants.ts';
 import { cn } from '@/lib/cn.ts';
 import { useAppTranslation } from '@/stores/i18n-context.tsx';
 
-export const MODAL_PADDING = 16;
-export const MODAL_INNER_RADIUS = concentric(Radii.modal, MODAL_PADDING);
+export { MODAL_INNER_RADIUS, MODAL_PADDING };
 
 interface GlassModalProps {
   visible: boolean;
   onClose: () => void;
   position?: 'center' | 'bottom';
   dismissible?: boolean;
+  ariaLabel?: string;
+  ariaLabelledBy?: string;
   children: ReactNode;
+}
+
+function isOutsideDialog(e: PointerEvent | React.PointerEvent<HTMLDialogElement>, dialog: HTMLDialogElement): boolean {
+  const rect = dialog.getBoundingClientRect();
+  return e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom;
 }
 
 /**
  * 1:1 Web mirror of App's GlassModal built on native <dialog> top-layer.
- * Borderless 28px Liquid Glass sheet with concentric 12px inner controls.
+ * Supports top-layer entry/exit transitions, backdrop light-dismiss (pointerdown + pointerup outside),
+ * compact bottom-sheet anchoring with grabber pill, and WCAG accessible naming.
  */
 export function GlassModal({
   visible,
   onClose,
   position = 'bottom',
   dismissible = true,
+  ariaLabel,
+  ariaLabelledBy,
   children,
 }: GlassModalProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  const pressedOutsideRef = useRef(false);
 
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
+
     if (visible) {
-      if (!dialog.open) dialog.showModal();
-    } else if (dialog.open) {
-      dialog.close();
+      dialog.removeAttribute('data-closing');
+      if (!dialog.open) {
+        dialog.showModal();
+      }
+      return;
     }
+
+    if (!dialog.open) return;
+
+    const closeGracefully = async () => {
+      dialog.setAttribute('data-closing', '');
+      const animations = typeof dialog.getAnimations === 'function' ? dialog.getAnimations({ subtree: true }) : [];
+      if (animations.length > 0) {
+        await Promise.race([
+          Promise.allSettled(animations.map((a) => a.finished)),
+          new Promise((resolve) => setTimeout(resolve, 240)),
+        ]);
+      }
+      if (!dialog.hasAttribute('data-closing')) return;
+      dialog.removeAttribute('data-closing');
+      if (dialog.open) dialog.close();
+    };
+    void closeGracefully();
   }, [visible]);
 
   useEffect(() => {
@@ -48,15 +79,22 @@ export function GlassModal({
     return () => dialog.removeEventListener('cancel', onCancel);
   }, [dismissible, onClose]);
 
-  if (!visible) return null;
-
   return (
     <dialog
       ref={ref}
-      onClick={(e) => {
-        if (dismissible && e.target === ref.current) {
+      data-position={position}
+      aria-label={ariaLabelledBy ? undefined : ariaLabel}
+      aria-labelledby={ariaLabelledBy}
+      onPointerDown={(e) => {
+        const dialog = ref.current;
+        pressedOutsideRef.current = Boolean(dialog && isOutsideDialog(e, dialog));
+      }}
+      onPointerUp={(e) => {
+        const dialog = ref.current;
+        if (dismissible && pressedOutsideRef.current && dialog && isOutsideDialog(e, dialog)) {
           onClose();
         }
+        pressedOutsideRef.current = false;
       }}
       className={cn(
         'yuki-glass-dialog w-full',
@@ -67,6 +105,11 @@ export function GlassModal({
         className="yuki-glass-sheet w-full overflow-hidden"
         style={{ borderRadius: Radii.modal, padding: MODAL_PADDING }}
       >
+        {position === 'bottom' ? (
+          <div className="mb-3 flex justify-center sm:hidden" aria-hidden="true">
+            <span className="h-[4px] w-[36px] rounded-full bg-[var(--fill-subtle)]" />
+          </div>
+        ) : null}
         {children}
       </div>
     </dialog>
@@ -97,19 +140,30 @@ export function GlassConfirmModal({
   onCancel,
 }: GlassConfirmModalProps) {
   const { t } = useAppTranslation();
+  const titleId = useId();
+  const descId = useId();
 
   return (
-    <GlassModal visible={visible} onClose={onCancel} dismissible={!loading} position="center">
-      <h2 className="mb-2 text-center text-[18px] font-bold text-[var(--text-primary)]">{title}</h2>
-      <p className="mb-5 text-center text-[14px] leading-[21px] text-[var(--text-secondary)]">
+    <GlassModal
+      visible={visible}
+      onClose={onCancel}
+      dismissible={!loading}
+      position="center"
+      ariaLabelledBy={titleId}
+    >
+      <h1 id={titleId} className="mb-2 text-center text-[18px] font-bold text-[var(--text-primary)]">
+        {title}
+      </h1>
+      <p id={descId} className="mb-5 text-center text-[14px] leading-[21px] text-[var(--text-secondary)]">
         {message}
       </p>
       <div className="flex gap-2.5">
         <button
           type="button"
+          autoFocus={danger}
           onClick={onCancel}
           disabled={loading}
-          className="yuki-pressable flex h-[46px] flex-1 items-center justify-center text-[15px] font-semibold text-[var(--text-primary)] disabled:opacity-50"
+          className="yuki-pressable flex h-[46px] flex-1 items-center justify-center border-0 text-[15px] font-semibold text-[var(--text-primary)] disabled:opacity-50"
           style={{
             borderRadius: MODAL_INNER_RADIUS,
             backgroundColor: 'var(--fill-subtle)',
@@ -119,12 +173,13 @@ export function GlassConfirmModal({
         </button>
         <button
           type="button"
+          autoFocus={!danger}
           onClick={onConfirm}
           disabled={loading}
-          className="yuki-pressable flex h-[46px] flex-1 items-center justify-center text-[15px] font-semibold text-white disabled:opacity-50"
+          className="yuki-pressable flex h-[46px] flex-1 items-center justify-center border-0 text-[15px] font-semibold text-white disabled:opacity-50"
           style={{
             borderRadius: MODAL_INNER_RADIUS,
-            backgroundColor: danger ? 'var(--danger)' : 'var(--accent)',
+            backgroundColor: danger ? 'var(--danger-fill)' : 'var(--accent-fill)',
           }}
         >
           {loading ? t('error.processing') : (confirmText ?? t('common.confirm'))}

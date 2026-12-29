@@ -153,7 +153,7 @@ export function OnboardingPage() {
             disabled={saving}
             onClick={() => void handleFinish(false)}
             className="yuki-pressable flex h-[52px] w-full items-center justify-center border-0 text-[16px] font-bold text-white disabled:opacity-50"
-            style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent)' }}
+            style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent-fill)' }}
           >
             {saving
               ? t('common.saving')

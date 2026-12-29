@@ -173,7 +173,7 @@ export function ServerConfigPage() {
               onClick={() => requestAction('save')}
               disabled={saving || status.kind === 'testing'}
               className="yuki-pressable flex h-[50px] w-full items-center justify-center border-0 text-[16px] font-semibold text-white disabled:opacity-50"
-              style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent)' }}
+              style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent-fill)' }}
             >
               {saving ? t('common.saving') : t('common.save')}
             </button>

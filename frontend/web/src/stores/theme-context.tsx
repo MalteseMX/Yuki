@@ -1,5 +1,5 @@
 import {
-  PALETTES,
+  resolvePalette,
   type AppPalette,
   type ColorMode,
   type ThemePreference,
@@ -19,6 +19,7 @@ const STORAGE_KEY = 'yuki_theme_preference';
 interface ThemeContextValue {
   preference: ThemePreference;
   mode: ColorMode;
+  highContrast: boolean;
   palette: AppPalette;
   setPreference: (pref: ThemePreference) => void;
 }
@@ -40,6 +41,11 @@ function getSystemDark(): boolean {
   return window.matchMedia('(prefers-color-scheme: dark)').matches;
 }
 
+function getSystemHighContrast(): boolean {
+  if (typeof window === 'undefined' || !window.matchMedia) return false;
+  return window.matchMedia('(prefers-contrast: more)').matches;
+}
+
 function syncColorSchemeMeta(pref: ThemePreference): void {
   if (typeof document === 'undefined') return;
   let meta = document.querySelector('meta[name="color-scheme"]');
@@ -54,13 +60,20 @@ function syncColorSchemeMeta(pref: ThemePreference): void {
 export function AppThemeProvider({ children }: { children: ReactNode }) {
   const [preference, setPreferenceState] = useState<ThemePreference>(readInitialPreference);
   const [systemDark, setSystemDark] = useState<boolean>(getSystemDark);
+  const [highContrast, setHighContrast] = useState<boolean>(getSystemHighContrast);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const onChange = (e: MediaQueryListEvent) => setSystemDark(e.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
+    const darkMq = window.matchMedia('(prefers-color-scheme: dark)');
+    const contrastMq = window.matchMedia('(prefers-contrast: more)');
+    const onDarkChange = (e: MediaQueryListEvent) => setSystemDark(e.matches);
+    const onContrastChange = (e: MediaQueryListEvent) => setHighContrast(e.matches);
+    darkMq.addEventListener('change', onDarkChange);
+    contrastMq.addEventListener('change', onContrastChange);
+    return () => {
+      darkMq.removeEventListener('change', onDarkChange);
+      contrastMq.removeEventListener('change', onContrastChange);
+    };
   }, []);
 
   useEffect(() => {
@@ -78,16 +91,17 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const mode: ColorMode = preference === 'system' ? (systemDark ? 'dark' : 'light') : preference;
-  const palette = PALETTES[mode];
+  const palette = resolvePalette(mode, highContrast);
 
   const value = useMemo(
-    () => ({ preference, mode, palette, setPreference }),
-    [preference, mode, palette, setPreference],
+    () => ({ preference, mode, highContrast, palette, setPreference }),
+    [preference, mode, highContrast, palette, setPreference],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
+// oxlint-disable-next-line react/only-export-components
 export function useAppTheme(): ThemeContextValue {
   const ctx = useContext(ThemeContext);
   if (!ctx) throw new Error('useAppTheme must be used inside AppThemeProvider');

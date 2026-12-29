@@ -79,7 +79,7 @@ export function ApprovalCard({ approval, onDecide }: ApprovalCardProps) {
           className="yuki-pressable flex h-[40px] flex-1 items-center justify-center border-0 text-[14px] font-semibold text-white disabled:opacity-50"
           style={{
             borderRadius: INNER_RADIUS,
-            backgroundColor: 'var(--accent)',
+            backgroundColor: 'var(--accent-fill)',
           }}
         >
           {t('common.confirm')}

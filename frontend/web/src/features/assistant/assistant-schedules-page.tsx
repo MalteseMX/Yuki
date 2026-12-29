@@ -7,7 +7,7 @@ import {
   type SchedulePreset,
 } from '@yuki/core';
 import { Loader2 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { yukiApi } from '@/adapters/api.ts';
@@ -34,21 +34,24 @@ export function AssistantSchedulesPage() {
   const [deleteTarget, setDeleteTarget] = useState<AssistantSchedule | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  const loadList = useCallback(async () => {
-    if (!assistantId) return;
-    try {
-      const res = await yukiApi.listSchedules(assistantId);
-      setItems(res.items ?? []);
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : t('schedule.loadFailed'));
-    } finally {
-      setLoading(false);
-    }
-  }, [assistantId, t]);
-
   useEffect(() => {
-    void loadList();
-  }, [loadList]);
+    if (!assistantId) return;
+    let active = true;
+    yukiApi
+      .listSchedules(assistantId)
+      .then((res) => {
+        if (active) setItems(res.items ?? []);
+      })
+      .catch((err) => {
+        if (active) toast.error(err instanceof ApiError ? err.message : t('schedule.loadFailed'));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [assistantId, t]);
 
   const openCreate = (preset?: SchedulePreset) => {
     if (!assistantId) return;
@@ -149,7 +152,7 @@ export function AssistantSchedulesPage() {
                 type="button"
                 onClick={() => openCreate()}
                 className="yuki-pressable mt-1 flex h-[44px] items-center justify-center border-0 px-5 text-[14.5px] font-semibold text-white"
-                style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent)' }}
+                style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent-fill)' }}
               >
                 {t('schedule.add')}
               </button>

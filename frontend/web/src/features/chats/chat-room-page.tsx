@@ -25,7 +25,7 @@ import { AvatarBadge } from '@/components/ui/avatar-badge.tsx';
 import { ApprovalCard } from '@/features/chats/approval-card.tsx';
 import { GlassComposer } from '@/features/chats/glass-composer.tsx';
 import { MessageBubble } from '@/features/chats/message-bubble.tsx';
-import { useIsRegularWidth } from '@/layouts/adaptive-shell.tsx';
+import { useIsRegularWidth } from '@/layouts/shell-utils.ts';
 import { useChat } from '@/stores/chat-context.tsx';
 import { useAppTranslation } from '@/stores/i18n-context.tsx';
 
@@ -36,80 +36,109 @@ const QUICK_STARTERS = [
 ] as const;
 
 function ZoomableLightbox({ uri, onClose }: { uri: string | null; onClose: () => void }) {
-  const [zoom, setZoom] = useState(1);
+  const { t } = useAppTranslation();
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const [zoomState, setZoomState] = useState<{ uri: string | null; scale: number }>({
+    uri: null,
+    scale: 1,
+  });
+  const zoom = zoomState.uri === uri ? zoomState.scale : 1;
 
   useEffect(() => {
-    setZoom(1);
-    if (!uri) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [uri, onClose]);
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (uri) {
+      if (!dialog.open) dialog.showModal();
+    } else if (dialog.open) {
+      dialog.close();
+    }
+  }, [uri]);
 
-  if (!uri) return null;
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const onCancel = (e: Event) => {
+      e.preventDefault();
+      onClose();
+    };
+    dialog.addEventListener('cancel', onCancel);
+    return () => dialog.removeEventListener('cancel', onCancel);
+  }, [onClose]);
+
+  const toggleZoom = () => {
+    setZoomState({ uri, scale: zoom > 1 ? 1 : 2 });
+  };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/92"
+    <dialog
+      ref={dialogRef}
+      aria-label={t('chat.imagePreview')}
+      onClick={(e) => {
+        if (e.target === dialogRef.current) onClose();
+      }}
+      className="yuki-lightbox-dialog"
     >
-      <div
-        className="absolute inset-x-4 top-3 z-10 flex items-center justify-between"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <button
-          type="button"
+      {uri ? (
+        <div
+          className="relative flex h-full w-full items-center justify-center"
           onClick={onClose}
-          className="yuki-pressable flex size-10 items-center justify-center rounded-full border-0 bg-white/16 text-white"
         >
-          <AppIcon name="close" size={20} color="#FFFFFF" />
-        </button>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setZoom((z) => (z > 1 ? 1 : 2))}
-            className="yuki-pressable flex size-10 items-center justify-center rounded-full border-0 bg-white/16 text-white"
+          <div
+            className="absolute inset-x-4 top-3 z-10 flex items-center justify-between"
+            onClick={(e) => e.stopPropagation()}
           >
-            <AppIcon name={zoom > 1 ? 'contract' : 'expand'} size={18} color="#FFFFFF" />
-          </button>
-          <a
-            href={uri}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="yuki-pressable flex size-10 items-center justify-center rounded-full bg-white/16 text-white"
-          >
-            <AppIcon name="share" size={19} color="#FFFFFF" />
-          </a>
-        </div>
-      </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={t('common.close')}
+              className="yuki-pressable yuki-touch-target flex size-10 items-center justify-center rounded-full border-0 bg-white/16 text-white"
+            >
+              <AppIcon name="close" size={20} color="#FFFFFF" />
+            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={toggleZoom}
+                aria-label={zoom > 1 ? t('browser.resetZoom') : t('browser.expandToolbar')}
+                className="yuki-pressable yuki-touch-target flex size-10 items-center justify-center rounded-full border-0 bg-white/16 text-white"
+              >
+                <AppIcon name={zoom > 1 ? 'contract' : 'expand'} size={18} color="#FFFFFF" />
+              </button>
+              <a
+                href={uri}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={t('chat.saveImage')}
+                className="yuki-pressable yuki-touch-target flex size-10 items-center justify-center rounded-full bg-white/16 text-white"
+              >
+                <AppIcon name="share" size={19} color="#FFFFFF" />
+              </a>
+            </div>
+          </div>
 
-      <img
-        src={uri}
-        alt=""
-        onClick={(e) => {
-          e.stopPropagation();
-          setZoom((z) => (z > 1 ? 1 : 2));
-        }}
-        className="max-h-[84vh] max-w-[92vw] cursor-zoom-in object-contain transition-transform duration-200"
-        style={{ transform: `scale(${zoom})` }}
-      />
-    </div>
+          <img
+            src={uri}
+            alt=""
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleZoom();
+            }}
+            className="max-h-[84vh] max-w-[92vw] cursor-zoom-in object-contain transition-transform duration-200"
+            style={{ transform: `scale(${zoom})` }}
+          />
+        </div>
+      ) : null}
+    </dialog>
   );
 }
 
 /**
  * 1:1 Web mirror of frontend/app/src/app/chat/[id].tsx:
- * Floating glass top pills (Back / Avatar+Status pill / Search+Schedules+Browser circles),
- * in-chat floating search pill, welcome screen with 3 starter pills, bottom-anchored timeline,
- * floating scroll-to-bottom pill with unread badge, floating GlassComposer, action sheet & lightbox.
+ * Floating glass top pills + scroll-edge fades, dynamic ResizeObserver padding so overlays never cover messages,
+ * in-chat search pill, welcome starters, native <dialog> lightbox & action sheet, floating GlassComposer.
  */
-export function ChatRoomPage() {
+function ChatRoomInner({ assistantId }: { assistantId: string }) {
   const { t, locale } = useAppTranslation();
-  const { id: assistantId } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const isRegular = useIsRegularWidth();
@@ -151,26 +180,54 @@ export function ChatRoomPage() {
   const [searchHits, setSearchHits] = useState<MessageSearchHit[]>([]);
   const [searchIndex, setSearchIndex] = useState(0);
   const [highlightedSeq, setHighlightedSeq] = useState<number | null>(null);
+  const [topPadPx, setTopPadPx] = useState(74);
+  const [bottomPadPx, setBottomPadPx] = useState(112);
 
+  const topOverlayRef = useRef<HTMLDivElement>(null);
+  const bottomOverlayRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const bottomSentinelRef = useRef<HTMLDivElement>(null);
   const atBottomRef = useRef(true);
   const prevCountRef = useRef(0);
+  const assistantsRef = useRef(assistants);
+  const jumpParamRef = useRef(searchParams.get('jumpSeq'));
+
+  useEffect(() => {
+    assistantsRef.current = assistants;
+  }, [assistants]);
+
+  useEffect(() => {
+    jumpParamRef.current = searchParams.get('jumpSeq');
+  }, [searchParams]);
+
+  // Measure real floating header & composer heights so timeline content is never obscured
+  useEffect(() => {
+    if (typeof ResizeObserver === 'undefined') return;
+    const obs = new ResizeObserver(() => {
+      const topH = topOverlayRef.current?.getBoundingClientRect().height ?? 74;
+      const bottomH = bottomOverlayRef.current?.getBoundingClientRect().height ?? 112;
+      setTopPadPx(Math.ceil(topH) + 8);
+      setBottomPadPx(Math.ceil(bottomH) + 12);
+    });
+    if (topOverlayRef.current) obs.observe(topOverlayRef.current);
+    if (bottomOverlayRef.current) obs.observe(bottomOverlayRef.current);
+    return () => obs.disconnect();
+  }, [searchOpen]);
 
   const assistant = useMemo(
     () => assistants.find((a) => a.id === assistantId) ?? fallbackAssistant,
     [assistants, assistantId, fallbackAssistant],
   );
   const messages = useMemo(
-    () => (assistantId ? (messagesByAssistant[assistantId] ?? []) : []),
+    () => messagesByAssistant[assistantId] ?? [],
     [assistantId, messagesByAssistant],
   );
   const approvals = useMemo(
-    () => (assistantId ? (approvalsByAssistant[assistantId] ?? []) : []),
+    () => approvalsByAssistant[assistantId] ?? [],
     [assistantId, approvalsByAssistant],
   );
-  const currentDraft = assistantId ? draftsByAssistant[assistantId] : undefined;
-  const activeRun = assistantId ? activeRuns[assistantId] : undefined;
+  const currentDraft = draftsByAssistant[assistantId];
+  const activeRun = activeRuns[assistantId];
 
   const messageBySeq = useMemo(() => {
     const map = new Map<number, Message>();
@@ -180,13 +237,14 @@ export function ChatRoomPage() {
     return map;
   }, [messages]);
 
+  const draftReplySeq = currentDraft?.replyToSeq ?? null;
   const effectiveReplyTarget = useMemo(() => {
     if (replyTarget) return replyTarget;
-    if (currentDraft?.replyToSeq) {
-      return messageBySeq.get(Math.floor(currentDraft.replyToSeq)) ?? null;
+    if (draftReplySeq) {
+      return messageBySeq.get(Math.floor(draftReplySeq)) ?? null;
     }
     return null;
-  }, [replyTarget, currentDraft?.replyToSeq, messageBySeq]);
+  }, [replyTarget, draftReplySeq, messageBySeq]);
 
   const scrollToBottom = useCallback((smooth = true) => {
     bottomSentinelRef.current?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto' });
@@ -197,7 +255,6 @@ export function ChatRoomPage() {
 
   const jumpToMessageSeq = useCallback(
     async (seq: number) => {
-      if (!assistantId) return;
       await ensureMessageSeqLoaded(assistantId, seq);
       requestAnimationFrame(() => {
         const el = scrollerRef.current?.querySelector(`[data-seq="${seq}"]`);
@@ -213,17 +270,11 @@ export function ChatRoomPage() {
 
   // Active chat lifecycle & initial load
   useEffect(() => {
-    if (!assistantId) return;
     let active = true;
     setActiveChatId(assistantId);
-    setLoadingInitial(true);
-    setHasMoreOlder(true);
-    setReplyTarget(null);
-    setSearchOpen(false);
-    setSearchQuery('');
     prevCountRef.current = 0;
 
-    const ensureAsst = assistants.some((a) => a.id === assistantId)
+    const ensureAsst = assistantsRef.current.some((a) => a.id === assistantId)
       ? Promise.resolve()
       : yukiApi
           .getAssistant(assistantId)
@@ -239,7 +290,7 @@ export function ChatRoomPage() {
       .then(([, loaded]) => {
         if (!active) return;
         if (loaded.length < 50) setHasMoreOlder(false);
-        const jumpParam = searchParams.get('jumpSeq');
+        const jumpParam = jumpParamRef.current;
         const parsedJump = jumpParam ? Number(jumpParam) : Number.NaN;
         if (Number.isFinite(parsedJump) && parsedJump > 0) {
           void jumpToMessageSeq(Math.floor(parsedJump));
@@ -255,12 +306,19 @@ export function ChatRoomPage() {
       active = false;
       setActiveChatId(null);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [assistantId]);
+  }, [
+    assistantId,
+    jumpToMessageSeq,
+    loadMessages,
+    loadPendingApprovals,
+    scrollToBottom,
+    setActiveChatId,
+    upsertAssistantLocal,
+  ]);
 
   // Auto-scroll when new messages arrive while pinned near bottom
   useEffect(() => {
-    if (!assistantId || messages.length === 0) return;
+    if (messages.length === 0) return;
     const latest = messages[messages.length - 1];
     if (latest.seq > 0) {
       markRead(assistantId, latest.seq);
@@ -270,23 +328,19 @@ export function ChatRoomPage() {
       if (atBottomRef.current || latest.role === 'user') {
         requestAnimationFrame(() => scrollToBottom(prevCountRef.current > 0));
       } else {
-        setUnreadWhileScrolled((c) => c + added);
+        queueMicrotask(() => setUnreadWhileScrolled((c) => c + added));
       }
     }
     prevCountRef.current = messages.length;
   }, [assistantId, messages, markRead, scrollToBottom]);
 
   // In-chat search debounce
+  const trimmedSearchQuery = searchQuery.trim();
   useEffect(() => {
-    const q = searchQuery.trim();
-    if (!assistantId || !q) {
-      setSearchHits([]);
-      setSearchIndex(0);
-      return;
-    }
+    if (!trimmedSearchQuery) return;
     let active = true;
     const timer = setTimeout(() => {
-      searchMessages(q, assistantId, 60)
+      searchMessages(trimmedSearchQuery, assistantId, 60)
         .then((hits) => {
           if (active) {
             setSearchHits(hits);
@@ -301,10 +355,13 @@ export function ChatRoomPage() {
       active = false;
       clearTimeout(timer);
     };
-  }, [assistantId, searchQuery, searchMessages]);
+  }, [assistantId, trimmedSearchQuery, searchMessages]);
+
+  const activeSearchHits = trimmedSearchQuery ? searchHits : [];
+  const activeSearchIdx = activeSearchHits.length > 0 ? Math.min(searchIndex, activeSearchHits.length - 1) : 0;
 
   const handleLoadOlder = async () => {
-    if (!assistantId || loadingOlder || !hasMoreOlder) return;
+    if (loadingOlder || !hasMoreOlder) return;
     const oldest = messages.find((m) => m.seq > 0);
     if (!oldest) return;
     setLoadingOlder(true);
@@ -340,7 +397,6 @@ export function ChatRoomPage() {
 
   const handleDraftChange = useCallback(
     (nextText: string, nextAttachments: DraftAttachment[]) => {
-      if (!assistantId) return;
       setAssistantDraft(assistantId, {
         text: nextText,
         attachments: nextAttachments,
@@ -356,7 +412,6 @@ export function ChatRoomPage() {
   const handleSetReplyTarget = useCallback(
     (msg: Message | null) => {
       setReplyTarget(msg);
-      if (!assistantId) return;
       const existing = draftsByAssistant[assistantId];
       setAssistantDraft(assistantId, {
         text: existing?.text ?? '',
@@ -369,7 +424,6 @@ export function ChatRoomPage() {
 
   const handleSend = useCallback(
     async (text: string, parts: MessagePart[], replyToSeq?: number) => {
-      if (!assistantId) return;
       clearAssistantDraft(assistantId);
       setReplyTarget(null);
       await sendMessage(assistantId, text, parts, replyToSeq);
@@ -378,10 +432,10 @@ export function ChatRoomPage() {
   );
 
   const handleStepSearch = (delta: number) => {
-    if (searchHits.length === 0) return;
-    const nextIdx = (searchIndex + delta + searchHits.length) % searchHits.length;
+    if (activeSearchHits.length === 0) return;
+    const nextIdx = (activeSearchIdx + delta + activeSearchHits.length) % activeSearchHits.length;
     setSearchIndex(nextIdx);
-    const target = searchHits[nextIdx];
+    const target = activeSearchHits[nextIdx];
     if (target) void jumpToMessageSeq(target.seq);
   };
 
@@ -395,23 +449,27 @@ export function ChatRoomPage() {
 
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden bg-[var(--canvas-base)]">
-      {/* 1:1 Floating Liquid Glass Top Bar */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col gap-2 px-3.5 pt-3">
+      {/* 1:1 Floating Liquid Glass Top Bar + Scroll-Edge Fade */}
+      <div
+        ref={topOverlayRef}
+        className="yuki-scroll-edge-top pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col gap-2 px-3.5 pt-3 pb-3"
+      >
         <FloatingTopBar
-          className="static px-0 pt-0"
+          withScrollEdge={false}
+          className="static px-0 pt-0 pb-0"
           left={
             !isRegular ? (
               <FloatingNavCircle onClick={() => navigate('/chats')} ariaLabel={t('common.back')} size={44}>
                 <AppIcon name="back" size={20} color="var(--text-primary)" />
               </FloatingNavCircle>
             ) : (
-              <div className="size-1" />
+              <div className="size-[42px]" />
             )
           }
           center={
             <button
               type="button"
-              onClick={() => assistantId && navigate(`/assistant/${assistantId}`)}
+              onClick={() => navigate(`/assistant/${assistantId}`)}
               className="yuki-pressable yuki-glass-island flex max-w-[260px] items-center gap-2 rounded-full border-0 py-1.5 pr-3.5 pl-1.5 text-left"
             >
               <AvatarBadge
@@ -455,7 +513,7 @@ export function ChatRoomPage() {
                     return next;
                   });
                 }}
-                ariaLabel={t('chats.search')}
+                ariaLabel={searchOpen ? t('common.close') : t('chats.search')}
                 size={44}
               >
                 <AppIcon
@@ -466,7 +524,7 @@ export function ChatRoomPage() {
               </FloatingNavCircle>
 
               <FloatingNavCircle
-                onClick={() => assistantId && navigate(`/assistant/${assistantId}/schedules`)}
+                onClick={() => navigate(`/assistant/${assistantId}/schedules`)}
                 ariaLabel={t('schedule.title')}
                 size={44}
               >
@@ -483,7 +541,7 @@ export function ChatRoomPage() {
               variant="island"
               radius={Radii.pill}
               floating
-              className="flex h-[40px] items-center gap-2 px-3.5"
+              className="yuki-focus-ring flex h-[40px] items-center gap-2 px-3.5"
             >
               <AppIcon name="search" size={16} color="var(--text-tertiary)" />
               <input
@@ -491,36 +549,41 @@ export function ChatRoomPage() {
                 autoFocus
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
+                aria-label={t('chat.searchHistoryPlaceholder')}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && searchHits.length > 0) {
-                    void jumpToMessageSeq(searchHits[searchIndex]?.seq ?? searchHits[0].seq);
+                  if (e.key === 'Enter' && activeSearchHits.length > 0) {
+                    void jumpToMessageSeq(
+                      activeSearchHits[activeSearchIdx]?.seq ?? activeSearchHits[0].seq,
+                    );
                   }
                 }}
                 placeholder={t('chat.searchHistoryPlaceholder')}
                 className="h-full min-w-0 flex-1 border-0 bg-transparent text-[14.5px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none"
               />
-              {searchQuery.trim() ? (
+              {trimmedSearchQuery ? (
                 <span className="tabular-nums shrink-0 text-[12px] font-semibold text-[var(--text-secondary)]">
-                  {searchHits.length > 0
-                    ? `${searchIndex + 1}/${searchHits.length}`
+                  {activeSearchHits.length > 0
+                    ? `${activeSearchIdx + 1}/${activeSearchHits.length}`
                     : t('chat.searchNoResults')}
                 </span>
               ) : null}
-              {searchHits.length > 1 ? (
+              {activeSearchHits.length > 1 ? (
                 <div className="flex items-center gap-0.5">
                   <button
                     type="button"
                     onClick={() => handleStepSearch(1)}
-                    className="flex size-6 items-center justify-center border-0 bg-transparent"
+                    aria-label={t('chat.prevMatch')}
+                    className="yuki-pressable flex size-8 items-center justify-center rounded-full border-0 bg-transparent hover:bg-[var(--fill-subtle)]"
                   >
-                    <AppIcon name="back" size={15} color="var(--text-primary)" />
+                    <AppIcon name="chevron-up" size={16} color="var(--text-primary)" />
                   </button>
                   <button
                     type="button"
                     onClick={() => handleStepSearch(-1)}
-                    className="flex size-6 items-center justify-center border-0 bg-transparent"
+                    aria-label={t('chat.nextMatch')}
+                    className="yuki-pressable flex size-8 items-center justify-center rounded-full border-0 bg-transparent hover:bg-[var(--fill-subtle)]"
                   >
-                    <AppIcon name="chevron-right" size={15} color="var(--text-primary)" />
+                    <AppIcon name="chevron-down" size={16} color="var(--text-primary)" />
                   </button>
                 </div>
               ) : null}
@@ -529,11 +592,12 @@ export function ChatRoomPage() {
         ) : null}
       </div>
 
-      {/* Scrollable Timeline */}
+      {/* Scrollable Timeline with dynamically measured overlay padding */}
       <div
         ref={scrollerRef}
         onScroll={handleScroll}
-        className="min-h-0 flex-1 overflow-y-auto pt-[74px] pb-[112px]"
+        className="yuki-scroll min-h-0 flex-1 overflow-y-auto"
+        style={{ paddingTop: topPadPx, paddingBottom: bottomPadPx }}
       >
         <div className="mx-auto flex min-h-full w-full max-w-[780px] flex-col">
           {loadingInitial && messages.length === 0 ? (
@@ -549,9 +613,9 @@ export function ChatRoomPage() {
                 assetId={assistant?.avatarAssetId}
                 size={74}
               />
-              <h2 className="mt-1 text-[22px] font-bold text-[var(--text-primary)]">
+              <h1 className="mt-1 text-[22px] font-bold text-[var(--text-primary)]">
                 {assistant?.name ?? t('chat.newConversation')}
-              </h2>
+              </h1>
               {assistant?.bio ? (
                 <p className="mb-2 max-w-[420px] text-[14px] leading-[20px] text-[var(--text-secondary)]">
                   {assistant.bio}
@@ -581,7 +645,7 @@ export function ChatRoomPage() {
             <div className="mt-auto flex flex-col">
               {loadingOlder ? (
                 <div className="flex justify-center py-3.5">
-                  <Loader2 className="size-4 animate-spin text-[var(--text-tertiary)]" />
+                  <Loader2 className="size-4 animate-spin text-[var(--text-tertiary)]" aria-hidden="true" />
                 </div>
               ) : null}
 
@@ -620,15 +684,13 @@ export function ChatRoomPage() {
                       Math.floor(item.seq) === highlightedSeq
                     }
                     onPreviewImage={setPreviewUrl}
-                    onRetry={
-                      assistantId ? (optId) => void retryMessage(assistantId, optId) : undefined
-                    }
+                    onRetry={(optId) => void retryMessage(assistantId, optId)}
                     onQuickReply={handleSetReplyTarget}
                     onJumpToQuote={(seq) => void jumpToMessageSeq(seq)}
                     onOpenActions={setActionTarget}
                     onOpenBrowser={(targetAid) => {
                       const idToOpen = targetAid || assistantId;
-                      if (idToOpen) navigate(`/assistant/${idToOpen}/browser`);
+                      navigate(`/assistant/${idToOpen}/browser`);
                     }}
                     onNotify={(msg) => toast(msg)}
                   />
@@ -640,7 +702,6 @@ export function ChatRoomPage() {
                   key={approval.id}
                   approval={approval}
                   onDecide={async (decision) => {
-                    if (!assistantId) return;
                     await decideApproval(assistantId, approval.id, decision);
                   }}
                 />
@@ -652,15 +713,18 @@ export function ChatRoomPage() {
         </div>
       </div>
 
-      {/* Bottom Floating Scroll-to-Bottom Button + Floating GlassComposer */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col">
+      {/* Bottom Floating Scroll-to-Bottom Button + Floating GlassComposer + Scroll-Edge Fade */}
+      <div
+        ref={bottomOverlayRef}
+        className="yuki-scroll-edge-bottom pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col pt-5"
+      >
         <div className="mx-auto w-full max-w-[780px]">
           {showScrollBottom ? (
             <div className="mb-2 flex justify-end pr-4">
               <div className="pointer-events-auto relative">
                 <FloatingNavCircle
                   onClick={() => scrollToBottom(true)}
-                  ariaLabel="Scroll to bottom"
+                  ariaLabel={t('chat.scrollToBottom')}
                   size={40}
                 >
                   <AppIcon name="chevron-down" size={20} color="var(--text-primary)" />
@@ -668,7 +732,7 @@ export function ChatRoomPage() {
                 {unreadWhileScrolled > 0 ? (
                   <span
                     className="tabular-nums absolute -top-1.5 -right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[10.5px] font-bold text-white"
-                    style={{ backgroundColor: 'var(--accent)' }}
+                    style={{ backgroundColor: 'var(--accent-fill)' }}
                   >
                     {unreadWhileScrolled > 99 ? '99+' : unreadWhileScrolled}
                   </span>
@@ -679,19 +743,17 @@ export function ChatRoomPage() {
 
           <div className="pointer-events-auto">
             <GlassComposer
-              key={assistantId ?? 'composer'}
+              key={assistantId}
               initialText={currentDraft?.text ?? ''}
               initialAttachments={currentDraft?.attachments ?? []}
               replyTarget={effectiveReplyTarget}
               replySenderName={assistant?.name}
               isRunning={isRunning}
-              onCancelRun={assistantId ? () => void cancelActiveRun(assistantId) : undefined}
+              onCancelRun={() => void cancelActiveRun(assistantId)}
               onCancelReply={() => handleSetReplyTarget(null)}
               onDraftChange={handleDraftChange}
               onSend={handleSend}
-              onOpenSchedules={() =>
-                assistantId && navigate(`/assistant/${assistantId}/schedules`)
-              }
+              onOpenSchedules={() => navigate(`/assistant/${assistantId}/schedules`)}
               onError={(msg) => toast.error(msg)}
             />
           </div>
@@ -703,6 +765,7 @@ export function ChatRoomPage() {
         visible={actionTarget !== null}
         onClose={() => setActionTarget(null)}
         position="bottom"
+        ariaLabel={t('chat.moreActions')}
       >
         {actionTarget ? (
           <div className="flex flex-col gap-0.5 py-0.5">
@@ -740,7 +803,7 @@ export function ChatRoomPage() {
               </button>
             ) : null}
 
-            {actionTarget._failed && assistantId ? (
+            {actionTarget._failed ? (
               <>
                 <button
                   type="button"
@@ -779,4 +842,10 @@ export function ChatRoomPage() {
       <ZoomableLightbox uri={previewUrl} onClose={() => setPreviewUrl(null)} />
     </div>
   );
+}
+
+export function ChatRoomPage() {
+  const { id: assistantId } = useParams<{ id: string }>();
+  if (!assistantId) return null;
+  return <ChatRoomInner key={assistantId} assistantId={assistantId} />;
 }

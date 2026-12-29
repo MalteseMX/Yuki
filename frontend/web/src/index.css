@@ -11,7 +11,7 @@
   }
 }
 
-/* 1:1 mirror of frontend/app/src/theme/tokens.ts PALETTES & Radii */
+/* 1:1 mirror of @yuki/core PALETTES (WCAG AA >= 4.5:1 verified across light & dark) */
 :root {
   color-scheme: light dark;
 
@@ -28,46 +28,83 @@
   --fill-secondary: light-dark(rgba(118, 118, 128, 0.08), rgba(118, 118, 128, 0.16));
 
   --text-primary: light-dark(#000000, #FFFFFF);
-  --text-secondary: light-dark(#636366, #AEAEB2);
-  --text-tertiary: #8E8E93;
+  --text-secondary: light-dark(#555558, #AEAEB2);
+  --text-tertiary: light-dark(#6B6B70, #8E8E93);
   --text-inverse: #FFFFFF;
 
-  --accent: light-dark(#007AFF, #0A84FF);
-  --accent-soft: light-dark(rgba(0, 122, 255, 0.12), rgba(10, 132, 255, 0.20));
-  --success: light-dark(#34C759, #30D158);
-  --success-soft: light-dark(rgba(52, 199, 89, 0.14), rgba(48, 209, 88, 0.18));
-  --warning: light-dark(#FF9500, #FF9F0A);
-  --warning-soft: light-dark(rgba(255, 149, 0, 0.14), rgba(255, 159, 10, 0.18));
-  --danger: light-dark(#FF3B30, #FF453A);
-  --danger-soft: light-dark(rgba(255, 59, 48, 0.12), rgba(255, 69, 58, 0.18));
-  --purple: light-dark(#AF52DE, #BF5AF2);
-  --purple-soft: light-dark(rgba(175, 82, 222, 0.13), rgba(191, 90, 242, 0.20));
+  /* Foreground / icon / link semantic colors (>= 4.5:1 on cardSurface & canvasBase) */
+  --accent: light-dark(#0066D6, #409CFF);
+  --accent-soft: light-dark(rgba(0, 102, 214, 0.12), rgba(64, 156, 255, 0.18));
+  --accent-fill: #0066D6;
 
+  --success: light-dark(#157F3D, #30D158);
+  --success-soft: light-dark(rgba(21, 127, 61, 0.12), rgba(48, 209, 88, 0.18));
+  --success-fill: #157F3D;
+
+  --warning: light-dark(#B25000, #FFB340);
+  --warning-soft: light-dark(rgba(178, 80, 0, 0.12), rgba(255, 179, 64, 0.18));
+  --warning-fill: #B25000;
+
+  --danger: light-dark(#C81E1E, #FF6961);
+  --danger-soft: light-dark(rgba(200, 30, 30, 0.11), rgba(255, 105, 97, 0.18));
+  --danger-fill: #C81E1E;
+
+  --purple: light-dark(#892CDC, #DA8FFF);
+  --purple-soft: light-dark(rgba(137, 44, 220, 0.12), rgba(218, 143, 255, 0.18));
+  --purple-fill: #892CDC;
+
+  /* Liquid Glass floating surface tints, rims & valid shadow color tokens */
   --glass-island-tint: light-dark(rgba(255, 255, 255, 0.84), rgba(36, 36, 40, 0.86));
   --glass-sheet-tint: light-dark(rgba(255, 255, 255, 0.96), rgba(28, 28, 30, 0.96));
-  --island-shadow: light-dark(
-    0 8px 24px rgba(0, 0, 0, 0.09), 0 1px 4px rgba(0, 0, 0, 0.04),
-    0 10px 28px rgba(0, 0, 0, 0.48)
-  );
-  --sheet-shadow: light-dark(
-    0 14px 36px rgba(0, 0, 0, 0.14),
-    0 16px 40px rgba(0, 0, 0, 0.62)
-  );
-  --split-divider: light-dark(rgba(60, 60, 67, 0.12), rgba(255, 255, 255, 0.10));
+  --glass-rim: light-dark(rgba(0, 0, 0, 0.06), rgba(255, 255, 255, 0.12));
+  --island-shadow-key: light-dark(rgba(0, 0, 0, 0.10), rgba(0, 0, 0, 0.50));
+  --island-shadow-ambient: light-dark(rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.28));
+  --sheet-shadow-key: light-dark(rgba(0, 0, 0, 0.16), rgba(0, 0, 0, 0.64));
+  --island-shadow:
+    inset 0 0 0 0.5px var(--glass-rim),
+    0 8px 24px var(--island-shadow-key),
+    0 1px 4px var(--island-shadow-ambient);
+  --sheet-shadow:
+    inset 0 0 0 0.5px var(--glass-rim),
+    0 14px 36px var(--sheet-shadow-key);
 
-  --bubble-mine-bg: var(--accent);
+  --split-divider: light-dark(rgba(60, 60, 67, 0.14), rgba(255, 255, 255, 0.12));
+
+  --bubble-mine-bg: var(--accent-fill);
   --bubble-mine-text: #FFFFFF;
   --bubble-peer-bg: var(--card-surface);
   --bubble-peer-text: var(--text-primary);
 
-  --scrollbar-thumb: light-dark(rgba(118, 118, 128, 0.36), rgba(174, 174, 178, 0.36));
+  /* Scrollbar thumb (>= 3:1 contrast against canvas/card in both schemes) */
+  --scrollbar-thumb: light-dark(rgba(60, 60, 67, 0.48), rgba(235, 235, 245, 0.46));
   --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+
+  accent-color: var(--accent-fill);
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
 }
 
-@media (prefers-reduced-transparency: reduce) {
+/* Increased Contrast adaptation matching @yuki/core PALETTES_HIGH_CONTRAST */
+@media (prefers-contrast: more) {
   :root {
+    --text-secondary: light-dark(#3A3A3C, #D1D1D6);
+    --text-tertiary: light-dark(#48484A, #AEAEB2);
+    --accent: light-dark(#004BA0, #66B2FF);
+    --accent-soft: light-dark(rgba(0, 75, 160, 0.14), rgba(102, 178, 255, 0.22));
+    --accent-fill: light-dark(#004BA0, #0052AD);
+    --success: light-dark(#0F5C2B, #52E075);
+    --success-fill: #0F5C2B;
+    --warning: light-dark(#8C3D00, #FFC46B);
+    --warning-fill: #8C3D00;
+    --danger: light-dark(#991B1B, #FF857D);
+    --danger-fill: #991B1B;
+    --purple: light-dark(#6B1FB1, #E4AEFF);
+    --purple-fill: #6B1FB1;
     --glass-island-tint: var(--card-surface);
     --glass-sheet-tint: var(--card-surface);
+    --glass-rim: light-dark(rgba(0, 0, 0, 0.28), rgba(255, 255, 255, 0.30));
+    --split-divider: light-dark(rgba(0, 0, 0, 0.28), rgba(255, 255, 255, 0.28));
+    --scrollbar-thumb: light-dark(#48484A, #AEAEB2);
   }
 }
 
@@ -97,13 +134,43 @@ body {
 *::before,
 *::after {
   box-sizing: border-box;
+}
+
+.yuki-scroll {
   scrollbar-width: thin;
   scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+@supports not (scrollbar-color: auto) {
+  :root,
+  .yuki-scroll {
+    scrollbar-width: auto;
+  }
+
+  .yuki-scroll::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  .yuki-scroll::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 9999px;
+  }
+
+  .yuki-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
 }
 
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* Input containers delegate visible focus ring cleanly to their rounded box */
+.yuki-focus-ring:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
 }
 
 :where(button, [role="button"]) {
@@ -118,68 +185,243 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Liquid Glass floating surfaces matching LiquidGlassSurface in App */
+/* Liquid Glass floating surfaces (functional layer only, never on content cards) */
 .yuki-glass-island {
   background-color: var(--glass-island-tint);
   box-shadow: var(--island-shadow);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
 }
 
 .yuki-glass-island-dark {
   background-color: rgba(36, 36, 40, 0.86);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.14),
+    0 10px 28px rgba(0, 0, 0, 0.50);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
 }
 
 .yuki-glass-sheet {
   background-color: var(--glass-sheet-tint);
   box-shadow: var(--sheet-shadow);
-  backdrop-filter: blur(28px) saturate(180%);
-  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  backdrop-filter: blur(28px) saturate(160%);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
 }
 
-/* Subtle pressable feedback matching JellyPressable without tacky wobble */
+/* Scroll edge fade effects behind floating bars (liquid-glass.md › Scroll edge effect) */
+.yuki-scroll-edge-top {
+  background: linear-gradient(
+    to bottom,
+    var(--canvas-base) 0%,
+    color-mix(in srgb, var(--canvas-base) 76%, transparent) 55%,
+    transparent 100%
+  );
+}
+
+.yuki-scroll-edge-bottom {
+  background: linear-gradient(
+    to top,
+    var(--canvas-base) 0%,
+    color-mix(in srgb, var(--canvas-base) 78%, transparent) 55%,
+    transparent 100%
+  );
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --glass-island-tint: var(--card-surface);
+    --glass-sheet-tint: var(--card-surface);
+  }
+
+  .yuki-glass-island,
+  .yuki-glass-sheet,
+  dialog.yuki-glass-dialog::backdrop {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .yuki-glass-island-dark {
+    background-color: #1C1C1E;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+/* Hover-revealed secondary actions: also visible on focus-within and touch devices */
+.yuki-hover-reveal {
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
+.group:hover .yuki-hover-reveal,
+.group:focus-within .yuki-hover-reveal,
+.yuki-hover-reveal:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .yuki-hover-reveal {
+    opacity: 1;
+  }
+}
+
+/* Coarse pointer (touch) hit-target expansion */
+@media (pointer: coarse) {
+  .yuki-touch-target {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* Horizontal swipeable rail with snap */
+.yuki-snap-x {
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+}
+
+.yuki-snap-x > * {
+  scroll-snap-align: start;
+}
+
+/* Crisp, damped tactile feedback matching App's refined pressable */
 .yuki-pressable {
-  transition: transform 140ms var(--ease-spring), opacity 140ms ease;
+  transition: opacity 140ms ease;
 }
 
 .yuki-pressable:active:not(:disabled) {
-  transform: scale(0.97);
-  opacity: 0.9;
+  opacity: 0.86;
 }
 
-/* Native <dialog> GlassModal styling matching App's GlassModal */
+@media (prefers-reduced-motion: no-preference) {
+  .yuki-pressable {
+    transition: transform 140ms var(--ease-spring), opacity 140ms ease;
+  }
+
+  .yuki-pressable:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+}
+
+/* Native <dialog> GlassModal with top-layer entry/exit & scroll containment */
 dialog.yuki-glass-dialog {
   margin: auto;
   padding: 0;
   border: none;
   background: transparent;
   color: var(--text-primary);
-  max-width: calc(100vw - 32px);
-  max-height: calc(100dvh - 32px);
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 24px);
   overflow: visible;
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 180ms;
+  transition-timing-function: var(--ease-spring);
+  transition-behavior: allow-discrete;
+}
+
+dialog.yuki-glass-dialog:modal {
+  overscroll-behavior: contain;
 }
 
 dialog.yuki-glass-dialog::backdrop {
-  background: rgba(8, 12, 22, 0.36);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  background: rgba(8, 12, 22, 0);
+  backdrop-filter: blur(0px);
+  -webkit-backdrop-filter: blur(0px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+  transition-property: background-color, backdrop-filter, display, overlay;
+  transition-duration: 180ms;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
 }
 
-dialog.yuki-glass-dialog[open] {
-  animation: yuki-modal-in 190ms var(--ease-spring) both;
-}
-
-@keyframes yuki-modal-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px) scale(0.96);
+@media (prefers-reduced-motion: no-preference) {
+  dialog.yuki-glass-dialog[data-position="center"] {
+    transform: scale(0.96);
   }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
+
+  dialog.yuki-glass-dialog[data-position="bottom"] {
+    transform: translateY(18px);
+  }
+}
+
+dialog.yuki-glass-dialog[open]:not([data-closing]) {
+  opacity: 1;
+  transform: none;
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  &::backdrop {
+    background: rgba(8, 12, 22, 0.36);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+
+    @starting-style {
+      background: rgba(8, 12, 22, 0);
+      backdrop-filter: blur(0px);
+      -webkit-backdrop-filter: blur(0px);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.yuki-glass-dialog[open]:not([data-closing])[data-position="center"] {
+    @starting-style {
+      transform: scale(0.96);
+    }
+  }
+
+  dialog.yuki-glass-dialog[open]:not([data-closing])[data-position="bottom"] {
+    @starting-style {
+      transform: translateY(18px);
+    }
+  }
+}
+
+/* On compact viewports, bottom sheets anchor to the bottom edge like iOS sheets */
+@media (max-width: 639px) {
+  dialog.yuki-glass-dialog[data-position="bottom"] {
+    margin-top: auto;
+    margin-bottom: max(12px, env(safe-area-inset-bottom, 12px));
+  }
+}
+
+/* Native <dialog> fullscreen lightbox */
+dialog.yuki-lightbox-dialog {
+  margin: 0;
+  padding: 0;
+  border: none;
+  width: 100vw;
+  height: 100dvh;
+  max-width: 100vw;
+  max-height: 100dvh;
+  background: rgba(0, 0, 0, 0.92);
+  color: #FFFFFF;
+  opacity: 0;
+  transition-property: opacity, display, overlay;
+  transition-duration: 160ms;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+dialog.yuki-lightbox-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.yuki-lightbox-dialog::backdrop {
+  background: transparent;
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+dialog.yuki-lightbox-dialog[open]:not([data-closing]) {
+  opacity: 1;
+
+  @starting-style {
+    opacity: 0;
   }
 }
 
@@ -189,20 +431,20 @@ dialog.yuki-glass-dialog[open] {
     opacity: 1;
   }
   50% {
-    opacity: 0.35;
+    opacity: 0.4;
   }
 }
 
-.yuki-live-dot {
-  animation: yuki-pulse-dot 1.4s ease-in-out infinite;
+@media (prefers-reduced-motion: no-preference) {
+  .yuki-live-dot {
+    animation: yuki-pulse-dot 1.4s ease-in-out infinite;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .yuki-pressable,
-  dialog.yuki-glass-dialog[open],
-  .yuki-live-dot {
-    animation: none !important;
-    transition: none !important;
-    transform: none !important;
+  dialog.yuki-glass-dialog,
+  dialog.yuki-glass-dialog::backdrop,
+  dialog.yuki-lightbox-dialog {
+    transition-duration: 90ms;
   }
 }

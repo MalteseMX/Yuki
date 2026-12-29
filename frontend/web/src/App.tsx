@@ -1,5 +1,5 @@
 import { Loader2 } from 'lucide-react';
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { AssistantDetailPage } from '@/features/assistant/assistant-detail-page.tsx';
 import { AssistantEditPage } from '@/features/assistant/assistant-edit-page.tsx';
@@ -20,7 +20,8 @@ import { ProfileListPane } from '@/features/profile/profile-list-pane.tsx';
 import { SecurityPage } from '@/features/profile/security-page.tsx';
 import { ScheduleEditorPage } from '@/features/schedules/schedule-editor-page.tsx';
 import { SchedulesListPane } from '@/features/schedules/schedules-list-pane.tsx';
-import { AdaptiveSplitShell, resolveActiveTab } from '@/layouts/adaptive-shell.tsx';
+import { AdaptiveSplitShell } from '@/layouts/adaptive-shell.tsx';
+import { resolveActiveTab } from '@/layouts/shell-utils.ts';
 import { useAuth } from '@/stores/auth-context.tsx';
 import { ChatProvider } from '@/stores/chat-context.tsx';
 import { useAppTranslation } from '@/stores/i18n-context.tsx';
@@ -28,6 +29,37 @@ import { useAppTranslation } from '@/stores/i18n-context.tsx';
 const AssistantBrowserPage = lazy(
   () => import('@/features/assistant/assistant-browser-page.tsx'),
 );
+
+function DocumentTitleSync() {
+  const { pathname } = useLocation();
+  const { t } = useAppTranslation();
+
+  useEffect(() => {
+    let section = '';
+    if (pathname === '/login') section = t('auth.login');
+    else if (pathname === '/register') section = t('auth.join');
+    else if (pathname === '/server') section = t('auth.serverAddress');
+    else if (pathname === '/onboarding') section = t('onboarding.title');
+    else if (pathname.startsWith('/chat/')) section = t('chat.conversation');
+    else if (pathname === '/assistant/new') section = t('assistant.new');
+    else if (pathname.endsWith('/edit')) section = t('assistant.edit');
+    else if (pathname.endsWith('/memory')) section = t('assistant.memory');
+    else if (pathname.endsWith('/webhooks')) section = t('webhook.title');
+    else if (pathname.endsWith('/browser')) section = t('assistant.browser');
+    else if (pathname.endsWith('/schedules') || pathname.startsWith('/schedules')) section = t('tabs.schedules');
+    else if (pathname.startsWith('/assistant/')) section = t('assistant.details');
+    else if (pathname.startsWith('/schedule/editor')) section = t('schedule.title');
+    else if (pathname.startsWith('/credits')) section = t('credits.title');
+    else if (pathname.startsWith('/mcp')) section = t('mcp.extensions');
+    else if (pathname.startsWith('/security')) section = t('security.title');
+    else if (pathname.startsWith('/profile')) section = t('tabs.profile');
+    else section = t('tabs.messages');
+
+    document.title = section ? `${section} · Yuki` : 'Yuki';
+  }, [pathname, t]);
+
+  return null;
+}
 
 function EmptyDetailStage() {
   const { t } = useAppTranslation();
@@ -72,7 +104,7 @@ function AuthenticatedShell() {
           <Suspense
             fallback={
               <div className="flex h-full items-center justify-center bg-[#09090b]">
-                <Loader2 className="size-6 animate-spin text-[#0A84FF]" />
+                <Loader2 className="size-6 animate-spin text-[#409CFF]" aria-hidden="true" />
               </div>
             }
           >
@@ -104,32 +136,35 @@ export default function App() {
   }
 
   return (
-    <Routes>
-      <Route path="/auth/oauth-callback" element={<OAuthCallbackPage />} />
-      {!user ? (
-        <>
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/register" element={<RegisterPage />} />
-          <Route path="/server" element={<ServerConfigPage />} />
-          <Route path="*" element={<Navigate to="/login" replace />} />
-        </>
-      ) : (
-        <Route
-          path="*"
-          element={
-            <ChatProvider>
-              {user.settings?.onboardingCompleted === false ? (
-                <Routes>
-                  <Route path="/onboarding" element={<OnboardingPage />} />
-                  <Route path="*" element={<Navigate to="/onboarding" replace />} />
-                </Routes>
-              ) : (
-                <AuthenticatedShell />
-              )}
-            </ChatProvider>
-          }
-        />
-      )}
-    </Routes>
+    <>
+      <DocumentTitleSync />
+      <Routes>
+        <Route path="/auth/oauth-callback" element={<OAuthCallbackPage />} />
+        {!user ? (
+          <>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/register" element={<RegisterPage />} />
+            <Route path="/server" element={<ServerConfigPage />} />
+            <Route path="*" element={<Navigate to="/login" replace />} />
+          </>
+        ) : (
+          <Route
+            path="*"
+            element={
+              <ChatProvider>
+                {user.settings?.onboardingCompleted === false ? (
+                  <Routes>
+                    <Route path="/onboarding" element={<OnboardingPage />} />
+                    <Route path="*" element={<Navigate to="/onboarding" replace />} />
+                  </Routes>
+                ) : (
+                  <AuthenticatedShell />
+                )}
+              </ChatProvider>
+            }
+          />
+        )}
+      </Routes>
+    </>
   );
 }

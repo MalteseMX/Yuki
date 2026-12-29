@@ -170,7 +170,7 @@ export function AssistantDetailPage() {
                   setReloadTick((n) => n + 1);
                 }}
                 className="yuki-pressable h-[44px] border-0 px-5 text-[14.5px] font-semibold text-white"
-                style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent)' }}
+                style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent-fill)' }}
               >
                 {t('error.reload')}
               </button>
@@ -434,7 +434,7 @@ export function AssistantDetailPage() {
                 className="yuki-pressable flex h-[46px] w-full items-center justify-center border-0 text-[15px] font-semibold text-white"
                 style={{
                   borderRadius: MODAL_INNER_RADIUS,
-                  backgroundColor: 'var(--accent)',
+                  backgroundColor: 'var(--accent-fill)',
                 }}
               >
                 {t('mcp.goAdd')}

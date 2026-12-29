@@ -363,8 +363,8 @@ export function GlassComposer({
               <span
                 className="flex size-[15px] items-center justify-center rounded-full border-[1.5px]"
                 style={{
-                  borderColor: originalQuality ? 'var(--accent)' : 'var(--text-tertiary)',
-                  backgroundColor: originalQuality ? 'var(--accent)' : 'transparent',
+                  borderColor: originalQuality ? 'var(--accent-fill)' : 'var(--text-tertiary)',
+                  backgroundColor: originalQuality ? 'var(--accent-fill)' : 'transparent',
                 }}
               >
                 {originalQuality ? <AppIcon name="check" size={10} color="#FFFFFF" /> : null}
@@ -496,14 +496,15 @@ export function GlassComposer({
         variant="island"
         radius={COMPOSER_OUTER_RADIUS}
         floating
-        className="flex items-end gap-2"
+        className="yuki-focus-ring flex items-end gap-2"
         style={{ padding: COMPOSER_PAD }}
       >
         <button
           type="button"
           onClick={() => setMenuOpen((prev) => !prev)}
-          aria-label={t('chat.file')}
-          className="yuki-pressable flex shrink-0 items-center justify-center rounded-full border-0"
+          aria-label={t('chat.attach')}
+          aria-expanded={menuOpen}
+          className="yuki-pressable yuki-touch-target flex shrink-0 items-center justify-center rounded-full border-0"
           style={{
             width: CIRCLE_BTN_SIZE,
             height: CIRCLE_BTN_SIZE,
@@ -525,6 +526,7 @@ export function GlassComposer({
           ref={textareaRef}
           rows={1}
           value={text}
+          aria-label={t('chat.placeholder')}
           onChange={(e) => {
             const nextText = e.target.value;
             latestTextRef.current = nextText;
@@ -542,12 +544,12 @@ export function GlassComposer({
           <button
             type="button"
             onClick={onCancelRun}
-            aria-label={t('common.pause')}
-            className="yuki-pressable flex shrink-0 items-center justify-center rounded-full border-0"
+            aria-label={t('chat.stop')}
+            className="yuki-pressable yuki-touch-target flex shrink-0 items-center justify-center rounded-full border-0"
             style={{
               width: CIRCLE_BTN_SIZE,
               height: CIRCLE_BTN_SIZE,
-              backgroundColor: 'var(--danger)',
+              backgroundColor: 'var(--danger-fill)',
             }}
           >
             <AppIcon name="stop" size={16} color="#FFFFFF" />
@@ -557,12 +559,12 @@ export function GlassComposer({
             type="button"
             disabled={!canSend}
             onClick={() => void handleSubmit()}
-            aria-label={t('assistant.send')}
-            className="yuki-pressable flex shrink-0 items-center justify-center rounded-full border-0 disabled:cursor-not-allowed"
+            aria-label={t('chat.send')}
+            className="yuki-pressable yuki-touch-target flex shrink-0 items-center justify-center rounded-full border-0 disabled:cursor-not-allowed"
             style={{
               width: CIRCLE_BTN_SIZE,
               height: CIRCLE_BTN_SIZE,
-              backgroundColor: canSend ? 'var(--accent)' : 'var(--fill-subtle)',
+              backgroundColor: canSend ? 'var(--accent-fill)' : 'var(--fill-subtle)',
             }}
           >
             <AppIcon name="send" size={18} color={canSend ? '#FFFFFF' : 'var(--text-tertiary)'} />

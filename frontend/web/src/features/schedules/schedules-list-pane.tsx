@@ -12,17 +12,18 @@ import {
   type SchedulePreset,
 } from '@yuki/core';
 import { Loader2 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { yukiApi } from '@/adapters/api.ts';
-import { DOCK_RESERVED_HEIGHT } from '@/components/glass/floating-island-dock.tsx';
+import { DOCK_RESERVED_HEIGHT } from '@/components/glass/dock-constants.ts';
 import { GlassConfirmModal } from '@/components/glass/glass-modal.tsx';
 import { BentoCard } from '@/components/glass/liquid-glass-surface.tsx';
 import { CalendarMonthPicker } from '@/components/schedules/calendar-picker.tsx';
 import { AppIcon } from '@/components/ui/app-icon.tsx';
 import { AvatarBadge } from '@/components/ui/avatar-badge.tsx';
 import { AppleSwitch, SegmentedPills } from '@/components/ui/glass-input.tsx';
+import { useIsRegularWidth } from '@/layouts/shell-utils.ts';
 import { useChat } from '@/stores/chat-context.tsx';
 import { useAppTranslation } from '@/stores/i18n-context.tsx';
 
@@ -34,6 +35,7 @@ type ScheduleViewMode = 'calendar' | 'list';
 export function SchedulesListPane() {
   const { t, locale } = useAppTranslation();
   const navigate = useNavigate();
+  const isRegular = useIsRegularWidth();
   const { assistants } = useChat();
 
   const viewModeOptions: readonly { value: ScheduleViewMode; label: string }[] = [
@@ -66,20 +68,21 @@ export function SchedulesListPane() {
   const [deleteTarget, setDeleteTarget] = useState<AssistantSchedule | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  const loadAll = useCallback(async () => {
-    try {
-      const res = await yukiApi.listAllSchedules();
-      setItems(res.items ?? []);
-    } catch {
-      // ignore
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
-    void loadAll();
-  }, [loadAll]);
+    let active = true;
+    yukiApi
+      .listAllSchedules()
+      .then((res) => {
+        if (active) setItems(res.items ?? []);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const assistantScopedItems = useMemo(() => {
     const base =
@@ -165,7 +168,7 @@ export function SchedulesListPane() {
   return (
     <div
       className="flex min-h-full flex-col gap-3 px-4 pt-3"
-      style={{ paddingBottom: DOCK_RESERVED_HEIGHT + 24 }}
+      style={{ paddingBottom: isRegular ? 24 : DOCK_RESERVED_HEIGHT + 24 }}
     >
       {/* Header */}
       <div className="flex items-center justify-between">
@@ -191,7 +194,7 @@ export function SchedulesListPane() {
             type="button"
             onClick={() => openCreate()}
             aria-label={t('schedule.new')}
-            className="yuki-pressable flex size-[38px] items-center justify-center rounded-full border-0 bg-[var(--card-surface)]"
+            className="yuki-pressable yuki-touch-target flex size-[40px] items-center justify-center rounded-full border-0 bg-[var(--card-surface)]"
           >
             <AppIcon name="plus" size={20} color="var(--accent)" />
           </button>
@@ -209,14 +212,14 @@ export function SchedulesListPane() {
 
       {/* Assistant filter strip */}
       {activeAssistants.length > 1 ? (
-        <div className="flex gap-2 overflow-x-auto py-0.5">
+        <div className="yuki-snap-x flex gap-2 overflow-x-auto py-0.5">
           <button
             type="button"
             onClick={() => setFilterAssistantId('all')}
             className="yuki-pressable flex h-[34px] shrink-0 items-center justify-center rounded-full border-0 px-3.5 text-[13px] font-semibold"
             style={{
               backgroundColor:
-                filterAssistantId === 'all' ? 'var(--accent)' : 'var(--card-surface)',
+                filterAssistantId === 'all' ? 'var(--accent-fill)' : 'var(--card-surface)',
               color: filterAssistantId === 'all' ? '#FFFFFF' : 'var(--text-primary)',
             }}
           >
@@ -233,7 +236,7 @@ export function SchedulesListPane() {
                 onClick={() => setFilterAssistantId(a.id)}
                 className="yuki-pressable flex h-[34px] shrink-0 items-center gap-1.5 rounded-full border-0 pr-3 pl-1.5 text-[13px] font-semibold"
                 style={{
-                  backgroundColor: active ? 'var(--accent)' : 'var(--card-surface)',
+                  backgroundColor: active ? 'var(--accent-fill)' : 'var(--card-surface)',
                   color: active ? '#FFFFFF' : 'var(--text-primary)',
                 }}
               >
@@ -267,7 +270,7 @@ export function SchedulesListPane() {
             type="button"
             onClick={() => navigate('/assistant/new')}
             className="yuki-pressable mt-1 flex h-[44px] items-center justify-center border-0 px-5 text-[14.5px] font-semibold text-white"
-            style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent)' }}
+            style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent-fill)' }}
           >
             {t('assistant.create')}
           </button>

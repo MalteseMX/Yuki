@@ -337,7 +337,7 @@ export function AssistantNewPage() {
             disabled={saving}
             onClick={() => void handleCreate()}
             className="yuki-pressable mt-1 flex h-[50px] w-full items-center justify-center border-0 text-[16px] font-semibold text-white disabled:opacity-50"
-            style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent)' }}
+            style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent-fill)' }}
           >
             {saving ? t('assistant.creating') : t('assistant.createAndChat')}
           </button>

@@ -25,16 +25,17 @@ import {
   yukiApi,
 } from '@/adapters/api.ts';
 import { clearLocalMessageCache, getWebCacheSizeBytes } from '@/adapters/chat-db.ts';
-import { DOCK_RESERVED_HEIGHT } from '@/components/glass/floating-island-dock.tsx';
+import { DOCK_RESERVED_HEIGHT } from '@/components/glass/dock-constants.ts';
 import {
   GlassConfirmModal,
   GlassModal,
-  MODAL_INNER_RADIUS,
 } from '@/components/glass/glass-modal.tsx';
+import { MODAL_INNER_RADIUS } from '@/components/glass/modal-constants.ts';
 import { BentoCard } from '@/components/glass/liquid-glass-surface.tsx';
 import { AppIcon } from '@/components/ui/app-icon.tsx';
 import { AvatarBadge } from '@/components/ui/avatar-badge.tsx';
 import { AppleSwitch, GlassInput, SegmentedPills } from '@/components/ui/glass-input.tsx';
+import { useIsRegularWidth } from '@/layouts/shell-utils.ts';
 import { useAuth } from '@/stores/auth-context.tsx';
 import { useChat } from '@/stores/chat-context.tsx';
 import { useAppTranslation, useLanguageSettings } from '@/stores/i18n-context.tsx';
@@ -96,6 +97,7 @@ export function ProfileListPane() {
   const language = useLanguageSettings();
   const { palette, preference, setPreference } = useAppTheme();
   const navigate = useNavigate();
+  const isRegular = useIsRegularWidth();
   const { user, logout, updateProfile } = useAuth();
   const { assistants } = useChat();
 
@@ -293,7 +295,7 @@ export function ProfileListPane() {
   return (
     <div
       className="flex min-h-full flex-col gap-5 px-4 pt-6"
-      style={{ paddingBottom: DOCK_RESERVED_HEIGHT + 28 }}
+      style={{ paddingBottom: isRegular ? 28 : DOCK_RESERVED_HEIGHT + 28 }}
     >
       <input
         ref={fileInputRef}
@@ -325,7 +327,7 @@ export function ProfileListPane() {
           />
           <span
             className="absolute -right-0.5 -bottom-0.5 flex size-[28px] items-center justify-center rounded-full text-white"
-            style={{ backgroundColor: 'var(--accent)' }}
+            style={{ backgroundColor: 'var(--accent-fill)' }}
           >
             {uploadingAvatar ? (
               <Loader2 className="size-3.5 animate-spin text-white" />
@@ -368,8 +370,8 @@ export function ProfileListPane() {
               icon="wallet"
               badgeColor={
                 creditAccount.status === 'frozen' || creditAccount.availableUsdMicros <= 0
-                  ? palette.danger
-                  : palette.success
+                  ? palette.dangerFill
+                  : palette.successFill
               }
               title={t('profile.credits')}
               value={
@@ -382,28 +384,28 @@ export function ProfileListPane() {
           ) : null}
           <SettingsLinkRow
             icon="extension"
-            badgeColor={palette.purple}
+            badgeColor={palette.purpleFill}
             title={t('profile.customMcp')}
             value={t('profile.mcpEnabled', { count: mcpEnabledCount })}
             onClick={() => navigate('/mcp')}
           />
           <SettingsLinkRow
             icon="clock"
-            badgeColor={palette.warning}
+            badgeColor={palette.warningFill}
             title={t('schedule.title')}
             value={t('profile.activeSchedules', { count: activeSchedulesCount })}
             onClick={() => navigate('/schedules')}
           />
           <SettingsLinkRow
             icon="chat-filled"
-            badgeColor={palette.accent}
+            badgeColor={palette.accentFill}
             title={t('profile.assistants')}
             value={t('profile.assistantCount', { count: activeAssistantsCount })}
             onClick={() => navigate('/chats')}
           />
           <SettingsLinkRow
             icon="lock"
-            badgeColor={palette.success}
+            badgeColor={palette.successFill}
             title={t('security.title')}
             value={user?.totpEnabled ? t('security.totpOn') : undefined}
             onClick={() => navigate('/security')}
@@ -419,7 +421,7 @@ export function ProfileListPane() {
         <BentoCard padding={0} radius={Radii.card} contentClassName="py-1">
           <SettingsLinkRow
             icon="sparkles"
-            badgeColor={palette.accent}
+            badgeColor={palette.accentFill}
             title={t('profile.interests')}
             value={
               selectedInterestsCount > 0
@@ -438,7 +440,7 @@ export function ProfileListPane() {
           >
             <div
               className="flex size-[30px] shrink-0 items-center justify-center"
-              style={{ backgroundColor: palette.purple, borderRadius: ICON_BADGE_RADIUS }}
+              style={{ backgroundColor: palette.purpleFill, borderRadius: ICON_BADGE_RADIUS }}
             >
               <AppIcon name="chat" size={17} color="#FFFFFF" />
             </div>
@@ -460,7 +462,7 @@ export function ProfileListPane() {
             <div className="flex items-center gap-3">
               <div
                 className="flex size-[30px] shrink-0 items-center justify-center"
-                style={{ backgroundColor: palette.accent, borderRadius: ICON_BADGE_RADIUS }}
+                style={{ backgroundColor: palette.accentFill, borderRadius: ICON_BADGE_RADIUS }}
               >
                 <AppIcon name="contrast" size={17} color="#FFFFFF" />
               </div>
@@ -473,12 +475,13 @@ export function ProfileListPane() {
               value={preference}
               onChange={setPreference}
               outerRadius={SEGMENT_OUTER_RADIUS}
+              ariaLabel={t('profile.appearance')}
             />
           </div>
 
           <SettingsLinkRow
             icon="globe"
-            badgeColor={palette.accent}
+            badgeColor={palette.accentFill}
             title={t('profile.language')}
             value={language.preference === 'system' ? t('common.system') : APP_LANGUAGES[locale]}
             onClick={() => setLanguageOpen(true)}
@@ -486,7 +489,7 @@ export function ProfileListPane() {
 
           <SettingsLinkRow
             icon="globe"
-            badgeColor={palette.success}
+            badgeColor={palette.successFill}
             title={t('auth.serverAddress')}
             value={serverUrl.replace(/^https?:\/\//i, '')}
             onClick={() => navigate('/server')}
@@ -494,7 +497,7 @@ export function ProfileListPane() {
 
           <SettingsLinkRow
             icon="document"
-            badgeColor={palette.warning}
+            badgeColor={palette.warningFill}
             title={t('profile.storageCache')}
             value={formatByteSize(cacheBytes)}
             onClick={() => setClearCacheOpen(true)}
@@ -563,7 +566,7 @@ export function ProfileListPane() {
               />
               <span
                 className="absolute -right-0.5 -bottom-0.5 flex size-[26px] items-center justify-center rounded-full text-white"
-                style={{ backgroundColor: 'var(--accent)' }}
+                style={{ backgroundColor: 'var(--accent-fill)' }}
               >
                 <AppIcon name="camera" size={13} color="#FFFFFF" />
               </span>
@@ -580,7 +583,7 @@ export function ProfileListPane() {
             disabled={savingProfile}
             onClick={() => void handleSaveProfile()}
             className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[15.5px] font-bold text-white disabled:opacity-50"
-            style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent)' }}
+            style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent-fill)' }}
           >
             {savingProfile ? t('common.saving') : t('common.save')}
           </button>
@@ -611,7 +614,7 @@ export function ProfileListPane() {
                   className="yuki-pressable flex h-[36px] items-center gap-1.5 border-0 px-3.5 text-[13.5px] font-semibold"
                   style={{
                     borderRadius: MODAL_INNER_RADIUS,
-                    backgroundColor: selected ? palette.accent : palette.fillSecondary,
+                    backgroundColor: selected ? palette.accentFill : palette.fillSecondary,
                     color: selected ? '#FFFFFF' : palette.text,
                   }}
                 >
@@ -630,7 +633,7 @@ export function ProfileListPane() {
             disabled={savingInterests}
             onClick={() => void handleSaveInterests()}
             className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[15.5px] font-bold text-white disabled:opacity-50"
-            style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent)' }}
+            style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent-fill)' }}
           >
             {savingInterests ? t('common.saving') : t('common.save')}
           </button>

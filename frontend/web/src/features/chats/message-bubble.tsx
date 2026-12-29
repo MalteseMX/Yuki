@@ -220,8 +220,13 @@ export const MessageBubble = memo(function MessageBubble({
   const { t } = useAppTranslation();
   const isMine = message.role === 'user';
 
-  const isContextBoundary = message.parts?.some((p) => p.type === 'context_boundary');
-  if (message.role === 'system_event' || isContextBoundary) {
+  // Match App 1:1: hide internal context boundary markers, only render real system notices
+  if (message.parts?.some((p) => p.type === 'context_boundary')) {
+    return null;
+  }
+  if (message.role === 'system_event') {
+    const notice = message.contentText?.trim();
+    if (!notice) return null;
     return (
       <div className="my-3 flex justify-center px-4">
         <span
@@ -231,7 +236,7 @@ export const MessageBubble = memo(function MessageBubble({
             color: 'var(--text-tertiary)',
           }}
         >
-          {message.contentText || t('chat.newConversation')}
+          {notice}
         </span>
       </div>
     );
@@ -435,22 +440,22 @@ export const MessageBubble = memo(function MessageBubble({
           <button
             type="button"
             onClick={() => onRetry(message.id)}
-            title={t('chat.resend')}
-            className="yuki-pressable flex size-7 shrink-0 items-center justify-center rounded-full border-0 text-white"
-            style={{ backgroundColor: 'var(--danger)' }}
+            aria-label={t('chat.resend')}
+            className="yuki-pressable yuki-touch-target flex size-7 shrink-0 items-center justify-center rounded-full border-0 text-white"
+            style={{ backgroundColor: 'var(--danger-fill)' }}
           >
             <AppIcon name="refresh" size={14} color="#FFFFFF" />
           </button>
         ) : null}
 
-        {/* Subtle desktop hover quick actions (Reply / Copy / More) */}
-        <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+        {/* Quick actions: revealed on hover/focus on pointer devices, always accessible on touch */}
+        <div className="yuki-hover-reveal flex shrink-0 items-center gap-0.5">
           {!message._optimistic && onQuickReply ? (
             <button
               type="button"
               onClick={() => onQuickReply(message)}
               aria-label={t('chat.reply')}
-              className="yuki-pressable flex size-7 items-center justify-center rounded-full border-0 bg-transparent hover:bg-[var(--fill-subtle)]"
+              className="yuki-pressable yuki-touch-target flex size-7 items-center justify-center rounded-full border-0 bg-transparent hover:bg-[var(--fill-subtle)]"
             >
               <AppIcon name="reply" size={15} color="var(--text-tertiary)" />
             </button>
@@ -460,7 +465,7 @@ export const MessageBubble = memo(function MessageBubble({
               type="button"
               onClick={handleCopy}
               aria-label={t('chat.copyText')}
-              className="yuki-pressable flex size-7 items-center justify-center rounded-full border-0 bg-transparent hover:bg-[var(--fill-subtle)]"
+              className="yuki-pressable yuki-touch-target flex size-7 items-center justify-center rounded-full border-0 bg-transparent hover:bg-[var(--fill-subtle)]"
             >
               <AppIcon name="copy" size={14} color="var(--text-tertiary)" />
             </button>
@@ -469,8 +474,8 @@ export const MessageBubble = memo(function MessageBubble({
             <button
               type="button"
               onClick={() => onOpenActions(message)}
-              aria-label={t('common.confirm')}
-              className="yuki-pressable flex size-7 items-center justify-center rounded-full border-0 bg-transparent hover:bg-[var(--fill-subtle)]"
+              aria-label={t('chat.moreActions')}
+              className="yuki-pressable yuki-touch-target flex size-7 items-center justify-center rounded-full border-0 bg-transparent hover:bg-[var(--fill-subtle)]"
             >
               <AppIcon name="more" size={15} color="var(--text-tertiary)" />
             </button>

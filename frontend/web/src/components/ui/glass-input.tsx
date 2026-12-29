@@ -1,5 +1,12 @@
 import { concentric, Radii, type AppIconName } from '@yuki/core';
-import type { InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from 'react';
+import {
+  useId,
+  useRef,
+  type InputHTMLAttributes,
+  type KeyboardEvent,
+  type ReactNode,
+  type TextareaHTMLAttributes,
+} from 'react';
 import { AppIcon } from '@/components/ui/app-icon.tsx';
 import { cn } from '@/lib/cn.ts';
 
@@ -7,7 +14,7 @@ const DEFAULT_MODAL_FIELD_RADIUS = concentric(Radii.modal, 16);
 const DEFAULT_SEGMENT_OUTER_RADIUS = concentric(Radii.card, 14);
 const SEGMENT_PAD = 3;
 const SEGMENT_GAP = 3;
-const SEGMENT_HEIGHT = 34;
+const SEGMENT_HEIGHT = 36;
 
 interface GroupedInputRowProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'onChange'> {
   label?: string;
@@ -23,7 +30,7 @@ interface GroupedInputRowProps extends Omit<InputHTMLAttributes<HTMLInputElement
 
 /**
  * 1:1 Web mirror of App's GroupedInputRow inside BentoCard(padding=0):
- * Borderless flat form row with clean label hierarchy and generous vertical breathing room.
+ * Borderless flat form row with programmatic <label for="id"> binding and visible focus-within ring.
  */
 export function GroupedInputRow({
   label,
@@ -36,17 +43,24 @@ export function GroupedInputRow({
   onChangeText,
   onSubmitEditing,
   className,
+  id: providedId,
   ...rest
 }: GroupedInputRowProps) {
+  const generatedId = useId();
+  const fieldId = providedId ?? generatedId;
+
   return (
     <div
       className={cn(
-        'w-full px-4 pt-3.5',
+        'yuki-focus-ring w-full px-4 pt-3.5',
         multiline ? 'pb-3.5' : isLast ? 'pb-4' : 'pb-3',
       )}
     >
       {label ? (
-        <label className="mb-[5px] block text-[12px] font-semibold text-[var(--text-secondary)]">
+        <label
+          htmlFor={fieldId}
+          className="mb-[5px] block text-[12px] font-semibold text-[var(--text-secondary)]"
+        >
           {label}
         </label>
       ) : null}
@@ -58,22 +72,26 @@ export function GroupedInputRow({
         ) : null}
         {multiline ? (
           <textarea
+            id={fieldId}
             rows={rows}
             value={value}
             onChange={(e) => onChangeText(e.target.value)}
             placeholder={rest.placeholder}
             disabled={rest.disabled}
             maxLength={rest.maxLength}
+            aria-label={label ? undefined : rest['aria-label'] ?? rest.placeholder}
             className={cn(
-              'min-h-[84px] w-full flex-1 resize-y bg-transparent text-[15.5px] leading-[22px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none',
+              'min-h-[84px] w-full flex-1 resize-y border-0 bg-transparent text-[15.5px] leading-[22px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none',
               className,
             )}
           />
         ) : (
           <input
             {...rest}
+            id={fieldId}
             value={value}
             onChange={(e) => onChangeText(e.target.value)}
+            aria-label={label ? undefined : rest['aria-label'] ?? rest.placeholder}
             onKeyDown={(e) => {
               rest.onKeyDown?.(e);
               if (e.key === 'Enter' && !e.nativeEvent.isComposing && onSubmitEditing) {
@@ -82,7 +100,7 @@ export function GroupedInputRow({
               }
             }}
             className={cn(
-              'h-[32px] w-full flex-1 bg-transparent text-[15.5px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none',
+              'h-[32px] w-full flex-1 border-0 bg-transparent text-[15.5px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none',
               className,
             )}
           />
@@ -116,18 +134,25 @@ export function GlassInput({
   value,
   onChangeText,
   className,
+  id: providedId,
   ...rest
 }: GlassInputProps) {
+  const generatedId = useId();
+  const fieldId = providedId ?? generatedId;
+
   return (
     <div className="flex w-full flex-col gap-1.5">
       {label ? (
-        <label className="ml-0.5 text-[13px] font-semibold text-[var(--text-secondary)]">
+        <label
+          htmlFor={fieldId}
+          className="ml-0.5 text-[13px] font-semibold text-[var(--text-secondary)]"
+        >
           {label}
         </label>
       ) : null}
       <div
         className={cn(
-          'flex w-full gap-2.5 overflow-hidden px-3.5',
+          'yuki-focus-ring flex w-full gap-2.5 overflow-hidden px-3.5',
           multiline ? 'items-start py-3' : 'min-h-[46px] items-center',
         )}
         style={{
@@ -138,24 +163,28 @@ export function GlassInput({
         {icon ? <AppIcon name={icon} size={18} color="var(--text-tertiary)" /> : null}
         {multiline ? (
           <textarea
+            id={fieldId}
             rows={rows}
             value={value}
             onChange={(e) => onChangeText(e.target.value)}
             placeholder={rest.placeholder}
             maxLength={rest.maxLength}
             disabled={rest.disabled}
+            aria-label={label ? undefined : rest['aria-label'] ?? rest.placeholder}
             className={cn(
-              'min-h-[78px] w-full flex-1 resize-y bg-transparent text-[15.5px] leading-[22px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none',
+              'min-h-[78px] w-full flex-1 resize-y border-0 bg-transparent text-[15.5px] leading-[22px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none',
               className,
             )}
           />
         ) : (
           <input
             {...rest}
+            id={fieldId}
             value={value}
             onChange={(e) => onChangeText(e.target.value)}
+            aria-label={label ? undefined : rest['aria-label'] ?? rest.placeholder}
             className={cn(
-              'h-[46px] w-full flex-1 bg-transparent text-[15.5px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none',
+              'h-[46px] w-full flex-1 border-0 bg-transparent text-[15.5px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none',
               className,
             )}
           />
@@ -175,16 +204,19 @@ interface SegmentedPillsProps<T extends string> {
   value: T;
   onChange: (next: T) => void;
   outerRadius?: number;
+  ariaLabel?: string;
 }
 
 /**
- * 1:1 Web mirror of App's SegmentedPills with sliding concentric thumb.
+ * 1:1 Web mirror of App's SegmentedPills with sliding concentric thumb
+ * and full WAI-ARIA radiogroup keyboard navigation (ArrowLeft / ArrowRight / Home / End).
  */
 export function SegmentedPills<T extends string>({
   options,
   value,
   onChange,
   outerRadius = DEFAULT_SEGMENT_OUTER_RADIUS,
+  ariaLabel,
 }: SegmentedPillsProps<T>) {
   const innerRadius = concentric(outerRadius, SEGMENT_PAD);
   const count = Math.max(1, options.length);
@@ -192,10 +224,32 @@ export function SegmentedPills<T extends string>({
     0,
     options.findIndex((o) => o.value === value),
   );
+  const btnRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLButtonElement>, idx: number) => {
+    let nextIdx: number | null = null;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      nextIdx = (idx + 1) % options.length;
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      nextIdx = (idx - 1 + options.length) % options.length;
+    } else if (e.key === 'Home') {
+      nextIdx = 0;
+    } else if (e.key === 'End') {
+      nextIdx = options.length - 1;
+    }
+    if (nextIdx === null) return;
+    e.preventDefault();
+    const target = options[nextIdx];
+    if (target) {
+      onChange(target.value);
+      btnRefs.current[nextIdx]?.focus();
+    }
+  };
 
   return (
     <div
-      role="tablist"
+      role="radiogroup"
+      aria-label={ariaLabel}
       className="relative grid w-full overflow-hidden select-none"
       style={{
         gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))`,
@@ -215,22 +269,27 @@ export function SegmentedPills<T extends string>({
           width: `calc((100% - ${SEGMENT_PAD * 2 + SEGMENT_GAP * (count - 1)}px) / ${count})`,
           borderRadius: innerRadius,
           backgroundColor: 'var(--card-surface)',
-          boxShadow: '0 1px 3px rgba(0,0,0,0.08)',
+          boxShadow: '0 1px 3px rgba(0,0,0,0.10)',
           transform: `translateX(calc(${activeIndex} * (100% + ${SEGMENT_GAP}px)))`,
         }}
       />
-      {options.map((opt) => {
+      {options.map((opt, idx) => {
         const active = opt.value === value;
         return (
           <button
             key={opt.value}
+            ref={(el) => {
+              btnRefs.current[idx] = el;
+            }}
             type="button"
-            role="tab"
-            aria-selected={active}
+            role="radio"
+            aria-checked={active}
+            tabIndex={active ? 0 : -1}
             onClick={() => {
               if (!active) onChange(opt.value);
             }}
-            className="relative z-10 flex items-center justify-center bg-transparent border-0 px-1 text-[12.5px] transition-colors"
+            onKeyDown={(e) => handleKeyDown(e, idx)}
+            className="relative z-10 flex items-center justify-center border-0 bg-transparent px-1 text-[13px] transition-colors"
             style={{
               height: SEGMENT_HEIGHT,
               color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
@@ -269,7 +328,7 @@ export function AppleSwitch({ checked, disabled = false, onChange, ariaLabel }: 
       }}
       className="relative inline-flex h-[31px] w-[51px] shrink-0 items-center rounded-full border-0 p-[2px] transition-colors duration-200 disabled:opacity-50"
       style={{
-        backgroundColor: checked ? 'var(--success)' : 'var(--fill-subtle)',
+        backgroundColor: checked ? 'var(--success-fill)' : 'var(--fill-subtle)',
       }}
     >
       <span

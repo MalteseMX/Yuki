@@ -98,8 +98,29 @@ export function SecurityPage() {
   }, [refreshUser, t]);
 
   useEffect(() => {
-    void loadData();
-  }, [loadData]);
+    let active = true;
+    Promise.all([
+      yukiApi.listSessions(),
+      yukiApi.listOAuthIdentities(),
+      yukiApi.listOAuthProviders().catch(() => ({ providers: [] })),
+      refreshUser(),
+    ])
+      .then(([sessRes, idRes, provRes]) => {
+        if (!active) return;
+        setSessions(sessRes.items ?? []);
+        setIdentities(idRes.items ?? []);
+        setEnabledProviders(provRes.providers ?? []);
+      })
+      .catch((err) => {
+        if (active) toast.error(err instanceof ApiError ? err.message : t('error.requestFailed'));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [refreshUser, t]);
 
   const handleResendVerification = async () => {
     setResendBusy(true);
@@ -585,7 +606,7 @@ export function SecurityPage() {
             disabled={verifyBusy}
             onClick={() => void handleVerifyEmail()}
             className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[15.5px] font-semibold text-white disabled:opacity-50"
-            style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent)' }}
+            style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent-fill)' }}
           >
             {verifyBusy ? t('error.processing') : t('common.confirm')}
           </button>
@@ -624,7 +645,7 @@ export function SecurityPage() {
             disabled={pwdBusy}
             onClick={() => void handleChangePassword()}
             className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[15.5px] font-semibold text-white disabled:opacity-50"
-            style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent)' }}
+            style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent-fill)' }}
           >
             {pwdBusy ? t('common.saving') : t('common.save')}
           </button>
@@ -674,7 +695,7 @@ export function SecurityPage() {
               disabled={totpBusy}
               onClick={() => void handleEnableTotp()}
               className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[15.5px] font-semibold text-white disabled:opacity-50"
-              style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent)' }}
+              style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent-fill)' }}
             >
               {totpBusy ? t('error.processing') : t('common.enable')}
             </button>
@@ -710,7 +731,7 @@ export function SecurityPage() {
                 toast.success(t('chat.copied'));
               }}
               className="yuki-pressable flex h-[44px] w-full items-center justify-center border-0 text-[14.5px] font-semibold text-white"
-              style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent)' }}
+              style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent-fill)' }}
             >
               {t('chat.copy')}
             </button>
@@ -748,7 +769,7 @@ export function SecurityPage() {
             disabled={totpBusy}
             onClick={() => void handleDisableTotp()}
             className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[15.5px] font-semibold text-white disabled:opacity-50"
-            style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--danger)' }}
+            style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--danger-fill)' }}
           >
             {totpBusy ? t('error.processing') : t('common.confirm')}
           </button>
@@ -797,7 +818,7 @@ export function SecurityPage() {
             disabled={deleteBusy}
             onClick={() => void handleDeleteAccount()}
             className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[15.5px] font-semibold text-white disabled:opacity-50"
-            style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--danger)' }}
+            style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--danger-fill)' }}
           >
             {deleteBusy ? t('error.processing') : t('security.deleteAccount')}
           </button>

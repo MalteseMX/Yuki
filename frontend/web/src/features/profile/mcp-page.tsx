@@ -68,8 +68,26 @@ export function McpPage() {
   }, [t]);
 
   useEffect(() => {
-    void loadData();
-  }, [loadData]);
+    let active = true;
+    Promise.all([
+      yukiApi.listMcpServers(),
+      yukiApi.listTools().catch(() => ({ items: [] })),
+    ])
+      .then(([srvRes, toolRes]) => {
+        if (!active) return;
+        setServers(srvRes.items ?? []);
+        setMcpTools((toolRes.items ?? []).filter((tool) => tool.source === 'mcp'));
+      })
+      .catch((err) => {
+        if (active) toast.error(err instanceof ApiError ? err.message : t('error.requestFailed'));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [t]);
 
   const openCreate = () => {
     setEditing(null);
@@ -223,7 +241,7 @@ export function McpPage() {
                 type="button"
                 onClick={openCreate}
                 className="yuki-pressable flex h-[44px] items-center justify-center border-0 px-6 text-[14.5px] font-semibold text-white"
-                style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent)' }}
+                style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent-fill)' }}
               >
                 {t('mcp.add')}
               </button>
@@ -357,7 +375,7 @@ export function McpPage() {
             disabled={saving}
             onClick={() => void handleSave()}
             className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[15.5px] font-semibold text-white disabled:opacity-50"
-            style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent)' }}
+            style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent-fill)' }}
           >
             {saving ? t('common.saving') : t('common.save')}
           </button>

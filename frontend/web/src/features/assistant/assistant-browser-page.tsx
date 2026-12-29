@@ -281,7 +281,7 @@ export default function AssistantBrowserPage() {
             aria-label={t('browser.toggleKeyboard')}
             className={cn(
               'yuki-pressable flex size-8 items-center justify-center rounded-full border-0',
-              textBarOpen ? 'bg-[#0A84FF] text-white' : 'bg-transparent text-white/85',
+              textBarOpen ? 'bg-[#0066D6] text-white' : 'bg-transparent text-white/85',
             )}
           >
             <AppIcon name="keyboard" size={17} color="currentColor" />
@@ -331,7 +331,7 @@ export default function AssistantBrowserPage() {
                     setErrorMsg(null);
                     setAttempt((n) => n + 1);
                   }}
-                  className="yuki-pressable flex h-[44px] items-center gap-2 border-0 bg-[#0A84FF] px-5 text-[14.5px] font-semibold text-white"
+                  className="yuki-pressable flex h-[44px] items-center gap-2 border-0 bg-[#0066D6] px-5 text-[14.5px] font-semibold text-white"
                   style={{ borderRadius: Radii.control }}
                 >
                   <AppIcon name="refresh" size={16} color="#FFFFFF" />
@@ -366,13 +366,14 @@ export default function AssistantBrowserPage() {
                 value={injectInput}
                 onChange={(e) => setInjectInput(e.target.value)}
                 placeholder={t('chat.placeholder')}
+                aria-label={t('chat.placeholder')}
                 autoFocus
-                className="h-9 min-w-0 flex-1 rounded-[14px] border-0 bg-white/10 px-3 text-[14.5px] text-white placeholder:text-white/50 focus:outline-none"
+                className="h-9 min-w-0 flex-1 rounded-[14px] border-0 bg-white/10 px-3 text-[14.5px] text-white placeholder:text-white/60"
               />
               <button
                 type="submit"
                 disabled={!injectInput}
-                className="yuki-pressable flex h-9 items-center gap-1.5 rounded-[14px] border-0 bg-[#0A84FF] px-3.5 text-[13.5px] font-semibold text-white disabled:opacity-45"
+                className="yuki-pressable flex h-9 items-center gap-1.5 rounded-[14px] border-0 bg-[#0066D6] px-3.5 text-[13.5px] font-semibold text-white disabled:opacity-45"
               >
                 <AppIcon name="send" size={15} color="#FFFFFF" />
                 <span>{t('assistant.send')}</span>
