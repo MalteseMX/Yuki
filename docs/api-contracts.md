@@ -28,7 +28,7 @@
 - `POST /api/v1/auth/ws-ticket` — 签发 60 秒一次性 WebSocket 握手票据 `{ ticket, expiresAt }`
 - `GET /api/v1/me` / `PATCH /api/v1/me` / `DELETE /api/v1/me` — 个人信息、偏好设置与注销账号
 - `POST /api/v1/me/password` — 修改密码（`currentPassword`, `newPassword`）
-- `POST /api/v1/me/totp/setup` / `enable` / `disable` — TOTP 两步验证管理（`otpauthUri`, `recoveryCodes`）
+- `POST /api/v1/me/totp/setup` / `enable` / `disable` — TOTP 两步验证管理（`otpAuthUri`, `recoveryCodes`）
 - `GET /api/v1/me/sessions` / `DELETE /api/v1/me/sessions/{id}` / `POST /api/v1/me/sessions/revoke-others` — 多端登录设备管理
 - `GET /api/v1/me/identities` / `GET /api/v1/me/identities/{provider}/start?redirectUri=` / `DELETE /api/v1/me/identities/{provider}` — 第三方账号绑定管理
 - `GET /api/v1/interests` — 获取引导兴趣主题列表
