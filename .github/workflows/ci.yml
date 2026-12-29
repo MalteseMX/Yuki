@@ -1,4 +1,4 @@
-name: CI (Test, Format & Lint)
+name: CI (Full Test, Format, Lint & Config Validation)
 
 on:
   push:
@@ -11,40 +11,28 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
   packages: read
 
 jobs:
-  changes:
-    name: Detect changed components & whitespace check
+  repo-and-infra-ci:
+    name: Repo Hygiene, Compose, Nginx & Config Validation
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     outputs:
-      java_modules: ${{ steps.detect.outputs.java_modules }}
-      run_java: ${{ steps.detect.outputs.run_java }}
-      need_pg_bigm: ${{ steps.detect.outputs.need_pg_bigm }}
-      need_js_binary: ${{ steps.detect.outputs.need_js_binary }}
-      run_rust: ${{ steps.detect.outputs.run_rust }}
-      run_gateway: ${{ steps.detect.outputs.run_gateway }}
-      run_daemon: ${{ steps.detect.outputs.run_daemon }}
-      run_admin: ${{ steps.detect.outputs.run_admin }}
-      run_app: ${{ steps.detect.outputs.run_app }}
-      run_shared: ${{ steps.detect.outputs.run_shared }}
-      run_web: ${{ steps.detect.outputs.run_web }}
-      run_desktop: ${{ steps.detect.outputs.run_desktop }}
-      run_pg_dockerfile: ${{ steps.detect.outputs.run_pg_dockerfile }}
+      pg_dockerfile_changed: ${{ steps.pg_detect.outputs.pg_dockerfile_changed }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Compute affected checks & verify git diff whitespace
-        id: detect
+      - name: Check git diff whitespace & detect Postgres image changes
+        id: pg_detect
         env:
-          EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.sha }}
         run: |
@@ -52,191 +40,128 @@ jobs:
           import os
           import subprocess
 
-          event_name = os.environ["EVENT_NAME"]
           base_sha = (os.environ.get("BASE_SHA") or "").strip()
           head_sha = os.environ["HEAD_SHA"].strip()
+          pg_changed = False
 
-          all_modules = [
-              "common", "migrations", "domain", "persistence",
-              "memory", "audit", "execution", "agent", "runtime", "api", "worker"
-          ]
-          downstream = {
-              "common": ["common", "domain", "persistence", "memory", "audit", "execution", "agent", "runtime", "api", "worker"],
-              "migrations": ["migrations", "persistence", "runtime", "api", "worker"],
-              "domain": ["domain", "persistence", "memory", "audit", "execution", "agent", "runtime", "api", "worker"],
-              "persistence": ["persistence", "runtime", "api", "worker"],
-              "memory": ["memory", "api", "worker"],
-              "audit": ["audit", "runtime", "api", "worker"],
-              "execution": ["execution", "runtime", "api", "worker"],
-              "agent": ["agent", "runtime", "api", "worker"],
-              "runtime": ["runtime", "api", "worker"],
-              "api": ["api"],
-              "worker": ["worker"],
-          }
-
-          full_check = (
-              event_name == "workflow_dispatch"
-              or not base_sha
-              or base_sha == "0000000000000000000000000000000000000000"
-          )
-
-          files = []
-          if not full_check:
-              # Verify base_sha exists in history (handles force-push cleanly)
+          if base_sha and base_sha != "0000000000000000000000000000000000000000":
               rc = subprocess.run(["git", "cat-file", "-e", f"{base_sha}^{{commit}}"]).returncode
-              if rc != 0:
-                  full_check = True
-              else:
+              if rc == 0:
                   subprocess.check_call(["git", "diff", "--check", base_sha, head_sha])
-                  out = subprocess.check_output(
+                  changed = subprocess.check_output(
                       ["git", "diff", "--name-only", base_sha, head_sha], text=True
-                  )
-                  files = [line.strip() for line in out.splitlines() if line.strip()]
-                  print("Changed files:")
-                  for f in files:
-                      print(" -", f)
-
-          java_mods = set()
-          run_rust = False
-          run_gateway = False
-          run_daemon = False
-          run_admin = False
-          run_app = False
-          run_shared = False
-          run_web = False
-          run_desktop = False
-          run_pg_dockerfile = False
-
-          if full_check:
-              java_mods.update(all_modules)
-              run_rust = run_gateway = run_daemon = run_admin = run_app = run_shared = run_web = run_desktop = True
+                  ).splitlines()
+                  pg_changed = any(f.strip().startswith("infra/postgres/") for f in changed)
+              else:
+                  pg_changed = True
           else:
-              for f in files:
-                  if f == ".github/workflows/ci.yml":
-                      java_mods.update(all_modules)
-                      run_rust = run_gateway = run_daemon = run_admin = run_app = run_shared = run_web = run_desktop = True
-                      continue
-                  if f.startswith("backend/browser-gateway/"):
-                      run_gateway = True
-                      continue
-                  if f.startswith("backend/"):
-                      parts = f.split("/")
-                      if len(parts) >= 2 and parts[1] in downstream:
-                          java_mods.update(downstream[parts[1]])
-                      else:
-                          java_mods.update(all_modules)
-                      continue
-                  if f.startswith("proto/") or f.startswith("sandbox/js_runtime/"):
-                      java_mods.update(downstream["execution"])
-                      run_rust = True
-                      continue
-                  if f.startswith("sandbox/daemon/"):
-                      run_daemon = True
-                      continue
-                  if f.startswith("infra/postgres/"):
-                      java_mods.add("persistence")
-                      run_pg_dockerfile = True
-                      continue
-                  if f.startswith("frontend/admin/"):
-                      run_admin = True
-                      continue
-                  if f.startswith("frontend/app/"):
-                      run_app = True
-                      continue
-                  if f.startswith("frontend/shared/") or f in ("frontend/pnpm-workspace.yaml", "frontend/pnpm-lock.yaml"):
-                      run_shared = True
-                      run_app = True
-                      run_web = True
-                      run_desktop = True
-                      continue
-                  if f.startswith("frontend/web/"):
-                      run_web = True
-                      run_desktop = True
-                      continue
-                  if f.startswith("frontend/desktop/"):
-                      run_desktop = True
-                      continue
+              subprocess.check_call(["git", "diff", "--check"])
 
-          ordered_mods = [m for m in all_modules if m in java_mods]
-          need_pg_bigm = "persistence" in java_mods
-          need_js_binary = "execution" in java_mods
-          if need_js_binary:
-              run_rust = True
-
-          outputs = {
-              "java_modules": ",".join(ordered_mods),
-              "run_java": "true" if ordered_mods else "false",
-              "need_pg_bigm": "true" if need_pg_bigm else "false",
-              "need_js_binary": "true" if need_js_binary else "false",
-              "run_rust": "true" if run_rust else "false",
-              "run_gateway": "true" if run_gateway else "false",
-              "run_daemon": "true" if run_daemon else "false",
-              "run_admin": "true" if run_admin else "false",
-              "run_app": "true" if run_app else "false",
-              "run_shared": "true" if run_shared else "false",
-              "run_web": "true" if run_web else "false",
-              "run_desktop": "true" if run_desktop else "false",
-              "run_pg_dockerfile": "true" if run_pg_dockerfile else "false",
-          }
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
-              for k, v in outputs.items():
-                  print(f"{k}={v}")
-                  fh.write(f"{k}={v}\n")
+              fh.write(f"pg_dockerfile_changed={'true' if pg_changed else 'false'}\n")
           PYTHON
 
-  rust-ci:
-    name: Rust js_runtime (fmt & debug test)
-    needs: changes
-    if: needs.changes.outputs.run_rust == 'true'
+      - name: Validate Docker Compose configurations (dev & prod)
+        env:
+          POSTGRES_PASSWORD: ci-placeholder-pg-password
+          REDIS_PASSWORD: ci-placeholder-redis-password
+          NEO4J_PASSWORD: ci-placeholder-neo4j-password
+          CLICKHOUSE_PASSWORD: ci-placeholder-clickhouse-password
+          RUSTFS_ACCESS_KEY: ci-placeholder-s3-key
+          RUSTFS_SECRET_KEY: ci-placeholder-s3-secret
+          RUSTFS_PUBLIC_ENDPOINT: https://s3.example.com
+          YUKI_JWT_SECRET: ci-placeholder-jwt-secret-0123456789abcdef0123456789abcdef
+          YUKI_CREDENTIAL_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+          YUKI_CORS_ALLOWED_ORIGINS: https://yuki.example.com
+        run: |
+          docker compose -f docker-compose.yaml config --quiet
+          docker compose -f docker-compose.prod.yaml config --quiet
+
+      - name: Validate Nginx configurations (web & admin)
+        run: |
+          docker run --rm \
+            --add-host yuki-api:127.0.0.1 \
+            --add-host yuki-browser-gateway:127.0.0.1 \
+            -v "${GITHUB_WORKSPACE}/frontend/web/nginx.conf:/etc/nginx/conf.d/default.conf:ro" \
+            nginx:1.27-alpine nginx -t
+
+          docker run --rm \
+            -v "${GITHUB_WORKSPACE}/frontend/admin/nginx.conf:/etc/nginx/conf.d/default.conf:ro" \
+            nginx:1.27-alpine nginx -t
+
+      - name: Validate shell scripts, JSON & YAML configs
+        run: |
+          bash -n infra/debezium/register-connector.sh
+          bash -n sandbox/browser/start-browser.sh
+
+          python3 - <<'PYTHON'
+          import json
+          from pathlib import Path
+
+          json_files = [
+              "infra/debezium/outbox-connector.json",
+              "infra/grafana/yuki-overview-dashboard.json",
+              "frontend/app/app.json",
+          ]
+          for path in json_files:
+              with Path(path).open(encoding="utf-8") as fh:
+                  json.load(fh)
+              print(f"JSON OK: {path}")
+          PYTHON
+
+          for yaml_file in \
+            infra/prometheus/prometheus.yml \
+            infra/temporal/dynamicconfig/development-sql.yaml \
+            frontend/pnpm-workspace.yaml \
+            .github/dependabot.yml \
+            .github/workflows/ci.yml \
+            .github/workflows/release.yml; do
+            yq '.' "$yaml_file" >/dev/null
+            echo "YAML OK: $yaml_file"
+          done
+
+  rust-js-runtime-ci:
+    name: Rust js_runtime (fmt, clippy, test & build)
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Rust toolchain (with rustfmt)
+      - name: Setup Rust toolchain (rustfmt & clippy)
         uses: dtolnay/rust-toolchain@stable
         with:
-          components: rustfmt
+          components: rustfmt, clippy
 
       - name: Cache Cargo registry & debug target
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: sandbox/js_runtime
-          shared-key: js-runtime-debug-v1
+          shared-key: js-runtime-ci-v2
 
-      - name: Format check & cargo test
+      - name: Format check, clippy, test & build debug binary
         working-directory: sandbox/js_runtime
         run: |
           cargo fmt -- --check
+          cargo clippy --all-targets -- -D warnings
           cargo test --locked
+          cargo build --locked
 
-      - name: Build debug binary for Java execution tests
-        if: needs.changes.outputs.need_js_binary == 'true'
-        working-directory: sandbox/js_runtime
-        run: cargo build --locked
-
-      - name: Upload debug js_runtime binary
-        if: needs.changes.outputs.need_js_binary == 'true'
+      - name: Upload debug js_runtime binary for Java execution tests
         uses: actions/upload-artifact@v4
         with:
           name: js-runtime-ci-debug
           path: sandbox/js_runtime/target/debug/js_runtime
           retention-days: 1
+          if-no-files-found: error
 
-  java-ci:
-    name: Java incremental test (${{ needs.changes.outputs.java_modules }})
+  java-backend-ci:
+    name: Java Backend (full 12-module verify & Testcontainers)
     needs:
-      - changes
-      - rust-ci
-    if: >-
-      always() &&
-      !cancelled() &&
-      needs.changes.result == 'success' &&
-      needs.changes.outputs.run_java == 'true' &&
-      (needs.rust-ci.result == 'success' || needs.rust-ci.result == 'skipped')
+      - repo-and-infra-ci
+      - rust-js-runtime-ci
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -249,21 +174,18 @@ jobs:
           cache: "maven"
           cache-dependency-path: backend/**/pom.xml
 
-      - name: Download debug js_runtime binary (when execution is affected)
-        if: needs.changes.outputs.need_js_binary == 'true'
+      - name: Download debug js_runtime binary
         uses: actions/download-artifact@v4
         with:
           name: js-runtime-ci-debug
           path: sandbox/js_runtime/target/debug
 
       - name: Mark js_runtime executable
-        if: needs.changes.outputs.need_js_binary == 'true'
         run: chmod 0755 sandbox/js_runtime/target/debug/js_runtime
 
       - name: Log in to GHCR to pull cached postgres image
         if: >-
-          needs.changes.outputs.need_pg_bigm == 'true' &&
-          needs.changes.outputs.run_pg_dockerfile != 'true' &&
+          needs.repo-and-infra-ci.outputs.pg_dockerfile_changed != 'true' &&
           (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: docker/login-action@v3
         with:
@@ -271,11 +193,10 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Resolve PostgreSQL 17 + pg_bigm test image (when persistence is affected)
-        if: needs.changes.outputs.need_pg_bigm == 'true'
+      - name: Resolve PostgreSQL 17 + pg_bigm test image
         id: pg_image
         env:
-          PG_DOCKERFILE_CHANGED: ${{ needs.changes.outputs.run_pg_dockerfile }}
+          PG_DOCKERFILE_CHANGED: ${{ needs.repo-and-infra-ci.outputs.pg_dockerfile_changed }}
         run: |
           OWNER="${GITHUB_REPOSITORY_OWNER,,}"
           GHCR_PG="ghcr.io/${OWNER}/yuki-postgres:17-bigm"
@@ -287,12 +208,12 @@ jobs:
             echo "need_build=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Setup Docker Buildx (fallback when postgres image needs local build)
-        if: needs.changes.outputs.need_pg_bigm == 'true' && steps.pg_image.outputs.need_build == 'true'
+      - name: Setup Docker Buildx (when postgres image needs local build)
+        if: steps.pg_image.outputs.need_build == 'true'
         uses: docker/setup-buildx-action@v4
 
       - name: Build PostgreSQL 17 + pg_bigm test image
-        if: needs.changes.outputs.need_pg_bigm == 'true' && steps.pg_image.outputs.need_build == 'true'
+        if: steps.pg_image.outputs.need_build == 'true'
         uses: docker/build-push-action@v6
         with:
           context: infra/postgres
@@ -303,25 +224,24 @@ jobs:
           cache-from: type=gha,scope=postgres-bigm
           cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max,scope=postgres-bigm' || '' }}
 
-      - name: Compile affected slice (skip unrelated tests & fat JAR repackage)
+      - name: Full Maven reactor verify (compile, test & Spring Boot repackage)
         working-directory: backend
         env:
-          MODULES: ${{ needs.changes.outputs.java_modules }}
+          YUKI_TEST_POSTGRES_IMAGE: ${{ steps.pg_image.outputs.image }}
         run: |
-          mvn -B -T 1C -pl "$MODULES" -am install -DskipTests -Dspring-boot.repackage.skip=true
+          chmod +x mvnw
+          ./mvnw -B -T 1C verify
 
-      - name: Run tests for affected modules only
-        working-directory: backend
-        env:
-          MODULES: ${{ needs.changes.outputs.java_modules }}
-          YUKI_TEST_POSTGRES_IMAGE: ${{ steps.pg_image.outputs.image || '' }}
-        run: |
-          mvn -B -T 1C -pl "$MODULES" test
-
-  go-gateway-ci:
-    name: Go browser-gateway (fmt, vet & test)
-    needs: changes
-    if: needs.changes.outputs.run_gateway == 'true'
+  go-services-ci:
+    name: Go ${{ matrix.name }} (fmt, vet, test & build)
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: browser-gateway
+            dir: backend/browser-gateway
+          - name: sandbox/daemon
+            dir: sandbox/daemon
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -331,12 +251,12 @@ jobs:
       - name: Setup Go with cache
         uses: actions/setup-go@v7
         with:
-          go-version-file: backend/browser-gateway/go.mod
+          go-version-file: ${{ matrix.dir }}/go.mod
           cache: true
-          cache-dependency-path: backend/browser-gateway/go.sum
+          cache-dependency-path: ${{ matrix.dir }}/go.sum
 
-      - name: Format check, vet & test
-        working-directory: backend/browser-gateway
+      - name: Format check, vet, race test & build
+        working-directory: ${{ matrix.dir }}
         run: |
           UNFMT="$(gofmt -l .)"
           if [ -n "$UNFMT" ]; then
@@ -346,109 +266,12 @@ jobs:
           fi
           go vet ./...
           go test -race -count=1 ./...
+          go build ./...
 
-  go-daemon-ci:
-    name: Go sandbox/daemon (fmt, vet & test)
-    needs: changes
-    if: needs.changes.outputs.run_daemon == 'true'
+  frontend-ci:
+    name: Frontend Workspace (core, web, admin & app)
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Go with cache
-        uses: actions/setup-go@v7
-        with:
-          go-version-file: sandbox/daemon/go.mod
-          cache: true
-          cache-dependency-path: sandbox/daemon/go.mod
-
-      - name: Format check, vet & test
-        working-directory: sandbox/daemon
-        run: |
-          UNFMT="$(gofmt -l .)"
-          if [ -n "$UNFMT" ]; then
-            echo "Unformatted Go files:" >&2
-            echo "$UNFMT" >&2
-            exit 1
-          fi
-          go vet ./...
-          go test -race -count=1 ./...
-
-  admin-ci:
-    name: Frontend Admin (lint & typecheck)
-    needs: changes
-    if: needs.changes.outputs.run_admin == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: frontend/admin
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 12
-
-      - name: Setup Node.js with pnpm cache
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: "pnpm"
-          cache-dependency-path: frontend/admin/pnpm-lock.yaml
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile --prefer-offline
-
-      - name: Lint & TypeScript check
-        run: |
-          pnpm run lint
-          pnpm exec tsc -b
-
-  app-ci:
-    name: Frontend App (typecheck, lint & unit tests)
-    needs: changes
-    if: needs.changes.outputs.run_app == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: frontend/app
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 12
-
-      - name: Setup Node.js with pnpm cache
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: "pnpm"
-          cache-dependency-path: frontend/app/pnpm-lock.yaml
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile --prefer-offline
-
-      - name: TypeScript, ESLint & unit tests
-        run: |
-          pnpm exec tsc --noEmit
-          pnpm exec eslint src
-          node --test tests/*.test.mjs
-
-  shared-ci:
-    name: Frontend Shared (@yuki/core typecheck, lint & test)
-    needs: changes
-    if: needs.changes.outputs.run_shared == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: frontend
@@ -461,65 +284,62 @@ jobs:
         with:
           version: 12
 
-      - name: Setup Node.js with pnpm cache
+      - name: Setup Node.js with unified workspace pnpm cache
         uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: "pnpm"
           cache-dependency-path: frontend/pnpm-lock.yaml
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile --prefer-offline --filter @yuki/core...
+      - name: Install frontend workspace dependencies
+        run: pnpm install --frozen-lockfile --prefer-offline
 
-      - name: Typecheck, lint & test
+      - name: Check @yuki/core (typecheck, lint & test)
         run: |
           pnpm --filter @yuki/core typecheck
           pnpm --filter @yuki/core lint
           pnpm --filter @yuki/core test
 
-  web-ci:
-    name: Frontend Web (@yuki/web lint, test & build)
-    needs: changes
-    if: needs.changes.outputs.run_web == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: frontend
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 12
-
-      - name: Setup Node.js with pnpm cache
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: "pnpm"
-          cache-dependency-path: frontend/pnpm-lock.yaml
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile --prefer-offline --filter @yuki/web...
-
-      - name: Lint, test & build
+      - name: Check @yuki/web (lint, test & build)
         run: |
           pnpm --filter @yuki/web lint
           pnpm --filter @yuki/web test
           pnpm --filter @yuki/web build
 
+      - name: Check admin (lint, test & build)
+        run: |
+          pnpm --filter admin lint
+          pnpm --filter admin test
+          pnpm --filter admin build
+
+      - name: Check yuki-app (typecheck, lint & unit tests)
+        run: |
+          pnpm --filter yuki-app exec tsc --noEmit
+          pnpm --filter yuki-app exec eslint src
+          node --test app/tests/*.test.mjs
+
+      - name: Upload built web dist for desktop integration check
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-dist-ci
+          path: frontend/web/dist
+          retention-days: 1
+          if-no-files-found: error
+
   desktop-ci:
-    name: Frontend Desktop (Tauri v2 Rust fmt & clippy)
-    needs: changes
-    if: needs.changes.outputs.run_desktop == 'true'
+    name: Frontend Desktop (Tauri v2 fmt, clippy & test)
+    needs: frontend-ci
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Download built @yuki/web dist
+        uses: actions/download-artifact@v4
+        with:
+          name: web-dist-ci
+          path: frontend/web/dist
 
       - name: Install Linux WebKitGTK / tray dev libraries
         run: |
@@ -539,11 +359,50 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: frontend/desktop/src-tauri
-          shared-key: tauri-desktop-ci-v1
+          shared-key: tauri-desktop-ci-v2
 
-      - name: Format check & clippy
+      - name: Format check, clippy & test
         working-directory: frontend/desktop/src-tauri
         run: |
-          mkdir -p ../../web/dist
           cargo fmt -- --check
           cargo clippy --all-targets -- -D warnings
+          cargo test --locked
+
+  ci-gate:
+    name: CI Gate (All Checks)
+    if: always()
+    needs:
+      - repo-and-infra-ci
+      - rust-js-runtime-ci
+      - java-backend-ci
+      - go-services-ci
+      - frontend-ci
+      - desktop-ci
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify every required CI job succeeded
+        env:
+          REPO_AND_INFRA: ${{ needs.repo-and-infra-ci.result }}
+          RUST_JS_RUNTIME: ${{ needs.rust-js-runtime-ci.result }}
+          JAVA_BACKEND: ${{ needs.java-backend-ci.result }}
+          GO_SERVICES: ${{ needs.go-services-ci.result }}
+          FRONTEND: ${{ needs.frontend-ci.result }}
+          DESKTOP: ${{ needs.desktop-ci.result }}
+        run: |
+          FAILED=0
+          for pair in \
+            "repo-and-infra-ci:${REPO_AND_INFRA}" \
+            "rust-js-runtime-ci:${RUST_JS_RUNTIME}" \
+            "java-backend-ci:${JAVA_BACKEND}" \
+            "go-services-ci:${GO_SERVICES}" \
+            "frontend-ci:${FRONTEND}" \
+            "desktop-ci:${DESKTOP}"; do
+            NAME="${pair%%:*}"
+            STATUS="${pair#*:}"
+            echo "${NAME}: ${STATUS}"
+            if [ "${STATUS}" != "success" ]; then
+              FAILED=1
+            fi
+          done
+          exit "${FAILED}"

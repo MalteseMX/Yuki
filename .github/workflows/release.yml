@@ -44,10 +44,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Rust toolchain (with rustfmt)
+      - name: Setup Rust toolchain (rustfmt & clippy)
         uses: dtolnay/rust-toolchain@stable
         with:
-          components: rustfmt
+          components: rustfmt, clippy
 
       - name: Cache Cargo registry & release target
         uses: Swatinem/rust-cache@v2
@@ -55,10 +55,11 @@ jobs:
           workspaces: sandbox/js_runtime
           shared-key: js-runtime-release-v1
 
-      - name: Format check, test & build release binary
+      - name: Format check, clippy, test & build release binary
         working-directory: sandbox/js_runtime
         run: |
           cargo fmt -- --check
+          cargo clippy --all-targets -- -D warnings
           cargo test --locked
           cargo build --release --locked
 
@@ -167,8 +168,9 @@ jobs:
         env:
           YUKI_TEST_POSTGRES_IMAGE: yuki-postgres-17-bigm:ci
         run: |
-          mvn -version
-          mvn -B -T 1C install
+          chmod +x mvnw
+          ./mvnw -version
+          ./mvnw -B -T 1C install
 
       - name: Stage prebuilt executable JARs
         run: |
@@ -365,7 +367,7 @@ jobs:
         with:
           go-version-file: sandbox/daemon/go.mod
           cache: true
-          cache-dependency-path: sandbox/daemon/go.mod
+          cache-dependency-path: sandbox/daemon/go.sum
 
       - name: Format check, vet, test & cross-compile Linux binary
         working-directory: sandbox/daemon
@@ -376,12 +378,12 @@ jobs:
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o /tmp/yuki-daemon .
 
   admin-verify:
-    name: Frontend Admin (lint & build check, no image)
+    name: Frontend Admin (lint, test & build check, no image)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     defaults:
       run:
-        working-directory: frontend/admin
+        working-directory: frontend
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -396,15 +398,16 @@ jobs:
         with:
           node-version: "22"
           cache: "pnpm"
-          cache-dependency-path: frontend/admin/pnpm-lock.yaml
+          cache-dependency-path: frontend/pnpm-lock.yaml
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile --prefer-offline
+        run: pnpm install --frozen-lockfile --prefer-offline --filter admin...
 
-      - name: Lint & production build check
+      - name: Lint, test & production build check
         run: |
-          pnpm run lint
-          pnpm run build
+          pnpm --filter admin lint
+          pnpm --filter admin test
+          pnpm --filter admin build
 
   android-prepare:
     name: Android APK inputs & app tests
@@ -431,7 +434,7 @@ jobs:
         with:
           node-version: "22"
           cache: "pnpm"
-          cache-dependency-path: frontend/app/pnpm-lock.yaml
+          cache-dependency-path: frontend/pnpm-lock.yaml
 
       - name: Select Android ABIs and read app version
         id: inputs
@@ -497,7 +500,7 @@ jobs:
         with:
           node-version: "22"
           cache: "pnpm"
-          cache-dependency-path: frontend/app/pnpm-lock.yaml
+          cache-dependency-path: frontend/pnpm-lock.yaml
 
       - name: Setup JDK 21
         uses: actions/setup-java@v4
