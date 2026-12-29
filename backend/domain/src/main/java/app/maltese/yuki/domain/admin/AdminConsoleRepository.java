@@ -1,6 +1,8 @@
 package app.maltese.yuki.domain.admin;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -12,6 +14,10 @@ import java.util.UUID;
 public interface AdminConsoleRepository {
 
     AdminOperationalStats loadOperationalStats();
+
+    default Map<UUID, AssistantIdentity> resolveAssistantIdentities(Collection<UUID> assistantIds) {
+        return Map.of();
+    }
 
     List<AdminUserSummary> listUsers(String query, String status, int limit, int offset);
 

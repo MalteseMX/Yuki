@@ -103,7 +103,7 @@
 - `GET /api/v1/admin/me` / `POST /api/v1/admin/me/password` / `POST /api/v1/admin/me/totp/{setup,enable,disable}` / `GET /api/v1/admin/me/sessions` / `DELETE /api/v1/admin/me/sessions/{sessionId}` — 管理员自身安全设置（修改密码自动吊销其他会话、两步验证绑定/恢复码/关闭、活跃会话管理）
 - `GET /api/v1/admin/admins` / `POST /api/v1/admin/admins` / `PATCH /api/v1/admin/admins/{adminId}` — 多管理员账号与角色（`super_admin` / `admin` / `auditor`）管理（创建与变更需 `super_admin` 权限，防自我降权/自我停用，停用立即吊销全部会话）
 - `GET /api/v1/models?modelType=chat` — 已登录用户查询当前启用的可用模型目录 `{ items }`
-- `GET /api/v1/admin/overview?from=&to=&userId=` — 平台总览（ClickHouse 指标：请求量、失败数、Token、Prompt Cache 命中率、TTFT & 总耗时 P50/P95/P99、工具调用与拦截、模型/助手成本归因 + PG 实时运营计数 `operational`）
+- `GET /api/v1/admin/overview?from=&to=&userId=` — 平台运营大屏总览（ClickHouse 指标：当期与上一等长周期环比 `previous`、自适应分桶时序 `timeSeries`、请求量/失败数/Token/Prompt Cache 命中率、TTFT & 总耗时 P50/P95/P99、工具调用与安全审核漏斗 `reviewFunnel`、Top 工具 `toolBreakdowns`、角色与来源成本归因 `roleBreakdowns`、错误分布 `errorBreakdowns`、模型效能 `modelBreakdowns`、经 PG 回填真实名称的助手排行 `assistantBreakdowns`、近期高危审计信号 `recentAlerts` + PG 实时运营计数 `operational`）
 - `GET /api/v1/admin/users?q=&status=&limit=50&offset=0` / `PATCH /api/v1/admin/users/{userId}` — 用户检索、停用/恢复（停用同步吊销全部活跃设备会话）与昵称修改
 - `GET /api/v1/admin/credits/accounts?q=&status=&limit=50&offset=0` / `GET /api/v1/admin/credits/accounts/{userId}/ledger` / `PATCH /api/v1/admin/credits/accounts/{userId}/status` / `POST /api/v1/admin/credits/{userId}/adjust` — 额度账户查询、流水查看、冻结/解冻与手工调账（写入不可变账本）
 - `GET|POST /api/v1/admin/assistant-templates` / `PATCH|DELETE /api/v1/admin/assistant-templates/{templateId}` — 内置助手模板管理（变更自动广播失效 Caffeine 缓存）

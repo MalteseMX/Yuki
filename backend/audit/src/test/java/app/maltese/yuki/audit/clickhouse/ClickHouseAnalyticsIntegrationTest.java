@@ -149,6 +149,16 @@ class ClickHouseAnalyticsIntegrationTest {
         assertThat(overview.assistantBreakdowns()).hasSize(2);
         assertThat(overview.assistantBreakdowns().get(0).assistantId()).isEqualTo(assistant1);
         assertThat(overview.assistantBreakdowns().get(0).costMicros()).isEqualTo(6500L);
+        assertThat(overview.timeSeries()).isNotEmpty();
+        assertThat(overview.roleBreakdowns()).hasSize(2);
+        assertThat(overview.toolBreakdowns()).hasSize(2);
+        assertThat(overview.errorBreakdowns()).hasSize(1);
+        assertThat(overview.errorBreakdowns().get(0).statusCode()).isEqualTo(502);
+        assertThat(overview.errorBreakdowns().get(0).errorType()).isEqualTo("upstream_502");
+        assertThat(overview.reviewFunnel().denied()).isEqualTo(1L);
+        assertThat(overview.reviewFunnel().skipped()).isEqualTo(1L);
+        assertThat(overview.reviewFunnel().topAvcRules()).hasSize(1);
+        assertThat(overview.reviewFunnel().topAvcRules().get(0).rule()).isEqualTo("destructive_guard");
         assertThat(queryMs).isLessThan(2000L);
 
         // Verify deduplicating view yuki.usage_hourly aggregates accurately

@@ -9,6 +9,7 @@ import app.maltese.yuki.domain.admin.AdminRunTrace;
 import app.maltese.yuki.domain.admin.AdminToolCallSummary;
 import app.maltese.yuki.domain.admin.AdminUserSummary;
 import app.maltese.yuki.domain.admin.AdminWebhookSummary;
+import app.maltese.yuki.domain.admin.AssistantIdentity;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 import org.jooq.Condition;
 import org.jooq.DSLContext;
@@ -20,7 +21,10 @@ import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -71,6 +75,36 @@ public final class JooqAdminConsoleRepository implements AdminConsoleRepository 
         return new AdminOperationalStats(
                 totalUsers, activeUsers, suspendedUsers, totalAssistants,
                 totalCreditBalance, frozenCredits, runningRuns, forceStoppedRuns, pendingApprovals);
+    }
+
+    @Override
+    public Map<UUID, AssistantIdentity> resolveAssistantIdentities(Collection<UUID> assistantIds) {
+        if (assistantIds == null || assistantIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, AssistantIdentity> resolved = new LinkedHashMap<>();
+        dsl.select(
+                        ASSISTANTS.ID,
+                        ASSISTANTS.NAME,
+                        ASSISTANTS.USER_ID,
+                        USER_ACCOUNTS.DISPLAY_NAME,
+                        USER_ACCOUNTS.EMAIL)
+                .from(ASSISTANTS)
+                .leftJoin(USER_ACCOUNTS).on(USER_ACCOUNTS.ID.eq(ASSISTANTS.USER_ID))
+                .where(ASSISTANTS.ID.in(assistantIds))
+                .fetch()
+                .forEach(r -> {
+                    UUID aid = r.get(ASSISTANTS.ID);
+                    if (aid != null) {
+                        resolved.put(aid, new AssistantIdentity(
+                                aid,
+                                r.get(ASSISTANTS.NAME),
+                                r.get(ASSISTANTS.USER_ID),
+                                r.get(USER_ACCOUNTS.DISPLAY_NAME),
+                                r.get(USER_ACCOUNTS.EMAIL)));
+                    }
+                });
+        return resolved;
     }
 
     @Override
