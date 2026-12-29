@@ -1,16 +1,18 @@
 import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate } from 'react-router'
-import { ArrowLeft, Eye, EyeOff, KeyRound, Loader2, Lock, Mail } from 'lucide-react'
+import { ArrowLeft, Eye, EyeOff, KeyRound, Loader2, Lock, Mail, Moon, Sun } from 'lucide-react'
 import { toast } from 'sonner'
 import { FormField } from '@/components/common/form-field'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { getErrorMessage } from '@/lib/api/error-map'
 import { useAuth } from '@/stores/auth-context'
+import { useColorScheme } from '@/stores/color-scheme-context'
 
 export function LoginPage() {
   const { login, verifyMfa } = useAuth()
+  const { resolvedScheme, toggleScheme } = useColorScheme()
   const navigate = useNavigate()
   const identifierRef = useRef<HTMLInputElement>(null)
   const passwordRef = useRef<HTMLInputElement>(null)
@@ -77,7 +79,21 @@ export function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-(--bg-grouped) px-4 py-12">
+    <main className="relative flex min-h-dvh items-center justify-center bg-(--bg-grouped) px-4 py-12">
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        aria-label={resolvedScheme === 'dark' ? '切换为浅色模式' : '切换为深色模式'}
+        onClick={toggleScheme}
+        className="fixed top-4 right-4 rounded-full text-muted-foreground hover:text-foreground"
+      >
+        {resolvedScheme === 'dark' ? (
+          <Sun className="size-4" strokeWidth={1.75} aria-hidden="true" />
+        ) : (
+          <Moon className="size-4" strokeWidth={1.75} aria-hidden="true" />
+        )}
+      </Button>
       <div className="apple-surface w-full max-w-[392px] rounded-[24px] p-8">
         <div className="flex flex-col items-center text-center">
           <img src="/favicon.svg" alt="Yuki" className="size-13 rounded-[14px] shadow-xs" />

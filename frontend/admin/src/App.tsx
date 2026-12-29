@@ -9,6 +9,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { LoginPage } from '@/features/auth/login-page'
 import { AuthProvider, useAuth } from '@/stores/auth-context'
+import { ColorSchemeProvider, useColorScheme } from '@/stores/color-scheme-context'
 
 const OverviewPage = lazy(() =>
   import('@/features/overview/overview-page').then((m) => ({ default: m.OverviewPage })),
@@ -120,17 +121,24 @@ const router = createBrowserRouter([
   { path: '*', element: <Navigate to="/" replace /> },
 ])
 
+function ThemedToaster() {
+  const { preference } = useColorScheme()
+  return <Toaster theme={preference} richColors position="top-right" />
+}
+
 export function App() {
   return (
     <ErrorBoundary>
-      <QueryClientProvider client={queryClient}>
-        <AuthProvider>
-          <TooltipProvider>
-            <RouterProvider router={router} />
-            <Toaster theme="system" richColors position="top-right" />
-          </TooltipProvider>
-        </AuthProvider>
-      </QueryClientProvider>
+      <ColorSchemeProvider>
+        <QueryClientProvider client={queryClient}>
+          <AuthProvider>
+            <TooltipProvider>
+              <RouterProvider router={router} />
+              <ThemedToaster />
+            </TooltipProvider>
+          </AuthProvider>
+        </QueryClientProvider>
+      </ColorSchemeProvider>
     </ErrorBoundary>
   )
 }

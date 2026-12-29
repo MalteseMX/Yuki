@@ -1,14 +1,18 @@
 import { useEffect, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import {
+  Check,
   ChevronDown,
   Command,
   Eye,
   LogOut,
   Menu,
+  Monitor,
+  Moon,
   PanelLeftClose,
   PanelLeftOpen,
   ShieldCheck,
+  Sun,
 } from 'lucide-react'
 import { ConfirmDialog } from '@/components/common/confirm-dialog'
 import { AdminSecurityDrawer } from '@/components/layout/admin-security-drawer'
@@ -18,7 +22,9 @@ import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
@@ -27,6 +33,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { formatAdminRole } from '@/lib/formatters/labels'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/stores/auth-context'
+import { useColorScheme } from '@/stores/color-scheme-context'
 
 const SIDEBAR_STORAGE_KEY = 'yuki.admin.sidebar.collapsed'
 
@@ -42,6 +49,8 @@ export function AdminShell() {
   const location = useLocation()
   const navigate = useNavigate()
   const { identifier, admin, isReadOnly, updateAdminLocal, logout } = useAuth()
+  const { preference, systemScheme, resolvedScheme, setPreference, toggleScheme } =
+    useColorScheme()
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(readInitialCollapsed)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
@@ -313,6 +322,30 @@ export function AdminShell() {
               </kbd>
             </Button>
 
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={resolvedScheme === 'dark' ? '切换为浅色模式' : '切换为深色模式'}
+                    onClick={toggleScheme}
+                    className="rounded-full text-muted-foreground hover:text-foreground"
+                  />
+                }
+              >
+                {resolvedScheme === 'dark' ? (
+                  <Sun className="size-4" strokeWidth={1.75} aria-hidden="true" />
+                ) : (
+                  <Moon className="size-4" strokeWidth={1.75} aria-hidden="true" />
+                )}
+              </TooltipTrigger>
+              <TooltipContent side="bottom" sideOffset={8}>
+                {resolvedScheme === 'dark' ? '切换为浅色模式' : '切换为深色模式'}
+              </TooltipContent>
+            </Tooltip>
+
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={
@@ -347,6 +380,33 @@ export function AdminShell() {
                     {roleMeta ? ` · ${roleMeta.label}` : ''}
                   </div>
                 </div>
+                <DropdownMenuSeparator />
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>外观主题</DropdownMenuLabel>
+                  <DropdownMenuItem onClick={() => setPreference('system')}>
+                    <Monitor className="size-4" strokeWidth={1.75} />
+                    <span className="flex-1">
+                      跟随系统（{systemScheme === 'dark' ? '深色' : '浅色'}）
+                    </span>
+                    {preference === 'system' ? (
+                      <Check className="size-3.5 text-(--accent-text)" strokeWidth={2.2} />
+                    ) : null}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setPreference('light')}>
+                    <Sun className="size-4" strokeWidth={1.75} />
+                    <span className="flex-1">浅色模式</span>
+                    {preference === 'light' ? (
+                      <Check className="size-3.5 text-(--accent-text)" strokeWidth={2.2} />
+                    ) : null}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setPreference('dark')}>
+                    <Moon className="size-4" strokeWidth={1.75} />
+                    <span className="flex-1">深色模式</span>
+                    {preference === 'dark' ? (
+                      <Check className="size-3.5 text-(--accent-text)" strokeWidth={2.2} />
+                    ) : null}
+                  </DropdownMenuItem>
+                </DropdownMenuGroup>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => setSecurityOpen(true)}>
                   <ShieldCheck className="size-4" strokeWidth={1.75} />

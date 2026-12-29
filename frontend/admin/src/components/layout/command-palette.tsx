@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { CornerDownLeft, Search, ShieldCheck } from 'lucide-react'
+import { CornerDownLeft, Moon, Search, ShieldCheck, Sun } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { NAV_ITEMS } from '@/components/layout/nav-items'
+import { useColorScheme } from '@/stores/color-scheme-context'
 
 interface CommandPaletteProps {
   open: boolean
@@ -15,6 +16,7 @@ interface CommandPaletteProps {
  */
 export function CommandPalette({ open, onOpenChange, onOpenSecurity }: CommandPaletteProps) {
   const navigate = useNavigate()
+  const { resolvedScheme, toggleScheme } = useColorScheme()
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
 
@@ -36,6 +38,14 @@ export function CommandPalette({ open, onOpenChange, onOpenSecurity }: CommandPa
         icon: ShieldCheck,
         run: onOpenSecurity,
       },
+      {
+        id: '__theme__',
+        label: resolvedScheme === 'dark' ? '切换为浅色模式' : '切换为深色模式',
+        subtitle: '外观主题',
+        keywords: ['dark', 'light', 'theme', 'appearance', '深色', '浅色', '暗黑', '主题', '外观'],
+        icon: resolvedScheme === 'dark' ? Sun : Moon,
+        run: toggleScheme,
+      },
     ]
     const trimmed = query.trim().toLowerCase()
     if (!trimmed) {
@@ -47,7 +57,7 @@ export function CommandPalette({ open, onOpenChange, onOpenSecurity }: CommandPa
         cmd.subtitle.toLowerCase().includes(trimmed) ||
         cmd.keywords.some((kw) => kw.toLowerCase().includes(trimmed)),
     )
-  }, [navigate, onOpenSecurity, query])
+  }, [navigate, onOpenSecurity, query, resolvedScheme, toggleScheme])
 
   const boundedIndex = commands.length === 0 ? 0 : Math.min(activeIndex, commands.length - 1)
 
@@ -124,7 +134,7 @@ export function CommandPalette({ open, onOpenChange, onOpenSecurity }: CommandPa
         <ul
           role="listbox"
           aria-label="匹配命令"
-          className="max-h-[min(62dvh,480px)] overflow-y-auto p-2"
+          className="max-h-[min(65dvh,520px)] overflow-y-auto p-2"
         >
           {commands.length === 0 ? (
             <li className="px-3 py-10 text-center text-sm text-muted-foreground">
