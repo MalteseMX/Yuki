@@ -52,9 +52,12 @@ export interface RequestOptions {
   signal?: AbortSignal
 }
 
+export const DEFAULT_API_BASE_URL = 'https://yuki-api.maltese.app'
+
 function resolveApiPrefix(): string {
   const raw = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim()
-  return raw ? raw.replace(/\/+$/, '') : ''
+  if (raw === 'same-origin') return ''
+  return raw ? raw.replace(/\/+$/, '') : DEFAULT_API_BASE_URL
 }
 
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {

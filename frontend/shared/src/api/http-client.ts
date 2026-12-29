@@ -2,6 +2,8 @@ import { translate as t } from '../i18n/index.ts';
 import type { AuthTokens, User } from '../types/api.ts';
 import { translateClientError, type BackendErrorBody } from './error-map.ts';
 
+export const DEFAULT_API_BASE_URL = 'https://yuki-api.maltese.app';
+
 export class ApiError extends Error {
   status: number;
   code?: string;
