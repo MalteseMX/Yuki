@@ -31,6 +31,8 @@ jobs:
       run_daemon: ${{ steps.detect.outputs.run_daemon }}
       run_admin: ${{ steps.detect.outputs.run_admin }}
       run_app: ${{ steps.detect.outputs.run_app }}
+      run_shared: ${{ steps.detect.outputs.run_shared }}
+      run_web: ${{ steps.detect.outputs.run_web }}
       run_pg_dockerfile: ${{ steps.detect.outputs.run_pg_dockerfile }}
     steps:
       - name: Checkout repository
@@ -99,16 +101,18 @@ jobs:
           run_daemon = False
           run_admin = False
           run_app = False
+          run_shared = False
+          run_web = False
           run_pg_dockerfile = False
 
           if full_check:
               java_mods.update(all_modules)
-              run_rust = run_gateway = run_daemon = run_admin = run_app = True
+              run_rust = run_gateway = run_daemon = run_admin = run_app = run_shared = run_web = True
           else:
               for f in files:
                   if f == ".github/workflows/ci.yml":
                       java_mods.update(all_modules)
-                      run_rust = run_gateway = run_daemon = run_admin = run_app = True
+                      run_rust = run_gateway = run_daemon = run_admin = run_app = run_shared = run_web = True
                       continue
                   if f.startswith("backend/browser-gateway/"):
                       run_gateway = True
@@ -137,6 +141,13 @@ jobs:
                   if f.startswith("frontend/app/"):
                       run_app = True
                       continue
+                  if f.startswith("frontend/shared/") or f in ("frontend/pnpm-workspace.yaml", "frontend/pnpm-lock.yaml"):
+                      run_shared = True
+                      run_web = True
+                      continue
+                  if f.startswith("frontend/web/"):
+                      run_web = True
+                      continue
 
           ordered_mods = [m for m in all_modules if m in java_mods]
           need_pg_bigm = "persistence" in java_mods
@@ -154,6 +165,8 @@ jobs:
               "run_daemon": "true" if run_daemon else "false",
               "run_admin": "true" if run_admin else "false",
               "run_app": "true" if run_app else "false",
+              "run_shared": "true" if run_shared else "false",
+              "run_web": "true" if run_web else "false",
               "run_pg_dockerfile": "true" if run_pg_dockerfile else "false",
           }
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
@@ -420,3 +433,71 @@ jobs:
           pnpm exec tsc --noEmit
           pnpm exec eslint src
           node --test tests/*.test.mjs
+
+  shared-ci:
+    name: Frontend Shared (@yuki/core typecheck, lint & test)
+    needs: changes
+    if: needs.changes.outputs.run_shared == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Setup Node.js with pnpm cache
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --prefer-offline --filter @yuki/core...
+
+      - name: Typecheck, lint & test
+        run: |
+          pnpm --filter @yuki/core typecheck
+          pnpm --filter @yuki/core lint
+          pnpm --filter @yuki/core test
+
+  web-ci:
+    name: Frontend Web (@yuki/web lint, test & build)
+    needs: changes
+    if: needs.changes.outputs.run_web == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Setup Node.js with pnpm cache
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --prefer-offline --filter @yuki/web...
+
+      - name: Lint, test & build
+        run: |
+          pnpm --filter @yuki/web lint
+          pnpm --filter @yuki/web test
+          pnpm --filter @yuki/web build
