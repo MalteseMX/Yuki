@@ -377,13 +377,13 @@ jobs:
           go test -race -count=1 ./...
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o /tmp/yuki-daemon .
 
-  admin-verify:
-    name: Frontend Admin (lint, test & build check, no image)
+  frontend-images:
+    name: Frontend Web & Admin (lint, test, build & GHCR images)
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: frontend
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -400,14 +400,106 @@ jobs:
           cache: "pnpm"
           cache-dependency-path: frontend/pnpm-lock.yaml
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile --prefer-offline --filter admin...
+      - name: Install workspace dependencies
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile --prefer-offline --filter @yuki/core... --filter @yuki/web... --filter admin...
 
-      - name: Lint, test & production build check
+      - name: Lint, test & build @yuki/core, @yuki/web and admin
+        working-directory: frontend
+        env:
+          VITE_API_BASE_URL: ""
         run: |
+          pnpm --filter @yuki/core typecheck
+          pnpm --filter @yuki/core lint
+          pnpm --filter @yuki/core test
+          pnpm --filter @yuki/web lint
+          pnpm --filter @yuki/web test
+          pnpm --filter @yuki/web build
           pnpm --filter admin lint
           pnpm --filter admin test
           pnpm --filter admin build
+
+      - name: Stage prebuilt web & admin image contexts
+        run: |
+          mkdir -p .web-build .admin-build
+          cp frontend/web/Dockerfile .web-build/Dockerfile
+          cp frontend/web/nginx.conf .web-build/nginx.conf
+          cp -r frontend/web/dist .web-build/dist
+          cp frontend/admin/Dockerfile .admin-build/Dockerfile
+          cp frontend/admin/nginx.conf .admin-build/nginx.conf
+          cp -r frontend/admin/dist .admin-build/dist
+          echo "OWNER=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract image metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ env.OWNER }}/yuki-frontend-placeholder
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,format=short
+            type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
+
+      - name: Generate Docker Bake definition for yuki-web & yuki-admin
+        env:
+          META_JSON: ${{ steps.meta.outputs.json }}
+        run: |
+          python3 - <<'PYTHON'
+          import json
+          import os
+
+          meta = json.loads(os.environ["META_JSON"])
+          targets = {
+              "web": {
+                  "context": ".web-build",
+                  "dockerfile": "Dockerfile",
+                  "target": "prebuilt",
+                  "platforms": ["linux/amd64"],
+                  "tags": [
+                      tag.replace("yuki-frontend-placeholder", "yuki-web")
+                      for tag in meta.get("tags", [])
+                  ],
+                  "labels": meta.get("labels", {}),
+                  "cache-from": ["type=gha,scope=frontend-nginx"],
+                  "cache-to": ["type=gha,mode=max,scope=frontend-nginx"],
+                  "output": ["type=registry"],
+              },
+              "admin": {
+                  "context": ".admin-build",
+                  "dockerfile": "Dockerfile",
+                  "target": "prebuilt",
+                  "platforms": ["linux/amd64"],
+                  "tags": [
+                      tag.replace("yuki-frontend-placeholder", "yuki-admin")
+                      for tag in meta.get("tags", [])
+                  ],
+                  "labels": meta.get("labels", {}),
+                  "cache-from": ["type=gha,scope=frontend-nginx"],
+                  "cache-to": ["type=gha,mode=max,scope=frontend-nginx"],
+                  "output": ["type=registry"],
+              },
+          }
+          bake = {"group": {"default": {"targets": ["web", "admin"]}}, "target": targets}
+          with open(".web-build/docker-bake.json", "w", encoding="utf-8") as fh:
+              json.dump(bake, fh, indent=2)
+          PYTHON
+
+      - name: Build and push yuki-web & yuki-admin images
+        uses: docker/bake-action@v6
+        with:
+          source: .
+          files: .web-build/docker-bake.json
 
   android-prepare:
     name: Android APK inputs & app tests
@@ -784,7 +876,7 @@ jobs:
       - postgres-image
       - browser-gateway
       - sandbox-daemon
-      - admin-verify
+      - frontend-images
       - android-apk
       - desktop-release
     runs-on: ubuntu-24.04

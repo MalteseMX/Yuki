@@ -61,7 +61,7 @@ jobs:
               fh.write(f"pg_dockerfile_changed={'true' if pg_changed else 'false'}\n")
           PYTHON
 
-      - name: Validate Docker Compose configurations (dev & prod)
+      - name: Validate Docker Compose configurations (prod default & dev)
         env:
           POSTGRES_PASSWORD: ci-placeholder-pg-password
           REDIS_PASSWORD: ci-placeholder-redis-password
@@ -75,7 +75,7 @@ jobs:
           YUKI_CORS_ALLOWED_ORIGINS: https://yuki.example.com
         run: |
           docker compose -f docker-compose.yaml config --quiet
-          docker compose -f docker-compose.prod.yaml config --quiet
+          docker compose -f docker-compose.dev.yaml config --quiet
 
       - name: Validate Nginx configurations (web & admin)
         run: |
@@ -86,13 +86,16 @@ jobs:
             nginx:1.27-alpine nginx -t
 
           docker run --rm \
+            --add-host yuki-api:127.0.0.1 \
             -v "${GITHUB_WORKSPACE}/frontend/admin/nginx.conf:/etc/nginx/conf.d/default.conf:ro" \
             nginx:1.27-alpine nginx -t
 
-      - name: Validate shell scripts, JSON & YAML configs
+      - name: Validate shell scripts, Python init, JSON & YAML configs
         run: |
           bash -n infra/debezium/register-connector.sh
           bash -n sandbox/browser/start-browser.sh
+          bash -n scripts/init-env.sh
+          python3 -m py_compile infra/debezium/init-connector.py
 
           python3 - <<'PYTHON'
           import json
