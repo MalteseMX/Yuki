@@ -55,6 +55,7 @@ type ConnectionPhase = 'starting' | 'connecting' | 'connected' | 'error';
 const MIN_SCALE = 1;
 const MAX_SCALE = 4;
 const TOUCHPAD_SENSITIVITY = 1.35;
+let lastWatchHintAt = 0;
 
 export default function AssistantBrowserScreen() {
   const { t } = useAppTranslation();
@@ -74,6 +75,7 @@ export default function AssistantBrowserScreen() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [viewer, setViewer] = useState<BrowserViewer | null>(null);
   const [pendingTakeover, setPendingTakeover] = useState<BrowserTakeover | null>(null);
+  const [claimingControl, setClaimingControl] = useState(false);
   const [resolvingTakeover, setResolvingTakeover] = useState(false);
   const renewingRef = useRef(false);
   const [fbSize, setFbSize] = useState({ width: 1440, height: 900 });
@@ -86,6 +88,19 @@ export default function AssistantBrowserScreen() {
   const [pauseModalOpen, setPauseModalOpen] = useState(false);
   const [pausing, setPausing] = useState(false);
   const [connectAttempt, setConnectAttempt] = useState(0);
+
+  const hasControl = pendingTakeover !== null;
+  const isUserInitiatedTakeover =
+    pendingTakeover?.initiatedBy === 'user' || pendingTakeover?.reason === 'user_interrupt';
+
+  const controlBorderOpacity = useSharedValue(0);
+
+  useEffect(() => {
+    const target = hasControl && phase === 'connected' ? 1 : 0;
+    controlBorderOpacity.set(
+      reducedMotion ? target : withTiming(target, { duration: 200 }),
+    );
+  }, [controlBorderOpacity, hasControl, phase, reducedMotion]);
 
   // Compute aspect-fitted base display rect inside the fullscreen stage
   const stageLayout = useMemo(() => {
@@ -213,20 +228,54 @@ export default function AssistantBrowserScreen() {
       });
   }, [assistantId, phase, remainingSec]);
 
+  const notifyWatchMode = useCallback(() => {
+    const now = Date.now();
+    if (now - lastWatchHintAt < 2400) return;
+    lastWatchHintAt = now;
+    showAppToast(t('browser.watchModeHint'), 'default', 1800);
+  }, [t]);
+
+  const handleClaimControl = useCallback(async () => {
+    if (!assistantId || claimingControl || hasControl) return;
+    setClaimingControl(true);
+    try {
+      hapticConfirm();
+      const takeover = await yukiApi.claimBrowserTakeover(assistantId);
+      setPendingTakeover(takeover);
+      showAppToast(t('browser.userControlClaimed'), 'default', 2000);
+    } catch (err) {
+      showAppToast(
+        err instanceof ApiError ? err.message : t('common.actionFailed'),
+        'error',
+        2200,
+      );
+    } finally {
+      setClaimingControl(false);
+    }
+  }, [assistantId, claimingControl, hasControl, t]);
+
   const handleResolveTakeover = useCallback(
-    async (action: 'completed' | 'cancelled') => {
+    async (action: 'completed' | 'cancelled', resume?: boolean) => {
       if (!assistantId || !pendingTakeover || resolvingTakeover) return;
+      const wasUserInitiated =
+        pendingTakeover.initiatedBy === 'user' || pendingTakeover.reason === 'user_interrupt';
       setResolvingTakeover(true);
       try {
         hapticConfirm();
-        await yukiApi.resolveBrowserTakeover(assistantId, pendingTakeover.id, action);
+        await yukiApi.resolveBrowserTakeover(
+          assistantId,
+          pendingTakeover.id,
+          action,
+          undefined,
+          resume,
+        );
         setPendingTakeover(null);
         showAppToast(
           action === 'completed' ? t('browser.takeoverCompleted') : t('browser.takeoverCancelled'),
           'default',
           1800,
         );
-        if (action === 'completed') {
+        if (!wasUserInitiated && action === 'completed') {
           router.back();
         }
       } catch (err) {
@@ -341,13 +390,21 @@ export default function AssistantBrowserScreen() {
 
   const handleSendKeySteps = useCallback(
     (steps: KeyEventStep[]) => {
+      if (!hasControl) {
+        notifyWatchMode();
+        return;
+      }
       bridge.sendKeySteps(steps);
     },
-    [bridge],
+    [bridge, hasControl, notifyWatchMode],
   );
 
   const handleInjectText = useCallback(
     (text: string) => {
+      if (!hasControl) {
+        notifyWatchMode();
+        return;
+      }
       const ws = controlWsRef.current;
       if (ws && ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ type: 'inject_text', text }));
@@ -355,47 +412,59 @@ export default function AssistantBrowserScreen() {
         showAppToast(t('browser.controlUnavailable'), 'error', 2000);
       }
     },
-    [t],
+    [hasControl, notifyWatchMode, t],
   );
 
   const dispatchSingleTap = useCallback(
     (sx: number, sy: number, curScale: number, curTx: number, curTy: number) => {
+      if (!hasControl) {
+        notifyWatchMode();
+        return;
+      }
       bridge.handleSingleTap(sx, sy, curScale, curTx, curTy);
     },
-    [bridge],
+    [bridge, hasControl, notifyWatchMode],
   );
 
   const dispatchRightClick = useCallback(
     (sx: number, sy: number, curScale: number, curTx: number, curTy: number) => {
+      if (!hasControl) {
+        notifyWatchMode();
+        return;
+      }
       bridge.handleRightClick(sx, sy, curScale, curTx, curTy);
     },
-    [bridge],
+    [bridge, hasControl, notifyWatchMode],
   );
 
   const dispatchPointer = useCallback(
     (x: number, y: number, mask: number) => {
+      if (!hasControl) return;
       bridge.sendPointer(x, y, mask);
     },
-    [bridge],
+    [bridge, hasControl],
   );
 
   const dispatchDirectMove = useCallback(
     (sx: number, sy: number, curScale: number, curTx: number, curTy: number, mask: number) => {
+      if (!hasControl) return;
       bridge.directMove(sx, sy, curScale, curTx, curTy, mask);
     },
-    [bridge],
+    [bridge, hasControl],
   );
 
   const dispatchWheel = useCallback(
     (dir: 'up' | 'down') => {
+      if (!hasControl) return;
       bridge.wheelScroll(dir);
     },
-    [bridge],
+    [bridge, hasControl],
   );
 
   const dispatchReleaseDrag = useCallback(() => {
+    if (!hasControl) return;
     bridge.releaseDragIfNeeded();
-  }, [bridge]);
+  }, [bridge, hasControl]);
 
   // Compose 120fps GestureHandler gestures: Pinch zoom + Pan/Touchpad + Taps + LongPress
   const pinchGesture = useMemo(
@@ -607,6 +676,10 @@ export default function AssistantBrowserScreen() {
     ],
   }));
 
+  const controlBorderStyle = useAnimatedStyle(() => ({
+    opacity: controlBorderOpacity.get(),
+  }));
+
   const handleToggleResolution = useCallback(() => {
     hapticTap();
     const isLandscape = fbSize.width >= fbSize.height;
@@ -677,7 +750,7 @@ export default function AssistantBrowserScreen() {
             ) : null}
 
             {/* 120fps hardware-composited virtual cursor overlay in Touchpad mode */}
-            {phase === 'connected' && pointerMode === 'touchpad' ? (
+            {phase === 'connected' && hasControl && pointerMode === 'touchpad' ? (
               <Animated.View
                 pointerEvents="none"
                 style={[styles.virtualCursor, cursorAnimatedStyle]}
@@ -688,6 +761,12 @@ export default function AssistantBrowserScreen() {
           </Animated.View>
         </View>
       </GestureDetector>
+
+      {/* Luminous inset border highlight when interactive control belongs to the user */}
+      <Animated.View
+        pointerEvents="none"
+        style={[styles.activeControlBorder, controlBorderStyle]}
+      />
 
       {/* Connecting / Error overlay */}
       {phase !== 'connected' ? (
@@ -851,6 +930,37 @@ export default function AssistantBrowserScreen() {
 
             <View style={styles.islandSpacer} />
 
+            {/* Interrupt / Hand-Back Control Pill */}
+            <JellyPressable
+              compact
+              disabled={claimingControl || resolvingTakeover || phase !== 'connected'}
+              onPress={() => {
+                if (hasControl) {
+                  void handleResolveTakeover('completed', isUserInitiatedTakeover ? true : undefined);
+                } else {
+                  void handleClaimControl();
+                }
+              }}
+              accessibilityRole="button"
+              accessibilityState={{ selected: hasControl }}
+              accessibilityLabel={
+                hasControl ? t('browser.youHaveControl') : t('browser.takeControl')
+              }
+              style={[
+                styles.controlPill,
+                { backgroundColor: hasControl ? HUD.accent : HUD.fillSubtle },
+              ]}
+            >
+              <AppIcon name="hand" size={14} color="#FFFFFF" />
+              <Text style={styles.controlPillText}>
+                {claimingControl
+                  ? t('browser.takingControl')
+                  : hasControl
+                    ? t('browser.youHaveControl')
+                    : t('browser.takeControl')}
+              </Text>
+            </JellyPressable>
+
             {/* Touchpad vs Direct Touch toggle */}
             <JellyPressable
               compact
@@ -943,7 +1053,7 @@ export default function AssistantBrowserScreen() {
         )}
       </View>
 
-      {/* Pending Human Takeover Banner */}
+      {/* Active Human Takeover Banner */}
       {pendingTakeover ? (
         <View
           style={[styles.takeoverBarWrap, { top: Math.max(insets.top, 12) + 64 }]}
@@ -957,36 +1067,70 @@ export default function AssistantBrowserScreen() {
             style={styles.takeoverBarOuter}
             contentStyle={styles.takeoverBarContent}
           >
+            <View style={[styles.controlDot, { backgroundColor: HUD.accent }]} />
             <View style={styles.takeoverBarTextCol}>
               <Text numberOfLines={1} style={[styles.takeoverBarTitle, { color: HUD.text }]}>
-                {pendingTakeover.reason || t('browser.takeoverTitle')}
+                {isUserInitiatedTakeover
+                  ? t('browser.userControlBannerTitle')
+                  : pendingTakeover.reason || t('browser.takeoverTitle')}
               </Text>
-              {pendingTakeover.instructions ? (
+              {(isUserInitiatedTakeover
+                ? pendingTakeover.instructions || t('browser.userControlBannerDesc')
+                : pendingTakeover.instructions) ? (
                 <Text
                   numberOfLines={1}
                   style={[styles.takeoverBarSub, { color: HUD.textSecondary }]}
                 >
-                  {pendingTakeover.instructions}
+                  {isUserInitiatedTakeover
+                    ? pendingTakeover.instructions || t('browser.userControlBannerDesc')
+                    : pendingTakeover.instructions}
                 </Text>
               ) : null}
             </View>
-            <JellyPressable
-              compact
-              disabled={resolvingTakeover}
-              onPress={() => void handleResolveTakeover('completed')}
-            >
-              <View style={[styles.takeoverBarBtn, { backgroundColor: HUD.success }]}>
-                <Text style={styles.takeoverBarBtnText}>{t('browser.takeoverComplete')}</Text>
+            {isUserInitiatedTakeover ? (
+              <View style={styles.takeoverBarActions}>
+                <JellyPressable
+                  compact
+                  disabled={resolvingTakeover}
+                  onPress={() => void handleResolveTakeover('completed', false)}
+                >
+                  <View style={[styles.takeoverBarBtn, { backgroundColor: HUD.fillSubtle }]}>
+                    <Text style={[styles.takeoverBarBtnText, { color: HUD.text }]}>
+                      {t('browser.releaseOnly')}
+                    </Text>
+                  </View>
+                </JellyPressable>
+                <JellyPressable
+                  compact
+                  disabled={resolvingTakeover}
+                  onPress={() => void handleResolveTakeover('completed', true)}
+                >
+                  <View style={[styles.takeoverBarBtn, { backgroundColor: HUD.accent }]}>
+                    <Text style={[styles.takeoverBarBtnText, { color: '#FFFFFF' }]}>
+                      {t('browser.handBackResume')}
+                    </Text>
+                  </View>
+                </JellyPressable>
               </View>
-            </JellyPressable>
+            ) : (
+              <JellyPressable
+                compact
+                disabled={resolvingTakeover}
+                onPress={() => void handleResolveTakeover('completed')}
+              >
+                <View style={[styles.takeoverBarBtn, { backgroundColor: HUD.success }]}>
+                  <Text style={styles.takeoverBarBtnText}>{t('browser.takeoverComplete')}</Text>
+                </View>
+              </JellyPressable>
+            )}
           </LiquidGlassSurface>
         </View>
       ) : null}
 
       {/* Termux-style Sticky-Key Floating Bar */}
       <StickyKeyboardBar
-        visible={keyboardBarOpen && phase === 'connected'}
-        imeFocused={imeFocused}
+        visible={keyboardBarOpen && hasControl && phase === 'connected'}
+        imeFocused={imeFocused && hasControl}
         onImeFocusedChange={setImeFocused}
         onSendKeySteps={handleSendKeySteps}
         onInjectText={handleInjectText}
@@ -1162,6 +1306,42 @@ const styles = StyleSheet.create({
   },
   islandSpacer: {
     flex: 1,
+  },
+  activeControlBorder: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    borderWidth: 3,
+    borderColor: '#0A84FF',
+    shadowColor: '#0A84FF',
+    shadowOpacity: 0.65,
+    shadowRadius: 12,
+    zIndex: 15,
+  },
+  controlPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    height: 32,
+    paddingHorizontal: 10,
+    borderRadius: Radii.pill,
+  },
+  controlPillText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  controlDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  takeoverBarActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   takeoverBarWrap: {
     position: 'absolute',

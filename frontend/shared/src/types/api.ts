@@ -328,6 +328,7 @@ export interface BrowserTakeover {
   id: string;
   assistantId: string;
   runId: string;
+  initiatedBy?: 'user' | 'agent';
   reason: string;
   instructions: string;
   status: 'pending' | 'completed' | 'cancelled' | 'expired';

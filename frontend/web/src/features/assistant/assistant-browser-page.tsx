@@ -47,13 +47,17 @@ export default function AssistantBrowserPage() {
   const reconnectCountRef = useRef(0);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const renewingRef = useRef(false);
+  const hasControlRef = useRef(false);
+  const lastWatchHintRef = useRef(0);
 
   const [phase, setPhase] = useState<ConnectionPhase>('starting');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [viewer, setViewer] = useState<BrowserViewer | null>(null);
   const [remainingSec, setRemainingSec] = useState(900);
   const [pendingTakeover, setPendingTakeover] = useState<BrowserTakeover | null>(null);
+  const [claimingControl, setClaimingControl] = useState(false);
   const [resolvingTakeover, setResolvingTakeover] = useState(false);
+  const [liveStatusAnnouncement, setLiveStatusAnnouncement] = useState('');
   const [activeUrl, setActiveUrl] = useState('');
   const [tabs, setTabs] = useState<BrowserControlTab[]>([]);
   const [fullscreen, setFullscreen] = useState(false);
@@ -62,6 +66,17 @@ export default function AssistantBrowserPage() {
   const [pauseOpen, setPauseOpen] = useState(false);
   const [pausing, setPausing] = useState(false);
   const [attempt, setAttempt] = useState(0);
+
+  const hasControl = pendingTakeover !== null;
+  const isUserInitiatedTakeover =
+    pendingTakeover?.initiatedBy === 'user' || pendingTakeover?.reason === 'user_interrupt';
+
+  useEffect(() => {
+    hasControlRef.current = hasControl;
+    if (rfbRef.current) {
+      rfbRef.current.viewOnly = !hasControl;
+    }
+  }, [hasControl, phase]);
 
   useEffect(() => {
     if (!assistantId) return;
@@ -125,6 +140,7 @@ export default function AssistantBrowserPage() {
       rfb.scaleViewport = true;
       rfb.resizeSession = true;
       rfb.focusOnClick = true;
+      rfb.viewOnly = !hasControlRef.current;
       rfb.background = '#09090b';
       rfbRef.current = rfb;
 
@@ -247,20 +263,41 @@ export default function AssistantBrowserPage() {
     return () => window.removeEventListener('keydown', onKey);
   }, [fullscreen]);
 
-  const sendUtf8Text = useCallback((rawText: string) => {
-    const ws = controlWsRef.current;
-    if (!ws || ws.readyState !== WebSocket.OPEN) {
-      rfbRef.current?.clipboardPasteFrom(rawText);
-      return;
-    }
-    ws.send(JSON.stringify({ type: 'inject_text', text: rawText }));
-  }, []);
+  const notifyWatchMode = useCallback(() => {
+    const now = Date.now();
+    if (now - lastWatchHintRef.current < 2400) return;
+    lastWatchHintRef.current = now;
+    toast(t('browser.watchModeHint'));
+  }, [t]);
 
-  const sendNavAction = useCallback((action: 'back' | 'forward' | 'reload' | 'switch_tab', targetId?: string) => {
-    const ws = controlWsRef.current;
-    if (!ws || ws.readyState !== WebSocket.OPEN) return;
-    ws.send(JSON.stringify({ type: 'nav', action, ...(targetId ? { targetId } : {}) }));
-  }, []);
+  const sendUtf8Text = useCallback(
+    (rawText: string) => {
+      if (!hasControlRef.current) {
+        notifyWatchMode();
+        return;
+      }
+      const ws = controlWsRef.current;
+      if (!ws || ws.readyState !== WebSocket.OPEN) {
+        rfbRef.current?.clipboardPasteFrom(rawText);
+        return;
+      }
+      ws.send(JSON.stringify({ type: 'inject_text', text: rawText }));
+    },
+    [notifyWatchMode],
+  );
+
+  const sendNavAction = useCallback(
+    (action: 'back' | 'forward' | 'reload' | 'switch_tab', targetId?: string) => {
+      if (!hasControlRef.current) {
+        notifyWatchMode();
+        return;
+      }
+      const ws = controlWsRef.current;
+      if (!ws || ws.readyState !== WebSocket.OPEN) return;
+      ws.send(JSON.stringify({ type: 'nav', action, ...(targetId ? { targetId } : {}) }));
+    },
+    [notifyWatchMode],
+  );
 
   const handleInjectSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -288,16 +325,39 @@ export default function AssistantBrowserPage() {
     });
   };
 
-  const handleResolveTakeover = async (action: 'completed' | 'cancelled') => {
+  const handleClaimControl = async () => {
+    if (!assistantId || claimingControl || hasControl) return;
+    setClaimingControl(true);
+    try {
+      const takeover = await yukiApi.claimBrowserTakeover(assistantId);
+      setPendingTakeover(takeover);
+      setLiveStatusAnnouncement(t('browser.userControlClaimed'));
+      toast(t('browser.userControlClaimed'));
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t('common.actionFailed'));
+    } finally {
+      setClaimingControl(false);
+    }
+  };
+
+  const handleResolveTakeover = async (action: 'completed' | 'cancelled', resume?: boolean) => {
     if (!assistantId || !pendingTakeover || resolvingTakeover) return;
+    const wasUserInitiated = isUserInitiatedTakeover;
     setResolvingTakeover(true);
     try {
-      await yukiApi.resolveBrowserTakeover(assistantId, pendingTakeover.id, action);
-      setPendingTakeover(null);
-      toast(
-        action === 'completed' ? t('browser.takeoverCompleted') : t('browser.takeoverCancelled'),
+      await yukiApi.resolveBrowserTakeover(
+        assistantId,
+        pendingTakeover.id,
+        action,
+        undefined,
+        resume,
       );
-      if (action === 'completed') {
+      setPendingTakeover(null);
+      const msg =
+        action === 'completed' ? t('browser.takeoverCompleted') : t('browser.takeoverCancelled');
+      setLiveStatusAnnouncement(msg);
+      toast(msg);
+      if (!wasUserInitiated && action === 'completed') {
         navigate(-1);
       }
     } catch (err) {
@@ -412,56 +472,103 @@ export default function AssistantBrowserPage() {
           </LiquidGlassSurface>
         </div>
 
-        <LiquidGlassSurface
-          variant="island"
-          tone="dark"
-          radius={Radii.pill}
-          floating
-          className="pointer-events-auto flex h-[44px] shrink-0 items-center gap-0.5 px-1"
-        >
+        <div className="pointer-events-auto flex shrink-0 items-center gap-2">
           <button
             type="button"
-            onClick={() => setTextBarOpen((v) => !v)}
-            aria-label={t('browser.toggleKeyboard')}
-            aria-pressed={textBarOpen}
+            disabled={claimingControl || resolvingTakeover || phase !== 'connected'}
+            aria-pressed={hasControl}
+            onClick={() => {
+              if (hasControl) {
+                void handleResolveTakeover('completed', isUserInitiatedTakeover ? true : undefined);
+              } else {
+                void handleClaimControl();
+              }
+            }}
             className={cn(
-              'yuki-pressable yuki-touch-target flex size-9 items-center justify-center rounded-full border-0',
-              textBarOpen ? 'bg-[var(--accent-fill)] text-white' : 'bg-transparent text-white/85',
+              'yuki-pressable flex h-[44px] shrink-0 items-center gap-2 rounded-full border-0 px-4 text-[13px] font-semibold transition-all duration-200 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-50',
+              hasControl
+                ? 'bg-[#0A84FF] text-white shadow-[0_0_0_2px_rgba(10,132,255,0.45),0_6px_20px_rgba(10,132,255,0.4)]'
+                : 'bg-white/14 text-white backdrop-blur-md hover:bg-white/20',
             )}
           >
-            <AppIcon name="keyboard" size={17} color="currentColor" />
+            <AppIcon name="hand" size={16} color="#FFFFFF" />
+            <span>
+              {claimingControl
+                ? t('browser.takingControl')
+                : hasControl
+                  ? t('browser.youHaveControl')
+                  : t('browser.takeControl')}
+            </span>
           </button>
-          <button
-            type="button"
-            onClick={() => void handlePasteClipboard()}
-            aria-label={t('browser.pasteClipboard')}
-            className="yuki-pressable yuki-touch-target hidden size-9 items-center justify-center rounded-full border-0 bg-transparent text-white/85 sm:flex"
+
+          <LiquidGlassSurface
+            variant="island"
+            tone="dark"
+            radius={Radii.pill}
+            floating
+            className="flex h-[44px] shrink-0 items-center gap-0.5 px-1"
           >
-            <AppIcon name="copy" size={16} color="currentColor" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setPauseOpen(true)}
-            aria-label={t('browser.pauseSave')}
-            className="yuki-pressable yuki-touch-target flex size-9 items-center justify-center rounded-full border-0 bg-transparent text-[#FFB340]"
-          >
-            <AppIcon name="pause" size={18} color="#FFB340" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setFullscreen((v) => !v)}
-            aria-label={fullscreen ? t('browser.collapseToolbar') : t('browser.expandToolbar')}
-            aria-pressed={fullscreen}
-            className="yuki-pressable yuki-touch-target flex size-9 items-center justify-center rounded-full border-0 bg-transparent text-white/85"
-          >
-            <AppIcon name={fullscreen ? 'contract' : 'expand'} size={17} color="currentColor" />
-          </button>
-        </LiquidGlassSurface>
+            <button
+              type="button"
+              onClick={() => {
+                if (!hasControl) {
+                  notifyWatchMode();
+                  return;
+                }
+                setTextBarOpen((v) => !v);
+              }}
+              aria-label={t('browser.toggleKeyboard')}
+              aria-pressed={textBarOpen}
+              className={cn(
+                'yuki-pressable yuki-touch-target flex size-9 items-center justify-center rounded-full border-0',
+                textBarOpen ? 'bg-[var(--accent-fill)] text-white' : 'bg-transparent text-white/85',
+              )}
+            >
+              <AppIcon name="keyboard" size={17} color="currentColor" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!hasControl) {
+                  notifyWatchMode();
+                  return;
+                }
+                void handlePasteClipboard();
+              }}
+              aria-label={t('browser.pasteClipboard')}
+              className="yuki-pressable yuki-touch-target hidden size-9 items-center justify-center rounded-full border-0 bg-transparent text-white/85 sm:flex"
+            >
+              <AppIcon name="copy" size={16} color="currentColor" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setPauseOpen(true)}
+              aria-label={t('browser.pauseSave')}
+              className="yuki-pressable yuki-touch-target flex size-9 items-center justify-center rounded-full border-0 bg-transparent text-[#FFB340]"
+            >
+              <AppIcon name="pause" size={18} color="#FFB340" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setFullscreen((v) => !v)}
+              aria-label={fullscreen ? t('browser.collapseToolbar') : t('browser.expandToolbar')}
+              aria-pressed={fullscreen}
+              className="yuki-pressable yuki-touch-target flex size-9 items-center justify-center rounded-full border-0 bg-transparent text-white/85"
+            >
+              <AppIcon name={fullscreen ? 'contract' : 'expand'} size={17} color="currentColor" />
+            </button>
+          </LiquidGlassSurface>
+        </div>
       </div>
 
-      {/* Pending Human Takeover Banner */}
+      {/* Screen-reader live announcement for control ownership transitions */}
+      <span className="sr-only" role="status" aria-live="polite">
+        {liveStatusAnnouncement}
+      </span>
+
+      {/* Active Human Takeover Banner */}
       {pendingTakeover ? (
-        <div className="pointer-events-none absolute inset-x-4 top-[max(66px,calc(env(safe-area-inset-top,12px)+56px))] z-20 mx-auto max-w-[600px]">
+        <div className="pointer-events-none absolute inset-x-4 top-[max(66px,calc(env(safe-area-inset-top,12px)+56px))] z-20 mx-auto max-w-[620px]">
           <LiquidGlassSurface
             variant="island"
             tone="dark"
@@ -469,41 +576,94 @@ export default function AssistantBrowserPage() {
             floating
             className="pointer-events-auto flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5"
           >
-            <div className="min-w-0 flex-1">
-              <p className="m-0 truncate text-[12.5px] font-semibold text-white">
-                {pendingTakeover.reason || t('browser.takeoverTitle')}
-              </p>
-              {pendingTakeover.instructions ? (
-                <p className="m-0 mt-0.5 truncate text-[11.5px] text-white/70">
-                  {pendingTakeover.instructions}
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+              <span
+                aria-hidden="true"
+                className="size-2.5 shrink-0 rounded-full bg-[#0A84FF] shadow-[0_0_10px_#0A84FF]"
+              />
+              <div className="min-w-0 flex-1">
+                <p className="m-0 truncate text-[12.5px] font-semibold text-white">
+                  {isUserInitiatedTakeover
+                    ? t('browser.userControlBannerTitle')
+                    : pendingTakeover.reason || t('browser.takeoverTitle')}
                 </p>
-              ) : null}
+                {(isUserInitiatedTakeover
+                  ? pendingTakeover.instructions || t('browser.userControlBannerDesc')
+                  : pendingTakeover.instructions) ? (
+                  <p className="m-0 mt-0.5 truncate text-[11.5px] text-white/75">
+                    {isUserInitiatedTakeover
+                      ? pendingTakeover.instructions || t('browser.userControlBannerDesc')
+                      : pendingTakeover.instructions}
+                  </p>
+                ) : null}
+              </div>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
-              <button
-                type="button"
-                disabled={resolvingTakeover}
-                onClick={() => void handleResolveTakeover('cancelled')}
-                className="yuki-pressable h-8 rounded-full border-0 bg-white/12 px-3 text-[12px] font-medium text-white/85 disabled:opacity-50"
-              >
-                {t('browser.takeoverCancel')}
-              </button>
-              <button
-                type="button"
-                disabled={resolvingTakeover}
-                onClick={() => void handleResolveTakeover('completed')}
-                className="yuki-pressable h-8 rounded-full border-0 bg-[#30D158] px-3.5 text-[12px] font-semibold text-black disabled:opacity-50"
-              >
-                {t('browser.takeoverComplete')}
-              </button>
+              {isUserInitiatedTakeover ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={resolvingTakeover}
+                    onClick={() => void handleResolveTakeover('completed', false)}
+                    className="yuki-pressable h-8 rounded-full border-0 bg-white/14 px-3 text-[12px] font-medium text-white disabled:opacity-50"
+                  >
+                    {t('browser.releaseOnly')}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={resolvingTakeover}
+                    onClick={() => void handleResolveTakeover('completed', true)}
+                    className="yuki-pressable h-8 rounded-full border-0 bg-[#0A84FF] px-3.5 text-[12px] font-semibold text-white disabled:opacity-50"
+                  >
+                    {t('browser.handBackResume')}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    disabled={resolvingTakeover}
+                    onClick={() => void handleResolveTakeover('cancelled')}
+                    className="yuki-pressable h-8 rounded-full border-0 bg-white/14 px-3 text-[12px] font-medium text-white disabled:opacity-50"
+                  >
+                    {t('browser.takeoverCancel')}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={resolvingTakeover}
+                    onClick={() => void handleResolveTakeover('completed')}
+                    className="yuki-pressable h-8 rounded-full border-0 bg-[#30D158] px-3.5 text-[12px] font-semibold text-black disabled:opacity-50"
+                  >
+                    {t('browser.takeoverComplete')}
+                  </button>
+                </>
+              )}
             </div>
           </LiquidGlassSurface>
         </div>
       ) : null}
 
       {/* RFB Canvas Stage */}
-      <div className="relative min-h-0 flex-1 bg-[#09090b]">
+      <div
+        className="relative min-h-0 flex-1 bg-[#09090b]"
+        onPointerDownCapture={() => {
+          if (phase === 'connected' && !hasControl) {
+            notifyWatchMode();
+          }
+        }}
+      >
         <div ref={stageRef} className="size-full" />
+
+        {/* Luminous inset viewport border when interactive control belongs to the user */}
+        <div
+          aria-hidden="true"
+          className={cn(
+            'pointer-events-none absolute inset-0 z-10 transition-opacity duration-200 motion-reduce:transition-none',
+            hasControl && phase === 'connected'
+              ? 'opacity-100 shadow-[inset_0_0_0_3px_#0A84FF,inset_0_0_32px_rgba(10,132,255,0.42)] forced-colors:outline forced-colors:outline-2 forced-colors:outline-offset-[-2px]'
+              : 'opacity-0',
+          )}
+        />
 
         {phase !== 'connected' ? (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3.5 bg-[#09090b]/92 px-6 text-center">
@@ -544,7 +704,7 @@ export default function AssistantBrowserPage() {
       </div>
 
       {/* Optional Floating UTF-8/CJK Text Bar */}
-      {textBarOpen ? (
+      {textBarOpen && hasControl ? (
         <div className="absolute inset-x-4 bottom-[max(16px,env(safe-area-inset-bottom,16px))] z-20 mx-auto max-w-[560px]">
           <LiquidGlassSurface
             variant="island"

@@ -202,17 +202,24 @@ export function createYukiApi(client: YukiHttpClient, device: DeviceInfoProvider
         `/assistants/${assistantId}/browser/takeover/pending`,
       ),
 
+    claimBrowserTakeover: (assistantId: string, note?: string) =>
+      client.request<BrowserTakeover>(`/assistants/${assistantId}/browser/takeover/claim`, {
+        method: 'POST',
+        body: note ? { note } : {},
+      }),
+
     resolveBrowserTakeover: (
       assistantId: string,
       takeoverId: string,
       action: 'completed' | 'cancelled',
       note?: string,
+      resume?: boolean,
     ) =>
       client.request<BrowserTakeover>(
         `/assistants/${assistantId}/browser/takeover/${encodeURIComponent(takeoverId)}/resolve`,
         {
           method: 'POST',
-          body: { action, note },
+          body: { action, note, ...(resume !== undefined ? { resume } : {}) },
         },
       ),
 

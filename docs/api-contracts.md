@@ -130,8 +130,9 @@
 - `POST /api/v1/assistants/{id}/browser/start` — 唤醒或创建浏览器沙箱（支持 `e2b` / `local` 模式，按 `assistantId` 分布式加锁防并发孤儿 VM），签发短效票据写入 Redis Hash（`yuki:{env}:browser:ticket:{token}`），返回 `{ browser, viewer: { rfbWsUrl, controlWsUrl, vncPassword, expiresAt, runtimeRemainingSec }, pendingTakeover }`
 - `POST /api/v1/assistants/{id}/browser/pause` — 广播 `yuki:{env}:browser:evict` 立即断开活跃观看连接、回写工作区、优雅停止受控 Chromium 进程并触发 Restic DEK 加密快照（`/workspace` + `/home/user/.chrome-profile`）后暂停沙箱并上报 `sandbox_seconds`
 - `DELETE /api/v1/assistants/{id}/browser` — 广播踢线并销毁当前浏览器沙箱实例（保留历史 Restic 加密快照与 DEK）
-- `GET /api/v1/assistants/{id}/browser/takeover/pending` — 查询当前待处理的人工接管请求 `{ takeover }`
-- `POST /api/v1/assistants/{id}/browser/takeover/{takeoverId}/resolve` — 交还或取消人工接管（`{ action: "completed" | "cancelled", note? }`），立即释放接管写锁并通过 Outbox 恢复挂起的 Temporal Run
+- `GET /api/v1/assistants/{id}/browser/takeover/pending` — 查询当前待处理的人工接管请求 `{ takeover }`（含 `initiatedBy: "user" | "agent"`）
+- `POST /api/v1/assistants/{id}/browser/takeover/claim` — 用户主动打断并接管浏览器控制权（`{ note? }`，幂等）：立即设置每助手 Redis 接管写锁、持久化 `pending` 接管记录；若助手存在运行中的 Root Run，同时向 L0 上下文写入打断记录并发布 `assistant.steering.injected` 事件注入 `<mid_loop_steering>`（助手空闲时不误启新 Run）
+- `POST /api/v1/assistants/{id}/browser/takeover/{takeoverId}/resolve` — 交还或取消人工接管（`{ action: "completed" | "cancelled", note?, resume? }`）：立即释放接管写锁；Agent 发起的接管通过 `assistant.approval.decided` 恢复挂起的 Temporal Run；用户主动打断的接管写入 L0 交还上下文并在 `resume=true`（打断运行中任务时默认开启）时通过 Steering 或轻量续跑唤醒 Agent 查看最新页面继续执行
 - `GET {browser-gateway}/healthz` — Go 网关探活与当前活跃中继会话数 `{ status, activeSessions }`
 - `GET {browser-gateway}/metrics` — Prometheus 指标暴露（活跃会话、累计连接、踢线次数与上下行字节数）
 - `WS {browser-gateway}/ws/rfb?ticket=...` — 校验 `Origin`（对齐 `YUKI_CORS_ALLOWED_ORIGINS`，放行无 Origin 原生客户端与 `tauri://`）、单助手并发连接上限与 Redis 票据后，携带 `X-Yuki-Sandbox-Token` 双向二进制透传至沙箱 `sandbox/daemon`（`:6080` → 最大化 Chromium `Xvnc :5900`）

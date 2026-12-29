@@ -211,17 +211,24 @@ export const yukiApi = {
       `/assistants/${assistantId}/browser/takeover/pending`,
     ),
 
+  claimBrowserTakeover: (assistantId: string, note?: string) =>
+    apiRequest<BrowserTakeover>(`/assistants/${assistantId}/browser/takeover/claim`, {
+      method: 'POST',
+      body: note ? { note } : {},
+    }),
+
   resolveBrowserTakeover: (
     assistantId: string,
     takeoverId: string,
     action: 'completed' | 'cancelled',
     note?: string,
+    resume?: boolean,
   ) =>
     apiRequest<BrowserTakeover>(
       `/assistants/${assistantId}/browser/takeover/${encodeURIComponent(takeoverId)}/resolve`,
       {
         method: 'POST',
-        body: { action, note },
+        body: { action, note, ...(resume !== undefined ? { resume } : {}) },
       },
     ),
 

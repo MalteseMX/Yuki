@@ -33,7 +33,7 @@
 
 | Topic 名称 | Partition Key | 生产者 | 消费者组 | 用途与重试/死信策略 |
 | :--- | :--- | :--- | :--- | :--- |
-| `yuki.assistant.dispatch` | `assistant_id` | Debezium CDC（`aggregate_type = assistant.dispatch`） | `yuki-assistant-dispatcher` | 用户消息、入站 Webhook、定时日程同步（`assistant.schedule.sync` → Temporal Native Schedules）、定时触发、审批决议、运行取消可靠路由至 Temporal（`SignalWithStart`）；同助手分区严格有序，失败进 `yuki.assistant.dispatch.dlq` |
+| `yuki.assistant.dispatch` | `assistant_id` | Debezium CDC（`aggregate_type = assistant.dispatch`） | `yuki-assistant-dispatcher` | 用户消息、入站 Webhook、定时日程同步（`assistant.schedule.sync` → Temporal Native Schedules）、定时触发、审批决议、运行中上下文引导打断（`assistant.steering.injected`）、运行取消可靠路由至 Temporal（`SignalWithStart` / `Signal`）；同助手分区严格有序，失败进 `yuki.assistant.dispatch.dlq` |
 | `yuki.push.outbound` | `user_id` | Debezium CDC（`aggregate_type = push.outbound`） | `yuki-push-sender` | 离线移动端 Push Notification（Expo Push / APNs / FCM）；消费端限速与频控，失败入 `yuki.push.outbound.dlq` |
 | `yuki.telemetry.raw` | `user_id` | `agent` / `execution` / `audit`（直发） | `yuki-clickhouse-sink` | LLM Span、Tool Call、安全审计高频流；消费端微批攒批（200 条或 1s）写 ClickHouse；失败重试后入 `yuki.telemetry.raw.dlq` |
 
@@ -83,6 +83,7 @@ WSS /api/v1/ws?ticket=<one_time_ticket>
 | `subagent.completed` | `rootRunId`, `runId`, `status`, `summary` | 临时 Sub-Agent 子分身完成 |
 | `approval.requested` | `approvalId`, `runId`, `toolName`, `riskLevel`, `userSummary`, `reason`, `expiresAt` | 自动审批拒绝敏感操作后发起用户气泡审批 |
 | `approval.resolved` | 完整 `ToolApprovalView`（含 `id`, `assistantId`, `status`, `decidedAt`, `decidedNote`） | 用户允许/拒绝或超时后多端同步关闭气泡按钮 |
+| `browser.takeover_changed` | `takeoverId`, `assistantId`, `initiatedBy`, `status`, `reason`, `note` | 浏览器人工接管发起、交还或取消后的多端状态同步 |
 | `run.completed` | `runId`, `usage` | 运行正常完成 |
 | `run.failed` | `runId`, `code`, `error` | 运行异常终止（含余额不足等） |
 | `run.cancelled` | `runId` | 用户主动取消完成 |
