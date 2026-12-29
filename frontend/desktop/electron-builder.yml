@@ -1,0 +1,70 @@
+appId: app.maltese.yuki.desktop
+productName: Yuki
+copyright: Copyright © Maltese
+directories:
+  buildResources: build
+files:
+  - '!**/.vscode/*'
+  - '!src/*'
+  - '!electron.vite.config.{js,ts,mjs,cjs}'
+  - '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}'
+  - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
+  - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
+asarUnpack:
+  - resources/**
+protocols:
+  - name: Yuki
+    schemes:
+      - yuki
+win:
+  executableName: Yuki
+  icon: build/icon.png
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  artifactName: yuki-desktop-v${version}-win-${arch}-setup.${ext}
+  shortcutName: ${productName}
+  uninstallDisplayName: ${productName}
+  createDesktopShortcut: always
+portable:
+  artifactName: yuki-desktop-v${version}-win-${arch}-portable.${ext}
+mac:
+  icon: build/icon.png
+  category: public.app-category.productivity
+  entitlementsInherit: build/entitlements.mac.plist
+  extendInfo:
+    - NSCameraUsageDescription: Yuki requests access to the camera to capture photos for messages.
+    - NSMicrophoneUsageDescription: Yuki requests access to the microphone for voice input.
+    - NSDocumentsFolderUsageDescription: Yuki requests access to upload files you select.
+    - NSDownloadsFolderUsageDescription: Yuki requests access to save downloaded files.
+  notarize: false
+  target:
+    - target: dmg
+      arch:
+        - arm64
+        - x64
+dmg:
+  artifactName: yuki-desktop-v${version}-mac-${arch}.${ext}
+linux:
+  icon: build/icon.png
+  target:
+    - target: AppImage
+      arch:
+        - x64
+    - target: deb
+      arch:
+        - x64
+  maintainer: Maltese <support@maltese.app>
+  category: Utility
+appImage:
+  artifactName: yuki-desktop-v${version}-linux-${arch}.${ext}
+deb:
+  artifactName: yuki-desktop-v${version}-linux-${arch}.${ext}
+npmRebuild: false

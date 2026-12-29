@@ -312,6 +312,40 @@ html[data-keyboard-open="true"] .yuki-composer-pad {
   -webkit-backdrop-filter: blur(20px) saturate(160%);
 }
 
+/* Native Electron titlebar drag region & OS window-control clearance (zero effect in browser Web) */
+html[data-desktop-platform] .yuki-window-drag,
+html[data-desktop-platform] .yuki-topbar,
+html[data-desktop-platform] .yuki-sidebar-topbar,
+html[data-desktop-platform] .yuki-desktop-rail-head {
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+
+html[data-desktop-platform] .yuki-window-drag :is(button, a, input, textarea, [role="button"]),
+html[data-desktop-platform] .yuki-topbar :is(button, a, input, textarea, [role="button"]),
+html[data-desktop-platform] .yuki-sidebar-topbar :is(button, a, input, textarea, [role="button"]),
+html[data-desktop-platform] .yuki-desktop-rail-head :is(button, a) {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+html[data-desktop-platform="win32"] .yuki-topbar-clearance {
+  padding-right: 148px;
+}
+
+html[data-desktop-platform="darwin"] .yuki-desktop-rail {
+  width: 78px;
+}
+
+html[data-desktop-platform="darwin"] .yuki-desktop-rail-logo {
+  display: none;
+}
+
+/* Standalone pages without the left rail clear macOS traffic lights */
+html[data-desktop-platform="darwin"] .yuki-standalone-page .yuki-topbar-clearance {
+  padding-left: 84px;
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }

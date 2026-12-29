@@ -17,6 +17,7 @@ import {
 } from '@/components/glass/liquid-glass-surface.tsx';
 import { AppIcon } from '@/components/ui/app-icon.tsx';
 import { GroupedInputRow } from '@/components/ui/glass-input.tsx';
+import { useSplitShell } from '@/layouts/shell-utils.ts';
 import { useAppTranslation } from '@/stores/i18n-context.tsx';
 
 type TestStatus =
@@ -34,6 +35,7 @@ type ServerAction = 'test' | 'save';
 export function ServerConfigPage() {
   const { t } = useAppTranslation();
   const navigate = useNavigate();
+  const splitShell = useSplitShell();
 
   const defaultUrl = getDefaultDisplayApiBaseUrl();
   const [urlInput, setUrlInput] = useState(() => getDisplayApiBaseUrl());
@@ -119,7 +121,13 @@ export function ServerConfigPage() {
   };
 
   return (
-    <div className="relative flex min-h-full flex-col bg-[var(--canvas-base)]">
+    <div
+      className={
+        splitShell?.isRegular
+          ? 'relative flex min-h-full flex-col bg-[var(--canvas-base)]'
+          : 'yuki-standalone-page relative flex min-h-full flex-col bg-[var(--canvas-base)]'
+      }
+    >
       <FloatingTopBar
         left={
           <FloatingNavCircle onClick={() => navigate(-1)} ariaLabel={t('common.back')} size={44}>

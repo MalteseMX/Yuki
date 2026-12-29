@@ -27,18 +27,38 @@ function activeStore(): Storage | null {
   return getKeepSignedInPreference() ? safeStorage('local') : safeStorage('session');
 }
 
+const SECURE_KEY_REFRESH = 'refresh_token';
+
 function generateDeviceId(): string {
+  const prefix = typeof window !== 'undefined' && window.yukiDesktop ? 'desktop' : 'web';
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return `web-${crypto.randomUUID()}`;
+    return `${prefix}-${crypto.randomUUID()}`;
   }
-  return `web-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+async function readSecureRefreshToken(): Promise<string | null> {
+  const bridge = typeof window !== 'undefined' ? window.yukiDesktop?.secureStore : undefined;
+  if (bridge) {
+    try {
+      const secureVal = await bridge.get(SECURE_KEY_REFRESH);
+      if (secureVal) return secureVal;
+    } catch {
+      // fall through to web storage fallback
+    }
+  }
+  return (
+    safeStorage('local')?.getItem(KEY_REFRESH) ??
+    safeStorage('session')?.getItem(KEY_REFRESH) ??
+    null
+  );
 }
 
 export const webAuthStorage: AuthStorageAdapter = {
   async loadSession(): Promise<StoredAuthSession> {
     const local = safeStorage('local');
     const session = safeStorage('session');
-    const refreshToken = local?.getItem(KEY_REFRESH) ?? session?.getItem(KEY_REFRESH) ?? null;
+    const refreshToken = await readSecureRefreshToken();
     const rawUser = local?.getItem(KEY_USER) ?? session?.getItem(KEY_USER) ?? null;
     let user: User | null = null;
     if (rawUser) {
@@ -64,13 +84,17 @@ export const webAuthStorage: AuthStorageAdapter = {
     session?.removeItem(KEY_REFRESH);
     session?.removeItem(KEY_USER);
 
+    const bridge = typeof window !== 'undefined' ? window.yukiDesktop?.secureStore : undefined;
     const store = activeStore();
-    if (!store) return;
     if (tokens.refreshToken) {
-      store.setItem(KEY_REFRESH, tokens.refreshToken);
+      if (bridge && getKeepSignedInPreference()) {
+        await bridge.set(SECURE_KEY_REFRESH, tokens.refreshToken);
+      } else {
+        store?.setItem(KEY_REFRESH, tokens.refreshToken);
+      }
     }
     if (tokens.user) {
-      store.setItem(KEY_USER, JSON.stringify(tokens.user));
+      store?.setItem(KEY_USER, JSON.stringify(tokens.user));
     }
   },
 
@@ -80,14 +104,18 @@ export const webAuthStorage: AuthStorageAdapter = {
   },
 
   async getRefreshToken(): Promise<string | null> {
-    return (
-      safeStorage('local')?.getItem(KEY_REFRESH) ??
-      safeStorage('session')?.getItem(KEY_REFRESH) ??
-      null
-    );
+    return readSecureRefreshToken();
   },
 
   async clearSession(): Promise<void> {
+    const bridge = typeof window !== 'undefined' ? window.yukiDesktop?.secureStore : undefined;
+    if (bridge) {
+      try {
+        await bridge.delete(SECURE_KEY_REFRESH);
+      } catch {
+        // ignore
+      }
+    }
     safeStorage('local')?.removeItem(KEY_REFRESH);
     safeStorage('local')?.removeItem(KEY_USER);
     safeStorage('session')?.removeItem(KEY_REFRESH);

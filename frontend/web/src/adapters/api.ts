@@ -1,5 +1,6 @@
 import {
   createYukiApi,
+  DEFAULT_API_BASE_URL,
   normalizeApiBaseUrl,
   testApiConnection,
   YukiHttpClient,
@@ -27,6 +28,7 @@ const apiBaseUrlListeners = new Set<(url: string) => void>();
 
 function notifyApiBaseUrlListeners(): void {
   const current = getDisplayApiBaseUrl();
+  void window.yukiDesktop?.setApiOrigin(current);
   for (const listener of apiBaseUrlListeners) {
     listener(current);
   }
@@ -34,20 +36,21 @@ function notifyApiBaseUrlListeners(): void {
 
 export function getDefaultApiBaseUrl(): string {
   const configured = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim();
+  if (configured === 'same-origin') return '';
   if (configured) {
     const normalized = normalizeApiBaseUrl(configured);
     return normalized.ok ? normalized.url : configured.replace(/\/+$/, '');
   }
-  return '';
+  return DEFAULT_API_BASE_URL;
 }
 
 export function getDefaultDisplayApiBaseUrl(): string {
   const def = getDefaultApiBaseUrl();
   if (def) return def;
-  if (typeof window !== 'undefined' && window.location?.origin) {
+  if (typeof window !== 'undefined' && window.location?.origin && window.location.protocol !== 'app:') {
     return window.location.origin;
   }
-  return 'http://localhost:8080';
+  return DEFAULT_API_BASE_URL;
 }
 
 export function getStoredCustomApiBaseUrl(): string | null {
@@ -124,10 +127,22 @@ export function resolveGatewayWsUrl(rawUrl: string): string {
       parsed.hostname === 'localhost' ||
       parsed.hostname === '::1';
     if (!isLoopback) return rawUrl;
-    const browserHost = window.location.hostname;
-    const browserIsLoopback =
-      browserHost === '127.0.0.1' || browserHost === 'localhost' || browserHost === '::1';
-    if (!browserIsLoopback || !customApiBaseUrlMem) {
+
+    const apiBase = getApiBaseUrl();
+    if (apiBase) {
+      const apiParsed = new URL(apiBase);
+      const apiIsLoopback =
+        apiParsed.hostname === '127.0.0.1' ||
+        apiParsed.hostname === 'localhost' ||
+        apiParsed.hostname === '::1';
+      if (!apiIsLoopback) {
+        const wsProto = apiParsed.protocol === 'https:' ? 'wss:' : 'ws:';
+        return `${wsProto}//${apiParsed.host}${parsed.pathname}${parsed.search}`;
+      }
+      return rawUrl;
+    }
+
+    if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
       const wsProto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       return `${wsProto}//${window.location.host}${parsed.pathname}${parsed.search}`;
     }
@@ -138,6 +153,13 @@ export function resolveGatewayWsUrl(rawUrl: string): string {
 }
 
 function resolveBrowserDeviceName(): string {
+  if (typeof window !== 'undefined' && window.yukiDesktop) {
+    const p = window.yukiDesktop.platform;
+    if (p === 'darwin') return 'Yuki Desktop (macOS)';
+    if (p === 'win32') return 'Yuki Desktop (Windows)';
+    if (p === 'linux') return 'Yuki Desktop (Linux)';
+    return 'Yuki Desktop';
+  }
   if (typeof navigator === 'undefined') return 'Yuki Web';
   const ua = navigator.userAgent;
   if (ua.includes('Edg/')) return 'Yuki Web (Edge)';
@@ -145,6 +167,10 @@ function resolveBrowserDeviceName(): string {
   if (ua.includes('Firefox/')) return 'Yuki Web (Firefox)';
   if (ua.includes('Safari/')) return 'Yuki Web (Safari)';
   return 'Yuki Web';
+}
+
+if (typeof window !== 'undefined' && window.yukiDesktop) {
+  void window.yukiDesktop.setApiOrigin(getDisplayApiBaseUrl());
 }
 
 const webDeviceInfo: DeviceInfoProvider = {

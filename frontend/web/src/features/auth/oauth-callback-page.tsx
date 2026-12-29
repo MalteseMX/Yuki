@@ -34,7 +34,8 @@ export function OAuthCallbackPage() {
   const error = !code ? t('auth.oauthFailed') : exchangeError;
 
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-[var(--canvas-base)] px-5">
+    <main className="yuki-standalone-page relative flex min-h-dvh flex-col items-center justify-center gap-4 bg-[var(--canvas-base)] px-5">
+      <div className="yuki-window-drag absolute inset-x-0 top-0 h-[56px]" aria-hidden="true" />
       {error ? (
         <>
           <p role="alert" className="text-[15px] font-medium text-[var(--danger)]">

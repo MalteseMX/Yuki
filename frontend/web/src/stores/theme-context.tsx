@@ -78,6 +78,7 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     syncColorSchemeMeta(preference);
+    void window.yukiDesktop?.setTheme(preference);
   }, [preference]);
 
   const setPreference = useCallback((next: ThemePreference) => {

@@ -215,7 +215,7 @@ export function FloatingTopBar({
     <TopBarAppearanceContext.Provider value="bar">
       <header
         className={cn(
-          'pointer-events-auto flex w-full shrink-0 items-center justify-between gap-2.5 pr-[max(12px,env(safe-area-inset-right,12px))] pl-[max(12px,env(safe-area-inset-left,12px))]',
+          'yuki-window-drag yuki-topbar-clearance pointer-events-auto flex w-full shrink-0 items-center justify-between gap-2.5 pr-[max(12px,env(safe-area-inset-right,12px))] pl-[max(12px,env(safe-area-inset-left,12px))]',
           isMinimalCornerOnly ? 'bg-transparent' : 'yuki-topbar',
           embedded ? 'relative' : 'absolute inset-x-0 top-0 z-20',
           className,

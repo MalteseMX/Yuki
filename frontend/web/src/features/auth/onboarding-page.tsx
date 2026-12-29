@@ -73,8 +73,9 @@ export function OnboardingPage() {
   const count = selected.length;
 
   return (
-    <div className="relative flex min-h-dvh flex-col bg-[var(--canvas-base)]">
-      <main className="yuki-scroll yuki-scroll-with-dock mx-auto w-full max-w-[560px] flex-1 overflow-y-auto px-4 pt-[max(28px,env(safe-area-inset-top,28px))] pb-[152px]">
+    <div className="yuki-standalone-page relative flex min-h-dvh flex-col bg-[var(--canvas-base)]">
+      <div className="yuki-window-drag absolute inset-x-0 top-0 h-[56px]" aria-hidden="true" />
+      <main className="yuki-scroll yuki-scroll-with-dock mx-auto w-full max-w-[560px] flex-1 overflow-y-auto px-4 pt-[max(56px,env(safe-area-inset-top,56px))] pb-[152px]">
         <div className="mb-[22px] flex flex-col gap-2 px-1">
           <h1 className="text-[26px] font-bold tracking-[-0.5px] text-[var(--text-primary)]">
             {t('onboarding.title')}

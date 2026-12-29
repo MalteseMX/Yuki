@@ -74,7 +74,8 @@ function EmptyDetailStage({ activeTab }: { activeTab: MainTabKey }) {
   if (activeTab === 'schedules') {
     const hasAssistants = activeAssistants.length > 0;
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center select-none">
+      <div className="relative flex h-full flex-col items-center justify-center gap-3 px-6 text-center select-none">
+        <div className="yuki-window-drag absolute inset-x-0 top-0 h-[56px]" aria-hidden="true" />
         <div
           className="flex size-[60px] items-center justify-center rounded-full"
           style={{ backgroundColor: 'var(--warning-soft)' }}
@@ -119,7 +120,8 @@ function EmptyDetailStage({ activeTab }: { activeTab: MainTabKey }) {
     ];
 
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-5 px-6 select-none">
+      <div className="relative flex h-full flex-col items-center justify-center gap-5 px-6 select-none">
+        <div className="yuki-window-drag absolute inset-x-0 top-0 h-[56px]" aria-hidden="true" />
         <div className="flex flex-col items-center gap-2 text-center">
           <img src="/icon.png" alt="Yuki" className="size-[56px] rounded-[16px] opacity-90" />
           <h1 className="m-0 text-[18px] font-bold text-[var(--text-primary)]">
@@ -152,7 +154,8 @@ function EmptyDetailStage({ activeTab }: { activeTab: MainTabKey }) {
   }
 
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center select-none">
+    <div className="relative flex h-full flex-col items-center justify-center gap-3 px-6 text-center select-none">
+      <div className="yuki-window-drag absolute inset-x-0 top-0 h-[56px]" aria-hidden="true" />
       <img src="/icon.png" alt="Yuki" className="size-[64px] rounded-[18px] opacity-85" />
       <h1 className="m-0 text-[17px] font-semibold text-[var(--text-primary)]">
         {activeAssistants.length === 0 ? t('chats.empty') : t('chat.start')}
@@ -224,13 +227,55 @@ function AuthenticatedShell() {
   return <AdaptiveSplitShell primaryPane={primaryPane} detailPane={detailPane} />;
 }
 
+function DesktopBridgeSync() {
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    const bridge = window.yukiDesktop;
+    if (!bridge) return;
+    document.documentElement.setAttribute('data-desktop-platform', bridge.platform);
+
+    const offOAuth = bridge.onOAuthCallback((code) => {
+      navigate(`/auth/oauth-callback?code=${encodeURIComponent(code)}`, { replace: true });
+    });
+
+    const offCmd = bridge.onCommand((cmd) => {
+      switch (cmd) {
+        case 'new-assistant':
+          navigate('/assistant/new');
+          break;
+        case 'open-settings':
+          navigate('/profile');
+          break;
+        case 'toggle-sidebar':
+          window.dispatchEvent(new CustomEvent('yuki:toggle-sidebar'));
+          break;
+        case 'focus-search': {
+          const input = document.querySelector<HTMLInputElement>('input[type="search"]');
+          input?.focus();
+          break;
+        }
+      }
+    });
+
+    return () => {
+      offOAuth();
+      offCmd();
+      document.documentElement.removeAttribute('data-desktop-platform');
+    };
+  }, [navigate]);
+
+  return null;
+}
+
 export default function App() {
   useVisualViewportSync();
   const { user, loading } = useAuth();
 
   if (loading) {
     return (
-      <main className="flex min-h-dvh items-center justify-center bg-[var(--canvas-base)]">
+      <main className="relative flex min-h-dvh items-center justify-center bg-[var(--canvas-base)]">
+        <div className="yuki-window-drag absolute inset-x-0 top-0 h-[56px]" aria-hidden="true" />
         <Loader2 className="size-7 animate-spin text-[var(--accent)]" aria-hidden="true" />
       </main>
     );
@@ -239,6 +284,7 @@ export default function App() {
   return (
     <>
       <DocumentTitleSync />
+      <DesktopBridgeSync />
       <Routes>
         <Route path="/auth/oauth-callback" element={<OAuthCallbackPage />} />
         {!user ? (

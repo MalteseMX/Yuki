@@ -122,9 +122,17 @@ export function LoginPage() {
     setErrorMsg('');
     setOauthBusy(provider);
     try {
-      const redirectUri = `${window.location.origin}/auth/oauth-callback`;
+      const isDesktop = Boolean(window.yukiDesktop);
+      const redirectUri = isDesktop
+        ? 'yuki://auth/oauth-callback'
+        : `${window.location.origin}/auth/oauth-callback`;
       const { authorizeUrl } = await yukiApi.startOAuthLogin(provider, redirectUri);
-      window.location.assign(authorizeUrl);
+      if (isDesktop && window.yukiDesktop) {
+        await window.yukiDesktop.openExternal(authorizeUrl);
+        setOauthBusy(null);
+      } else {
+        window.location.assign(authorizeUrl);
+      }
     } catch (err) {
       setErrorMsg(err instanceof ApiError ? err.message : t('auth.oauthFailed'));
       setOauthBusy(null);
@@ -194,7 +202,7 @@ export function LoginPage() {
   };
 
   return (
-    <div className="relative flex min-h-dvh flex-col bg-[var(--canvas-base)]">
+    <div className="yuki-standalone-page relative flex min-h-dvh flex-col bg-[var(--canvas-base)]">
       <FloatingTopBar
         right={
           <FloatingNavCircle

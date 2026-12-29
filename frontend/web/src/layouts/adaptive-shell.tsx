@@ -1,5 +1,5 @@
 import { YUKI_LAYOUT } from '@yuki/core';
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import {
   FloatingIslandDock,
@@ -41,6 +41,16 @@ export function AdaptiveSplitShell({ primaryPane, detailPane }: AdaptiveSplitShe
   const toggleSidebar = useCallback(() => {
     setSidebarHidden((prev) => !prev);
   }, []);
+
+  useEffect(() => {
+    void window.yukiDesktop?.setBadgeCount(totalUnread);
+  }, [totalUnread]);
+
+  useEffect(() => {
+    const handler = () => toggleSidebar();
+    window.addEventListener('yuki:toggle-sidebar', handler);
+    return () => window.removeEventListener('yuki:toggle-sidebar', handler);
+  }, [toggleSidebar]);
 
   const shellCtx = useMemo(
     () => ({ isRegular, sidebarHidden, toggleSidebar }),

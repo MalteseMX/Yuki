@@ -58,7 +58,8 @@ export function RegisterPage() {
   };
 
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center bg-[var(--canvas-base)] px-5 py-8">
+    <main className="yuki-standalone-page relative flex min-h-dvh flex-col items-center justify-center bg-[var(--canvas-base)] px-5 pt-16 pb-8">
+      <div className="yuki-window-drag absolute inset-x-0 top-0 h-[56px]" aria-hidden="true" />
       <div className="mb-6 text-center">
         <h1 className="text-[26px] font-bold tracking-[-0.4px] text-[var(--text-primary)]">
           {t('auth.createAccount')}

@@ -1,8 +1,14 @@
 packages:
   - shared
   - web
+  - desktop
   - app
   - admin
+
+allowBuilds:
+  electron: true
+  esbuild: true
+  electron-winstaller: false
 
 overrides:
   domutils: ">=4.1.2"
