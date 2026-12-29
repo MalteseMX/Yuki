@@ -45,7 +45,9 @@ impl fmt::Display for RuntimeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::TokioInit(err) => write!(f, "Failed to initialize sandbox tokio runtime: {err}"),
-            Self::Bootstrap(err) => write!(f, "Failed to initialize Deno/V8 sandbox bindings: {err}"),
+            Self::Bootstrap(err) => {
+                write!(f, "Failed to initialize Deno/V8 sandbox bindings: {err}")
+            }
             Self::HeapLimitExceeded => write!(f, "PTC program exceeded V8 heap memory limit"),
             Self::Cancelled(reason) => write!(f, "{reason}"),
             Self::Timeout => write!(f, "PTC program execution exceeded wall-clock timeout"),
@@ -69,7 +71,10 @@ impl TerminationController {
     /// Registers the V8 isolate handle. Returns `false` and immediately terminates the isolate
     /// if cancellation or timeout was already requested before V8 finished initializing.
     pub fn register_isolate(&self, handle: v8::IsolateHandle) -> bool {
-        let mut slot = self.isolate_handle.lock().unwrap_or_else(|e| e.into_inner());
+        let mut slot = self
+            .isolate_handle
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         if self.is_terminated() {
             handle.terminate_execution();
             return false;
@@ -79,7 +84,10 @@ impl TerminationController {
     }
 
     pub fn clear_isolate(&self) {
-        let mut slot = self.isolate_handle.lock().unwrap_or_else(|e| e.into_inner());
+        let mut slot = self
+            .isolate_handle
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         *slot = None;
     }
 
@@ -128,7 +136,10 @@ impl TerminationController {
     }
 
     fn terminate_if_registered(&self) {
-        let slot = self.isolate_handle.lock().unwrap_or_else(|e| e.into_inner());
+        let slot = self
+            .isolate_handle
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         if let Some(handle) = slot.as_ref() {
             handle.terminate_execution();
         }
