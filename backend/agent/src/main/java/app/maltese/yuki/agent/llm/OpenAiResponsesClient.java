@@ -171,23 +171,7 @@ public final class OpenAiResponsesClient implements LlmClient {
                 node.put("role", item.role() == null ? "user" : item.role());
                 ArrayNode content = node.putArray("content");
                 for (LlmContentPart part : item.content()) {
-                    ObjectNode p = mapper.createObjectNode();
-                    p.put("type", part.type());
-                    if ("input_image".equals(part.type())) {
-                        if (part.imageUrl() == null || !part.imageUrl().startsWith("data:image/")) {
-                            throw new LlmGatewayException(
-                                    "multimodal invariant violation: input_image must be a Base64 data:image/ URI",
-                                    400,
-                                    false);
-                        }
-                        p.put("image_url", part.imageUrl());
-                        if (part.detail() != null && !part.detail().isBlank()) {
-                            p.put("detail", part.detail());
-                        }
-                    } else if (part.text() != null) {
-                        p.put("text", part.text());
-                    }
-                    content.add(p);
+                    content.add(encodeContentPart(part));
                 }
             }
             case "reasoning" -> {
@@ -218,11 +202,70 @@ public final class OpenAiResponsesClient implements LlmClient {
             case "function_call_output" -> {
                 node.put("type", "function_call_output");
                 node.put("call_id", item.callId());
-                node.put("output", item.output() == null ? "" : item.output());
+                if (item.content().isEmpty()) {
+                    node.put("output", item.output() == null ? "" : item.output());
+                } else {
+                    ArrayNode outArr = node.putArray("output");
+                    if (item.output() != null && !item.output().isBlank()) {
+                        ObjectNode textPart = mapper.createObjectNode();
+                        textPart.put("type", "input_text");
+                        textPart.put("text", item.output());
+                        outArr.add(textPart);
+                    }
+                    for (LlmContentPart part : item.content()) {
+                        outArr.add(encodeContentPart(part));
+                    }
+                }
             }
             default -> throw new LlmGatewayException("unsupported input item type: " + item.type(), 400, false);
         }
         return node;
+    }
+
+    private ObjectNode encodeContentPart(LlmContentPart part) {
+        ObjectNode p = mapper.createObjectNode();
+        p.put("type", part.type());
+        switch (part.type()) {
+            case "input_image" -> {
+                if (part.imageUrl() == null || !part.imageUrl().startsWith("data:image/")) {
+                    throw new LlmGatewayException(
+                            "multimodal invariant violation: input_image must be a Base64 data:image/ URI",
+                            400,
+                            false);
+                }
+                p.put("image_url", part.imageUrl());
+                if (part.detail() != null && !part.detail().isBlank()) {
+                    p.put("detail", part.detail());
+                }
+            }
+            case "input_file" -> {
+                if (part.imageUrl() == null || !part.imageUrl().startsWith("data:")) {
+                    throw new LlmGatewayException(
+                            "multimodal invariant violation: input_file must use a Base64 data: URI",
+                            400,
+                            false);
+                }
+                p.put("file_data", part.imageUrl());
+                if (part.filename() != null && !part.filename().isBlank()) {
+                    p.put("filename", part.filename());
+                }
+            }
+            case "input_audio" -> {
+                if (part.imageUrl() == null || !part.imageUrl().startsWith("data:audio/")) {
+                    throw new LlmGatewayException(
+                            "multimodal invariant violation: input_audio must use a Base64 data:audio/ URI",
+                            400,
+                            false);
+                }
+                p.put("audio_url", part.imageUrl());
+            }
+            default -> {
+                if (part.text() != null) {
+                    p.put("text", part.text());
+                }
+            }
+        }
+        return p;
     }
 
     private LlmResponse parseSseStream(InputStream body, long startedNanos, LlmStreamListener listener) {

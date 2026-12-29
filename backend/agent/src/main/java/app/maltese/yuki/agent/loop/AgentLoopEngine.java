@@ -421,7 +421,10 @@ public final class AgentLoopEngine {
                         etc.call().callId(), etc.toolCallId(), etc.result().subAgentPlan());
                 continue;
             }
-            LlmInputItem outputItem = LlmInputItem.functionCallOutput(etc.call().callId(), etc.result().output());
+            List<LlmContentPart> inspectParts = toInspectMediaParts(etc.result());
+            LlmInputItem outputItem = inspectParts.isEmpty()
+                    ? LlmInputItem.functionCallOutput(etc.call().callId(), etc.result().output())
+                    : LlmInputItem.functionCallOutput(etc.call().callId(), etc.result().output(), inspectParts);
             String payload = codec.encode(outputItem);
             String outputSearchText = NON_INDEXED_RETRIEVAL_TOOLS.contains(etc.call().name())
                     ? ""
@@ -496,7 +499,9 @@ public final class AgentLoopEngine {
         } catch (RuntimeException ex) {
             result = ToolResult.failed("Approved tool execution failed: " + ex.getMessage());
         }
-        appendToolCallOutput(userId, assistantId, runId, epoch, stepNo, providerCallId, result.output());
+        appendToolCallOutput(
+                userId, assistantId, runId, epoch, stepNo, providerCallId,
+                result.output(), toInspectMediaParts(result));
         return result;
     }
 
@@ -512,7 +517,22 @@ public final class AgentLoopEngine {
             int stepNo,
             String providerCallId,
             String output) {
-        LlmInputItem outputItem = LlmInputItem.functionCallOutput(providerCallId, output == null ? "" : output);
+        appendToolCallOutput(userId, assistantId, runId, epoch, stepNo, providerCallId, output, List.of());
+    }
+
+    public void appendToolCallOutput(
+            UUID userId,
+            UUID assistantId,
+            UUID runId,
+            int epoch,
+            int stepNo,
+            String providerCallId,
+            String output,
+            List<LlmContentPart> mediaParts) {
+        List<LlmContentPart> safeParts = mediaParts == null ? List.of() : mediaParts;
+        LlmInputItem outputItem = safeParts.isEmpty()
+                ? LlmInputItem.functionCallOutput(providerCallId, output == null ? "" : output)
+                : LlmInputItem.functionCallOutput(providerCallId, output == null ? "" : output, safeParts);
         String payload = codec.encode(outputItem);
         contextRepository.appendItems(List.of(new NewContextItem(
                 userId,
@@ -526,6 +546,21 @@ public final class AgentLoopEngine {
                 payload,
                 output == null ? "" : output,
                 TokenEstimator.estimateText(payload))));
+    }
+
+    private static List<LlmContentPart> toInspectMediaParts(ToolResult result) {
+        if (result == null || result.error()) {
+            return List.of();
+        }
+        var refs = result.resolvedInspectMedia();
+        if (refs.isEmpty()) {
+            return List.of();
+        }
+        List<LlmContentPart> parts = new ArrayList<>(refs.size());
+        for (var ref : refs) {
+            parts.add(LlmContentPart.inputMediaAsset(ref.assetId(), ref.mimeType(), ref.filename(), ref.detail()));
+        }
+        return parts;
     }
 
     public record SubAgentExecutionOutcome(

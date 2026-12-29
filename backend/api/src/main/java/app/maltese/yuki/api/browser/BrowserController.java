@@ -7,9 +7,12 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -20,6 +23,9 @@ import java.util.UUID;
 @RequestMapping("/api/v1/assistants/{assistantId}/browser")
 @RequireAuth(AccessLevel.USER)
 public final class BrowserController {
+
+    public record ResolveTakeoverRequest(String action, String note) {
+    }
 
     private final BrowserControlService browserControlService;
 
@@ -53,5 +59,25 @@ public final class BrowserController {
             AuthPrincipal principal,
             @PathVariable UUID assistantId) {
         return browserControlService.destroyBrowser(principal.subjectId(), assistantId);
+    }
+
+    @GetMapping("/takeover/pending")
+    public Map<String, Object> getPendingTakeover(
+            AuthPrincipal principal,
+            @PathVariable UUID assistantId) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("takeover", browserControlService.findPendingTakeover(principal.subjectId(), assistantId).orElse(null));
+        return out;
+    }
+
+    @PostMapping("/takeover/{takeoverId}/resolve")
+    public BrowserControlService.BrowserTakeoverView resolveTakeover(
+            AuthPrincipal principal,
+            @PathVariable UUID assistantId,
+            @PathVariable UUID takeoverId,
+            @RequestBody(required = false) ResolveTakeoverRequest body) {
+        String action = body == null ? "completed" : body.action();
+        String note = body == null ? "" : body.note();
+        return browserControlService.resolveTakeover(principal.subjectId(), assistantId, takeoverId, action, note);
     }
 }

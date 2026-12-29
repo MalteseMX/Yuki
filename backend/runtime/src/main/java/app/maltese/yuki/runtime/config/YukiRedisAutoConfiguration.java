@@ -3,10 +3,14 @@ package app.maltese.yuki.runtime.config;
 import app.maltese.yuki.common.redis.RedisKeys;
 import app.maltese.yuki.domain.agent.RunCancellationPort;
 import app.maltese.yuki.domain.agent.WsEventPublisher;
+import app.maltese.yuki.domain.browser.BrowserLockPort;
 import app.maltese.yuki.domain.browser.BrowserTicketStore;
 import app.maltese.yuki.domain.llm.RateLimitPort;
+import app.maltese.yuki.domain.media.EphemeralMediaStore;
+import app.maltese.yuki.runtime.browser.RedisBrowserLockPort;
 import app.maltese.yuki.runtime.browser.RedisBrowserTicketStore;
 import app.maltese.yuki.runtime.cache.CacheInvalidationPublisher;
+import app.maltese.yuki.runtime.media.RedisEphemeralMediaStore;
 import app.maltese.yuki.runtime.ratelimit.RedisRpmTpmRateLimiter;
 import app.maltese.yuki.runtime.stream.RedisRunCancellationPort;
 import app.maltese.yuki.runtime.stream.RedisWsEventPublisher;
@@ -79,6 +83,23 @@ public class YukiRedisAutoConfiguration {
             ObjectMapper mapper,
             Clock clock) {
         return new RedisBrowserTicketStore(redis, keys, mapper, clock);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(BrowserLockPort.class)
+    @ConditionalOnBean(StringRedisTemplate.class)
+    public BrowserLockPort browserLockPort(StringRedisTemplate redis, RedisKeys keys) {
+        return new RedisBrowserLockPort(redis, keys);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(EphemeralMediaStore.class)
+    @ConditionalOnBean(StringRedisTemplate.class)
+    public EphemeralMediaStore ephemeralMediaStore(
+            StringRedisTemplate redis,
+            RedisKeys keys,
+            ObjectMapper mapper) {
+        return new RedisEphemeralMediaStore(redis, keys, mapper);
     }
 
     @Bean

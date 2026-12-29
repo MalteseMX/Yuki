@@ -84,5 +84,17 @@ class MediaStorageAndHydratorTest {
                 .contains("data:image/png;base64," + expectedB64);
         assertThat(hydrator.hydrateImageAsDataUri(userId, pdfId)).isEmpty();
         assertThat(hydrator.hydrateImageAsDataUri(userId, pendingId)).isEmpty();
+
+        // Unified hydrate supports PDFs and falls back to EphemeralMediaStore
+        var ephemeral = app.maltese.yuki.domain.media.EphemeralMediaStore.inMemory(16);
+        byte[] pdfBytes = "%PDF-1.7 sample".getBytes(StandardCharsets.UTF_8);
+        UUID ephPdfId = ephemeral.store(userId, "application/pdf", "report.pdf", pdfBytes);
+        StorageMediaHydrator unifiedHydrator = new StorageMediaHydrator(repo, storage, ephemeral);
+        var hydratedPdf = unifiedHydrator.hydrate(userId, ephPdfId);
+        assertThat(hydratedPdf).isPresent();
+        assertThat(hydratedPdf.get().mimeType()).isEqualTo("application/pdf");
+        assertThat(hydratedPdf.get().filename()).isEqualTo("report.pdf");
+        assertThat(hydratedPdf.get().dataUri()).startsWith("data:application/pdf;base64,");
+        assertThat(unifiedHydrator.hydrate(UUID.randomUUID(), ephPdfId)).isEmpty();
     }
 }

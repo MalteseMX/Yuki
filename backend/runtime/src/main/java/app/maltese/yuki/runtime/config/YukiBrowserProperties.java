@@ -18,6 +18,7 @@ public class YukiBrowserProperties {
     private long ticketTtlSeconds = 600;
     private int reaperBatchLimit = 50;
     private String proxyUrl = "";
+    private boolean allowPrivateNav = false;
     private E2b e2b = new E2b();
     private Local local = new Local();
     private Restic restic = new Restic();
@@ -47,7 +48,8 @@ public class YukiBrowserProperties {
                         resticBucket,
                         resticAccessKey,
                         resticSecretKey,
-                        restic.keyPrefix));
+                        restic.keyPrefix),
+                allowPrivateNav);
     }
 
     private static String nonBlankOr(String candidate, String fallback) {
@@ -108,6 +110,14 @@ public class YukiBrowserProperties {
 
     public void setProxyUrl(String proxyUrl) {
         this.proxyUrl = proxyUrl;
+    }
+
+    public boolean isAllowPrivateNav() {
+        return allowPrivateNav;
+    }
+
+    public void setAllowPrivateNav(boolean allowPrivateNav) {
+        this.allowPrivateNav = allowPrivateNav;
     }
 
     public E2b getE2b() {

@@ -45,7 +45,7 @@ public final class ContextItemCodec {
                 }
                 if (part.assetId() != null) {
                     p.put("asset_id", part.assetId().toString());
-                } else if (part.imageUrl() != null && part.imageUrl().startsWith("data:image/")) {
+                } else if (part.imageUrl() != null && part.imageUrl().startsWith("data:")) {
                     // Only keep inline data URI when no asset_id reference exists.
                     p.put("image_url", part.imageUrl());
                 }

@@ -1,7 +1,9 @@
 package app.maltese.yuki.execution.workspace;
 
+import app.maltese.yuki.domain.media.EphemeralMediaStore;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 import app.maltese.yuki.domain.shared.RawJson;
+import app.maltese.yuki.domain.tool.InspectMediaRef;
 import app.maltese.yuki.domain.tool.ProgramAccess;
 import app.maltese.yuki.domain.tool.ToolExecContext;
 import app.maltese.yuki.domain.tool.ToolHandler;
@@ -14,13 +16,16 @@ import app.maltese.yuki.domain.workspace.WorkspaceFileSystem;
 import app.maltese.yuki.domain.workspace.WorkspaceNode;
 import app.maltese.yuki.domain.workspace.WorkspaceSearchHit;
 import app.maltese.yuki.domain.workspace.WorkspaceTreeNode;
+import app.maltese.yuki.execution.media.StorageMediaHydrator;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Registers the 6 built-in persistent workspace tools ({@code workspace_list}, {@code workspace_read},
@@ -136,12 +141,20 @@ public final class WorkspaceTools {
     }
 
     public static void registerAll(ToolRegistry registry, WorkspaceFileSystem fs, ObjectMapper mapper) {
+        registerAll(registry, fs, null, mapper);
+    }
+
+    public static void registerAll(
+            ToolRegistry registry,
+            WorkspaceFileSystem fs,
+            EphemeralMediaStore ephemeralMediaStore,
+            ObjectMapper mapper) {
         DomainPreconditions.requireNonNull(registry, "registry");
         DomainPreconditions.requireNonNull(fs, "fs");
         ObjectMapper om = mapper == null ? new ObjectMapper() : mapper;
 
         registry.register(listTool(fs, om));
-        registry.register(readTool(fs, om));
+        registry.register(readTool(fs, ephemeralMediaStore, om));
         registry.register(writeTool(fs, om));
         registry.register(editTool(fs, om));
         registry.register(deleteTool(fs, om));
@@ -166,7 +179,10 @@ public final class WorkspaceTools {
         };
     }
 
-    private static ToolHandler readTool(WorkspaceFileSystem fs, ObjectMapper om) {
+    private static ToolHandler readTool(
+            WorkspaceFileSystem fs,
+            EphemeralMediaStore ephemeralMediaStore,
+            ObjectMapper om) {
         return new ToolHandler() {
             @Override
             public ToolSpec spec() {
@@ -182,6 +198,27 @@ public final class WorkspaceTools {
                     return ToolResult.failed("File not found: " + path);
                 }
                 WorkspaceFileContent file = contentOpt.get();
+                String resolvedMime = resolveMediaMime(file.node().mimeType(), file.node().path());
+                if (StorageMediaHydrator.isSupportedMultimodalMime(resolvedMime)
+                        && ephemeralMediaStore != null
+                        && file.bytes().length > 0) {
+                    if (file.bytes().length > EphemeralMediaStore.MAX_BYTES) {
+                        return ToolResult.failed("Binary media file exceeds inline inspection limit ("
+                                + EphemeralMediaStore.MAX_BYTES + " bytes): " + file.node().path());
+                    }
+                    String filename = extractFilename(file.node().path());
+                    UUID mediaId = ephemeralMediaStore.store(ctx.userId(), resolvedMime, filename, file.bytes());
+                    Map<String, Object> out = new LinkedHashMap<>();
+                    out.put("path", file.node().path());
+                    out.put("mime_type", resolvedMime);
+                    out.put("size_bytes", file.node().sizeBytes());
+                    out.put("etag", file.node().etag());
+                    out.put("attached_for_inspection", true);
+                    out.put("media_id", mediaId.toString());
+                    return ToolResult.okWithMedia(
+                            om.writeValueAsString(out),
+                            List.of(InspectMediaRef.of(mediaId, resolvedMime, filename)));
+                }
                 String text = file.textContent();
                 int startLine = optInt(args, "start_line", 0);
                 int endLine = optInt(args, "end_line", 0);
@@ -204,6 +241,32 @@ public final class WorkspaceTools {
                 return ToolResult.ok(om.writeValueAsString(out));
             }
         };
+    }
+
+    private static String resolveMediaMime(String declaredMime, String path) {
+        String normalized = declaredMime == null ? "" : declaredMime.trim().toLowerCase(Locale.ROOT);
+        if (StorageMediaHydrator.isSupportedMultimodalMime(normalized)) {
+            return normalized;
+        }
+        String lower = path == null ? "" : path.trim().toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".png")) return "image/png";
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+        if (lower.endsWith(".webp")) return "image/webp";
+        if (lower.endsWith(".gif")) return "image/gif";
+        if (lower.endsWith(".pdf")) return "application/pdf";
+        if (lower.endsWith(".mp3")) return "audio/mpeg";
+        if (lower.endsWith(".wav")) return "audio/wav";
+        if (lower.endsWith(".m4a")) return "audio/mp4";
+        if (lower.endsWith(".ogg")) return "audio/ogg";
+        return normalized;
+    }
+
+    private static String extractFilename(String path) {
+        if (path == null || path.isBlank()) {
+            return "file";
+        }
+        int idx = path.lastIndexOf('/');
+        return idx >= 0 && idx + 1 < path.length() ? path.substring(idx + 1) : path;
     }
 
     private static ToolHandler writeTool(WorkspaceFileSystem fs, ObjectMapper om) {

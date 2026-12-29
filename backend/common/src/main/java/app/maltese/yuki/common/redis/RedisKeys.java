@@ -75,6 +75,18 @@ public final class RedisKeys {
         return prefix + "browser:evict";
     }
 
+    public String browserLock(UUID assistantId) {
+        return prefix + "browser:lock:" + requireId(assistantId, "assistantId");
+    }
+
+    public String browserTakeoverLock(UUID assistantId) {
+        return prefix + "browser:takeover_lock:" + requireId(assistantId, "assistantId");
+    }
+
+    public String ephemeralMedia(UUID userId, UUID mediaId) {
+        return prefix + "inspect:media:" + requireId(userId, "userId") + ":" + requireId(mediaId, "mediaId");
+    }
+
     private static String segment(String value, String name) {
         if (value == null) {
             throw new IllegalArgumentException(name + " must not be null");

@@ -1,10 +1,15 @@
 package app.maltese.yuki.runtime.config;
 
 import app.maltese.yuki.common.crypto.CredentialCipher;
+import app.maltese.yuki.domain.audit.AuditEventRepository;
+import app.maltese.yuki.domain.billing.CreditService;
+import app.maltese.yuki.domain.browser.BrowserLockPort;
 import app.maltese.yuki.domain.browser.BrowserProvider;
 import app.maltese.yuki.domain.browser.BrowserSandboxRepository;
 import app.maltese.yuki.domain.browser.BrowserTicketStore;
+import app.maltese.yuki.domain.telemetry.TelemetryPublisher;
 import app.maltese.yuki.domain.workspace.WorkspaceFileSystem;
+import app.maltese.yuki.execution.browser.BrowserAuditRecorder;
 import app.maltese.yuki.execution.browser.BrowserConfig;
 import app.maltese.yuki.execution.browser.BrowserDaemonClient;
 import app.maltese.yuki.execution.browser.BrowserWorkspaceSyncService;
@@ -41,6 +46,10 @@ public class YukiBrowserAutoConfiguration {
             BrowserConfig config,
             ObjectProvider<BrowserSandboxRepository> sandboxRepositoryProvider,
             ObjectProvider<BrowserTicketStore> ticketStoreProvider,
+            ObjectProvider<BrowserLockPort> lockPortProvider,
+            ObjectProvider<AuditEventRepository> auditRepositoryProvider,
+            ObjectProvider<TelemetryPublisher> telemetryPublisherProvider,
+            ObjectProvider<CreditService> creditServiceProvider,
             CredentialCipher cipher,
             ObjectProvider<WorkspaceFileSystem> workspaceFileSystemProvider,
             ObjectMapper mapper,
@@ -51,7 +60,12 @@ public class YukiBrowserAutoConfiguration {
         BrowserSandboxRepository sandboxRepository = sandboxRepositoryProvider.getObject();
         BrowserTicketStore ticketStore = ticketStoreProvider.getObject();
         WorkspaceFileSystem workspaceFileSystem = workspaceFileSystemProvider.getObject();
-        BrowserDaemonClient daemonClient = new BrowserDaemonClient(null, mapper);
+        BrowserLockPort lockPort = lockPortProvider.getIfAvailable(BrowserLockPort::inMemory);
+        BrowserAuditRecorder auditRecorder = new BrowserAuditRecorder(
+                auditRepositoryProvider.getIfAvailable(),
+                telemetryPublisherProvider.getIfAvailable(TelemetryPublisher::noop),
+                mapper);
+        BrowserDaemonClient daemonClient = new BrowserDaemonClient(null, mapper, config.allowPrivateNav());
         E2bHttpClient e2bClient = config.isLocalMode()
                 ? null
                 : new E2bHttpClient(
@@ -62,6 +76,17 @@ public class YukiBrowserAutoConfiguration {
                         mapper);
         BrowserWorkspaceSyncService syncService = new BrowserWorkspaceSyncService(workspaceFileSystem, daemonClient);
         return new E2bBrowserProvider(
-                config, sandboxRepository, ticketStore, cipher, e2bClient, daemonClient, syncService, clock);
+                config,
+                sandboxRepository,
+                ticketStore,
+                cipher,
+                e2bClient,
+                daemonClient,
+                syncService,
+                config::daemonUpstreamBaseUrl,
+                lockPort,
+                auditRecorder,
+                creditServiceProvider.getIfAvailable(),
+                clock);
     }
 }

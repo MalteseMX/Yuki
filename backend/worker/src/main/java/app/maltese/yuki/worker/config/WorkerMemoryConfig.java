@@ -8,6 +8,7 @@ import app.maltese.yuki.domain.agent.MediaHydrator;
 import app.maltese.yuki.domain.catalog.ModelCatalogRepository;
 import app.maltese.yuki.domain.catalog.ModelProvider;
 import app.maltese.yuki.domain.catalog.ProviderModel;
+import app.maltese.yuki.domain.media.EphemeralMediaStore;
 import app.maltese.yuki.domain.media.MediaAssetRepository;
 import app.maltese.yuki.domain.media.MediaStoragePort;
 import app.maltese.yuki.domain.memory.CoreMemoryRepository;
@@ -23,6 +24,7 @@ import app.maltese.yuki.memory.OpenAiEmbeddingClient;
 import app.maltese.yuki.worker.memory.RedisEmbeddingCache;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
@@ -39,8 +41,14 @@ public class WorkerMemoryConfig {
 
     @Bean
     @ConditionalOnMissingBean
-    public MediaHydrator mediaHydrator(MediaAssetRepository mediaAssets, MediaStoragePort mediaStorage) {
-        return new StorageMediaHydrator(mediaAssets, mediaStorage);
+    public MediaHydrator mediaHydrator(
+            MediaAssetRepository mediaAssets,
+            MediaStoragePort mediaStorage,
+            ObjectProvider<EphemeralMediaStore> ephemeralMediaStoreProvider) {
+        return new StorageMediaHydrator(
+                mediaAssets,
+                mediaStorage,
+                ephemeralMediaStoreProvider.getIfAvailable(EphemeralMediaStore::noop));
     }
 
     @Bean

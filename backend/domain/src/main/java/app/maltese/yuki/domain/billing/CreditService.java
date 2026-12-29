@@ -109,4 +109,28 @@ public final class CreditService {
     public CreditReservation releaseReservation(UUID reservationId) {
         return credits.release(reservationId);
     }
+
+    /**
+     * Records browser sandbox runtime seconds in the immutable credit ledger under
+     * {@link CreditSourceType#SANDBOX} using an idempotency key to avoid duplicate billing.
+     */
+    public CreditAccount recordSandboxUsage(
+            UUID userId,
+            UUID assistantId,
+            String idempotencyKey,
+            long sandboxSeconds,
+            String reason) {
+        long safeSeconds = Math.max(0L, sandboxSeconds);
+        String usageLinesJson = "[{\"metric\":\"sandbox_seconds\",\"qty\":" + safeSeconds + "}]";
+        return credits.adjust(
+                userId,
+                assistantId,
+                idempotencyKey,
+                CreditLedgerKind.USAGE,
+                CreditSourceType.SANDBOX,
+                "browser_sandbox",
+                reason == null ? "browser_sandbox_usage" : reason,
+                Money.ZERO,
+                usageLinesJson);
+    }
 }

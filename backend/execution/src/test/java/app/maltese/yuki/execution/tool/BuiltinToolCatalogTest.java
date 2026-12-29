@@ -31,8 +31,9 @@ class BuiltinToolCatalogTest {
         List<ToolSpec> withAll = BuiltinToolCatalog.listSpecs(true, true);
         Set<String> allNames = withAll.stream().map(ToolSpec::name).collect(Collectors.toSet());
         assertTrue(allNames.contains("browser_open"));
+        assertTrue(allNames.contains("browser_request_takeover"));
         assertTrue(allNames.contains("sandbox_shell"));
         assertTrue(allNames.contains(RunCodeTool.TOOL_NAME));
-        assertEquals(base.size() + 8, withAll.size());
+        assertEquals(base.size() + 9, withAll.size());
     }
 }

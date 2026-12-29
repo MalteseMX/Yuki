@@ -231,6 +231,20 @@ public class BrowserSandboxesRecord extends UpdatableRecordImpl<BrowserSandboxes
         return (OffsetDateTime) get(14);
     }
 
+    /**
+     * Setter for <code>public.browser_sandboxes.last_active_at</code>.
+     */
+    public void setLastActiveAt(OffsetDateTime value) {
+        set(15, value);
+    }
+
+    /**
+     * Getter for <code>public.browser_sandboxes.last_active_at</code>.
+     */
+    public OffsetDateTime getLastActiveAt() {
+        return (OffsetDateTime) get(15);
+    }
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------

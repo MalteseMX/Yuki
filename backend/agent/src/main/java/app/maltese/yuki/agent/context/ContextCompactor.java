@@ -356,6 +356,16 @@ public final class ContextCompactor {
                     sb.append(' ');
                 }
                 sb.append("[image]");
+            } else if ("input_file".equals(part.type())) {
+                if (!sb.isEmpty()) {
+                    sb.append(' ');
+                }
+                sb.append("[file]");
+            } else if ("input_audio".equals(part.type())) {
+                if (!sb.isEmpty()) {
+                    sb.append(' ');
+                }
+                sb.append("[audio]");
             }
         }
         return sb.toString();

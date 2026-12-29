@@ -21,11 +21,33 @@ public record BrowserSandbox(
         String envdTokenEnc,
         String trafficTokenEnc,
         Instant lastStartedAt,
+        Instant lastActiveAt,
         Instant pausedAt,
         Instant lastBackupAt,
         Instant createdAt,
         Instant updatedAt
 ) {
+
+    public BrowserSandbox(
+            UUID id,
+            UUID userId,
+            UUID assistantId,
+            String externalId,
+            String templateId,
+            BrowserStatus status,
+            String errorMessage,
+            String dekWrapped,
+            String envdTokenEnc,
+            String trafficTokenEnc,
+            Instant lastStartedAt,
+            Instant pausedAt,
+            Instant lastBackupAt,
+            Instant createdAt,
+            Instant updatedAt) {
+        this(id, userId, assistantId, externalId, templateId, status, errorMessage,
+                dekWrapped, envdTokenEnc, trafficTokenEnc,
+                lastStartedAt, lastStartedAt, pausedAt, lastBackupAt, createdAt, updatedAt);
+    }
 
     public BrowserSandbox {
         DomainPreconditions.requireNonNull(id, "id");
@@ -54,6 +76,7 @@ public record BrowserSandbox(
                 "",
                 "",
                 "",
+                null,
                 null,
                 null,
                 null,

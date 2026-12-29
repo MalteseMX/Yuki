@@ -48,7 +48,7 @@ public final class SendMessageTool implements ToolHandler {
                       "properties": {
                         "text": {"type": "string", "description": "Markdown text message to send to the user."},
                         "replyToSeq": {"type": "integer", "description": "Optional message seq to quote/reply to."},
-                        "parts": {"type": "array", "description": "Optional structured message parts (text/image/file/web_sources)."}
+                        "parts": {"type": "array", "description": "Optional structured message parts (text/image/file/web_sources/browser_entry)."}
                       },
                       "required": ["text"]
                     }

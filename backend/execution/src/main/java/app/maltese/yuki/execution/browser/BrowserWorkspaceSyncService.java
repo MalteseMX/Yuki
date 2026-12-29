@@ -52,11 +52,21 @@ public final class BrowserWorkspaceSyncService {
             UUID assistantId,
             String daemonBaseUrl,
             SandboxAuthTokens authTokens) {
-        Map<String, String> remoteHashes = listRemoteHashes(daemonBaseUrl, authTokens);
+        return syncToSandbox(userId, assistantId, daemonBaseUrl, authTokens, "");
+    }
+
+    public BrowserProvider.SyncStats syncToSandbox(
+            UUID userId,
+            UUID assistantId,
+            String daemonBaseUrl,
+            SandboxAuthTokens authTokens,
+            String remoteSubdir) {
+        String subdir = normalizeSubdir(remoteSubdir);
+        Map<String, String> remoteHashes = listRemoteHashes(daemonBaseUrl, authTokens, subdir);
         List<WorkspaceTreeNode> tree = workspaceFileSystem.listTree(userId, assistantId, "", MAX_TREE_DEPTH);
 
         int[] counters = new int[2]; // [0] = uploaded, [1] = skipped
-        uploadTree(userId, assistantId, daemonBaseUrl, authTokens, tree, remoteHashes, counters);
+        uploadTree(userId, assistantId, daemonBaseUrl, authTokens, subdir, tree, remoteHashes, counters);
         return new BrowserProvider.SyncStats(counters[0], 0, counters[1]);
     }
 
@@ -73,7 +83,17 @@ public final class BrowserWorkspaceSyncService {
             UUID assistantId,
             String daemonBaseUrl,
             SandboxAuthTokens authTokens) {
-        Map<String, String> remoteHashes = listRemoteHashes(daemonBaseUrl, authTokens);
+        return syncFromSandbox(userId, assistantId, daemonBaseUrl, authTokens, "");
+    }
+
+    public BrowserProvider.SyncStats syncFromSandbox(
+            UUID userId,
+            UUID assistantId,
+            String daemonBaseUrl,
+            SandboxAuthTokens authTokens,
+            String remoteSubdir) {
+        String subdir = normalizeSubdir(remoteSubdir);
+        Map<String, String> remoteHashes = listRemoteHashes(daemonBaseUrl, authTokens, subdir);
         if (remoteHashes.isEmpty()) {
             return new BrowserProvider.SyncStats(0, 0, 0);
         }
@@ -96,7 +116,8 @@ public final class BrowserWorkspaceSyncService {
                 skipped++;
                 continue;
             }
-            byte[] remoteBytes = daemonClient.readFile(daemonBaseUrl, authTokens, relPath);
+            String remotePath = subdir.isEmpty() ? relPath : subdir + "/" + relPath;
+            byte[] remoteBytes = daemonClient.readFile(daemonBaseUrl, authTokens, remotePath);
             if (remoteBytes.length > MAX_SYNC_FILE_BYTES) {
                 skipped++;
                 continue;
@@ -119,12 +140,13 @@ public final class BrowserWorkspaceSyncService {
             UUID assistantId,
             String daemonBaseUrl,
             SandboxAuthTokens authTokens,
+            String subdir,
             List<WorkspaceTreeNode> nodes,
             Map<String, String> remoteHashes,
             int[] counters) {
         for (WorkspaceTreeNode treeNode : nodes) {
             if (treeNode.nodeType() == WorkspaceNodeType.DIRECTORY) {
-                uploadTree(userId, assistantId, daemonBaseUrl, authTokens, treeNode.children(), remoteHashes, counters);
+                uploadTree(userId, assistantId, daemonBaseUrl, authTokens, subdir, treeNode.children(), remoteHashes, counters);
                 continue;
             }
             String relPath;
@@ -149,17 +171,18 @@ public final class BrowserWorkspaceSyncService {
                 counters[1]++;
                 continue;
             }
-            daemonClient.writeFile(daemonBaseUrl, authTokens, relPath, bytes);
+            String remotePath = subdir.isEmpty() ? relPath : subdir + "/" + relPath;
+            daemonClient.writeFile(daemonBaseUrl, authTokens, remotePath, bytes);
             counters[0]++;
         }
     }
 
-    private Map<String, String> listRemoteHashes(String daemonBaseUrl, SandboxAuthTokens authTokens) {
+    private Map<String, String> listRemoteHashes(String daemonBaseUrl, SandboxAuthTokens authTokens, String subdir) {
         BrowserProvider.ShellResult res = daemonClient.execShell(
                 daemonBaseUrl,
                 authTokens,
                 "find . -maxdepth 16 -type f -size -10M -exec sha256sum {} + 2>/dev/null || true",
-                "",
+                subdir,
                 30);
         Map<String, String> hashes = new HashMap<>();
         if (res.exitCode() != 0 || res.stdout().isBlank()) {
@@ -181,11 +204,24 @@ public final class BrowserWorkspaceSyncService {
             } else if (path.startsWith(REMOTE_WORKSPACE_ROOT + "/")) {
                 path = path.substring((REMOTE_WORKSPACE_ROOT + "/").length());
             }
+            if (!subdir.isEmpty() && path.startsWith(subdir + "/")) {
+                path = path.substring(subdir.length() + 1);
+            }
             if (!path.isBlank() && !path.startsWith(".git/")) {
                 hashes.put(path, hash);
             }
         }
         return hashes;
+    }
+
+    private static String normalizeSubdir(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "";
+        }
+        String trimmed = raw.trim().replace('\\', '/');
+        while (trimmed.startsWith("/")) trimmed = trimmed.substring(1);
+        while (trimmed.endsWith("/")) trimmed = trimmed.substring(0, trimmed.length() - 1);
+        return trimmed;
     }
 
     private static boolean isLikelyUtf8Text(String path, byte[] bytes) {

@@ -214,6 +214,20 @@ class E2bBrowserProviderTest {
             }
             exchange.close();
         });
+        mockServer.createContext("/internal/chromium/stop", exchange -> {
+            byte[] resp = "{\"ok\":true}".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, resp.length);
+            exchange.getResponseBody().write(resp);
+            exchange.close();
+        });
+        mockServer.createContext("/internal/chromium/start", exchange -> {
+            byte[] resp = "{\"ok\":true}".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, resp.length);
+            exchange.getResponseBody().write(resp);
+            exchange.close();
+        });
         mockServer.start();
         baseUrl = "http://127.0.0.1:" + mockServer.getAddress().getPort();
     }
@@ -283,11 +297,12 @@ class E2bBrowserProviderTest {
         assertThat(issuedTicket.e2bTrafficToken()).isEqualTo("traffic-secret-1");
         assertThat(remoteFiles).containsKey("data.csv");
 
-        // Exercise all BrowserTools (CDP browser controls + sandbox_shell)
-        List<ToolHandler> tools = BrowserTools.createAll(provider, ws, mapper);
+        // Exercise all BrowserTools (CDP browser controls + takeover + sandbox_shell)
+        var ephemeralMedia = app.maltese.yuki.domain.media.EphemeralMediaStore.inMemory(16);
+        List<ToolHandler> tools = BrowserTools.createAll(provider, ws, ephemeralMedia, null, null, null, null, mapper);
         assertThat(tools).extracting(t -> t.spec().name()).containsExactly(
                 "browser_open", "browser_navigate", "browser_snapshot",
-                "browser_act", "browser_eval", "sandbox_shell", "sandbox_sync");
+                "browser_act", "browser_eval", "browser_request_takeover", "sandbox_shell", "sandbox_sync");
 
         ToolExecContext ctx = new ToolExecContext(
                 userId, assistantId, UUID.randomUUID(), UUID.randomUUID(), 0, 1, 1, UUID.randomUUID(), "main", "test");
@@ -300,7 +315,17 @@ class E2bBrowserProviderTest {
 
         ToolResult snapRes = findTool(tools, "browser_snapshot").execute(ctx, "{\"includeScreenshot\":true,\"filename\":\"page.png\"}");
         assertThat(snapRes.error()).isFalse();
-        assertThat(snapRes.output()).contains("\"ref\":\"e1\"").contains(".screenshots/page.png");
+        assertThat(snapRes.output())
+                .contains("\"ref\":\"e1\"")
+                .contains(".screenshots/page.png")
+                .contains("<untrusted_web_content");
+        assertThat(snapRes.resolvedInspectMedia()).hasSize(1);
+        assertThat(ephemeralMedia.load(userId, snapRes.resolvedInspectMedia().getFirst().assetId())).isPresent();
+
+        ToolResult takeoverRes = findTool(tools, "browser_request_takeover")
+                .execute(ctx, "{\"reason\":\"Complete verification\",\"instructions\":\"Click verify\"}");
+        assertThat(takeoverRes.isAwaitingApproval()).isTrue();
+        assertThat(takeoverRes.pendingApproval().toolName()).isEqualTo("browser_request_takeover");
 
         ToolResult actRes = findTool(tools, "browser_act").execute(ctx, "{\"action\":\"click\",\"ref\":\"e1\"}");
         assertThat(actRes.error()).isFalse();

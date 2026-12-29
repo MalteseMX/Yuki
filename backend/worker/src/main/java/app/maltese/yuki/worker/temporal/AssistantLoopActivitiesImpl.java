@@ -18,6 +18,9 @@ import app.maltese.yuki.domain.agent.WsEventPublisher;
 import app.maltese.yuki.domain.agent.WsEventType;
 import app.maltese.yuki.domain.assistant.Assistant;
 import app.maltese.yuki.domain.assistant.AssistantRepository;
+import app.maltese.yuki.domain.browser.BrowserLockPort;
+import app.maltese.yuki.domain.browser.BrowserTakeoverRepository;
+import app.maltese.yuki.domain.browser.BrowserTakeoverStatus;
 import app.maltese.yuki.domain.settings.SystemSettings;
 import app.maltese.yuki.domain.settings.SystemSettingsRepository;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
@@ -49,6 +52,8 @@ public final class AssistantLoopActivitiesImpl implements AssistantLoopActivitie
     private final RunCancellationPort cancellationPort;
     private final ObjectMapper mapper;
     private final SystemSettingsRepository systemSettingsRepository;
+    private final BrowserLockPort browserLockPort;
+    private final BrowserTakeoverRepository takeoverRepository;
 
     public AssistantLoopActivitiesImpl(
             AgentLoopEngine engine,
@@ -60,7 +65,7 @@ public final class AssistantLoopActivitiesImpl implements AssistantLoopActivitie
             RunCancellationPort cancellationPort,
             ObjectMapper mapper) {
         this(engine, agentRunRepository, assistantRepository, contextAssembler,
-                contextCompactor, wsPublisher, cancellationPort, mapper, null);
+                contextCompactor, wsPublisher, cancellationPort, mapper, null, null, null);
     }
 
     public AssistantLoopActivitiesImpl(
@@ -73,6 +78,22 @@ public final class AssistantLoopActivitiesImpl implements AssistantLoopActivitie
             RunCancellationPort cancellationPort,
             ObjectMapper mapper,
             SystemSettingsRepository systemSettingsRepository) {
+        this(engine, agentRunRepository, assistantRepository, contextAssembler,
+                contextCompactor, wsPublisher, cancellationPort, mapper, systemSettingsRepository, null, null);
+    }
+
+    public AssistantLoopActivitiesImpl(
+            AgentLoopEngine engine,
+            AgentRunRepository agentRunRepository,
+            AssistantRepository assistantRepository,
+            ContextAssembler contextAssembler,
+            ContextCompactor contextCompactor,
+            WsEventPublisher wsPublisher,
+            RunCancellationPort cancellationPort,
+            ObjectMapper mapper,
+            SystemSettingsRepository systemSettingsRepository,
+            BrowserLockPort browserLockPort,
+            BrowserTakeoverRepository takeoverRepository) {
         this.engine = DomainPreconditions.requireNonNull(engine, "engine");
         this.agentRunRepository = DomainPreconditions.requireNonNull(agentRunRepository, "agentRunRepository");
         this.assistantRepository = DomainPreconditions.requireNonNull(assistantRepository, "assistantRepository");
@@ -82,6 +103,8 @@ public final class AssistantLoopActivitiesImpl implements AssistantLoopActivitie
         this.cancellationPort = cancellationPort == null ? RunCancellationPort.noop() : cancellationPort;
         this.mapper = mapper == null ? new ObjectMapper() : mapper;
         this.systemSettingsRepository = systemSettingsRepository;
+        this.browserLockPort = browserLockPort;
+        this.takeoverRepository = takeoverRepository;
     }
 
     @Override
@@ -193,6 +216,37 @@ public final class AssistantLoopActivitiesImpl implements AssistantLoopActivitie
         UUID aid = UUID.fromString(input.assistantId);
         UUID rootId = UUID.fromString(input.rootRunId);
         UUID rid = UUID.fromString(input.runId);
+
+        if ("browser_request_takeover".equals(input.toolName)) {
+            if (browserLockPort != null) {
+                browserLockPort.clearTakeoverLock(aid);
+            }
+            boolean completed = "completed".equalsIgnoreCase(input.decision)
+                    || "approved".equalsIgnoreCase(input.decision);
+            boolean expired = "expired".equalsIgnoreCase(input.decision);
+            if (expired && takeoverRepository != null && input.approvalId != null && !input.approvalId.isBlank()) {
+                try {
+                    takeoverRepository.resolve(uid, UUID.fromString(input.approvalId),
+                            BrowserTakeoverStatus.EXPIRED, "Timed out waiting for user", java.time.Instant.now());
+                } catch (RuntimeException ignored) {
+                    // best effort
+                }
+            }
+            String note = (input.comment == null || input.comment.isBlank()) ? "" : input.comment.trim();
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("status", completed ? "completed" : (expired ? "expired" : "cancelled"));
+            if (!note.isBlank()) {
+                out.put("note", note);
+            }
+            out.put("message", completed
+                    ? "User completed manual browser takeover and handed control back. Call browser_snapshot to inspect the updated page before continuing."
+                    : (expired
+                        ? "Manual browser takeover timed out without user confirmation."
+                        : "User cancelled manual browser takeover."));
+            engine.appendToolCallOutput(uid, aid, rid, input.epoch, input.stepNo,
+                    input.providerCallId, mapper.writeValueAsString(out));
+            return;
+        }
 
         if ("approved".equalsIgnoreCase(input.decision)) {
             engine.executeApprovedTool(

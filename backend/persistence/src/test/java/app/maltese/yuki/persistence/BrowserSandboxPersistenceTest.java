@@ -73,6 +73,26 @@ class BrowserSandboxPersistenceTest {
         List<BrowserSandbox> idle = browsers.listRunningStartedBefore(Instant.now().minusSeconds(900), 10);
         assertThat(idle).extracting(BrowserSandbox::assistantId).contains(assistant.id());
 
+        // Touching last_active_at extends the idle lease so active sessions are not reaped.
+        browsers.touchLastActive(assistant.id(), Instant.now());
+        assertThat(browsers.listRunningStartedBefore(Instant.now().minusSeconds(900), 10))
+                .extracting(BrowserSandbox::assistantId)
+                .doesNotContain(assistant.id());
+
+        // Verify V2 browser_takeovers table round-trip.
+        JooqBrowserTakeoverRepository takeovers = new JooqBrowserTakeoverRepository(dsl);
+        UUID takeoverId = UUID.randomUUID();
+        var createdTakeover = takeovers.create(new app.maltese.yuki.domain.browser.NewBrowserTakeover(
+                takeoverId, user.id(), assistant.id(), UUID.randomUUID(), UUID.randomUUID(),
+                "Complete site verification", "Verify in live browser", Instant.now().plusSeconds(600)));
+        assertThat(takeovers.findLatestPending(user.id(), assistant.id())).isPresent();
+        var resolvedTakeover = takeovers.resolve(
+                user.id(), createdTakeover.id(),
+                app.maltese.yuki.domain.browser.BrowserTakeoverStatus.COMPLETED,
+                "Done", Instant.now()).orElseThrow();
+        assertThat(resolvedTakeover.status()).isEqualTo(app.maltese.yuki.domain.browser.BrowserTakeoverStatus.COMPLETED);
+        assertThat(takeovers.findLatestPending(user.id(), assistant.id())).isEmpty();
+
         Instant backupAt = Instant.now();
         BrowserSandbox paused = browsers.updateLifecycle(
                 assistant.id(), BrowserStatus.PAUSED, "", null, backupAt, backupAt).orElseThrow();

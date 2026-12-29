@@ -99,4 +99,53 @@ class BrowserControllerTest {
         assertThat(pausedView.status()).isEqualTo("paused");
         assertThat(pausedView.lastBackupAt()).isEqualTo(now.plusSeconds(55));
     }
+
+    @Test
+    void resolvesPendingTakeoverClearsLockAndDispatchesOutboxEvent() {
+        AssistantRepository assistants = mock(AssistantRepository.class);
+        BrowserProvider provider = mock(BrowserProvider.class);
+        var takeoverRepo = mock(app.maltese.yuki.domain.browser.BrowserTakeoverRepository.class);
+        var lockPort = app.maltese.yuki.domain.browser.BrowserLockPort.inMemory();
+        var outbox = mock(app.maltese.yuki.domain.outbox.OutboxRepository.class);
+        var wsPub = mock(app.maltese.yuki.domain.agent.WsEventPublisher.class);
+
+        UUID userId = UUID.randomUUID();
+        UUID assistantId = UUID.randomUUID();
+        UUID takeoverId = UUID.randomUUID();
+        Instant now = Instant.now();
+        AuthPrincipal principal = new AuthPrincipal(userId, UUID.randomUUID(), "u@yuki.dev", false, "user");
+
+        when(assistants.findById(userId, assistantId)).thenReturn(Optional.of(mock(Assistant.class)));
+        when(provider.isEnabled()).thenReturn(true);
+        lockPort.setTakeoverLock(assistantId, takeoverId, java.time.Duration.ofMinutes(10));
+
+        var resolved = new app.maltese.yuki.domain.browser.BrowserTakeover(
+                takeoverId, userId, assistantId, UUID.randomUUID(), UUID.randomUUID(),
+                "Complete verification", "Click done",
+                app.maltese.yuki.domain.browser.BrowserTakeoverStatus.COMPLETED,
+                "All set", now.plusSeconds(600), now, now.minusSeconds(10));
+        when(takeoverRepo.resolve(
+                org.mockito.ArgumentMatchers.eq(userId),
+                org.mockito.ArgumentMatchers.eq(takeoverId),
+                org.mockito.ArgumentMatchers.eq(app.maltese.yuki.domain.browser.BrowserTakeoverStatus.COMPLETED),
+                org.mockito.ArgumentMatchers.eq("All set"),
+                org.mockito.ArgumentMatchers.any()))
+                .thenReturn(Optional.of(resolved));
+
+        BrowserController controller = new BrowserController(new BrowserControlService(
+                assistants, provider, takeoverRepo, lockPort, outbox, wsPub, new ObjectMapper()));
+
+        var view = controller.resolveTakeover(
+                principal, assistantId, takeoverId,
+                new BrowserController.ResolveTakeoverRequest("completed", "All set"));
+
+        assertThat(view.status()).isEqualTo("completed");
+        assertThat(lockPort.isTakeoverLocked(assistantId)).isFalse();
+        org.mockito.Mockito.verify(outbox).publish(org.mockito.ArgumentMatchers.any());
+        org.mockito.Mockito.verify(wsPub).publishToUser(
+                org.mockito.ArgumentMatchers.eq(userId),
+                org.mockito.ArgumentMatchers.eq(assistantId),
+                org.mockito.ArgumentMatchers.eq(app.maltese.yuki.domain.agent.WsEventType.APPROVAL_RESOLVED),
+                org.mockito.ArgumentMatchers.anyString());
+    }
 }

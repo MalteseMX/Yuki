@@ -175,4 +175,55 @@ class OpenAiResponsesClientTest {
             server.stop(0);
         }
     }
+
+    @Test
+    void encodesMultimodalFunctionCallOutputWithImageAndFileParts() throws Exception {
+        AtomicReference<String> capturedBody = new AtomicReference<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v1/responses", exchange -> {
+            capturedBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            String sse = """
+                    event: response.completed
+                    data: {"type":"response.completed","response":{"id":"resp_mm","usage":{"input_tokens":10,"output_tokens":5}}}
+
+                    """;
+            byte[] bytes = sse.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "text/event-stream");
+            exchange.sendResponseHeaders(200, bytes.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(bytes);
+            }
+        });
+        server.start();
+        try {
+            String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
+            OpenAiResponsesClient client = new OpenAiResponsesClient(
+                    baseUrl, "sk-test", null, mapper, Duration.ofSeconds(5));
+            LlmInputItem toolOut = LlmInputItem.functionCallOutput(
+                    "call_mm_1",
+                    "{\"ok\":true}",
+                    List.of(
+                            LlmContentPart.inputImageDataUri("data:image/jpeg;base64,/9j/4AA=", "auto"),
+                            LlmContentPart.inputFileDataUri("data:application/pdf;base64,JVBERi0=", "doc.pdf", "application/pdf")));
+
+            LlmRequest req = new LlmRequest(
+                    "gpt-6.3-astra", "", List.of(toolOut),
+                    List.of(), 512, ReasoningEffort.NONE, "", false,
+                    null, null, null, 1, "chat", false, "idem-mm");
+            client.streamResponse(req, LlmStreamListener.NOOP);
+
+            JsonNode sent = mapper.readTree(capturedBody.get());
+            JsonNode outArr = sent.path("input").get(0).path("output");
+            assertThat(outArr.isArray()).isTrue();
+            assertThat(outArr.size()).isEqualTo(3);
+            assertThat(outArr.get(0).path("type").asString()).isEqualTo("input_text");
+            assertThat(outArr.get(1).path("type").asString()).isEqualTo("input_image");
+            assertThat(outArr.get(1).path("image_url").asString()).startsWith("data:image/jpeg;base64,");
+            assertThat(outArr.get(2).path("type").asString()).isEqualTo("input_file");
+            assertThat(outArr.get(2).path("filename").asString()).isEqualTo("doc.pdf");
+            assertThat(outArr.get(2).path("file_data").asString()).startsWith("data:application/pdf;base64,");
+        } finally {
+            server.stop(0);
+        }
+    }
 }

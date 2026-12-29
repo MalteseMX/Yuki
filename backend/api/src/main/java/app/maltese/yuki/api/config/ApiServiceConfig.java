@@ -31,7 +31,9 @@ import app.maltese.yuki.domain.assistant.AssistantWebhookRepository;
 import app.maltese.yuki.domain.audit.AuditEventRepository;
 import app.maltese.yuki.domain.audit.RiskPolicyRepository;
 import app.maltese.yuki.domain.billing.CreditRepository;
+import app.maltese.yuki.domain.browser.BrowserLockPort;
 import app.maltese.yuki.domain.browser.BrowserProvider;
+import app.maltese.yuki.domain.browser.BrowserTakeoverRepository;
 import app.maltese.yuki.domain.catalog.ModelCatalogRepository;
 import app.maltese.yuki.domain.llm.RateLimitPort;
 import app.maltese.yuki.domain.mcp.McpServerRepository;
@@ -134,8 +136,20 @@ public class ApiServiceConfig {
     @Bean
     public BrowserControlService browserControlService(
             AssistantRepository assistantRepository,
-            BrowserProvider browserProvider) {
-        return new BrowserControlService(assistantRepository, browserProvider);
+            BrowserProvider browserProvider,
+            ObjectProvider<BrowserTakeoverRepository> takeoverRepositoryProvider,
+            ObjectProvider<BrowserLockPort> lockPortProvider,
+            ObjectProvider<OutboxRepository> outboxRepositoryProvider,
+            ObjectProvider<WsEventPublisher> wsPublisherProvider,
+            ObjectMapper mapper) {
+        return new BrowserControlService(
+                assistantRepository,
+                browserProvider,
+                takeoverRepositoryProvider.getIfAvailable(),
+                lockPortProvider.getIfAvailable(BrowserLockPort::inMemory),
+                outboxRepositoryProvider.getIfAvailable(),
+                wsPublisherProvider.getIfAvailable(WsEventPublisher::noop),
+                mapper);
     }
 
     @Bean

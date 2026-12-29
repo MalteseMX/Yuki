@@ -20,6 +20,7 @@ import app.maltese.yuki.domain.audit.AuditEventRepository;
 import app.maltese.yuki.domain.audit.RiskPolicyRepository;
 import app.maltese.yuki.domain.billing.CreditRepository;
 import app.maltese.yuki.domain.browser.BrowserSandboxRepository;
+import app.maltese.yuki.domain.browser.BrowserTakeoverRepository;
 import app.maltese.yuki.domain.catalog.ModelCatalogRepository;
 import app.maltese.yuki.domain.mcp.McpServerRepository;
 import app.maltese.yuki.domain.media.MediaAssetRepository;
@@ -41,6 +42,7 @@ import app.maltese.yuki.persistence.JooqAssistantTemplateRepository;
 import app.maltese.yuki.persistence.JooqAssistantWebhookRepository;
 import app.maltese.yuki.persistence.JooqAuditEventRepository;
 import app.maltese.yuki.persistence.JooqBrowserSandboxRepository;
+import app.maltese.yuki.persistence.JooqBrowserTakeoverRepository;
 import app.maltese.yuki.persistence.JooqContextRepository;
 import app.maltese.yuki.persistence.JooqCoreMemoryRepository;
 import app.maltese.yuki.persistence.JooqCreditRepository;
@@ -235,6 +237,12 @@ public class YukiPersistenceAutoConfiguration {
     @ConditionalOnMissingBean
     public BrowserSandboxRepository browserSandboxRepository(DSLContext dsl) {
         return new JooqBrowserSandboxRepository(dsl);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public BrowserTakeoverRepository browserTakeoverRepository(DSLContext dsl) {
+        return new JooqBrowserTakeoverRepository(dsl);
     }
 
     @Bean

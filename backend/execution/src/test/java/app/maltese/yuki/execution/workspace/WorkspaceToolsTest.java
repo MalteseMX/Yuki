@@ -66,6 +66,31 @@ class WorkspaceToolsTest {
         assertThat(fs.readFile(userId, assistantId, "weekly-plan.md")).isEmpty();
     }
 
+    @Test
+    void workspaceReadAttachesImagesAndPdfsThroughEphemeralMediaStore() {
+        ObjectMapper mapper = new ObjectMapper();
+        SimpleRepo repo = new SimpleRepo();
+        ManagedWorkspaceFileSystem fs = new ManagedWorkspaceFileSystem(repo, new InMemoryObjectStorage());
+        var ephemeral = app.maltese.yuki.domain.media.EphemeralMediaStore.inMemory(16);
+        DefaultToolRegistry registry = new DefaultToolRegistry();
+        WorkspaceTools.registerAll(registry, fs, ephemeral, mapper);
+        DefaultToolDispatcher dispatcher = new DefaultToolDispatcher(registry, null, null, null, mapper);
+
+        UUID userId = UUID.randomUUID();
+        UUID assistantId = UUID.randomUUID();
+        fs.writeBinaryFile(userId, assistantId, "reports/invoice.pdf", "%PDF-1.7".getBytes(), "application/pdf", null);
+
+        ToolExecContext ctx = new ToolExecContext(
+                userId, assistantId, UUID.randomUUID(), UUID.randomUUID(),
+                0, 1, 1, UUID.randomUUID(), "main", "read pdf");
+        ToolResult res = dispatcher.execute(ctx, "workspace_read", "{\"path\":\"reports/invoice.pdf\"}", 0);
+        assertThat(res.error()).isFalse();
+        assertThat(res.output()).contains("\"attached_for_inspection\":true");
+        assertThat(res.resolvedInspectMedia()).hasSize(1);
+        assertThat(res.resolvedInspectMedia().getFirst().mimeType()).isEqualTo("application/pdf");
+        assertThat(ephemeral.load(userId, res.resolvedInspectMedia().getFirst().assetId())).isPresent();
+    }
+
     private static final class SimpleRepo implements WorkspaceNodeRepository {
         private final Map<String, WorkspaceNode> map = new ConcurrentHashMap<>();
 

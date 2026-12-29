@@ -65,4 +65,11 @@ public record LlmInputItem(
                 "function_call_output", null, null, List.of(),
                 callId, null, null, output == null ? "" : output, null, List.of());
     }
+
+    public static LlmInputItem functionCallOutput(String callId, String output, List<LlmContentPart> contentParts) {
+        List<LlmContentPart> safeParts = contentParts == null ? List.of() : List.copyOf(contentParts);
+        return new LlmInputItem(
+                "function_call_output", null, null, safeParts,
+                callId, null, null, output == null ? "" : output, null, List.of());
+    }
 }

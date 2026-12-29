@@ -59,6 +59,7 @@ yuki:
     sandbox-timeout-seconds: ${YUKI_BROWSER_SANDBOX_TIMEOUT_SECONDS:900}
     ticket-ttl-seconds: ${YUKI_BROWSER_TICKET_TTL_SECONDS:600}
     proxy-url: ${YUKI_BROWSER_PROXY_URL:}
+    allow-private-nav: ${YUKI_BROWSER_ALLOW_PRIVATE_NAV:false}
     e2b:
       api-base-url: ${YUKI_BROWSER_E2B_API_BASE_URL:https://api.e2b.app}
       api-key: ${YUKI_BROWSER_E2B_API_KEY:}

@@ -28,7 +28,15 @@ public interface BrowserSandboxRepository {
             Instant lastBackupAt);
 
     /**
-     * Lists running sandboxes whose {@code last_started_at} is older than {@code cutoff} for idle auto-pause.
+     * Updates {@code last_active_at} for a running sandbox to extend its idle lease.
+     */
+    default void touchLastActive(UUID assistantId, Instant activeAt) {
+        // optional for simple in-memory test stubs
+    }
+
+    /**
+     * Lists running sandboxes whose {@code COALESCE(last_active_at, last_started_at)} is older than
+     * {@code cutoff} for idle auto-pause.
      */
     List<BrowserSandbox> listRunningStartedBefore(Instant cutoff, int limit);
 }

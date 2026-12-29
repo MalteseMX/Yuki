@@ -20,8 +20,29 @@ public record BrowserConfig(
         Duration sandboxTimeout,
         Duration ticketTtl,
         String proxyUrl,
-        ResticConfig restic
+        ResticConfig restic,
+        boolean allowPrivateNav
 ) {
+
+    public BrowserConfig(
+            boolean enabled,
+            String mode,
+            String gatewayBaseUrl,
+            String e2bApiBaseUrl,
+            String e2bApiKey,
+            String e2bTemplateId,
+            String e2bSandboxDomain,
+            String localDaemonBaseUrl,
+            String localTrafficToken,
+            String localVncPassword,
+            Duration sandboxTimeout,
+            Duration ticketTtl,
+            String proxyUrl,
+            ResticConfig restic) {
+        this(enabled, mode, gatewayBaseUrl, e2bApiBaseUrl, e2bApiKey, e2bTemplateId, e2bSandboxDomain,
+                localDaemonBaseUrl, localTrafficToken, localVncPassword, sandboxTimeout, ticketTtl,
+                proxyUrl, restic, false);
+    }
 
     public record ResticConfig(
             boolean enabled,

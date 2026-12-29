@@ -13,7 +13,10 @@ import app.maltese.yuki.domain.agent.MediaHydrator;
 import app.maltese.yuki.domain.agent.RunCancellationPort;
 import app.maltese.yuki.domain.agent.WsEventPublisher;
 import app.maltese.yuki.domain.assistant.AssistantRepository;
+import app.maltese.yuki.domain.browser.BrowserLockPort;
+import app.maltese.yuki.domain.browser.BrowserTakeoverRepository;
 import app.maltese.yuki.domain.catalog.ModelCatalogRepository;
+import org.springframework.beans.factory.ObjectProvider;
 import app.maltese.yuki.domain.llm.LlmClient;
 import app.maltese.yuki.domain.settings.SystemSettingsRepository;
 import app.maltese.yuki.domain.tool.ToolDispatcher;
@@ -101,7 +104,9 @@ public class WorkerAgentConfig {
             WsEventPublisher wsPublisher,
             RunCancellationPort cancellationPort,
             ObjectMapper mapper,
-            SystemSettingsRepository systemSettingsRepository) {
+            SystemSettingsRepository systemSettingsRepository,
+            ObjectProvider<BrowserLockPort> browserLockPortProvider,
+            ObjectProvider<BrowserTakeoverRepository> takeoverRepositoryProvider) {
         return new AssistantLoopActivitiesImpl(
                 engine,
                 agentRunRepository,
@@ -111,6 +116,8 @@ public class WorkerAgentConfig {
                 wsPublisher,
                 cancellationPort,
                 mapper,
-                systemSettingsRepository);
+                systemSettingsRepository,
+                browserLockPortProvider.getIfAvailable(BrowserLockPort::inMemory),
+                takeoverRepositoryProvider.getIfAvailable());
     }
 }

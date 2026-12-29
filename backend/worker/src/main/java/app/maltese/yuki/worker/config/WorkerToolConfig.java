@@ -5,9 +5,12 @@ import app.maltese.yuki.domain.agent.ContextRepository;
 import app.maltese.yuki.domain.agent.WsEventPublisher;
 import app.maltese.yuki.domain.assistant.AssistantRepository;
 import app.maltese.yuki.domain.audit.AuditEventRepository;
+import app.maltese.yuki.domain.browser.BrowserLockPort;
 import app.maltese.yuki.domain.browser.BrowserProvider;
 import app.maltese.yuki.domain.browser.BrowserSandboxRepository;
+import app.maltese.yuki.domain.browser.BrowserTakeoverRepository;
 import app.maltese.yuki.domain.catalog.ModelCatalogRepository;
+import app.maltese.yuki.domain.media.EphemeralMediaStore;
 import app.maltese.yuki.domain.memory.CoreMemoryRepository;
 import app.maltese.yuki.domain.memory.MemoryGraphPort;
 import app.maltese.yuki.domain.outbox.OutboxRepository;
@@ -81,21 +84,33 @@ public class WorkerToolConfig {
             WsEventPublisher wsPublisher,
             OutboxRepository outboxRepository,
             WorkspaceFileSystem workspaceFileSystem,
+            ObjectProvider<EphemeralMediaStore> ephemeralMediaStoreProvider,
             ModelCatalogRepository catalog,
             CredentialCipher cipher,
             BrowserProvider browserProvider,
+            ObjectProvider<BrowserTakeoverRepository> takeoverRepositoryProvider,
+            ObjectProvider<BrowserLockPort> browserLockPortProvider,
             YukiTavilyProperties tavilyProps,
             ObjectProvider<ProgramRuntimeClient> programRuntimeClientProvider,
             ProgramJournal programJournal,
             ObjectProvider<ToolDispatcher> toolDispatcherProvider,
             ObjectMapper mapper) {
         DefaultToolRegistry registry = new DefaultToolRegistry();
+        EphemeralMediaStore ephemeralMediaStore = ephemeralMediaStoreProvider.getIfAvailable(EphemeralMediaStore::noop);
         registry.register(new SendMessageTool(assistantRepository, wsPublisher, outboxRepository, mapper));
-        WorkspaceTools.registerAll(registry, workspaceFileSystem, mapper);
+        WorkspaceTools.registerAll(registry, workspaceFileSystem, ephemeralMediaStore, mapper);
         MemoryTools.registerAll(registry, coreMemoryRepository, memoryGraphPort, contextRepository, mapper);
         registry.register(new SpawnSubagentTool(mapper));
         if (browserProvider != null && browserProvider.isEnabled()) {
-            BrowserTools.createAll(browserProvider, workspaceFileSystem, mapper).forEach(registry::register);
+            BrowserTools.createAll(
+                    browserProvider,
+                    workspaceFileSystem,
+                    ephemeralMediaStore,
+                    takeoverRepositoryProvider.getIfAvailable(),
+                    browserLockPortProvider.getIfAvailable(BrowserLockPort::inMemory),
+                    assistantRepository,
+                    wsPublisher,
+                    mapper).forEach(registry::register);
         }
         registry.register(new TavilySearchTool(
                 new CatalogTavilyConfigSupplier(

@@ -136,6 +136,11 @@ public class BrowserSandboxes extends TableImpl<BrowserSandboxesRecord> {
      */
     public final TableField<BrowserSandboxesRecord, OffsetDateTime> UPDATED_AT = createField(DSL.name("updated_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6).nullable(false).defaultValue(DSL.field(DSL.raw("now()"), SQLDataType.TIMESTAMPWITHTIMEZONE)), this, "");
 
+    /**
+     * The column <code>public.browser_sandboxes.last_active_at</code>.
+     */
+    public final TableField<BrowserSandboxesRecord, OffsetDateTime> LAST_ACTIVE_AT = createField(DSL.name("last_active_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6), this, "");
+
     private BrowserSandboxes(Name alias, Table<BrowserSandboxesRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }

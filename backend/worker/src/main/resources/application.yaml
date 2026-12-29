@@ -124,6 +124,7 @@ yuki:
     reaper-interval-ms: ${YUKI_BROWSER_REAPER_INTERVAL_MS:60000}
     reaper-batch-limit: ${YUKI_BROWSER_REAPER_BATCH_LIMIT:50}
     proxy-url: ${YUKI_BROWSER_PROXY_URL:}
+    allow-private-nav: ${YUKI_BROWSER_ALLOW_PRIVATE_NAV:false}
     e2b:
       api-base-url: ${YUKI_BROWSER_E2B_API_BASE_URL:https://api.e2b.app}
       api-key: ${YUKI_BROWSER_E2B_API_KEY:}
