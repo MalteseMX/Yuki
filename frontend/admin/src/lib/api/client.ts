@@ -96,7 +96,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
       clearAdminSession()
       unauthorizedHandler?.()
     }
-    throw new AdminApiError(response.status, errBody.code ?? '', errBody.error)
+    throw new AdminApiError(response.status, errBody.code ?? '', errBody.error, !auth)
   }
 
   return parsed as T

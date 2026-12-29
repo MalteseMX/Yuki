@@ -234,16 +234,17 @@ export const BUILTIN_TOOL_LABELS: Record<string, string> = {
 }
 
 export const REASONING_EFFORT_OPTIONS: Array<{ value: string; label: string }> = [
-  { value: 'off', label: '关闭深度思考' },
-  { value: 'minimal', label: '极简思考' },
+  { value: 'none', label: '关闭深度思考' },
   { value: 'low', label: '轻度思考' },
   { value: 'medium', label: '标准思考' },
   { value: 'high', label: '深度思考' },
-  { value: 'xhigh', label: '极致深度思考' },
+  { value: 'xhigh', label: '超深度思考' },
+  { value: 'max', label: '极致深度思考' },
 ]
 
 export const REVIEW_POLICY_OPTIONS: Array<{ value: string; label: string }> = [
-  { value: 'auto', label: '标准自动审核（推荐）' },
+  { value: 'default', label: '系统默认审核（推荐）' },
+  { value: 'auto', label: '标准自动审核' },
   { value: 'strict', label: '严格审核（高危均需确认）' },
   { value: 'always_ask', label: '高敏感操作全部询问用户' },
   { value: 'permissive', label: '宽松模式（仅拦截禁令规则）' },
@@ -350,13 +351,14 @@ export function formatWebhookLastStatus(status: string | null | undefined): Labe
 }
 
 export function formatReasoningEffort(effort: string | null | undefined): string {
-  const found = REASONING_EFFORT_OPTIONS.find((o) => o.value === effort)
+  const normalized = effort === 'off' ? 'none' : effort
+  const found = REASONING_EFFORT_OPTIONS.find((o) => o.value === normalized)
   return found ? found.label : '标准思考'
 }
 
 export function formatReviewPolicy(policy: string | null | undefined): string {
   const found = REVIEW_POLICY_OPTIONS.find((o) => o.value === policy)
-  return found ? found.label : '标准自动审核'
+  return found ? found.label : '系统默认审核（推荐）'
 }
 
 export function formatActorType(actorType: string): string {
@@ -569,19 +571,30 @@ export function maskIdentifier(id: string): string {
   return `助手 #${id.slice(0, 6).toUpperCase()}`
 }
 
+/** Middle-truncation preserves both prefix and suffix of UUIDs/tokens (Apple HIG lists-and-tables.md). */
+export function middleTruncate(value: string, head = 8, tail = 6): string {
+  if (!value) {
+    return '—'
+  }
+  if (value.length <= head + tail + 1) {
+    return value
+  }
+  return `${value.slice(0, head)}…${value.slice(-tail)}`
+}
+
 export function toneBadgeClass(tone: SemanticTone): string {
   switch (tone) {
     case 'success':
-      return 'border-emerald-500/20 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+      return 'border-transparent bg-(--status-success-bg) text-(--status-success-fg)'
     case 'warning':
-      return 'border-amber-500/20 bg-amber-500/10 text-amber-700 dark:text-amber-400'
+      return 'border-transparent bg-(--status-warning-bg) text-(--status-warning-fg)'
     case 'destructive':
-      return 'border-destructive/20 bg-destructive/10 text-destructive'
+      return 'border-transparent bg-(--status-danger-bg) text-(--status-danger-fg)'
     case 'outline':
       return 'border-border bg-transparent text-foreground'
     case 'default':
-      return 'border-primary/20 bg-primary/10 text-primary'
+      return 'border-transparent bg-(--status-info-bg) text-(--status-info-fg)'
     default:
-      return 'border-transparent bg-secondary text-secondary-foreground'
+      return 'border-transparent bg-secondary text-foreground'
   }
 }

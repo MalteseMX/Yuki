@@ -152,13 +152,18 @@ export interface UpdateCreditStatusPayload {
   frozenReason?: string
 }
 
+export type ReasoningEffort = 'none' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+
 export interface TemplateModelConfig {
-  reasoningEffort?: string
+  reasoningEffort?: ReasoningEffort | string
+  /** @deprecated legacy field kept for read-only backward compatibility; write to defaultToolConfig.tavilyEnabled */
   webSearchEnabled?: boolean
   [key: string]: unknown
 }
 
 export interface TemplateToolConfig {
+  tavilyEnabled?: boolean
+  mcpIds?: string[]
   reviewPolicy?: string
   [key: string]: unknown
 }
