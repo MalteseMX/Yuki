@@ -1,4 +1,9 @@
-import { concentric, Radii, type ToolApproval } from '@yuki/core';
+import {
+  concentric,
+  formatApprovalArguments,
+  Radii,
+  type ToolApproval,
+} from '@yuki/core';
 import { useState } from 'react';
 import { BentoCard } from '@/components/glass/liquid-glass-surface.tsx';
 import { AppIcon } from '@/components/ui/app-icon.tsx';
@@ -25,6 +30,9 @@ export function ApprovalCard({ approval, onDecide }: ApprovalCardProps) {
     }
   };
 
+  const summaryText = approval.userSummary || approval.summary || approval.reason;
+  const formattedArgs = formatApprovalArguments(approval);
+
   return (
     <BentoCard padding={14} radius={Radii.card} className="mx-4 my-2">
       <div className="mb-2 flex items-center gap-2.5">
@@ -41,13 +49,13 @@ export function ApprovalCard({ approval, onDecide }: ApprovalCardProps) {
           <p className="truncate text-[13px] font-bold text-[var(--text-primary)]">
             {approval.toolName}
           </p>
-          {approval.summary ? (
-            <p className="text-[11.5px] text-[var(--text-secondary)]">{approval.summary}</p>
+          {summaryText ? (
+            <p className="text-[11.5px] text-[var(--text-secondary)]">{summaryText}</p>
           ) : null}
         </div>
       </div>
 
-      {approval.argumentsJson ? (
+      {formattedArgs ? (
         <pre
           className="mb-3 max-h-[120px] overflow-auto p-2.5 font-mono text-[11.5px] text-[var(--text-secondary)]"
           style={{
@@ -55,7 +63,7 @@ export function ApprovalCard({ approval, onDecide }: ApprovalCardProps) {
             backgroundColor: 'var(--fill-secondary)',
           }}
         >
-          {approval.argumentsJson}
+          {formattedArgs}
         </pre>
       ) : null}
 

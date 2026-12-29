@@ -5,14 +5,18 @@ import {
   computeBubbleImageFrame,
   concentric,
   extractSearchSnippet,
+  formatApprovalArguments,
+  formatAssistantLiveStatus,
   formatUsdMicros,
   isRetryableSendError,
   mergeMessages,
   normalizeApiBaseUrl,
+  normalizeApprovalEvent,
   parseCronToPicker,
   parseInlineTokens,
   parseMarkdownBlocks,
   resolveAppLanguage,
+  translate,
   type Message,
 } from '../src/index.ts';
 
@@ -83,5 +87,55 @@ describe('@yuki/core', () => {
   it('computes image frames and search snippets', () => {
     expect(computeBubbleImageFrame(1600, 900)).toEqual({ width: 236, height: 133 });
     expect(extractSearchSnippet('hello world from yuki search engine', 'yuki', 20)).toContain('yuki');
+  });
+
+  it('maps real built-in tools to live status labels', () => {
+    expect(formatAssistantLiveStatus('running_tool', 'browser_navigate', translate)).toBe(
+      translate('chat.researching'),
+    );
+    expect(formatAssistantLiveStatus('running_tool', 'memory_graph_search', translate)).toBe(
+      translate('chat.organizing'),
+    );
+    expect(formatAssistantLiveStatus('running_tool', 'run_code', translate)).toBe(
+      translate('chat.working'),
+    );
+    expect(formatAssistantLiveStatus('running_tool', 'workspace_write', translate)).toBe(
+      translate('chat.working'),
+    );
+    expect(formatAssistantLiveStatus('running_tool', 'mcp_github_issue', translate)).toBe(
+      translate('chat.usingMcp'),
+    );
+  });
+
+  it('normalizes WS approval.requested and REST ToolApproval payloads', () => {
+    const fromWs = normalizeApprovalEvent(
+      {
+        approvalId: 'apr-1',
+        runId: 'run-1',
+        toolName: 'workspace_delete',
+        riskLevel: 'high',
+        userSummary: 'Delete workspace file',
+        reason: 'Irreversible delete',
+      },
+      'asst-1',
+    );
+    expect(fromWs).toMatchObject({
+      id: 'apr-1',
+      assistantId: 'asst-1',
+      toolName: 'workspace_delete',
+      userSummary: 'Delete workspace file',
+      status: 'pending',
+    });
+
+    const fromRest = normalizeApprovalEvent({
+      id: 'apr-2',
+      assistantId: 'asst-2',
+      runId: 'run-2',
+      toolName: 'sandbox_shell',
+      arguments: { command: 'rm -rf tmp' },
+      status: 'pending',
+    });
+    expect(fromRest?.id).toBe('apr-2');
+    expect(fromRest ? formatApprovalArguments(fromRest) : null).toContain('"command": "rm -rf tmp"');
   });
 });

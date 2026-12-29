@@ -16,23 +16,28 @@
 ---
 
 ## 1. 认证、安全与设备（`/api/v1/auth`, `/api/v1/me`, `/api/v1/devices`）
-- `POST /api/v1/auth/register` — 邮箱 + 用户名注册（含 `displayName`, `deviceId`, `deviceName`, `platform`, `timezone`），返回 `AuthTokens`（含 `accessToken`, `refreshToken`, `expiresAt`, `user`, `localDbKey`）
-- `POST /api/v1/auth/login` — 邮箱或用户名登录（`identifier`, `password`, 设备信息）；开启 TOTP 时返回 `{ mfaRequired: true, mfaToken }`
+
+### 已实现接口
+- `POST /api/v1/auth/register` — 邮箱 + 用户名注册（含 `displayName`, `deviceId`, `deviceName`, `platform`, `timezone`，密码至少 8 位），返回 `AuthTokens`（含 `accessToken`, `refreshToken`, `expiresAt`, `user`, `localDbKey`）
+- `POST /api/v1/auth/login` — 邮箱或用户名登录（`identifier`, `password`, 设备信息），返回 `AuthTokens`
 - `POST /api/v1/auth/refresh` — 轮换 Refresh Token（`{ refreshToken }`）并签发新 `AuthTokens`
 - `POST /api/v1/auth/logout` — 吊销当前设备 Session
-- `POST /api/v1/auth/mfa/verify` — 验证 TOTP 验证码或恢复码（`mfaToken`, `code`, 设备信息）完成登录
-- `POST /api/v1/auth/password/forgot` / `POST /api/v1/auth/password/reset` — 找回与重置密码（`email`, `code`, `newPassword`）
-- `POST /api/v1/auth/email/resend` / `POST /api/v1/auth/email/verify` — 邮箱验证
-- `GET /api/v1/auth/oauth/providers` / `GET /api/v1/auth/oauth/{provider}/start?redirectUri=` / `POST /api/v1/auth/oauth/exchange` — 第三方 OAuth 登录
+- `GET /api/v1/auth/oauth/providers` — 查询启用的第三方 OAuth 登录提供方列表（当前默认返回空数组）
 - `GET /api/v1/auth/local-key` — 获取端侧加密数据库密钥 `{ localDbKey }`（64 位十六进制）
 - `POST /api/v1/auth/ws-ticket` — 签发 60 秒一次性 WebSocket 握手票据 `{ ticket, expiresAt }`
 - `GET /api/v1/me` / `PATCH /api/v1/me` / `DELETE /api/v1/me` — 个人信息、偏好设置与注销账号
-- `POST /api/v1/me/password` — 修改密码（`currentPassword`, `newPassword`）
-- `POST /api/v1/me/totp/setup` / `enable` / `disable` — TOTP 两步验证管理（`otpAuthUri`, `recoveryCodes`）
+- `POST /api/v1/me/password` — 修改密码（`currentPassword`, `newPassword`，新密码至少 8 位）
 - `GET /api/v1/me/sessions` / `DELETE /api/v1/me/sessions/{id}` / `POST /api/v1/me/sessions/revoke-others` — 多端登录设备管理
-- `GET /api/v1/me/identities` / `GET /api/v1/me/identities/{provider}/start?redirectUri=` / `DELETE /api/v1/me/identities/{provider}` — 第三方账号绑定管理
 - `GET /api/v1/interests` — 获取引导兴趣主题列表
 - `PUT /api/v1/devices/{deviceId}/push-token` — 上报或更新移动端 Push Token（`{ pushToken }`）
+
+### 规划中接口（暂未在普通用户侧开放，客户端当前不调用）
+- `POST /api/v1/auth/mfa/verify` — 用户侧两步验证登录校验
+- `POST /api/v1/auth/password/forgot` / `POST /api/v1/auth/password/reset` — 邮箱验证码找回与重置密码
+- `POST /api/v1/auth/email/resend` / `POST /api/v1/auth/email/verify` — 邮箱验证
+- `GET /api/v1/auth/oauth/{provider}/start?redirectUri=` / `POST /api/v1/auth/oauth/exchange` — 第三方 OAuth 登录
+- `POST /api/v1/me/totp/setup` / `enable` / `disable` — 普通用户 TOTP 两步验证管理（管理员 TOTP 已在 `/api/v1/admin/me/totp/*` 开放）
+- `GET /api/v1/me/identities` / `GET /api/v1/me/identities/{provider}/start?redirectUri=` / `DELETE /api/v1/me/identities/{provider}` — 第三方账号绑定管理
 
 ---
 

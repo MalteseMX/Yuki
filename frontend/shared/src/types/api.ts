@@ -221,7 +221,15 @@ export interface ToolConfig {
 }
 
 export interface MessagePart {
-  type: 'text' | 'image' | 'file' | 'audio' | 'web_sources' | 'browser_entry' | 'context_boundary';
+  type:
+    | 'text'
+    | 'image'
+    | 'file'
+    | 'audio'
+    | 'web_sources'
+    | 'browser_entry'
+    | 'context_boundary'
+    | 'approval_request';
   text?: string;
   assetId?: string;
   mimeType?: string;
@@ -432,18 +440,24 @@ export interface AssistantWebhook {
 
 export interface ToolApproval {
   id: string;
-  userId: string;
+  userId?: string;
   assistantId: string;
   runId: string;
-  toolCallId: string;
+  toolCallId?: string;
   toolName: string;
+  arguments?: unknown;
   argumentsJson?: string;
+  argumentsSha256?: string;
+  riskLevel?: string;
+  userSummary?: string;
   summary?: string;
+  reason?: string;
   status: 'pending' | 'approved' | 'rejected' | 'expired';
-  decisionNote?: string | null;
+  decidedNote?: string | null;
+  decidedAt?: string | null;
   expiresAt?: string | null;
-  createdAt: string;
-  updatedAt: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface DraftAttachment {

@@ -15,8 +15,6 @@ interface AuthContextValue {
   user: User | null;
   loading: boolean;
   login: (identifier: string, password: string) => Promise<AuthTokens>;
-  completeMfaLogin: (mfaToken: string, code: string) => Promise<AuthTokens>;
-  completeOAuthExchange: (code: string) => Promise<AuthTokens>;
   register: (input: {
     email: string;
     username: string;
@@ -32,7 +30,6 @@ interface AuthContextValue {
   }) => Promise<User>;
   deleteAccount: (payload: {
     password?: string;
-    totpCode?: string;
     confirmation: 'DELETE';
   }) => Promise<void>;
 }
@@ -101,22 +98,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [applyAuthenticatedTokens],
   );
 
-  const completeMfaLogin = useCallback(
-    async (mfaToken: string, code: string) => {
-      const tokens = await yukiApi.verifyMfa(mfaToken, code);
-      return applyAuthenticatedTokens(tokens);
-    },
-    [applyAuthenticatedTokens],
-  );
-
-  const completeOAuthExchange = useCallback(
-    async (code: string) => {
-      const tokens = await yukiApi.exchangeOAuthCode(code);
-      return applyAuthenticatedTokens(tokens);
-    },
-    [applyAuthenticatedTokens],
-  );
-
   const register = useCallback(
     async (input: {
       email: string;
@@ -164,7 +145,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const deleteAccount = useCallback(
-    async (payload: { password?: string; totpCode?: string; confirmation: 'DELETE' }) => {
+    async (payload: { password?: string; confirmation: 'DELETE' }) => {
       await yukiApi.deleteAccount(payload);
       await httpClient.clearSession();
       clearSignedMediaCache();
@@ -179,26 +160,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       loading,
       login,
-      completeMfaLogin,
-      completeOAuthExchange,
       register,
       logout,
       refreshUser,
       updateProfile,
       deleteAccount,
     }),
-    [
-      user,
-      loading,
-      login,
-      completeMfaLogin,
-      completeOAuthExchange,
-      register,
-      logout,
-      refreshUser,
-      updateProfile,
-      deleteAccount,
-    ],
+    [user, loading, login, register, logout, refreshUser, updateProfile, deleteAccount],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

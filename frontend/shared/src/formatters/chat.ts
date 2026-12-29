@@ -1,5 +1,11 @@
 import { getAppLanguage, translate as t, type AppLanguage } from '../i18n/index.ts';
-import type { AssistantSchedule, AssistantStatus, Message, ReasoningEffort } from '../types/api.ts';
+import type {
+  AssistantSchedule,
+  AssistantStatus,
+  Message,
+  ReasoningEffort,
+  ToolApproval,
+} from '../types/api.ts';
 
 const DATE_OPTIONS = {
   numeric: { month: 'numeric', day: 'numeric' },
@@ -159,16 +165,25 @@ export function formatAssistantLiveStatus(
   translate: typeof t,
 ): string {
   if (activeToolName) {
-    if (activeToolName === 'web_search' || activeToolName === 'web_extract') {
+    if (activeToolName === 'web_search' || activeToolName.startsWith('browser_')) {
       return translate('chat.researching');
     }
-    if (activeToolName.startsWith('schedule_')) {
-      return translate('chat.scheduling');
+    if (
+      activeToolName.startsWith('core_memory_') ||
+      activeToolName.startsWith('memory_') ||
+      activeToolName.startsWith('context_')
+    ) {
+      return translate('chat.organizing');
     }
-    if (activeToolName.startsWith('sandbox_')) {
+    if (
+      activeToolName.startsWith('sandbox_') ||
+      activeToolName.startsWith('workspace_') ||
+      activeToolName === 'run_code' ||
+      activeToolName === 'spawn_subagent'
+    ) {
       return translate('chat.working');
     }
-    if (activeToolName.startsWith('mcp_')) {
+    if (activeToolName.startsWith('mcp_') || activeToolName.startsWith('mcp.')) {
       return translate('chat.usingMcp');
     }
     if (activeToolName === 'send_message') {
@@ -186,6 +201,80 @@ export function formatAssistantLiveStatus(
       return translate('chat.organizing');
     default:
       return '';
+  }
+}
+
+export function normalizeApprovalEvent(
+  raw: Record<string, unknown> | null | undefined,
+  fallbackAssistantId?: string,
+): ToolApproval | null {
+  if (!raw) return null;
+  const payload =
+    raw.approval && typeof raw.approval === 'object'
+      ? (raw.approval as Record<string, unknown>)
+      : raw;
+  const id =
+    typeof payload.id === 'string' && payload.id
+      ? payload.id
+      : typeof payload.approvalId === 'string' && payload.approvalId
+        ? payload.approvalId
+        : '';
+  const assistantId =
+    typeof payload.assistantId === 'string' && payload.assistantId
+      ? payload.assistantId
+      : (fallbackAssistantId ?? '');
+  if (!id || !assistantId) return null;
+
+  const statusRaw = typeof payload.status === 'string' ? payload.status : 'pending';
+  const status: ToolApproval['status'] =
+    statusRaw === 'approved' || statusRaw === 'rejected' || statusRaw === 'expired'
+      ? statusRaw
+      : 'pending';
+
+  return {
+    id,
+    userId: typeof payload.userId === 'string' ? payload.userId : undefined,
+    assistantId,
+    runId: typeof payload.runId === 'string' ? payload.runId : '',
+    toolCallId: typeof payload.toolCallId === 'string' ? payload.toolCallId : undefined,
+    toolName: typeof payload.toolName === 'string' ? payload.toolName : 'tool',
+    arguments: payload.arguments,
+    argumentsJson: typeof payload.argumentsJson === 'string' ? payload.argumentsJson : undefined,
+    argumentsSha256:
+      typeof payload.argumentsSha256 === 'string' ? payload.argumentsSha256 : undefined,
+    riskLevel: typeof payload.riskLevel === 'string' ? payload.riskLevel : undefined,
+    userSummary:
+      typeof payload.userSummary === 'string'
+        ? payload.userSummary
+        : typeof payload.summary === 'string'
+          ? payload.summary
+          : undefined,
+    summary: typeof payload.summary === 'string' ? payload.summary : undefined,
+    reason: typeof payload.reason === 'string' ? payload.reason : undefined,
+    status,
+    decidedNote: typeof payload.decidedNote === 'string' ? payload.decidedNote : null,
+    decidedAt: typeof payload.decidedAt === 'string' ? payload.decidedAt : null,
+    expiresAt: typeof payload.expiresAt === 'string' ? payload.expiresAt : null,
+    createdAt: typeof payload.createdAt === 'string' ? payload.createdAt : undefined,
+    updatedAt: typeof payload.updatedAt === 'string' ? payload.updatedAt : undefined,
+  };
+}
+
+export function formatApprovalArguments(approval: ToolApproval): string | null {
+  if (typeof approval.argumentsJson === 'string' && approval.argumentsJson.trim()) {
+    return approval.argumentsJson;
+  }
+  if (approval.arguments === undefined || approval.arguments === null) return null;
+  if (typeof approval.arguments === 'string') {
+    return approval.arguments.trim() || null;
+  }
+  if (typeof approval.arguments === 'object' && Object.keys(approval.arguments as object).length === 0) {
+    return null;
+  }
+  try {
+    return JSON.stringify(approval.arguments, null, 2);
+  } catch {
+    return null;
   }
 }
 

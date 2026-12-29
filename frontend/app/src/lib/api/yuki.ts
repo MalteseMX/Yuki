@@ -25,10 +25,9 @@ import type {
   Message,
   MessagePart,
   ModelConfig,
-  OAuthIdentity,
+  ToolApproval,
   ToolConfig,
   ToolSpec,
-  TotpSetupResult,
   User,
   UserSessionItem,
   UserSettings,
@@ -80,78 +79,13 @@ export const yukiApi = {
 
   logout: () => apiRequest<void>('/auth/logout', { method: 'POST' }),
 
-  async verifyMfa(mfaToken: string, code: string): Promise<AuthTokens> {
-    const deviceId = await getOrCreateDeviceId();
-    return apiRequest<AuthTokens>('/auth/mfa/verify', {
-      method: 'POST',
-      auth: false,
-      body: {
-        mfaToken,
-        code,
-        deviceId,
-        deviceName: Device.modelName ?? 'Yuki App',
-        platform: getPlatformName(),
-      },
-    });
-  },
-
-  forgotPassword: (email: string) =>
-    apiRequest<void>('/auth/password/forgot', { method: 'POST', auth: false, body: { email } }),
-
-  resetPassword: (email: string, code: string, newPassword: string) =>
-    apiRequest<void>('/auth/password/reset', {
-      method: 'POST',
-      auth: false,
-      body: { email, code, newPassword },
-    }),
-
-  resendVerificationEmail: () =>
-    apiRequest<void>('/auth/email/resend', { method: 'POST' }),
-
-  verifyEmail: (code: string) =>
-    apiRequest<User>('/auth/email/verify', { method: 'POST', body: { code } }),
-
   listOAuthProviders: () =>
     apiRequest<{ providers: string[] }>('/auth/oauth/providers', { auth: false }),
-
-  startOAuthLogin: (provider: string, redirectUri: string) =>
-    apiRequest<{ authorizeUrl: string }>(`/auth/oauth/${encodeURIComponent(provider)}/start`, {
-      auth: false,
-      query: { redirectUri },
-    }),
-
-  async exchangeOAuthCode(code: string): Promise<AuthTokens> {
-    const deviceId = await getOrCreateDeviceId();
-    return apiRequest<AuthTokens>('/auth/oauth/exchange', {
-      method: 'POST',
-      auth: false,
-      body: {
-        code,
-        deviceId,
-        deviceName: Device.modelName ?? 'Yuki App',
-        platform: getPlatformName(),
-      },
-    });
-  },
 
   changePassword: (currentPassword: string, newPassword: string) =>
     apiRequest<void>('/me/password', {
       method: 'POST',
       body: { currentPassword, newPassword },
-    }),
-
-  setupTotp: () => apiRequest<TotpSetupResult>('/me/totp/setup', { method: 'POST' }),
-
-  enableTotp: (code: string) =>
-    apiRequest<{ recoveryCodes: string[] }>('/me/totp/enable', {
-      method: 'POST',
-      body: { code },
-    }),
-
-  disableTotp: (password: string, code: string) =>
-    apiRequest<void>('/me/totp/disable', {
-      method: 'POST',
-      body: { password, code },
     }),
 
   listSessions: () => apiRequest<{ items: UserSessionItem[] }>('/me/sessions'),
@@ -161,16 +95,6 @@ export const yukiApi = {
 
   revokeOtherSessions: () =>
     apiRequest<void>('/me/sessions/revoke-others', { method: 'POST' }),
-
-  listOAuthIdentities: () => apiRequest<{ items: OAuthIdentity[] }>('/me/identities'),
-
-  startBindOAuth: (provider: string, redirectUri: string) =>
-    apiRequest<{ authorizeUrl: string }>(`/me/identities/${encodeURIComponent(provider)}/start`, {
-      query: { redirectUri },
-    }),
-
-  unlinkOAuthIdentity: (provider: string) =>
-    apiRequest<void>(`/me/identities/${encodeURIComponent(provider)}`, { method: 'DELETE' }),
 
   deleteAccount: (payload: { password?: string; totpCode?: string; confirmation: 'DELETE' }) =>
     apiRequest<void>('/me', { method: 'DELETE', body: payload }),
@@ -301,6 +225,21 @@ export const yukiApi = {
     }),
 
   cancelRun: (runId: string) => apiRequest<void>(`/runs/${runId}/cancel`, { method: 'POST' }),
+
+  listPendingApprovals: (assistantId: string) =>
+    apiRequest<{ items: ToolApproval[] }>(`/assistants/${assistantId}/approvals`, {
+      query: { status: 'pending' },
+    }),
+
+  decideApproval: (
+    approvalId: string,
+    decision: 'approved' | 'rejected',
+    note?: string,
+  ) =>
+    apiRequest<ToolApproval>(`/approvals/${encodeURIComponent(approvalId)}/decide`, {
+      method: 'POST',
+      body: { decision, note },
+    }),
 
   // 定时任务
   listAllSchedules: () =>

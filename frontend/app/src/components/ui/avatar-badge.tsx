@@ -3,16 +3,10 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { AppText as Text } from '@/components/ui/app-text';
-import { yukiApi } from '@/lib/api/yuki';
 import { downloadAndCacheMedia, getCachedMediaUri } from '@/lib/storage/media-cache';
+import { fetchSignedMediaUrl, getCachedMediaUrl } from '@/lib/storage/media-url-cache';
 import { useAppTheme } from '@/theme/theme-provider';
 import { pickAvatarGradient } from '@/theme/tokens';
-
-const avatarUrlCache = new Map<string, { url: string; expiresAt: number }>();
-
-export function clearAvatarUrlCache(): void {
-  avatarUrlCache.clear();
-}
 
 interface AvatarBadgeProps {
   name: string;
@@ -35,20 +29,18 @@ export function AvatarBadge({
 }: AvatarBadgeProps) {
   const { palette } = useAppTheme();
   const diskCachedUrl = assetId ? getCachedMediaUri(assetId, 'thumb') : null;
-  const cachedUrl = diskCachedUrl || (assetId ? (avatarUrlCache.get(assetId)?.url ?? null) : null);
+  const cachedUrl =
+    diskCachedUrl || (assetId ? (getCachedMediaUrl(assetId)?.thumb ?? getCachedMediaUrl(assetId)?.url ?? null) : null);
   const [fetched, setFetched] = useState<{ assetId: string; url: string } | null>(null);
 
   useEffect(() => {
     if (imageUrl || !assetId || diskCachedUrl) return;
-    const hit = avatarUrlCache.get(assetId);
-    if (hit && hit.expiresAt > Date.now()) return;
+    if (getCachedMediaUrl(assetId)) return;
     let active = true;
-    yukiApi
-      .getMediaUrl(assetId)
+    fetchSignedMediaUrl(assetId)
       .then((res) => {
-        const uri = res.thumbnailUrl || res.url;
+        const uri = res.thumb || res.url;
         if (!uri) return;
-        avatarUrlCache.set(assetId, { url: uri, expiresAt: Date.now() + 8 * 60 * 1000 });
         if (active) setFetched({ assetId, url: uri });
         void downloadAndCacheMedia(assetId, 'thumb', uri).then((cachedFile) => {
           if (active && cachedFile) {

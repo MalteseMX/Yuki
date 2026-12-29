@@ -4,6 +4,7 @@ import {
   extractSearchSnippet,
   isRetryableSendError,
   mergeMessages,
+  normalizeApprovalEvent,
   outboxRecordToOptimisticMessage,
   selectAutoRetryCandidates,
   sortAssistants,
@@ -461,9 +462,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           break;
         }
         case 'approval.requested': {
-          const approval = (data.approval ?? data) as ToolApproval;
-          const aid = approval.assistantId || assistantId;
-          if (aid && approval.id) {
+          const approval = normalizeApprovalEvent(data, assistantId);
+          if (approval) {
+            const aid = approval.assistantId;
             setApprovalsByAssistant((prev) => {
               const list = prev[aid] ?? [];
               const next = list.some((x) => x.id === approval.id)
@@ -475,16 +476,19 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           break;
         }
         case 'approval.resolved': {
+          const resolved = normalizeApprovalEvent(data, assistantId);
           const approvalId =
-            typeof data.approvalId === 'string'
+            resolved?.id ||
+            (typeof data.approvalId === 'string'
               ? data.approvalId
               : typeof data.id === 'string'
                 ? data.id
-                : '';
-          if (assistantId && approvalId) {
+                : '');
+          const aid = resolved?.assistantId || assistantId;
+          if (aid && approvalId) {
             setApprovalsByAssistant((prev) => ({
               ...prev,
-              [assistantId]: (prev[assistantId] ?? []).filter((x) => x.id !== approvalId),
+              [aid]: (prev[aid] ?? []).filter((x) => x.id !== approvalId),
             }));
           }
           break;

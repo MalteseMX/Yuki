@@ -20,11 +20,9 @@ import type {
   Message,
   MessagePart,
   ModelConfig,
-  OAuthIdentity,
   ToolApproval,
   ToolConfig,
   ToolSpec,
-  TotpSetupResult,
   User,
   UserSessionItem,
   UserSettings,
@@ -72,85 +70,13 @@ export function createYukiApi(client: YukiHttpClient, device: DeviceInfoProvider
 
     logout: () => client.request<void>('/auth/logout', { method: 'POST' }),
 
-    async verifyMfa(mfaToken: string, code: string): Promise<AuthTokens> {
-      const deviceId = await client.getOrCreateDeviceId();
-      return client.request<AuthTokens>('/auth/mfa/verify', {
-        method: 'POST',
-        auth: false,
-        body: {
-          mfaToken,
-          code,
-          deviceId,
-          deviceName: device.getDeviceName(),
-          platform: device.getPlatform(),
-        },
-      });
-    },
-
-    forgotPassword: (email: string) =>
-      client.request<void>('/auth/password/forgot', {
-        method: 'POST',
-        auth: false,
-        body: { email },
-      }),
-
-    resetPassword: (email: string, code: string, newPassword: string) =>
-      client.request<void>('/auth/password/reset', {
-        method: 'POST',
-        auth: false,
-        body: { email, code, newPassword },
-      }),
-
-    resendVerificationEmail: () =>
-      client.request<void>('/auth/email/resend', { method: 'POST' }),
-
-    verifyEmail: (code: string) =>
-      client.request<User>('/auth/email/verify', { method: 'POST', body: { code } }),
-
     listOAuthProviders: () =>
       client.request<{ providers: string[] }>('/auth/oauth/providers', { auth: false }),
-
-    startOAuthLogin: (provider: string, redirectUri: string) =>
-      client.request<{ authorizeUrl: string }>(
-        `/auth/oauth/${encodeURIComponent(provider)}/start`,
-        {
-          auth: false,
-          query: { redirectUri },
-        },
-      ),
-
-    async exchangeOAuthCode(code: string): Promise<AuthTokens> {
-      const deviceId = await client.getOrCreateDeviceId();
-      return client.request<AuthTokens>('/auth/oauth/exchange', {
-        method: 'POST',
-        auth: false,
-        body: {
-          code,
-          deviceId,
-          deviceName: device.getDeviceName(),
-          platform: device.getPlatform(),
-        },
-      });
-    },
 
     changePassword: (currentPassword: string, newPassword: string) =>
       client.request<void>('/me/password', {
         method: 'POST',
         body: { currentPassword, newPassword },
-      }),
-
-    setupTotp: () => client.request<TotpSetupResult>('/me/totp/setup', { method: 'POST' }),
-
-    enableTotp: (code: string) =>
-      client.request<{ recoveryCodes: string[] }>('/me/totp/enable', {
-        method: 'POST',
-        body: { code },
-      }),
-
-    disableTotp: (password: string, code: string) =>
-      client.request<void>('/me/totp/disable', {
-        method: 'POST',
-        body: { password, code },
       }),
 
     listSessions: () => client.request<{ items: UserSessionItem[] }>('/me/sessions'),
@@ -160,19 +86,6 @@ export function createYukiApi(client: YukiHttpClient, device: DeviceInfoProvider
 
     revokeOtherSessions: () =>
       client.request<void>('/me/sessions/revoke-others', { method: 'POST' }),
-
-    listOAuthIdentities: () => client.request<{ items: OAuthIdentity[] }>('/me/identities'),
-
-    startBindOAuth: (provider: string, redirectUri: string) =>
-      client.request<{ authorizeUrl: string }>(
-        `/me/identities/${encodeURIComponent(provider)}/start`,
-        { query: { redirectUri } },
-      ),
-
-    unlinkOAuthIdentity: (provider: string) =>
-      client.request<void>(`/me/identities/${encodeURIComponent(provider)}`, {
-        method: 'DELETE',
-      }),
 
     deleteAccount: (payload: { password?: string; totpCode?: string; confirmation: 'DELETE' }) =>
       client.request<void>('/me', { method: 'DELETE', body: payload }),
@@ -305,14 +218,16 @@ export function createYukiApi(client: YukiHttpClient, device: DeviceInfoProvider
     cancelRun: (runId: string) => client.request<void>(`/runs/${runId}/cancel`, { method: 'POST' }),
 
     listPendingApprovals: (assistantId: string) =>
-      client.request<{ items: ToolApproval[] }>(`/assistants/${assistantId}/approvals`),
+      client.request<{ items: ToolApproval[] }>(`/assistants/${assistantId}/approvals`, {
+        query: { status: 'pending' },
+      }),
 
     decideApproval: (
       approvalId: string,
       decision: 'approved' | 'rejected',
       note?: string,
     ) =>
-      client.request<ToolApproval>(`/approvals/${encodeURIComponent(approvalId)}/decision`, {
+      client.request<ToolApproval>(`/approvals/${encodeURIComponent(approvalId)}/decide`, {
         method: 'POST',
         body: { decision, note },
       }),

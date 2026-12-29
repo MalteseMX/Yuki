@@ -4,12 +4,9 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
   type ReactNode,
 } from 'react';
-import { clearMediaUrlCache } from '@/components/chat/message-bubble';
-import { clearAvatarUrlCache } from '@/components/ui/avatar-badge';
 import {
   clearAuthSession,
   loadStoredSession,
@@ -21,20 +18,14 @@ import {
 import { yukiApi } from '@/lib/api/yuki';
 import { disablePushNotifications } from '@/lib/notifications';
 import { closeUserChatDB } from '@/lib/storage/chat-db';
+import { clearMediaUrlCache } from '@/lib/storage/media-url-cache';
 import type { User, UserSettings } from '@/lib/types/api';
-
-export interface LoginResult {
-  mfaRequired?: boolean;
-  mfaToken?: string;
-}
 
 interface AuthContextValue {
   ready: boolean;
   user: User | null;
   localDbKey: string | null;
-  login: (identifier: string, password: string) => Promise<LoginResult>;
-  completeMfaLogin: (mfaToken: string, code: string) => Promise<void>;
-  completeOAuthExchange: (code: string) => Promise<LoginResult>;
+  login: (identifier: string, password: string) => Promise<void>;
   register: (input: {
     email: string;
     username: string;
@@ -45,7 +36,6 @@ interface AuthContextValue {
   refreshUser: () => Promise<User | null>;
   deleteAccount: (payload: {
     password?: string;
-    totpCode?: string;
     confirmation: 'DELETE';
   }) => Promise<void>;
   updateProfile: (payload: {
@@ -61,11 +51,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [localDbKey, setLocalDbKey] = useState<string | null>(null);
-  const userIdRef = useRef<string | null>(null);
-
-  useEffect(() => {
-    userIdRef.current = user?.id ?? null;
-  }, [user?.id]);
 
   const applyAuthenticatedSession = useCallback(async (tokens: {
     accessToken: string;
@@ -90,7 +75,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     registerSessionExpiredHandler(() => {
       clearMediaUrlCache();
-      clearAvatarUrlCache();
       // Close encrypted SQLite handle and drop key from memory/SecureStore while
       // retaining the encrypted .db file on disk for next authenticated login.
       void closeUserChatDB();
@@ -142,33 +126,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const login = useCallback(
-    async (identifier: string, password: string): Promise<LoginResult> => {
+    async (identifier: string, password: string): Promise<void> => {
       const tokens = await yukiApi.login(identifier, password);
-      if (tokens.mfaRequired && tokens.mfaToken) {
-        return { mfaRequired: true, mfaToken: tokens.mfaToken };
-      }
       await applyAuthenticatedSession(tokens);
-      return {};
-    },
-    [applyAuthenticatedSession],
-  );
-
-  const completeMfaLogin = useCallback(
-    async (mfaToken: string, code: string) => {
-      const tokens = await yukiApi.verifyMfa(mfaToken, code);
-      await applyAuthenticatedSession(tokens);
-    },
-    [applyAuthenticatedSession],
-  );
-
-  const completeOAuthExchange = useCallback(
-    async (code: string): Promise<LoginResult> => {
-      const tokens = await yukiApi.exchangeOAuthCode(code);
-      if (tokens.mfaRequired && tokens.mfaToken) {
-        return { mfaRequired: true, mfaToken: tokens.mfaToken };
-      }
-      await applyAuthenticatedSession(tokens);
-      return {};
     },
     [applyAuthenticatedSession],
   );
@@ -192,7 +152,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await closeUserChatDB();
     await clearAuthSession();
     clearMediaUrlCache();
-    clearAvatarUrlCache();
     setLocalDbKey(null);
     setUser(null);
   }, []);
@@ -209,13 +168,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const deleteAccount = useCallback(
-    async (payload: { password?: string; totpCode?: string; confirmation: 'DELETE' }) => {
+    async (payload: { password?: string; confirmation: 'DELETE' }) => {
       await disablePushNotifications().catch(() => undefined);
       await yukiApi.deleteAccount(payload);
       await closeUserChatDB();
       await clearAuthSession();
       clearMediaUrlCache();
-      clearAvatarUrlCache();
       setLocalDbKey(null);
       setUser(null);
     },
@@ -242,27 +200,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       localDbKey,
       login,
-      completeMfaLogin,
-      completeOAuthExchange,
       register,
       logout,
       refreshUser,
       deleteAccount,
       updateProfile,
     }),
-    [
-      ready,
-      user,
-      localDbKey,
-      login,
-      completeMfaLogin,
-      completeOAuthExchange,
-      register,
-      logout,
-      refreshUser,
-      deleteAccount,
-      updateProfile,
-    ],
+    [ready, user, localDbKey, login, register, logout, refreshUser, deleteAccount, updateProfile],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

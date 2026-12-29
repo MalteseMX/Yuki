@@ -48,7 +48,7 @@ export default function RegisterScreen() {
       setErrorMsg(t('error.usernameLength'));
       return;
     }
-    if (password.length < 6) {
+    if (password.length < 8) {
       setErrorMsg(t('error.passwordLength'));
       return;
     }
