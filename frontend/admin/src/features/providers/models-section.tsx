@@ -4,7 +4,6 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Loader2, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { z } from 'zod'
 import { ConfirmDialog } from '@/components/common/confirm-dialog'
 import { EmptyState } from '@/components/common/empty-state'
 import { FormField } from '@/components/common/form-field'
@@ -52,24 +51,7 @@ import {
 import type { ProviderModelType, ProviderModelView, ProviderView } from '@/lib/types/admin'
 import { useAuth } from '@/stores/auth-context'
 
-const modelSchema = z.object({
-  providerId: z.string().min(1, '请选择所属服务商'),
-  modelId: z.string().trim().min(1, '请填写上游模型 ID'),
-  displayName: z.string().trim().min(1, '请填写展示名称'),
-  modelType: z.enum(['chat', 'embedding']),
-  maxInputTokens: z.coerce.number().int().min(1024, '最大输入须 ≥ 1024'),
-  maxOutputTokens: z.coerce.number().int().min(256, '最大输出须 ≥ 256'),
-  embeddingDimensions: z.coerce.number().int().min(64).max(8192),
-  supportsReasoning: z.boolean(),
-  supportsVision: z.boolean(),
-  defaultReasoningEffort: z.string(),
-  isDefault: z.boolean(),
-  enabled: z.boolean(),
-  sortOrder: z.coerce.number().int(),
-})
-
-type ModelFormInput = z.input<typeof modelSchema>
-type ModelFormValues = z.output<typeof modelSchema>
+import { modelSchema, type ModelFormInput, type ModelFormValues } from './model-schema'
 
 interface ModelsSectionProps {
   models: ProviderModelView[]
@@ -137,8 +119,23 @@ export function ModelsSection({ models, llmProviders, isLoading }: ModelsSection
   }, [dialogOpen, editing, defaultProviderId, form])
 
   const saveMutation = useMutation({
-    mutationFn: (values: ModelFormValues) =>
-      editing ? adminApi.updateModel(editing.id, values) : adminApi.createModel(values),
+    mutationFn: (values: ModelFormValues) => {
+      const payload: ModelFormValues =
+        values.modelType === 'embedding'
+          ? {
+              ...values,
+              maxInputTokens: values.maxInputTokens > 0 ? values.maxInputTokens : 8191,
+              maxOutputTokens: 0,
+              supportsReasoning: false,
+              supportsVision: false,
+              defaultReasoningEffort: 'none',
+            }
+          : {
+              ...values,
+              embeddingDimensions: 0,
+            }
+      return editing ? adminApi.updateModel(editing.id, payload) : adminApi.createModel(payload)
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.catalog.models })
       void queryClient.invalidateQueries({ queryKey: queryKeys.catalog.providers })
@@ -331,7 +328,13 @@ export function ModelsSection({ models, llmProviders, isLoading }: ModelsSection
           </SheetHeader>
           <form
             id="model-editor-form"
-            onSubmit={form.handleSubmit((data) => saveMutation.mutate(data))}
+            onSubmit={form.handleSubmit(
+              (data) => saveMutation.mutate(data),
+              (errors) => {
+                const firstMsg = Object.values(errors).find((e) => e?.message)?.message
+                if (firstMsg) toast.error(String(firstMsg))
+              },
+            )}
             className="flex-1 space-y-4 overflow-y-auto px-6 py-4"
             noValidate
           >
