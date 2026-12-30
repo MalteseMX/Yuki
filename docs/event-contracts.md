@@ -37,6 +37,8 @@
 | `yuki.push.outbound` | `user_id` | Debezium CDC（`aggregate_type = push.outbound`） | `yuki-push-sender` | 离线移动端 Push Notification（Expo Push / APNs / FCM）；消费端限速与频控，失败入 `yuki.push.outbound.dlq` |
 | `yuki.telemetry.raw` | `user_id` | `agent` / `execution` / `audit`（直发） | `yuki-clickhouse-sink` | LLM Span、Tool Call、安全审计高频流；消费端微批攒批（200 条或 1s）写 ClickHouse；失败重试后入 `yuki.telemetry.raw.dlq` |
 
+Worker 消费者在业务处理成功或收到 Kafka 对死信写入的确认后，才允许提交源消息的消费进度。死信写入失败时持续重试源消息，恢复后继续处理，因此 Kafka 故障期间相关分区会暂停推进。遥测批次从解析到同步落库或死信确认共用刷新锁，确保定时刷新与消费线程共享同一持久化边界。
+
 ---
 
 ## 3. 客户端实时 WebSocket 契约（`/api/v1/ws`）

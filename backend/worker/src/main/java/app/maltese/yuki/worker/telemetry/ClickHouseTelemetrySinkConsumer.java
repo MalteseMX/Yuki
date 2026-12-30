@@ -95,12 +95,14 @@ public final class ClickHouseTelemetrySinkConsumer {
         if (rawMessages == null || rawMessages.isEmpty()) {
             return;
         }
-        for (String rawMessage : rawMessages) {
-            onMessage(rawMessage);
+        synchronized (flushLock) {
+            for (String rawMessage : rawMessages) {
+                onMessage(rawMessage);
+            }
+            // Hold the lock through persistence so scheduled flushes cannot consume this batch
+            // and fail independently while the listener commits its offsets.
+            flushNow();
         }
-        // Flush synchronously before returning so Kafka only commits offsets after records are
-        // persisted to ClickHouse (or routed to DLQ), preventing data loss on worker crash.
-        flushNow();
     }
 
     public void onMessage(String rawMessage) {
@@ -134,12 +136,13 @@ public final class ClickHouseTelemetrySinkConsumer {
                     return;
                 }
             }
-            if (bufferedCount.incrementAndGet() >= maxBatchSize) {
-                flushNow();
-            }
         } catch (Exception ex) {
             log.warn("Failed to parse telemetry message, routing to DLQ: {}", ex.getMessage());
             routeDlq("parse_error", rawMessage);
+            return;
+        }
+        if (bufferedCount.incrementAndGet() >= maxBatchSize) {
+            flushNow();
         }
     }
 
@@ -253,13 +256,9 @@ public final class ClickHouseTelemetrySinkConsumer {
 
     private void routeDlq(String key, String rawMessage) {
         if (dlqKafka == null) {
-            return;
+            throw new IllegalStateException("Cannot route telemetry message to DLQ");
         }
-        try {
-            dlqKafka.send(KafkaTopics.TELEMETRY_RAW_DLQ, key, rawMessage);
-        } catch (RuntimeException ex) {
-            log.error("Failed to route telemetry message to DLQ: {}", ex.getMessage());
-        }
+        dlqKafka.send(KafkaTopics.TELEMETRY_RAW_DLQ, key, rawMessage).join();
     }
 
     private <T> List<BufferedItem<T>> drain(ConcurrentLinkedQueue<BufferedItem<T>> queue) {

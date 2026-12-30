@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -86,6 +87,8 @@ class PushOutboundConsumerTest {
         when(redis.opsForValue()).thenReturn(valueOps);
         RedisKeys keys = RedisKeys.of("test");
         KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
+        when(kafka.send(any(org.apache.kafka.clients.producer.ProducerRecord.class)))
+                .thenReturn(CompletableFuture.completedFuture(null));
 
         UserDeviceRepository devices = mock(UserDeviceRepository.class);
         AssistantRepository assistants = mock(AssistantRepository.class);

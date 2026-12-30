@@ -15,6 +15,8 @@ import app.maltese.yuki.domain.workspace.ObjectStoragePort;
 import app.maltese.yuki.worker.observability.YukiMetrics;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.kafka.core.KafkaTemplate;
 import tools.jackson.databind.ObjectMapper;
@@ -27,8 +29,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CompletableFuture;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -36,6 +40,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class ClickHouseTelemetrySinkConsumerTest {
 
@@ -97,6 +102,8 @@ class ClickHouseTelemetrySinkConsumerTest {
     void routesPersistentSinkFailuresToDeadLetterQueueAndIncrementsErrorMetric() {
         TelemetryBatchSink batchSink = mock(TelemetryBatchSink.class);
         KafkaTemplate<String, String> dlqKafka = mock(KafkaTemplate.class);
+        when(dlqKafka.send(anyString(), anyString(), anyString()))
+                .thenReturn(CompletableFuture.completedFuture(null));
         SimpleMeterRegistry meters = new SimpleMeterRegistry();
         YukiMetrics metrics = new YukiMetrics(meters);
 
@@ -158,5 +165,29 @@ class ClickHouseTelemetrySinkConsumerTest {
                 bucketStore.remove(key);
             }
         };
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 50})
+    @SuppressWarnings("unchecked")
+    void propagatesFailedDlqDeliveryAfterSinkFailureAtAnyBatchThreshold(int batchSize) {
+        TelemetryBatchSink writer = mock(TelemetryBatchSink.class);
+        KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
+        doThrow(new IllegalStateException("clickhouse unavailable")).when(writer).writeAuditLogs(any());
+        when(kafka.send(anyString(), anyString(), anyString())).thenReturn(
+                CompletableFuture.failedFuture(new IllegalStateException("broker unavailable")));
+        ClickHouseTelemetrySinkConsumer sink = new ClickHouseTelemetrySinkConsumer(
+                writer, null, kafka, null, MAPPER, FIXED_CLOCK, batchSize, 1);
+        UUID userId = UUID.randomUUID();
+        AuditLogRecord audit = new AuditLogRecord(
+                UUID.randomUUID(), FIXED_CLOCK.instant(), userId, "user", userId.toString(),
+                "tool", "execute", "low", "success", "tool_call", "1", "{}");
+        String envelope = MAPPER.writeValueAsString(new EventEnvelope<>(
+                audit.eventId(), EventType.TELEMETRY_AUDIT, SchemaVersion.V1,
+                audit.occurredAt(), EventProducer.WORKER, userId, "trace", audit));
+
+        assertThatThrownBy(() -> sink.onBatch(List.of(envelope)))
+                .hasRootCauseMessage("broker unavailable");
+        verify(kafka).send(KafkaTopics.TELEMETRY_RAW_DLQ, "audit", envelope);
     }
 }

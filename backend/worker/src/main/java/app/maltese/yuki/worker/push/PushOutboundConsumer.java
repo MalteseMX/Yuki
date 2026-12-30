@@ -125,14 +125,14 @@ public class PushOutboundConsumer {
 
     private void sendToDlq(ConsumerRecord<String, String> record, Exception ex) {
         if (kafkaTemplate == null) {
-            return;
+            throw new IllegalStateException("Cannot route push record to DLQ", ex);
         }
         ProducerRecord<String, String> dlq = new ProducerRecord<>(
                 KafkaTopics.PUSH_OUTBOUND_DLQ, record.key(), record.value());
         record.headers().forEach(h -> dlq.headers().add(h));
         String errMsg = ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage();
         dlq.headers().add("x-yuki-dlq-error", errMsg.getBytes(StandardCharsets.UTF_8));
-        kafkaTemplate.send(dlq);
+        kafkaTemplate.send(dlq).join();
     }
 
     private static String header(ConsumerRecord<String, String> record, String name) {
