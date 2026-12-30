@@ -58,6 +58,7 @@ done
 
 echo "Registering connector ${CONNECTOR_NAME}..."
 render_config | curl -fsS -X PUT \
+  --output /dev/null \
   -H "Content-Type: application/json" \
   --data-binary @- \
   "${CONNECT_URL}/connectors/${CONNECTOR_NAME}/config"

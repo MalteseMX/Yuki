@@ -56,12 +56,10 @@ def main() -> int:
     for attempt in range(1, 11):
         try:
             with urllib.request.urlopen(req, timeout=15) as resp:
-                body = resp.read().decode("utf-8", errors="replace")
-                print(f"Connector {connector_name} registered (HTTP {resp.status}): {body}", flush=True)
+                print(f"Connector {connector_name} registered (HTTP {resp.status})", flush=True)
                 return 0
         except urllib.error.HTTPError as err:
-            err_body = err.read().decode("utf-8", errors="replace")
-            last_err = f"HTTP {err.code}: {err_body}"
+            last_err = f"HTTP {err.code}"
             # Retry transient 409 rebalance / 5xx errors from Connect startup
             if err.code in (409, 500, 502, 503, 504):
                 print(f"Attempt {attempt}/10 transient error ({err.code}); retrying...", flush=True)
