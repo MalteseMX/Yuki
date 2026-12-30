@@ -17,6 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -44,6 +45,38 @@ class AssistantApprovalWorkflowTest {
         if (testEnv != null) {
             testEnv.close();
         }
+    }
+
+    @Test
+    void failsRunWhenApprovedToolActivityExhaustsRetries() {
+        String userId = UUID.randomUUID().toString();
+        String assistantId = UUID.randomUUID().toString();
+        String runId = UUID.randomUUID().toString();
+        String approvalId = UUID.randomUUID().toString();
+        StepActivityOutput output = new StepActivityOutput(
+                AgentStepOutcome.AWAITING_APPROVAL.name(), 1, 1, 1, null, null);
+        StepActivityOutput.PendingApprovalPayload pending = new StepActivityOutput.PendingApprovalPayload();
+        pending.approvalId = approvalId;
+        pending.expiresAtEpochMs = System.currentTimeMillis() + 300_000;
+        output.pendingApprovals.add(pending);
+        when(activities.executeAgentStep(any())).thenReturn(output);
+        doThrow(new IllegalStateException("tool unavailable")).when(activities).resolveApprovalOutcome(any());
+
+        AssistantLoopState state = AssistantLoopState.initial(userId, assistantId);
+        state.idleHibernationSeconds = 1;
+        state.pendingRuns.add(new AssistantMessageSignal("evt", runId, "msg", "Execute", "user_message", "", 0));
+        state.pendingApprovalDecisions.put(approvalId, new ApprovalDecisionSignal(approvalId, "approved", ""));
+        AssistantLoopWorkflow workflow = client.newWorkflowStub(
+                AssistantLoopWorkflow.class,
+                WorkflowOptions.newBuilder()
+                        .setTaskQueue(AssistantWorkflowIds.TASK_QUEUE)
+                        .setWorkflowId("test-approval-failure-" + UUID.randomUUID())
+                        .build());
+        WorkflowClient.start(workflow::run, state);
+        testEnv.sleep(Duration.ofSeconds(10));
+
+        verify(activities).finishRun(eq(runId), eq(assistantId), eq(userId),
+                eq("failed"), eq("STEP_EXECUTION_ERROR"), any());
     }
 
     @Test

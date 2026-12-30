@@ -109,4 +109,35 @@ class SubAgentFanOutWorkflowTest {
                 .containsExactlyInAnyOrder("Findings for Research A", "Findings for Research B");
         verify(activities, times(1)).finishRun(eq(runId), eq(assistantId), eq(userId), eq("completed"), any(), any());
     }
+
+    @Test
+    void failsParentRunWhenChildActivityExhaustsRetries() {
+        String userId = UUID.randomUUID().toString();
+        String assistantId = UUID.randomUUID().toString();
+        String runId = UUID.randomUUID().toString();
+        StepActivityOutput spawn = new StepActivityOutput(
+                AgentStepOutcome.SPAWN_SUBAGENTS.name(), 1, 1, 1, null, null);
+        spawn.pendingSubAgentSpawn = new StepActivityOutput.PendingSubAgentPayload();
+        spawn.pendingSubAgentSpawn.providerCallId = "call_spawn";
+        StepActivityOutput.SubAgentTaskPayload task = new StepActivityOutput.SubAgentTaskPayload();
+        task.taskId = "failing-task";
+        spawn.pendingSubAgentSpawn.tasks = List.of(task);
+        when(activities.executeAgentStep(any())).thenReturn(spawn);
+        when(activities.executeSubAgent(any())).thenThrow(new IllegalStateException("child unavailable"));
+
+        AssistantLoopState state = AssistantLoopState.initial(userId, assistantId);
+        state.idleHibernationSeconds = 1;
+        state.pendingRuns.add(new AssistantMessageSignal("evt", runId, "msg", "Research", "user_message", "", 0));
+        AssistantLoopWorkflow workflow = client.newWorkflowStub(
+                AssistantLoopWorkflow.class,
+                WorkflowOptions.newBuilder()
+                        .setTaskQueue(AssistantWorkflowIds.TASK_QUEUE)
+                        .setWorkflowId("test-child-failure-" + UUID.randomUUID())
+                        .build());
+        WorkflowClient.start(workflow::run, state);
+        testEnv.sleep(Duration.ofSeconds(10));
+
+        verify(activities).finishRun(eq(runId), eq(assistantId), eq(userId),
+                eq("failed"), eq("STEP_EXECUTION_ERROR"), any());
+    }
 }

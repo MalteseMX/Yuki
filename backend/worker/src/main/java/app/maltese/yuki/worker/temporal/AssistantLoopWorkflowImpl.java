@@ -5,6 +5,8 @@ import app.maltese.yuki.domain.agent.AgentRunStatus;
 import io.temporal.activity.ActivityOptions;
 import io.temporal.api.enums.v1.ParentClosePolicy;
 import io.temporal.common.RetryOptions;
+import io.temporal.failure.ActivityFailure;
+import io.temporal.failure.ChildWorkflowFailure;
 import io.temporal.workflow.Async;
 import io.temporal.workflow.CancellationScope;
 import io.temporal.workflow.ChildWorkflowCancellationType;
@@ -172,23 +174,28 @@ public final class AssistantLoopWorkflowImpl implements AssistantLoopWorkflow {
                     finishActiveRun(AgentRunStatus.CANCELLED, "RUN_CANCELLED", "Cancelled during execution");
                     break;
                 }
-                if (outcome == AgentStepOutcome.AWAITING_APPROVAL) {
-                    boolean cancelledWhileWaiting = handlePendingApprovals(output);
-                    if (cancelledWhileWaiting || isCurrentRunCancelled()) {
-                        finishActiveRun(AgentRunStatus.CANCELLED, "RUN_CANCELLED", "Cancelled while awaiting approval");
-                        break;
+                try {
+                    if (outcome == AgentStepOutcome.AWAITING_APPROVAL) {
+                        boolean cancelledWhileWaiting = handlePendingApprovals(output);
+                        if (cancelledWhileWaiting || isCurrentRunCancelled()) {
+                            finishActiveRun(AgentRunStatus.CANCELLED, "RUN_CANCELLED", "Cancelled while awaiting approval");
+                            break;
+                        }
+                        state.stepNo++;
+                        continue;
                     }
-                    state.stepNo++;
-                    continue;
-                }
-                if (outcome == AgentStepOutcome.SPAWN_SUBAGENTS && output.pendingSubAgentSpawn != null) {
-                    boolean cancelledDuringSubAgents = handleSubAgentSpawn(output);
-                    if (cancelledDuringSubAgents || isCurrentRunCancelled()) {
-                        finishActiveRun(AgentRunStatus.CANCELLED, "RUN_CANCELLED", "Cancelled while running sub-agents");
-                        break;
+                    if (outcome == AgentStepOutcome.SPAWN_SUBAGENTS && output.pendingSubAgentSpawn != null) {
+                        boolean cancelledDuringSubAgents = handleSubAgentSpawn(output);
+                        if (cancelledDuringSubAgents || isCurrentRunCancelled()) {
+                            finishActiveRun(AgentRunStatus.CANCELLED, "RUN_CANCELLED", "Cancelled while running sub-agents");
+                            break;
+                        }
+                        state.stepNo++;
+                        continue;
                     }
-                    state.stepNo++;
-                    continue;
+                } catch (ActivityFailure | ChildWorkflowFailure ex) {
+                    finishActiveRun(AgentRunStatus.FAILED, "STEP_EXECUTION_ERROR", ex.getMessage());
+                    break;
                 }
                 if (outcome == AgentStepOutcome.CONTINUE_TOOL_LOOP) {
                     state.stepNo++;
