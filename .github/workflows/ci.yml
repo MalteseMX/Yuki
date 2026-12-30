@@ -99,6 +99,7 @@ jobs:
           bash -n scripts/package-server-bundle.sh
           python3 -m py_compile infra/debezium/init-connector.py
           python3 -m unittest discover -s infra/debezium -p 'test_*.py' -v
+          python3 -m unittest discover -s infra -p 'test_*.py' -v
           ./scripts/package-server-bundle.sh v0.0.0-ci "${RUNNER_TEMP}/yuki-bundle-ci"
           rm -rf "${RUNNER_TEMP}/yuki-bundle-ci"
 

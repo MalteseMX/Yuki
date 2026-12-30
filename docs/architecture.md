@@ -104,6 +104,9 @@ Yuki 是一个可自部署、长期在线的多助手（Multi-Assistant）个人
 - 主 Assistant 取消时 Temporal 自动级联取消全部运行中的子分身；子分身产生的 Token 消耗与遥测 Span 统一通过 `root_run_id` 归因。
 
 ### 4.3 沙箱工作区与浏览器热点网关解耦
+
+生产 Compose 的 `api` 与 `worker` 通过 `YUKI_BROWSER_LOCAL_DAEMON_BASE_URL`、`YUKI_BROWSER_LOCAL_TRAFFIC_TOKEN`、`YUKI_BROWSER_LOCAL_VNC_PASSWORD` 接收 local 模式配置。启用 local 模式时需配置容器可访问的 daemon 地址、非空流量令牌与自定义 VNC 密码，供启动校验及沙箱连接使用。
+
 - **持久化工作区与 PTC**：每个助手拥有独立的持久化工作区（PG `workspace_nodes` + RustFS 对象存储 + ETag 乐观锁）与 PTC JS 沙箱，零冷启动提供文件读写与代码编排能力。
 - **浏览器专属沙箱、Shell 数据处理与独立热点网关（按需开启）**：
   - **控制面与工具层**位于 `execution` + `api` + `worker`：负责 E2B（或本地/Docker `local` 模式按助手隔离工作区）浏览器沙箱启停、每助手 Redis 生命周期锁与接管锁、每沙箱 AES-256 DEK 封装与 Restic 加密快照（备份前有序停止 Chromium 并清理锁文件以确保 `/home/user/.chrome-profile` 与 Cookie 一致）、与工作区双向增量同步、空闲超时自动休眠与 `sandbox_seconds` 计费；Agent 通过 `BrowserDaemonClient` 统一调用 CDP 浏览器控制工具（`browser_open` / `browser_navigate` / `browser_snapshot` / `browser_act` / `browser_eval` / `browser_request_takeover`）及数据处理 Shell（`sandbox_shell` / `sandbox_sync`）。当遇到人机验证、登录或 2FA 等需人工介入场景时，由 Agent 主动调用 `browser_request_takeover` 落库 `browser_takeovers`、向聊天时间线发送 `browser_takeover` 交互卡片并复用 Temporal 挂起等待用户在实时浏览器画面完成操作后恢复继续执行；并在 Redis Hash `yuki:{env}:browser:ticket:{token}` 签发短效 `BrowserViewer` 票据、通过 `yuki:{env}:browser:evict` 广播踢线。
