@@ -148,7 +148,7 @@ pnpm --dir frontend/admin dev          # 开发模式（:5173，自动代理 /ap
 
 **方式 A：直接下载 APK（推荐）**
 1. 前往 [Releases](https://github.com/MalteseMX/Yuki/releases) 下载安装最新 Android APK。
-2. 在登录页点击右上角 `•••` → **服务器地址**，填写你的后端地址（如 `https://yuki-api.example.com`），测试通过后保存即可。
+2. 在登录页点击右上角 `•••` → **服务器地址**，填写你的服务地址（如 `https://yuki.example.com`，直接与 Web 端共用同一域名即可），测试通过后保存即可。
 
 **方式 B：本地构建调试**（需 Android Studio / SDK + NDK）
 

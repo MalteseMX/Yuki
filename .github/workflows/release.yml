@@ -26,7 +26,7 @@ on:
       api_url:
         description: "Default backend API URL for mobile & desktop clients"
         required: false
-        default: "https://yuki-api.maltese.app"
+        default: "https://yuki.maltese.app"
         type: string
       architectures:
         description: "64-bit React Native Android ABIs (comma-separated: arm64-v8a, x86_64)"
@@ -714,7 +714,7 @@ jobs:
           ANDROID_ABI: ${{ matrix.abi }}
           APP_VERSION: ${{ needs.android-prepare.outputs.app_version }}
           VERSION_CODE: ${{ needs.android-prepare.outputs.version_code }}
-          EXPO_PUBLIC_API_URL: ${{ inputs.api_url || 'https://yuki-api.maltese.app' }}
+          EXPO_PUBLIC_API_URL: ${{ inputs.api_url || 'https://yuki.maltese.app' }}
           GRADLE_OPTS: "-Xmx6g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
         run: |
           GRADLE_TASK="assembleRelease"
@@ -863,7 +863,7 @@ jobs:
       - name: Build Tauri v2 desktop bundle (${{ matrix.platform }})
         working-directory: frontend
         env:
-          VITE_API_BASE_URL: ${{ inputs.api_url || 'https://yuki-api.maltese.app' }}
+          VITE_API_BASE_URL: ${{ inputs.api_url || 'https://yuki.maltese.app' }}
         run: |
           if [ -n "${{ matrix.rust_target }}" ]; then
             pnpm --filter @yuki/desktop exec tauri build --target ${{ matrix.rust_target }}

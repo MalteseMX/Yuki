@@ -2,7 +2,7 @@
 
 Lightweight cross-platform desktop client for Yuki (Windows, macOS, Linux), powered by Tauri v2 and reusing `@yuki/web` + `@yuki/core` directly with zero duplicated UI code.
 
-- Default backend API: `https://yuki-api.maltese.app` (configurable in-app via Server Settings or `VITE_API_BASE_URL`)
+- Default server URL: `https://yuki.maltese.app` (configurable in-app via Server Settings or `VITE_API_BASE_URL`)
 - CORS-free Rust HTTP transport via `tauri-plugin-http`
 - Deep-link OAuth callback scheme: `yuki://auth/oauth-callback`
 - Native system tray, single-instance lock, persisted window bounds & theme sync

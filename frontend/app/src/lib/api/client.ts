@@ -14,7 +14,7 @@ const KEY_API_BASE_URL = 'yuki_client_api_base_url';
 
 const HEX_64_RE = /^[0-9a-fA-F]{64}$/;
 
-export const DEFAULT_API_BASE_URL = 'https://yuki-api.maltese.app';
+export const DEFAULT_API_BASE_URL = 'https://yuki.maltese.app';
 
 export class ApiError extends Error {
   status: number;

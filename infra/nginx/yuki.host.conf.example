@@ -15,7 +15,7 @@ map $http_upgrade $connection_upgrade {
     ""      close;
 }
 
-# 1. Web Client (includes /api/, /api/v1/ws, and /ws/ forwarding via yuki-web)
+# 1. Unified Entrypoint: Web Client + API + WebSocket + Browser Gateway (shared by Web, Mobile & Desktop)
 server {
     listen 443 ssl http2;
     server_name yuki.example.com;
@@ -58,51 +58,7 @@ server {
     }
 }
 
-# 3. Direct API Domain (optional, used by Mobile App & Tauri Desktop clients)
-server {
-    listen 443 ssl http2;
-    server_name api.yuki.example.com;
-
-    ssl_certificate     /etc/letsencrypt/live/api.yuki.example.com/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/api.yuki.example.com/privkey.pem;
-
-    client_max_body_size 32m;
-
-    location /api/v1/ws {
-        proxy_pass http://127.0.0.1:8080;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection $connection_upgrade;
-        proxy_read_timeout 3600s;
-    }
-
-    location /ws/ {
-        proxy_pass http://127.0.0.1:8085;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection $connection_upgrade;
-        proxy_read_timeout 3600s;
-    }
-
-    location / {
-        proxy_pass http://127.0.0.1:8080;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
-}
-
-# 4. RustFS S3 Public Endpoint (for direct presigned multipart media uploads & downloads)
+# 3. RustFS S3 Public Endpoint (for direct presigned multipart media uploads & downloads)
 server {
     listen 443 ssl http2;
     server_name s3.yuki.example.com;

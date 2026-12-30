@@ -39,6 +39,14 @@ function notifyApiBaseUrlListeners(): void {
   }
 }
 
+function isBrowserHttpOrigin(): boolean {
+  if (typeof window === 'undefined') return false;
+  if ('__TAURI_INTERNALS__' in window) return false;
+  const proto = window.location?.protocol;
+  const host = window.location?.hostname;
+  return (proto === 'http:' || proto === 'https:') && host !== 'tauri.localhost';
+}
+
 export function getDefaultApiBaseUrl(): string {
   const configured = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim();
   if (configured === 'same-origin') return '';
@@ -46,18 +54,16 @@ export function getDefaultApiBaseUrl(): string {
     const normalized = normalizeApiBaseUrl(configured);
     return normalized.ok ? normalized.url : configured.replace(/\/+$/, '');
   }
+  if (isBrowserHttpOrigin()) {
+    return '';
+  }
   return DEFAULT_API_BASE_URL;
 }
 
 export function getDefaultDisplayApiBaseUrl(): string {
   const def = getDefaultApiBaseUrl();
   if (def) return def;
-  if (
-    typeof window !== 'undefined' &&
-    window.location?.origin &&
-    window.location.protocol !== 'tauri:' &&
-    window.location.hostname !== 'tauri.localhost'
-  ) {
+  if (isBrowserHttpOrigin() && window.location?.origin) {
     return window.location.origin;
   }
   return DEFAULT_API_BASE_URL;
