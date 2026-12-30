@@ -5,7 +5,8 @@
 # Usage:
 #   docker build -f backend/Dockerfile --build-arg SERVICE=api -t yuki-api:latest .
 # ---------------------------------------------------------------------------
-FROM maven:3.9-eclipse-temurin-21-alpine AS builder
+# The Maven gRPC code generator requires the glibc dynamic loader.
+FROM maven:3.9-eclipse-temurin-21 AS builder
 ARG SERVICE=api
 WORKDIR /workspace
 

@@ -240,6 +240,14 @@ jobs:
           chmod +x mvnw
           ./mvnw -B -T 1C verify
 
+      - name: Verify gRPC generator runs in the source-build image
+        run: |
+          BUILDER_IMAGE="$(awk '$1 == "FROM" && $NF == "builder" { print $2; exit }' backend/Dockerfile)"
+          docker run --rm \
+            -v "${GITHUB_WORKSPACE}/backend/execution/target/protoc-plugins:/protoc-plugins:ro" \
+            "$BUILDER_IMAGE" sh -ec \
+            '/protoc-plugins/protoc-gen-grpc-java-*-linux-x86_64.exe </dev/null >/dev/null'
+
   go-services-ci:
     name: Go ${{ matrix.name }} (fmt, vet, test & build)
     strategy:
