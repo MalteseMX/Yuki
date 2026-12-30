@@ -102,6 +102,10 @@ services:
     environment:
       BOOTSTRAP_SERVERS: kafka:9092
       GROUP_ID: 1
+      HEAP_OPTS: "-Xms256m -Xmx512m"
+      REST_HOST_NAME: 0.0.0.0
+      ADVERTISED_HOST_NAME: debezium
+      CONNECT_PLUGIN_DISCOVERY: service_load
       CONFIG_STORAGE_TOPIC: yuki_connect_configs
       OFFSET_STORAGE_TOPIC: yuki_connect_offsets
       STATUS_STORAGE_TOPIC: yuki_connect_statuses
