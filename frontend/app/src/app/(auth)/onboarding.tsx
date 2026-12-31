@@ -11,6 +11,7 @@ import { getInterestCards, resolveInterestColors } from '@/lib/constants/interes
 import { hapticConfirm, hapticSegment } from '@/lib/haptics';
 import type { InterestTopic } from '@/lib/types/api';
 import { useAuth } from '@/stores/auth-store';
+import { useChatActions } from '@/stores/chat-store';
 import { useAppTheme } from '@/theme/theme-provider';
 import { concentric, Radii } from '@/theme/tokens';
 import { useAppTranslation } from '@/lib/i18n/provider';
@@ -25,6 +26,7 @@ export default function InterestOnboardingScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user, updateProfile } = useAuth();
+  const { upsertAssistantLocal } = useChatActions();
 
   const [remoteTopics, setRemoteTopics] = useState<InterestTopic[]>([]);
   const topics = getInterestCards(remoteTopics, t);
@@ -53,10 +55,37 @@ export default function InterestOnboardingScreen() {
     );
   };
 
+  const ensureStarterAssistant = async (): Promise<string | null> => {
+    try {
+      const existing = await yukiApi.listAssistants(false);
+      const active = (existing.items ?? []).filter((a) => !a.archived);
+      if (active.length > 0) {
+        upsertAssistantLocal(active[0]);
+        return active[0].id;
+      }
+      const tplRes = await yukiApi.listTemplates().catch(() => ({ items: [] }));
+      const sorted = [...(tplRes.items ?? [])].sort((a, b) => a.sortOrder - b.sortOrder);
+      const created =
+        sorted.length > 0
+          ? await yukiApi.createAssistant({ templateId: sorted[0].id })
+          : await yukiApi.createAssistant({
+              name: t('assistant.preset.productivityName'),
+              bio: t('assistant.preset.productivityDescription'),
+              systemPrompt: t('assistant.preset.productivityPrompt'),
+              toolConfig: { tavilyEnabled: true, mcpIds: [], reviewPolicy: 'default' },
+            });
+      upsertAssistantLocal(created);
+      return created.id;
+    } catch {
+      return null;
+    }
+  };
+
   const handleFinish = async (skip: boolean) => {
     if (saving) return;
     hapticConfirm();
     setSaving(true);
+    let starterId: string | null = null;
     try {
       await updateProfile({
         settings: {
@@ -64,11 +93,18 @@ export default function InterestOnboardingScreen() {
           onboardingCompleted: true,
         },
       });
+      starterId = await ensureStarterAssistant();
     } catch {
       // 网络波动时不阻塞用户进入主界面，后续可在「我的」中随时调整
     } finally {
       setSaving(false);
       router.replace('/(tabs)');
+      if (starterId) {
+        const targetId = starterId;
+        setTimeout(() => {
+          router.push({ pathname: '/chat/[id]', params: { id: targetId } });
+        }, 0);
+      }
     }
   };
 

@@ -7,6 +7,7 @@ import { AppIcon } from '@/components/ui/app-icon.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { cn } from '@/lib/cn.ts';
 import { useAuth } from '@/stores/auth-context.tsx';
+import { useChatActions } from '@/stores/chat-context.tsx';
 import { useAppTranslation } from '@/stores/i18n-context.tsx';
 import { useAppTheme } from '@/stores/theme-context.tsx';
 
@@ -15,6 +16,7 @@ export function OnboardingPage() {
   const { palette } = useAppTheme();
   const navigate = useNavigate();
   const { user, updateProfile } = useAuth();
+  const { upsertAssistantLocal } = useChatActions();
 
   const [remoteTopics, setRemoteTopics] = useState<InterestTopic[]>([]);
   const topics = getInterestCards(remoteTopics, t);
@@ -40,9 +42,36 @@ export function OnboardingPage() {
     );
   };
 
+  const ensureStarterAssistant = async (): Promise<string | null> => {
+    try {
+      const existing = await yukiApi.listAssistants(false);
+      const active = (existing.items ?? []).filter((a) => !a.archived);
+      if (active.length > 0) {
+        upsertAssistantLocal(active[0]);
+        return active[0].id;
+      }
+      const tplRes = await yukiApi.listTemplates().catch(() => ({ items: [] }));
+      const sorted = [...(tplRes.items ?? [])].sort((a, b) => a.sortOrder - b.sortOrder);
+      const created =
+        sorted.length > 0
+          ? await yukiApi.createAssistant({ templateId: sorted[0].id })
+          : await yukiApi.createAssistant({
+              name: t('assistant.preset.productivityName'),
+              bio: t('assistant.preset.productivityDescription'),
+              systemPrompt: t('assistant.preset.productivityPrompt'),
+              toolConfig: { tavilyEnabled: true, mcpIds: [], reviewPolicy: 'default' },
+            });
+      upsertAssistantLocal(created);
+      return created.id;
+    } catch {
+      return null;
+    }
+  };
+
   const handleFinish = async (skip: boolean) => {
     if (saving) return;
     setSaving(true);
+    let starterId: string | null = null;
     try {
       await updateProfile({
         settings: {
@@ -51,11 +80,12 @@ export function OnboardingPage() {
           onboardingCompleted: true,
         },
       });
+      starterId = await ensureStarterAssistant();
     } catch {
       // Non-blocking on transient network issues
     } finally {
       setSaving(false);
-      navigate('/chats', { replace: true });
+      navigate(starterId ? `/chat/${starterId}` : '/chats', { replace: true });
     }
   };
 
