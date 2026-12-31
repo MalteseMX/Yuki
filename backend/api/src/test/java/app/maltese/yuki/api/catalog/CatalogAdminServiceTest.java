@@ -243,4 +243,39 @@ class CatalogAdminServiceTest {
         assertThat(emb.modelType()).isEqualTo("embedding");
         assertThat(emb.inputUsdPer1M()).isEqualTo(0.05);
     }
+
+    @Test
+    void autoBindsRoleDefaultSlotsWhenEnablingFirstChatAndEmbeddingModels() {
+        UUID adminId = UUID.randomUUID();
+        UUID providerId = UUID.randomUUID();
+        ModelCatalogRepository catalog = mock(ModelCatalogRepository.class);
+        AuditEventRepository auditRepo = mock(AuditEventRepository.class);
+        app.maltese.yuki.domain.settings.SystemSettingsRepository settingsRepo =
+                mock(app.maltese.yuki.domain.settings.SystemSettingsRepository.class);
+        ObjectMapper mapper = new ObjectMapper();
+        CachedModelCatalogRepository cachedCatalog =
+                new CachedModelCatalogRepository(catalog, null, Duration.ofMinutes(5), Duration.ofMinutes(5));
+        when(settingsRepo.load()).thenReturn(app.maltese.yuki.domain.settings.SystemSettings.DEFAULTS);
+
+        ProviderModel chatModel = new ProviderModel(
+                UUID.randomUUID(), providerId, "OpenRouter", "anthropic/claude-sonnet-4", "Claude Sonnet 4",
+                "chat", 200_000, 64_000, 0, true, true, "medium", false, true, 10,
+                RawJson.EMPTY_OBJECT, Instant.now(), Instant.now());
+        when(catalog.createModel(any())).thenReturn(chatModel);
+        when(catalog.listModels(null, "chat", true)).thenReturn(List.of(chatModel));
+
+        AdminConsoleService adminConsole = new AdminConsoleService(
+                mock(AdminConsoleRepository.class), null, auditRepo, null, cachedCatalog, settingsRepo, null, null, mapper);
+
+        adminConsole.createModel(adminId, providerId, "anthropic/claude-sonnet-4", "Claude Sonnet 4",
+                "chat", 200_000, 64_000, 0, true, true, "medium", false, true, 10, null);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<java.util.Map<String, String>> captor = ArgumentCaptor.forClass(java.util.Map.class);
+        verify(settingsRepo).upsert(captor.capture(), org.mockito.ArgumentMatchers.eq(adminId));
+        assertThat(captor.getValue())
+                .containsEntry("defaultModel", "\"anthropic/claude-sonnet-4\"")
+                .containsEntry("reviewerModel", "\"anthropic/claude-sonnet-4\"")
+                .containsEntry("compactModel", "\"anthropic/claude-sonnet-4\"");
+    }
 }

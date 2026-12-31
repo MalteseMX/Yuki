@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { ModelsSection } from '@/features/providers/models-section'
 import { PricesSection } from '@/features/providers/prices-section'
 import { ProviderListSection } from '@/features/providers/provider-list-section'
+import { RoleAssignmentBar } from '@/features/providers/role-assignment-bar'
 import { useUrlFilters } from '@/hooks/use-url-filters'
 import { adminApi } from '@/lib/api/admin'
 import { queryKeys } from '@/lib/api/query-keys'
@@ -103,12 +104,15 @@ export function ProvidersPage() {
           isLoading={providersQuery.isLoading}
         />
       ) : activeTab === 'models' ? (
-        <ModelsSection
-          models={models}
-          llmProviders={llmProviders}
-          prices={prices}
-          isLoading={modelsQuery.isLoading}
-        />
+        <div className="space-y-4">
+          <RoleAssignmentBar models={models} />
+          <ModelsSection
+            models={models}
+            llmProviders={llmProviders}
+            prices={prices}
+            isLoading={modelsQuery.isLoading}
+          />
+        </div>
       ) : activeTab === 'search' ? (
         <ProviderListSection
           category="search"

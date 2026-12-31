@@ -451,6 +451,7 @@ public final class AdminConsoleService {
         recordAdminAudit(adminId, null, "general", "admin.model.created", "info",
                 "provider_model", created.id().toString(),
                 Map.of("modelId", created.modelId(), "modelType", created.modelType()));
+        autoBindRoleDefaultsIfMissing(adminId, created);
         return created;
     }
 
@@ -518,7 +519,47 @@ public final class AdminConsoleService {
         recordAdminAudit(adminId, null, "general", "admin.model.updated", "info",
                 "provider_model", updated.id().toString(),
                 Map.of("modelId", updated.modelId(), "enabled", updated.enabled()));
+        autoBindRoleDefaultsIfMissing(adminId, updated);
         return updated;
+    }
+
+    private void autoBindRoleDefaultsIfMissing(UUID adminId, ProviderModel model) {
+        if (systemSettingsRepository == null || cachedCatalog == null || model == null || !model.enabled()) {
+            return;
+        }
+        try {
+            SystemSettings current = systemSettingsRepository.load();
+            List<ProviderModel> enabledSameType = cachedCatalog.listModels(null, model.modelType(), true);
+            Set<String> enabledIds = new java.util.HashSet<>();
+            enabledIds.add(model.modelId());
+            for (ProviderModel m : enabledSameType) {
+                if (m.enabled()) {
+                    enabledIds.add(m.modelId());
+                }
+            }
+            Map<String, String> updates = new LinkedHashMap<>();
+            String encodedId = mapper.writeValueAsString(model.modelId());
+            if ("chat".equals(model.modelType())) {
+                if (model.isDefault() || current.defaultModel().isBlank() || !enabledIds.contains(current.defaultModel())) {
+                    updates.put("defaultModel", encodedId);
+                }
+                if (current.reviewerModel().isBlank() || !enabledIds.contains(current.reviewerModel())) {
+                    updates.put("reviewerModel", encodedId);
+                }
+                if (current.compactModel().isBlank() || !enabledIds.contains(current.compactModel())) {
+                    updates.put("compactModel", encodedId);
+                }
+            } else if ("embedding".equals(model.modelType())) {
+                if (model.isDefault() || current.embeddingModel().isBlank() || !enabledIds.contains(current.embeddingModel())) {
+                    updates.put("embeddingModel", encodedId);
+                }
+            }
+            if (!updates.isEmpty()) {
+                systemSettingsRepository.upsert(updates, adminId);
+            }
+        } catch (RuntimeException ex) {
+            log.warn("Failed to auto-bind default role slots for model {}: {}", model.modelId(), ex.getMessage());
+        }
     }
 
     private RawJson normalizeMetadataObject(JsonNode metadataNode, boolean defaultEmpty) {

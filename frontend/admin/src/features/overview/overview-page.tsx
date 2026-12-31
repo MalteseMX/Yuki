@@ -21,6 +21,7 @@ import {
 import { ModelEfficiencyCard, ToolSecurityCard } from '@/features/overview/overview-breakdowns'
 import { OverviewKpiStrip } from '@/features/overview/overview-kpi-strip'
 import { OverviewTimeseriesCockpit } from '@/features/overview/overview-timeseries-cockpit'
+import { ReadinessChecklist } from '@/features/overview/readiness-checklist'
 import { useUrlFilters } from '@/hooks/use-url-filters'
 import { adminApi } from '@/lib/api/admin'
 import { queryKeys } from '@/lib/api/query-keys'
@@ -166,6 +167,8 @@ export function OverviewPage() {
       />
 
       {isError ? <QueryErrorCard error={error} onRetry={() => void refetch()} /> : null}
+
+      <ReadinessChecklist />
 
       {/* L1 Conditional Action-Required Attention Strip */}
       {!isLoading && attentionItems.length > 0 ? (
