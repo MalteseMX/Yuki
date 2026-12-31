@@ -41,7 +41,8 @@ public final class AuthController {
             String deviceId,
             String deviceName,
             String platform,
-            String turnstileToken
+            String turnstileToken,
+            String emailVerificationCode
     ) {
         public RegisterRequest(
                 String email,
@@ -52,8 +53,27 @@ public final class AuthController {
                 String deviceId,
                 String deviceName,
                 String platform) {
-            this(email, username, displayName, password, timezone, deviceId, deviceName, platform, null);
+            this(email, username, displayName, password, timezone, deviceId, deviceName, platform, null, null);
         }
+
+        public RegisterRequest(
+                String email,
+                String username,
+                String displayName,
+                String password,
+                String timezone,
+                String deviceId,
+                String deviceName,
+                String platform,
+                String turnstileToken) {
+            this(email, username, displayName, password, timezone, deviceId, deviceName, platform, turnstileToken, null);
+        }
+    }
+
+    public record SendRegisterEmailCodeRequest(
+            @NotBlank @Email String email,
+            String turnstileToken
+    ) {
     }
 
     public record LoginRequest(
@@ -119,6 +139,15 @@ public final class AuthController {
         return authService.getPublicAuthConfig();
     }
 
+    @PostMapping("/auth/register/email-code")
+    @RequireAuth(AccessLevel.PUBLIC)
+    public EmailVerificationService.SendEmailCodeResult sendRegisterEmailCode(
+            @Valid @RequestBody SendRegisterEmailCodeRequest body,
+            HttpServletRequest request) {
+        String ip = request == null ? "" : request.getRemoteAddr();
+        return authService.sendRegistrationEmailCode(body.email(), ip, body.turnstileToken());
+    }
+
     @PostMapping("/auth/register")
     @RequireAuth(AccessLevel.PUBLIC)
     public AuthService.AuthTokensView register(
@@ -135,7 +164,8 @@ public final class AuthController {
                 body.deviceName(),
                 body.platform(),
                 ip,
-                body.turnstileToken());
+                body.turnstileToken(),
+                body.emailVerificationCode());
     }
 
     @PostMapping("/auth/login")

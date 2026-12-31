@@ -17,6 +17,9 @@ import type {
   AuditLogSearchParams,
   AuthSecuritySettingsView,
   UpdateAuthSecurityPayload,
+  SmtpSettingsView,
+  UpdateSmtpSettingsPayload,
+  SmtpTestResult,
   CreatePricePayload,
   CreateProviderPayload,
   CreditLedgerView,
@@ -465,6 +468,24 @@ export const adminApi = {
     return apiRequest<AuthSecuritySettingsView>('/admin/settings/auth-security', {
       method: 'PATCH',
       body: payload,
+    })
+  },
+
+  getSmtpSettings(): Promise<SmtpSettingsView> {
+    return apiRequest<SmtpSettingsView>('/admin/settings/smtp')
+  },
+
+  updateSmtpSettings(payload: UpdateSmtpSettingsPayload): Promise<SmtpSettingsView> {
+    return apiRequest<SmtpSettingsView>('/admin/settings/smtp', {
+      method: 'PATCH',
+      body: payload,
+    })
+  },
+
+  testSmtpSettings(toEmail: string): Promise<SmtpTestResult> {
+    return apiRequest<SmtpTestResult>('/admin/settings/smtp/test', {
+      method: 'POST',
+      body: { toEmail },
     })
   },
 

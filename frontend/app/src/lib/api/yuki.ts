@@ -61,12 +61,20 @@ export const yukiApi = {
   getAuthConfig: () =>
     apiRequest<PublicAuthConfig>('/auth/config', { auth: false }),
 
+  sendRegisterEmailCode: (input: { email: string; turnstileToken?: string }) =>
+    apiRequest<{ cooldownSeconds: number; expiresInSeconds: number }>('/auth/register/email-code', {
+      method: 'POST',
+      auth: false,
+      body: input,
+    }),
+
   async register(input: {
     email: string;
     username: string;
     displayName?: string;
     password: string;
     turnstileToken?: string;
+    emailVerificationCode?: string;
   }): Promise<AuthTokens> {
     const deviceId = await getOrCreateDeviceId();
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Shanghai';

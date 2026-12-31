@@ -54,6 +54,7 @@ export const queryKeys = {
   settings: {
     all: ['admin', 'settings'] as const,
     authSecurity: ['admin', 'settings', 'auth-security'] as const,
+    smtp: ['admin', 'settings', 'smtp'] as const,
   },
   riskPolicy: {
     active: ['admin', 'risk-policy'] as const,

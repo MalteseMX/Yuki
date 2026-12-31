@@ -19,7 +19,8 @@
 
 ### 已实现接口
 - `GET /api/v1/auth/config` — 公开读取注册安全策略 `{ registrationEnabled, turnstileEnabled, turnstileSiteKey, emailVerificationRequired }`（供 Web / Desktop / App 动态渲染注册防刷与验证组件）
-- `POST /api/v1/auth/register` — 邮箱 + 用户名注册（含 `displayName`, `deviceId`, `deviceName`, `platform`, `timezone`, 可选 `turnstileToken`，密码至少 8 位；支持管理后台热开关公开注册、Cloudflare Turnstile 人机校验、一次性临时邮箱拦截及单 IP 分/时/天 + 网段 + 邮箱别名归一化限流），返回 `AuthTokens`（含 `accessToken`, `refreshToken`, `expiresAt`, `user`, `localDbKey`）
+- `POST /api/v1/auth/register/email-code` — 发送注册 6 位数字邮箱验证码（`{ email, turnstileToken? }`；60 秒冷却、单 IP 15 次/小时、单邮箱 5 次/小时，若同时开启 Turnstile 则在发信前强制校验人机令牌以防 SMTP 邮件轰炸），返回 `{ cooldownSeconds, expiresInSeconds }`
+- `POST /api/v1/auth/register` — 邮箱 + 用户名注册（含 `displayName`, `deviceId`, `deviceName`, `platform`, `timezone`, 可选 `turnstileToken`, 可选 `emailVerificationCode`，密码至少 8 位；支持管理后台热开关公开注册、Cloudflare Turnstile 人机校验、一次性临时邮箱拦截、单 IP 分/时/天 + 网段 + 邮箱别名归一化限流及注册 6 位邮箱验证码单次校验并自动标记 `emailVerifiedAt`），返回 `AuthTokens`（含 `accessToken`, `refreshToken`, `expiresAt`, `user`, `localDbKey`）
 - `POST /api/v1/auth/login` — 邮箱或用户名登录（`identifier`, `password`, 设备信息；按 IP 与账号维度防爆破限流），返回 `AuthTokens`
 - `POST /api/v1/auth/refresh` — 轮换 Refresh Token（`{ refreshToken }`；按 IP 限流）并签发新 `AuthTokens`
 - `POST /api/v1/auth/logout` — 吊销当前设备 Session
@@ -121,6 +122,7 @@
 - `GET|POST /api/v1/admin/models` / `PATCH|DELETE /api/v1/admin/models/{id}` / `GET|POST /api/v1/admin/prices` — 可用模型目录（`chat` / `embedding`、上下文窗口、向量维度、默认思考深度、支持 OpenRouter `provider` 路由分组与扩展配置的 `metadata` JSON 对象）与模型价格表管理（变更自动广播 Redis Pub/Sub 失效各节点 Caffeine 缓存）
 - `GET|PATCH /api/v1/admin/settings` — 全局系统运行参数配置（对话/审核/压缩/向量 4 类角色默认模型与思考深度、上下文容量/压缩阈值、步数保护与消息合并窗口；写 PG + Redis Pub/Sub 全集群热生效）
 - `GET|PATCH /api/v1/admin/settings/auth-security` — 注册安全与防刷配置（公开注册热开关、一次性临时邮箱拦截、Cloudflare Turnstile 开关/Site Key/加密 Secret Key/允许域名白名单）
+- `GET|PATCH /api/v1/admin/settings/smtp` / `POST /api/v1/admin/settings/smtp/test` — 管理后台 SMTP 发信服务器与注册邮箱验证热配置（主机、端口、SSL/STARTTLS/不加密、用户名、AES-GCM 加密密码、发件人地址/名称、强制邮箱验证开关）及一键发送测试邮件连通性探测
 - `GET|PUT /api/v1/admin/risk/policy` / `GET /api/v1/admin/risk/policy/history` — 读取/发布新版本风控 AVC 策略与历史版本回溯（写 PG + Redis Pub/Sub 全集群热生效）
 - `GET /api/v1/admin/audit/logs?userId=&category=&action=&severity=&outcome=&q=&from=&to=&limit=50&offset=0` — 多维审计与工具拦截检索（ClickHouse 优先，不可用自动降级 PostgreSQL）
 

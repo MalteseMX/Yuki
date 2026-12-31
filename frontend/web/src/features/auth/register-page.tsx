@@ -1,5 +1,5 @@
 import { ApiError, type PublicAuthConfig } from '@yuki/core';
-import { Eye, EyeOff, Loader2, Lock, Mail, Moon, Sparkles, Sun, User } from 'lucide-react';
+import { Eye, EyeOff, KeyRound, Loader2, Lock, Mail, Moon, Sparkles, Sun, User } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { yukiApi } from '@/adapters/api.ts';
@@ -24,6 +24,10 @@ export function RegisterPage() {
     emailVerificationRequired: false,
   });
   const [email, setEmail] = useState('');
+  const [emailCode, setEmailCode] = useState('');
+  const [sendingCode, setSendingCode] = useState(false);
+  const [codeCooldown, setCodeCooldown] = useState(0);
+  const [codeHint, setCodeHint] = useState('');
   const [username, setUsername] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [password, setPassword] = useState('');
@@ -48,6 +52,49 @@ export function RegisterPage() {
     };
   }, []);
 
+  useEffect(() => {
+    if (codeCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setCodeCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [codeCooldown]);
+
+  const handleSendEmailCode = async () => {
+    if (!authConfig.registrationEnabled) {
+      setErrorMsg('当前已暂停公开注册');
+      return;
+    }
+    const cleanEmail = email.trim();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setErrorMsg(t('error.email'));
+      return;
+    }
+    if (authConfig.turnstileEnabled && !turnstileToken) {
+      setErrorMsg('请先完成人机安全验证，再获取邮箱验证码');
+      return;
+    }
+    setErrorMsg('');
+    setCodeHint('');
+    setSendingCode(true);
+    try {
+      const res = await yukiApi.sendRegisterEmailCode({
+        email: cleanEmail,
+        turnstileToken: authConfig.turnstileEnabled ? turnstileToken : undefined,
+      });
+      setCodeCooldown(res.cooldownSeconds || 60);
+      setCodeHint('验证码已发送至邮箱，10 分钟内有效');
+    } catch (err) {
+      setErrorMsg(err instanceof ApiError ? err.message : '验证码发送失败，请稍后重试');
+    } finally {
+      setSendingCode(false);
+      if (authConfig.turnstileEnabled) {
+        setTurnstileToken('');
+        setTurnstileResetKey((k) => k + 1);
+      }
+    }
+  };
+
   const handleRegister = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!authConfig.registrationEnabled) {
@@ -56,12 +103,17 @@ export function RegisterPage() {
     }
     const cleanEmail = email.trim();
     const cleanUsername = username.trim();
+    const cleanCode = emailCode.trim();
     if (!cleanEmail || !cleanUsername || !password) {
       setErrorMsg(t('auth.registrationMissing'));
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       setErrorMsg(t('error.email'));
+      return;
+    }
+    if (authConfig.emailVerificationRequired && !/^\d{6}$/.test(cleanCode)) {
+      setErrorMsg('请输入 6 位数字邮箱验证码');
       return;
     }
     if (cleanUsername.length < 2 || cleanUsername.length > 64) {
@@ -72,7 +124,8 @@ export function RegisterPage() {
       setErrorMsg(t('error.passwordLength'));
       return;
     }
-    if (authConfig.turnstileEnabled && !turnstileToken) {
+    // When email verification is enabled, Turnstile was already verified during sendRegisterEmailCode.
+    if (!authConfig.emailVerificationRequired && authConfig.turnstileEnabled && !turnstileToken) {
       setErrorMsg('请先完成人机安全验证');
       return;
     }
@@ -84,12 +137,16 @@ export function RegisterPage() {
         username: cleanUsername,
         displayName: displayName.trim() || undefined,
         password,
-        turnstileToken: authConfig.turnstileEnabled ? turnstileToken : undefined,
+        turnstileToken:
+          !authConfig.emailVerificationRequired && authConfig.turnstileEnabled
+            ? turnstileToken
+            : undefined,
+        emailVerificationCode: authConfig.emailVerificationRequired ? cleanCode : undefined,
       });
       navigate('/onboarding', { replace: true });
     } catch (err) {
       setErrorMsg(err instanceof ApiError ? err.message : t('auth.registrationFailed'));
-      if (authConfig.turnstileEnabled) {
+      if (!authConfig.emailVerificationRequired && authConfig.turnstileEnabled) {
         setTurnstileToken('');
         setTurnstileResetKey((k) => k + 1);
       }
@@ -155,6 +212,74 @@ export function RegisterPage() {
               />
             </div>
           </FormField>
+
+          {authConfig.emailVerificationRequired && authConfig.turnstileEnabled && authConfig.turnstileSiteKey ? (
+            <TurnstileWidget
+              siteKey={authConfig.turnstileSiteKey}
+              action="register"
+              theme={mode === 'dark' ? 'dark' : 'light'}
+              resetKey={turnstileResetKey}
+              onToken={(tok) => {
+                setTurnstileToken(tok);
+                if (tok && errorMsg) setErrorMsg('');
+              }}
+              onExpire={() => setTurnstileToken('')}
+              onError={(msg) => setErrorMsg(msg)}
+            />
+          ) : null}
+
+          {authConfig.emailVerificationRequired ? (
+            <FormField htmlFor="reg-email-code" label="邮箱验证码" required>
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1">
+                  <KeyRound
+                    className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
+                  <Input
+                    id="reg-email-code"
+                    name="one-time-code"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    placeholder="6 位数字验证码"
+                    value={emailCode}
+                    onChange={(e) => {
+                      setEmailCode(e.target.value.replace(/\D+/g, '').slice(0, 6));
+                      if (errorMsg) setErrorMsg('');
+                    }}
+                    className="pl-9 font-mono tracking-[0.18em]"
+                    disabled={submitting}
+                  />
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 shrink-0 px-3 text-xs"
+                  disabled={
+                    sendingCode ||
+                    submitting ||
+                    codeCooldown > 0 ||
+                    !authConfig.registrationEnabled
+                  }
+                  onClick={() => void handleSendEmailCode()}
+                >
+                  {sendingCode ? (
+                    <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                  ) : codeCooldown > 0 ? (
+                    `${codeCooldown}s`
+                  ) : (
+                    '获取验证码'
+                  )}
+                </Button>
+              </div>
+              {codeHint ? (
+                <p className="mt-1 text-[12px] text-(--accent-text)">{codeHint}</p>
+              ) : null}
+            </FormField>
+          ) : null}
 
           <FormField htmlFor="reg-username" label={t('auth.username')} required>
             <div className="relative">
@@ -257,7 +382,7 @@ export function RegisterPage() {
             </p>
           ) : null}
 
-          {authConfig.turnstileEnabled && authConfig.turnstileSiteKey ? (
+          {!authConfig.emailVerificationRequired && authConfig.turnstileEnabled && authConfig.turnstileSiteKey ? (
             <TurnstileWidget
               siteKey={authConfig.turnstileSiteKey}
               action="register"

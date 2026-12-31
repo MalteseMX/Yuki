@@ -21,6 +21,7 @@ interface AuthContextValue {
     displayName?: string;
     password: string;
     turnstileToken?: string;
+    emailVerificationCode?: string;
   }) => Promise<AuthTokens>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<User | null>;
@@ -106,6 +107,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       displayName?: string;
       password: string;
       turnstileToken?: string;
+      emailVerificationCode?: string;
     }) => {
       const tokens = await yukiApi.register(input);
       return applyAuthenticatedTokens(tokens);

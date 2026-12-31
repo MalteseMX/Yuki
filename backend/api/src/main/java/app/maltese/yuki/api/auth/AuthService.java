@@ -173,6 +173,8 @@ public final class AuthService {
     private final AuthRateLimiter authRateLimiter;
     private final AuthSecuritySettingsService securitySettings;
     private final TurnstileVerifier turnstileVerifier;
+    private final SmtpSettingsService smtpSettings;
+    private final EmailVerificationService emailVerificationService;
     private final boolean registrationEnabled;
 
     public AuthService(
@@ -246,6 +248,31 @@ public final class AuthService {
             boolean registrationEnabled,
             AuthSecuritySettingsService securitySettings,
             TurnstileVerifier turnstileVerifier) {
+        this(users, sessions, devices, admins, adminSessions, credits, passwordHasher, jwtService,
+                cipher, redis, redisKeys, mapper, clock, rateLimitPort, registrationEnabled,
+                securitySettings, turnstileVerifier, null, null);
+    }
+
+    public AuthService(
+            UserAccountRepository users,
+            UserSessionRepository sessions,
+            UserDeviceRepository devices,
+            AdminAccountRepository admins,
+            AdminSessionRepository adminSessions,
+            CreditRepository credits,
+            PasswordHasher passwordHasher,
+            JwtService jwtService,
+            CredentialCipher cipher,
+            StringRedisTemplate redis,
+            RedisKeys redisKeys,
+            ObjectMapper mapper,
+            Clock clock,
+            RateLimitPort rateLimitPort,
+            boolean registrationEnabled,
+            AuthSecuritySettingsService securitySettings,
+            TurnstileVerifier turnstileVerifier,
+            SmtpSettingsService smtpSettings,
+            EmailVerificationService emailVerificationService) {
         this.users = users;
         this.sessions = sessions;
         this.devices = devices;
@@ -264,14 +291,33 @@ public final class AuthService {
         this.authRateLimiter = new AuthRateLimiter(rateLimitPort, redis, redisKeys);
         this.securitySettings = securitySettings;
         this.turnstileVerifier = turnstileVerifier == null ? new TurnstileVerifier(this.mapper) : turnstileVerifier;
+        this.smtpSettings = smtpSettings;
+        this.emailVerificationService = emailVerificationService;
         this.registrationEnabled = registrationEnabled;
     }
 
     public AuthSecuritySettingsService.PublicAuthConfigView getPublicAuthConfig() {
+        boolean emailVerificationRequired = smtpSettings != null && smtpSettings.isEmailVerificationEffective();
         if (securitySettings != null) {
-            return securitySettings.getPublicConfig();
+            AuthSecuritySettingsService.PublicAuthConfigView base = securitySettings.getPublicConfig();
+            return new AuthSecuritySettingsService.PublicAuthConfigView(
+                    base.registrationEnabled(),
+                    base.turnstileEnabled(),
+                    base.turnstileSiteKey(),
+                    emailVerificationRequired);
         }
-        return new AuthSecuritySettingsService.PublicAuthConfigView(registrationEnabled, false, "", false);
+        return new AuthSecuritySettingsService.PublicAuthConfigView(
+                registrationEnabled, false, "", emailVerificationRequired);
+    }
+
+    public EmailVerificationService.SendEmailCodeResult sendRegistrationEmailCode(
+            String email,
+            String clientIp,
+            String turnstileToken) {
+        if (emailVerificationService == null) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "当前未开启邮箱验证码注册");
+        }
+        return emailVerificationService.sendRegistrationCode(email, clientIp, turnstileToken);
     }
 
     public AuthTokensView register(
@@ -310,6 +356,22 @@ public final class AuthService {
             String platform,
             String clientIp,
             String turnstileToken) {
+        return register(email, username, password, displayName, timezone, deviceId, deviceName, platform,
+                clientIp, turnstileToken, null);
+    }
+
+    public AuthTokensView register(
+            String email,
+            String username,
+            String password,
+            String displayName,
+            String timezone,
+            String deviceId,
+            String deviceName,
+            String platform,
+            String clientIp,
+            String turnstileToken,
+            String emailVerificationCode) {
         AuthSecuritySettingsService.AuthSecuritySettings sec = securitySettings != null
                 ? securitySettings.load()
                 : new AuthSecuritySettingsService.AuthSecuritySettings(
@@ -322,10 +384,7 @@ public final class AuthService {
             throw new ApiException(ErrorCode.VALIDATION_ERROR, "disposable email addresses are not allowed");
         }
         authRateLimiter.checkRegister(clientIp, EmailHygiene.normalizeForRateLimit(normalizedEmail));
-        if (sec.turnstileEnabled()) {
-            String secret = securitySettings.decryptTurnstileSecret(sec);
-            turnstileVerifier.verify(secret, turnstileToken, clientIp, "register", sec.turnstileAllowedHostnames());
-        }
+
         String normalizedUsername = normalizeUsername(username, normalizedEmail);
         if (password == null || password.length() < 8) {
             throw new ApiException(ErrorCode.VALIDATION_ERROR, "password must be at least 8 characters");
@@ -335,6 +394,18 @@ public final class AuthService {
         }
         if (users.findByUsername(normalizedUsername).isPresent()) {
             throw new ApiException(ErrorCode.CONFLICT, "username already exists");
+        }
+
+        boolean requireEmailCode = smtpSettings != null && smtpSettings.isEmailVerificationEffective();
+        if (requireEmailCode) {
+            if (emailVerificationService == null) {
+                throw new ApiException(ErrorCode.INTERNAL_ERROR, "email verification service unavailable");
+            }
+            // Turnstile was already enforced when issuing the email code; verify & consume single-use code here.
+            emailVerificationService.verifyAndConsumeRegistrationCode(normalizedEmail, emailVerificationCode);
+        } else if (sec.turnstileEnabled()) {
+            String secret = securitySettings.decryptTurnstileSecret(sec);
+            turnstileVerifier.verify(secret, turnstileToken, clientIp, "register", sec.turnstileAllowedHostnames());
         }
 
         String rawLocalKey = generateLocalDbKeyHex();
@@ -352,6 +423,26 @@ public final class AuthService {
                 (displayName == null || displayName.isBlank()) ? normalizedUsername : displayName.trim(),
                 encryptedLocalKey,
                 new RawJson(mapper.writeValueAsString(settings))));
+        if (requireEmailCode) {
+            Instant verifiedAt = clock.instant();
+            users.markEmailVerified(created.id(), verifiedAt);
+            created = new UserAccount(
+                    created.id(),
+                    created.email(),
+                    created.username(),
+                    created.passwordHash(),
+                    created.displayName(),
+                    created.avatarAssetId(),
+                    created.status(),
+                    verifiedAt,
+                    created.totpSecretEnc(),
+                    created.totpEnabled(),
+                    created.localDbKeyEnc(),
+                    created.settingsJson(),
+                    created.createdAt(),
+                    verifiedAt,
+                    created.deletedAt());
+        }
         credits.ensureAccount(created.id());
         return issueSession(created, rawLocalKey, deviceId, deviceName, parsePlatform(platform));
     }

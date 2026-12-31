@@ -590,6 +590,39 @@ export interface UpdateAuthSecurityPayload {
   blockDisposableEmails?: boolean
 }
 
+export type SmtpEncryption = 'ssl' | 'starttls' | 'none'
+
+export interface SmtpSettingsView {
+  emailVerificationRequired: boolean
+  smtpConfigured: boolean
+  smtpHost: string
+  smtpPort: number
+  smtpEncryption: SmtpEncryption
+  smtpUsername: string
+  hasSmtpPassword: boolean
+  smtpPasswordHint: string
+  smtpFromAddress: string
+  smtpFromName: string
+}
+
+export interface UpdateSmtpSettingsPayload {
+  emailVerificationRequired?: boolean
+  smtpHost?: string
+  smtpPort?: number
+  smtpEncryption?: SmtpEncryption
+  smtpUsername?: string
+  smtpPassword?: string
+  clearSmtpPassword?: boolean
+  smtpFromAddress?: string
+  smtpFromName?: string
+}
+
+export interface SmtpTestResult {
+  ok: boolean
+  latencyMs: number
+  message: string
+}
+
 export interface CreatePricePayload {
   modelName: string
   inputMicrosPer1M: number

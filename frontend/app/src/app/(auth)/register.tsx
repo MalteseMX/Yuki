@@ -12,11 +12,11 @@ import { GroupedInputRow } from '@/components/ui/glass-input';
 import { ImeAwareView } from '@/components/ui/ime-provider';
 import { ApiError } from '@/lib/api/client';
 import { yukiApi } from '@/lib/api/yuki';
+import { useAppTranslation } from '@/lib/i18n/provider';
 import type { PublicAuthConfig } from '@/lib/types/api';
 import { useAuth } from '@/stores/auth-store';
 import { useAppTheme } from '@/theme/theme-provider';
 import { Radii } from '@/theme/tokens';
-import { useAppTranslation } from '@/lib/i18n/provider';
 
 export default function RegisterScreen() {
   const { t } = useAppTranslation();
@@ -32,6 +32,10 @@ export default function RegisterScreen() {
     emailVerificationRequired: false,
   });
   const [email, setEmail] = useState('');
+  const [emailCode, setEmailCode] = useState('');
+  const [sendingCode, setSendingCode] = useState(false);
+  const [codeCooldown, setCodeCooldown] = useState(0);
+  const [codeHint, setCodeHint] = useState('');
   const [username, setUsername] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [password, setPassword] = useState('');
@@ -40,6 +44,7 @@ export default function RegisterScreen() {
   const [turnstileResetKey, setTurnstileResetKey] = useState(0);
   const [errorMsg, setErrorMsg] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const codeRef = useRef<AppTextInputHandle>(null);
   const usernameRef = useRef<AppTextInputHandle>(null);
   const displayNameRef = useRef<AppTextInputHandle>(null);
   const passwordRef = useRef<AppTextInputHandle>(null);
@@ -59,6 +64,49 @@ export default function RegisterScreen() {
     };
   }, []);
 
+  useEffect(() => {
+    if (codeCooldown <= 0) return;
+    const timer = setInterval(() => {
+      setCodeCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [codeCooldown]);
+
+  const handleSendEmailCode = async () => {
+    if (!authConfig.registrationEnabled) {
+      setErrorMsg('当前已暂停公开注册');
+      return;
+    }
+    const cleanEmail = email.trim();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setErrorMsg(t('error.email'));
+      return;
+    }
+    if (authConfig.turnstileEnabled && !turnstileToken) {
+      setErrorMsg('请先完成人机安全验证，再获取邮箱验证码');
+      return;
+    }
+    setErrorMsg('');
+    setCodeHint('');
+    setSendingCode(true);
+    try {
+      const res = await yukiApi.sendRegisterEmailCode({
+        email: cleanEmail,
+        turnstileToken: authConfig.turnstileEnabled ? turnstileToken : undefined,
+      });
+      setCodeCooldown(res.cooldownSeconds || 60);
+      setCodeHint('验证码已发送至邮箱，10 分钟内有效');
+    } catch (err) {
+      setErrorMsg(err instanceof ApiError ? err.message : '验证码发送失败，请稍后重试');
+    } finally {
+      setSendingCode(false);
+      if (authConfig.turnstileEnabled) {
+        setTurnstileToken('');
+        setTurnstileResetKey((k) => k + 1);
+      }
+    }
+  };
+
   const handleRegister = async () => {
     if (!authConfig.registrationEnabled) {
       setErrorMsg('当前已暂停公开注册');
@@ -66,12 +114,17 @@ export default function RegisterScreen() {
     }
     const cleanEmail = email.trim();
     const cleanUsername = username.trim();
+    const cleanCode = emailCode.trim();
     if (!cleanEmail || !cleanUsername || !password) {
       setErrorMsg(t('auth.registrationMissing'));
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       setErrorMsg(t('error.email'));
+      return;
+    }
+    if (authConfig.emailVerificationRequired && !/^\d{6}$/.test(cleanCode)) {
+      setErrorMsg('请输入 6 位数字邮箱验证码');
       return;
     }
     if (cleanUsername.length < 2 || cleanUsername.length > 64) {
@@ -82,7 +135,7 @@ export default function RegisterScreen() {
       setErrorMsg(t('error.passwordLength'));
       return;
     }
-    if (authConfig.turnstileEnabled && !turnstileToken) {
+    if (!authConfig.emailVerificationRequired && authConfig.turnstileEnabled && !turnstileToken) {
       setErrorMsg('请先完成人机安全验证');
       return;
     }
@@ -94,11 +147,15 @@ export default function RegisterScreen() {
         username: cleanUsername,
         displayName: displayName.trim() || undefined,
         password,
-        turnstileToken: authConfig.turnstileEnabled ? turnstileToken : undefined,
+        turnstileToken:
+          !authConfig.emailVerificationRequired && authConfig.turnstileEnabled
+            ? turnstileToken
+            : undefined,
+        emailVerificationCode: authConfig.emailVerificationRequired ? cleanCode : undefined,
       });
     } catch (err) {
       setErrorMsg(err instanceof ApiError ? err.message : t('auth.registrationFailed'));
-      if (authConfig.turnstileEnabled) {
+      if (!authConfig.emailVerificationRequired && authConfig.turnstileEnabled) {
         setTurnstileToken('');
         setTurnstileResetKey((k) => k + 1);
       }
@@ -131,10 +188,55 @@ export default function RegisterScreen() {
                 autoCapitalize="none"
                 autoCorrect={false}
                 returnKeyType="next"
-                onSubmitEditing={() => usernameRef.current?.focus()}
+                onSubmitEditing={() =>
+                  authConfig.emailVerificationRequired
+                    ? codeRef.current?.focus()
+                    : usernameRef.current?.focus()
+                }
                 value={email}
                 onChangeText={setEmail}
               />
+
+              {authConfig.emailVerificationRequired ? (
+                <GroupedInputRow
+                  inputRef={codeRef}
+                  label="邮箱验证码"
+                  icon="key"
+                  placeholder="6 位数字验证码"
+                  keyboardType="number-pad"
+                  maxLength={6}
+                  returnKeyType="next"
+                  onSubmitEditing={() => usernameRef.current?.focus()}
+                  value={emailCode}
+                  onChangeText={(txt) => setEmailCode(txt.replace(/\D+/g, '').slice(0, 6))}
+                  rightAccessory={
+                    <JellyPressable
+                      compact
+                      disabled={
+                        sendingCode ||
+                        submitting ||
+                        codeCooldown > 0 ||
+                        !authConfig.registrationEnabled
+                      }
+                      onPress={() => void handleSendEmailCode()}
+                    >
+                      <View
+                        style={[
+                          styles.codeBtn,
+                          {
+                            backgroundColor: palette.accentSoft,
+                            opacity: sendingCode || codeCooldown > 0 ? 0.55 : 1,
+                          },
+                        ]}
+                      >
+                        <Text style={[styles.codeBtnText, { color: palette.accent }]}>
+                          {sendingCode ? '发送中' : codeCooldown > 0 ? `${codeCooldown}s` : '获取验证码'}
+                        </Text>
+                      </View>
+                    </JellyPressable>
+                  }
+                />
+              ) : null}
 
               <GroupedInputRow
                 inputRef={usernameRef}
@@ -182,6 +284,10 @@ export default function RegisterScreen() {
                 isLast
               />
             </BentoCard>
+
+            {codeHint ? (
+              <Text style={[styles.hintText, { color: palette.accent }]}>{codeHint}</Text>
+            ) : null}
 
             {!authConfig.registrationEnabled ? (
               <Text style={[styles.errorText, { color: palette.warning }]}>
@@ -255,6 +361,19 @@ const styles = StyleSheet.create({
     maxWidth: 420,
     alignSelf: 'center',
     gap: 16,
+  },
+  codeBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  codeBtnText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  hintText: {
+    fontSize: 12.5,
+    textAlign: 'center',
   },
   errorText: {
     fontSize: 13,
