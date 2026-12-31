@@ -11,17 +11,12 @@ import {
 import {
   ArrowDown,
   ArrowUp,
-  Brain,
-  CalendarClock,
   ChevronDown,
-  ChevronRight,
   ChevronUp,
   Globe,
   Loader2,
   PanelRight,
-  Pencil,
   Search,
-  Webhook,
   X,
 } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -29,17 +24,10 @@ import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { yukiApi } from '@/adapters/api.ts';
 import { AvatarBadge } from '@/components/ui/avatar-badge.tsx';
-import { Badge } from '@/components/ui/badge.tsx';
 import { Button } from '@/components/ui/button.tsx';
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet.tsx';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.tsx';
 import { ApprovalCard } from '@/features/chats/approval-card.tsx';
+import { AssistantInspectorSheet } from '@/features/chats/assistant-inspector-sheet.tsx';
 import { GlassComposer } from '@/features/chats/glass-composer.tsx';
 import { MessageBubble } from '@/features/chats/message-bubble.tsx';
 import { ZoomableLightbox } from '@/features/chats/zoomable-lightbox.tsx';
@@ -733,102 +721,13 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
       ) : null}
 
       {/* Assistant Inspector Right Sheet */}
-      <Sheet open={inspectorOpen} onOpenChange={setInspectorOpen}>
-        <SheetContent className="flex flex-col sm:max-w-[380px]">
-          <SheetHeader>
-            <div className="flex items-center gap-3">
-              <AvatarBadge
-                name={assistant?.name ?? t('chat.assistant')}
-                seed={assistantId}
-                assetId={assistant?.avatarAssetId}
-                size={42}
-              />
-              <div className="min-w-0 flex-1">
-                <SheetTitle className="truncate">
-                  {assistant?.name ?? t('chat.assistant')}
-                </SheetTitle>
-                {assistant?.bio ? (
-                  <SheetDescription className="line-clamp-2 text-[12px]">
-                    {assistant.bio}
-                  </SheetDescription>
-                ) : null}
-              </div>
-            </div>
-          </SheetHeader>
-
-          <div className="flex-1 space-y-5 overflow-y-auto px-6 py-4">
-            {assistant?.pinned ? (
-              <div className="flex flex-wrap gap-1.5">
-                <Badge variant="secondary">{t('chats.pin')}</Badge>
-              </div>
-            ) : null}
-
-            <div className="space-y-1">
-              <p className="mb-2 text-[11.5px] font-semibold tracking-wider text-muted-foreground uppercase">
-                {t('assistant.details')}
-              </p>
-              {(
-                [
-                  {
-                    icon: Pencil,
-                    label: t('assistant.edit'),
-                    onClick: () => {
-                      setInspectorOpen(false);
-                      navigate(`/assistant/${assistantId}/edit`);
-                    },
-                  },
-                  {
-                    icon: Brain,
-                    label: t('assistant.memory'),
-                    onClick: () => {
-                      setInspectorOpen(false);
-                      navigate(`/assistant/${assistantId}/memory`);
-                    },
-                  },
-                  {
-                    icon: CalendarClock,
-                    label: t('tabs.schedules'),
-                    onClick: () => {
-                      setInspectorOpen(false);
-                      navigate(`/assistant/${assistantId}/schedules`);
-                    },
-                  },
-                  {
-                    icon: Webhook,
-                    label: t('webhook.title'),
-                    onClick: () => {
-                      setInspectorOpen(false);
-                      navigate(`/assistant/${assistantId}/webhooks`);
-                    },
-                  },
-                  {
-                    icon: Globe,
-                    label: t('assistant.browser'),
-                    onClick: () => {
-                      setInspectorOpen(false);
-                      handleOpenBrowser(assistantId);
-                    },
-                  },
-                ] as const
-              ).map((entry) => {
-                const Icon = entry.icon;
-                return (
-                  <button
-                    key={entry.label}
-                    type="button"
-                    onClick={entry.onClick}
-                    className="flex w-full items-center gap-3 rounded-[10px] border-0 bg-(--bg-2) px-3.5 py-2.5 text-left text-[13.5px] font-medium text-foreground transition-colors hover:bg-(--fill)"
-                  >
-                    <Icon className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.75} />
-                    <span className="flex-1">{entry.label}</span>
-                    <ChevronRight className="size-4 text-muted-foreground/70" strokeWidth={1.75} />
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </SheetContent>
-      </Sheet>
+      <AssistantInspectorSheet
+        open={inspectorOpen}
+        onOpenChange={setInspectorOpen}
+        assistantId={assistantId}
+        assistant={assistant}
+        onOpenBrowser={handleOpenBrowser}
+      />
 
       <ZoomableLightbox uri={previewUrl} onClose={() => setPreviewUrl(null)} />
     </div>
