@@ -97,6 +97,7 @@ jobs:
           bash -n scripts/init-env.sh
           bash -n scripts/bump-version.sh
           bash -n scripts/package-server-bundle.sh
+          bash -n scripts/resolve-postgres-tag.sh
           python3 -m py_compile infra/debezium/init-connector.py
           python3 -m unittest discover -s infra/debezium -p 'test_*.py' -v
           python3 -m unittest discover -s infra -p 'test_*.py' -v
@@ -123,8 +124,7 @@ jobs:
             infra/temporal/dynamicconfig/development-sql.yaml \
             frontend/pnpm-workspace.yaml \
             .github/dependabot.yml \
-            .github/workflows/ci.yml \
-            .github/workflows/release.yml; do
+            .github/workflows/*.yml; do
             yq '.' "$yaml_file" >/dev/null
             echo "YAML OK: $yaml_file"
           done
