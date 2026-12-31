@@ -1,10 +1,7 @@
 import {
   ApiError,
-  getThinkingStyleOptions,
-  thinkingStyleToEffort,
   type AssistantTemplate,
   type McpServer,
-  type ThinkingStyle,
   type TranslationKey,
 } from '@yuki/core';
 import { Check, Loader2, Plus, Plug } from 'lucide-react';
@@ -13,7 +10,6 @@ import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { yukiApi } from '@/adapters/api.ts';
 import { FormField } from '@/components/common/form-field.tsx';
-import { SegmentedControl } from '@/components/common/segmented-control.tsx';
 import { AvatarBadge } from '@/components/ui/avatar-badge.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card.tsx';
@@ -32,7 +28,6 @@ interface PersonaStarter {
   bio: TranslationKey;
   prompt: TranslationKey;
   webSearch: boolean;
-  thinking: ThinkingStyle;
 }
 
 const PERSONA_STARTERS: readonly PersonaStarter[] = [
@@ -43,7 +38,6 @@ const PERSONA_STARTERS: readonly PersonaStarter[] = [
     bio: 'assistant.preset.productivityDescription',
     prompt: 'assistant.preset.productivityPrompt',
     webSearch: true,
-    thinking: 'balanced',
   },
   {
     id: 'briefing',
@@ -52,7 +46,6 @@ const PERSONA_STARTERS: readonly PersonaStarter[] = [
     bio: 'assistant.preset.newsDescription',
     prompt: 'assistant.preset.newsPrompt',
     webSearch: true,
-    thinking: 'fast',
   },
   {
     id: 'english',
@@ -61,7 +54,6 @@ const PERSONA_STARTERS: readonly PersonaStarter[] = [
     bio: 'assistant.preset.englishDescription',
     prompt: 'assistant.preset.englishPrompt',
     webSearch: false,
-    thinking: 'fast',
   },
   {
     id: 'coder',
@@ -70,7 +62,6 @@ const PERSONA_STARTERS: readonly PersonaStarter[] = [
     bio: 'assistant.preset.codeDescription',
     prompt: 'assistant.preset.codePrompt',
     webSearch: true,
-    thinking: 'deep',
   },
 ];
 
@@ -85,7 +76,6 @@ export function AssistantNewPage() {
   const [name, setName] = useState('');
   const [bio, setBio] = useState('');
   const [prompt, setPrompt] = useState('');
-  const [thinking, setThinking] = useState<ThinkingStyle>('balanced');
   const [webSearch, setWebSearch] = useState(true);
   const [mcpServers, setMcpServers] = useState<McpServer[]>([]);
   const [selectedMcpIds, setSelectedMcpIds] = useState<string[]>([]);
@@ -113,7 +103,6 @@ export function AssistantNewPage() {
     setBio(t(starter.bio));
     setPrompt(t(starter.prompt));
     setWebSearch(starter.webSearch);
-    setThinking(starter.thinking);
     setErrorMsg('');
   };
 
@@ -151,7 +140,6 @@ export function AssistantNewPage() {
         name: name.trim(),
         bio: bio.trim(),
         systemPrompt: prompt.trim() || undefined,
-        modelConfig: { reasoningEffort: thinkingStyleToEffort(thinking) },
         toolConfig: {
           tavilyEnabled: webSearch,
           mcpIds: selectedMcpIds,
@@ -288,30 +276,15 @@ export function AssistantNewPage() {
 
           {/* Capabilities Card */}
           <Card>
-            <CardContent className="space-y-5">
-              <div className="flex items-center justify-between gap-4">
-                <span className="text-[13.5px] font-medium text-foreground">
-                  {t('assistant.webSearch')}
-                </span>
-                <Switch
-                  checked={webSearch}
-                  onCheckedChange={setWebSearch}
-                  aria-label={t('assistant.webSearch')}
-                />
-              </div>
-
-              <div className="space-y-2">
-                <p className="text-[13px] font-medium text-foreground">
-                  {t('assistant.thinking')}
-                </p>
-                <SegmentedControl
-                  value={thinking}
-                  onValueChange={setThinking}
-                  options={[...getThinkingStyleOptions(t)]}
-                  ariaLabel={t('assistant.thinking')}
-                  className="w-full [&>button]:flex-1"
-                />
-              </div>
+            <CardContent className="flex items-center justify-between gap-4">
+              <span className="text-[13.5px] font-medium text-foreground">
+                {t('assistant.webSearch')}
+              </span>
+              <Switch
+                checked={webSearch}
+                onCheckedChange={setWebSearch}
+                aria-label={t('assistant.webSearch')}
+              />
             </CardContent>
           </Card>
 

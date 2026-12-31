@@ -9,7 +9,6 @@ import {
 import {
   ArrowUp,
   CalendarClock,
-  Check,
   FileText,
   ImagePlus,
   Loader2,
@@ -140,7 +139,6 @@ export function GlassComposer({
   const { t } = useAppTranslation();
   const [text, setText] = useState(initialText);
   const [attachments, setAttachments] = useState<DraftAttachment[]>(initialAttachments);
-  const [originalQuality, setOriginalQuality] = useState(false);
   const [activeUploads, setActiveUploads] = useState(0);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [sending, setSending] = useState(false);
@@ -191,7 +189,6 @@ export function GlassComposer({
   };
 
   const uploadSingleFile = async (file: File, kind: 'image' | 'file') => {
-    const useOriginal = originalQuality;
     const controller = new AbortController();
     uploadControllersRef.current.add(controller);
     setActiveUploads((c) => c + 1);
@@ -203,7 +200,7 @@ export function GlassComposer({
     let dims: { width?: number; height?: number } = {};
 
     if (kind === 'image') {
-      const prepared = await compressImageIfNeeded(file, useOriginal);
+      const prepared = await compressImageIfNeeded(file, false);
       uploadBlob = prepared.blob;
       uploadName = prepared.filename;
       uploadMime = prepared.mimeType;
@@ -528,21 +525,6 @@ export function GlassComposer({
               </TooltipTrigger>
               <TooltipContent>{t('chat.remind')}</TooltipContent>
             </Tooltip>
-
-            <button
-              type="button"
-              aria-pressed={originalQuality}
-              onClick={() => setOriginalQuality((v) => !v)}
-              className={cn(
-                'ml-1 inline-flex h-7 items-center gap-1 rounded-full border-0 px-2.5 text-[11.5px] font-medium transition-colors',
-                originalQuality
-                  ? 'bg-(--status-info-bg) text-(--status-info-fg)'
-                  : 'bg-transparent text-muted-foreground hover:bg-(--fill-2) hover:text-foreground',
-              )}
-            >
-              {originalQuality ? <Check className="size-3" strokeWidth={2.2} /> : null}
-              <span>{originalQuality ? t('chat.originalImage') : t('chat.standardQuality')}</span>
-            </button>
           </div>
 
           {isRunning && !canSend && onCancelRun ? (

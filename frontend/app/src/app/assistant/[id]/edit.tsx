@@ -12,23 +12,14 @@ import { showAppToast } from '@/components/glass/toast-host';
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText as Text } from '@/components/ui/app-text';
 import { AvatarBadge } from '@/components/ui/avatar-badge';
-import { GroupedInputRow, SegmentedPills } from '@/components/ui/glass-input';
+import { GroupedInputRow } from '@/components/ui/glass-input';
 import { ImeAwareView } from '@/components/ui/ime-provider';
 import { ApiError } from '@/lib/api/client';
 import { yukiApi } from '@/lib/api/yuki';
-import {
-  effortToThinkingStyle,
-  getThinkingStyleOptions,
-  thinkingStyleToEffort,
-  type ThinkingStyle,
-} from '@/lib/formatters/chat';
 import { useChatActions, useChatAssistants } from '@/stores/chat-store';
 import { useAppTheme } from '@/theme/theme-provider';
-import { concentric, Radii } from '@/theme/tokens';
+import { Radii } from '@/theme/tokens';
 import { useAppTranslation } from '@/lib/i18n/provider';
-
-const CARD_PAD = 14;
-const CARD_INNER_RADIUS = concentric(Radii.card, CARD_PAD);
 
 export default function EditAssistantScreen() {
   const { t } = useAppTranslation();
@@ -48,9 +39,6 @@ export default function EditAssistantScreen() {
   const [avatarAssetId, setAvatarAssetId] = useState<string | null>(existing?.avatarAssetId ?? null);
   const [avatarLocalUri, setAvatarLocalUri] = useState<string | null>(null);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
-  const [thinking, setThinking] = useState<ThinkingStyle>(
-    effortToThinkingStyle(existing?.modelConfig?.reasoningEffort),
-  );
   const [loadingExisting, setLoadingExisting] = useState(!existing && Boolean(assistantId));
   const [discardOpen, setDiscardOpen] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -67,7 +55,6 @@ export default function EditAssistantScreen() {
         setBio(a.bio);
         setPrompt(a.systemPrompt);
         setAvatarAssetId(a.avatarAssetId ?? null);
-        setThinking(effortToThinkingStyle(a.modelConfig?.reasoningEffort));
       })
       .catch(() => {
         if (active) setErrorMsg(t('assistant.loadFailed'));
@@ -111,8 +98,7 @@ export default function EditAssistantScreen() {
     ? name !== existing.name ||
       bio !== existing.bio ||
       prompt !== existing.systemPrompt ||
-      avatarAssetId !== (existing.avatarAssetId ?? null) ||
-      thinking !== effortToThinkingStyle(existing.modelConfig?.reasoningEffort)
+      avatarAssetId !== (existing.avatarAssetId ?? null)
     : false;
 
   const handleBack = () => {
@@ -137,10 +123,6 @@ export default function EditAssistantScreen() {
         bio: bio.trim(),
         systemPrompt: prompt.trim(),
         avatarAssetId: avatarAssetId,
-        modelConfig: {
-          ...(existing?.modelConfig ?? {}),
-          reasoningEffort: thinkingStyleToEffort(thinking),
-        },
       });
       upsertAssistantLocal(updated);
       router.back();
@@ -227,16 +209,6 @@ export default function EditAssistantScreen() {
               value={prompt}
               onChangeText={setPrompt}
               isLast
-            />
-          </BentoCard>
-
-          <BentoCard padding={CARD_PAD} contentStyle={styles.stack}>
-            <Text style={[styles.subLabel, { color: palette.textSecondary }]}>{t('assistant.thinking')}</Text>
-            <SegmentedPills
-              options={getThinkingStyleOptions(t)}
-              value={thinking}
-              onChange={setThinking}
-              outerRadius={CARD_INNER_RADIUS}
             />
           </BentoCard>
 

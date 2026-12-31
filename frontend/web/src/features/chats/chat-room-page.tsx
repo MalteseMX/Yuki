@@ -747,31 +747,19 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
                 <SheetTitle className="truncate">
                   {assistant?.name ?? t('chat.assistant')}
                 </SheetTitle>
-                <SheetDescription className="truncate font-mono text-[12px]">
-                  {assistant?.modelName || '—'}
-                </SheetDescription>
+                {assistant?.bio ? (
+                  <SheetDescription className="line-clamp-2 text-[12px]">
+                    {assistant.bio}
+                  </SheetDescription>
+                ) : null}
               </div>
             </div>
           </SheetHeader>
 
           <div className="flex-1 space-y-5 overflow-y-auto px-6 py-4">
-            {assistant?.bio ? (
-              <div>
-                <p className="mb-1.5 text-[11.5px] font-semibold tracking-wider text-muted-foreground uppercase">
-                  {t('assistant.description')}
-                </p>
-                <p className="text-[13px] leading-relaxed text-foreground">{assistant.bio}</p>
-              </div>
-            ) : null}
-
-            {assistant ? (
+            {assistant?.pinned ? (
               <div className="flex flex-wrap gap-1.5">
-                {assistant.modelName ? (
-                  <Badge variant="secondary" className="font-mono text-[11px]">
-                    {assistant.modelName}
-                  </Badge>
-                ) : null}
-                {assistant.pinned ? <Badge variant="secondary">{t('chats.pin')}</Badge> : null}
+                <Badge variant="secondary">{t('chats.pin')}</Badge>
               </div>
             ) : null}
 

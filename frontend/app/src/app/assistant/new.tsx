@@ -15,26 +15,20 @@ import { LiquidGlassSurface } from '@/components/glass/liquid-glass-surface';
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText as Text } from '@/components/ui/app-text';
 import { AvatarBadge } from '@/components/ui/avatar-badge';
-import { GroupedInputRow, SegmentedPills } from '@/components/ui/glass-input';
+import { GroupedInputRow } from '@/components/ui/glass-input';
 import { ImeAwareView } from '@/components/ui/ime-provider';
 import { showAppToast } from '@/components/glass/toast-host';
 import { ApiError } from '@/lib/api/client';
 import { yukiApi } from '@/lib/api/yuki';
-import {
-  getThinkingStyleOptions,
-  thinkingStyleToEffort,
-  type ThinkingStyle,
-} from '@/lib/formatters/chat';
 import { hapticToggle } from '@/lib/haptics';
 import type { AssistantTemplate, McpServer } from '@/lib/types/api';
 import { useChatActions } from '@/stores/chat-store';
 import { useAppTheme } from '@/theme/theme-provider';
-import { concentric, Radii } from '@/theme/tokens';
+import { Radii } from '@/theme/tokens';
 import { useAppTranslation } from '@/lib/i18n/provider';
 import type { TranslationKey } from '@/lib/i18n';
 
 const CARD_PAD = 14;
-const CARD_INNER_RADIUS = concentric(Radii.card, CARD_PAD);
 
 interface PersonaStarter {
   id: string;
@@ -43,7 +37,6 @@ interface PersonaStarter {
   bio: TranslationKey;
   prompt: TranslationKey;
   webSearch: boolean;
-  thinking: ThinkingStyle;
 }
 
 const PERSONA_STARTERS: readonly PersonaStarter[] = [
@@ -54,7 +47,6 @@ const PERSONA_STARTERS: readonly PersonaStarter[] = [
     bio: 'assistant.preset.productivityDescription',
     prompt: 'assistant.preset.productivityPrompt',
     webSearch: true,
-    thinking: 'balanced',
   },
   {
     id: 'briefing',
@@ -63,7 +55,6 @@ const PERSONA_STARTERS: readonly PersonaStarter[] = [
     bio: 'assistant.preset.newsDescription',
     prompt: 'assistant.preset.newsPrompt',
     webSearch: true,
-    thinking: 'fast',
   },
   {
     id: 'english',
@@ -72,7 +63,6 @@ const PERSONA_STARTERS: readonly PersonaStarter[] = [
     bio: 'assistant.preset.englishDescription',
     prompt: 'assistant.preset.englishPrompt',
     webSearch: false,
-    thinking: 'fast',
   },
   {
     id: 'coder',
@@ -81,7 +71,6 @@ const PERSONA_STARTERS: readonly PersonaStarter[] = [
     bio: 'assistant.preset.codeDescription',
     prompt: 'assistant.preset.codePrompt',
     webSearch: true,
-    thinking: 'deep',
   },
 ];
 
@@ -98,7 +87,6 @@ export default function NewAssistantScreen() {
   const [name, setName] = useState('');
   const [bio, setBio] = useState('');
   const [prompt, setPrompt] = useState('');
-  const [thinking, setThinking] = useState<ThinkingStyle>('balanced');
   const [webSearch, setWebSearch] = useState(true);
   const [mcpServers, setMcpServers] = useState<McpServer[]>([]);
   const [selectedMcpIds, setSelectedMcpIds] = useState<string[]>([]);
@@ -121,7 +109,6 @@ export default function NewAssistantScreen() {
     setBio(t(starter.bio));
     setPrompt(t(starter.prompt));
     setWebSearch(starter.webSearch);
-    setThinking(starter.thinking);
     setErrorMsg('');
   };
 
@@ -159,9 +146,6 @@ export default function NewAssistantScreen() {
         name: name.trim(),
         bio: bio.trim(),
         systemPrompt: prompt.trim() || undefined,
-        modelConfig: {
-          reasoningEffort: thinkingStyleToEffort(thinking),
-        },
         toolConfig: {
           tavilyEnabled: webSearch,
           mcpIds: selectedMcpIds,
@@ -342,16 +326,6 @@ export default function NewAssistantScreen() {
                 }}
                 trackColor={{ false: palette.fillSubtle, true: palette.success }}
                 thumbColor="#FFFFFF"
-              />
-            </View>
-
-            <View style={styles.styleBlock}>
-              <Text style={[styles.subLabel, { color: palette.textSecondary }]}>{t('assistant.thinking')}</Text>
-              <SegmentedPills
-                options={getThinkingStyleOptions(t)}
-                value={thinking}
-                onChange={setThinking}
-                outerRadius={CARD_INNER_RADIUS}
               />
             </View>
           </BentoCard>

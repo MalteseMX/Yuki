@@ -1,10 +1,4 @@
-import {
-  ApiError,
-  effortToThinkingStyle,
-  getThinkingStyleOptions,
-  thinkingStyleToEffort,
-  type ThinkingStyle,
-} from '@yuki/core';
+import { ApiError } from '@yuki/core';
 import { Camera, Loader2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
@@ -12,7 +6,6 @@ import { toast } from 'sonner';
 import { yukiApi } from '@/adapters/api.ts';
 import { ConfirmDialog } from '@/components/common/confirm-dialog.tsx';
 import { FormField } from '@/components/common/form-field.tsx';
-import { SegmentedControl } from '@/components/common/segmented-control.tsx';
 import { AvatarBadge } from '@/components/ui/avatar-badge.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { Card, CardContent } from '@/components/ui/card.tsx';
@@ -40,9 +33,6 @@ export function AssistantEditPage() {
   );
   const [avatarLocalUri, setAvatarLocalUri] = useState<string | null>(null);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
-  const [thinking, setThinking] = useState<ThinkingStyle>(
-    effortToThinkingStyle(existing?.modelConfig?.reasoningEffort),
-  );
   const [loadingExisting, setLoadingExisting] = useState(!existing && Boolean(assistantId));
   const [discardOpen, setDiscardOpen] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -59,7 +49,6 @@ export function AssistantEditPage() {
         setBio(a.bio);
         setPrompt(a.systemPrompt);
         setAvatarAssetId(a.avatarAssetId ?? null);
-        setThinking(effortToThinkingStyle(a.modelConfig?.reasoningEffort));
       })
       .catch(() => {
         if (active) setErrorMsg(t('assistant.loadFailed'));
@@ -96,8 +85,7 @@ export function AssistantEditPage() {
     ? name !== existing.name ||
       bio !== existing.bio ||
       prompt !== existing.systemPrompt ||
-      avatarAssetId !== (existing.avatarAssetId ?? null) ||
-      thinking !== effortToThinkingStyle(existing.modelConfig?.reasoningEffort)
+      avatarAssetId !== (existing.avatarAssetId ?? null)
     : false;
 
   const handleBack = () => {
@@ -122,10 +110,6 @@ export function AssistantEditPage() {
         bio: bio.trim(),
         systemPrompt: prompt.trim(),
         avatarAssetId,
-        modelConfig: {
-          ...(existing?.modelConfig ?? {}),
-          reasoningEffort: thinkingStyleToEffort(thinking),
-        },
       });
       upsertAssistantLocal(updated);
       toast.success(t('common.save'));
@@ -245,21 +229,6 @@ export function AssistantEditPage() {
                     onChange={(e) => setPrompt(e.target.value)}
                   />
                 </FormField>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="space-y-2.5">
-                <p className="text-[13px] font-medium text-foreground">
-                  {t('assistant.thinking')}
-                </p>
-                <SegmentedControl
-                  value={thinking}
-                  onValueChange={setThinking}
-                  options={[...getThinkingStyleOptions(t)]}
-                  ariaLabel={t('assistant.thinking')}
-                  className="w-full [&>button]:flex-1"
-                />
               </CardContent>
             </Card>
 
