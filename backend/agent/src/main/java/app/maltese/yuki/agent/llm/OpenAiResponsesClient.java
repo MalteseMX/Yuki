@@ -33,6 +33,7 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -47,6 +48,19 @@ public final class OpenAiResponsesClient implements LlmClient {
 
     private static final int MAX_PROMPT_CACHE_KEY_LEN = 64;
     private static final long HEARTBEAT_INTERVAL_NANOS = Duration.ofSeconds(2).toNanos();
+    private static final Set<String> PROTECTED_REQUEST_KEYS = Set.of(
+            "model",
+            "stream",
+            "store",
+            "input",
+            "instructions",
+            "tools",
+            "include",
+            "reasoning",
+            "max_output_tokens",
+            "prompt_cache_key",
+            "parallel_tool_calls",
+            "previous_response_id");
 
     private final URI responsesUri;
     private final String apiKey;
@@ -160,7 +174,41 @@ public final class OpenAiResponsesClient implements LlmClient {
                 toolsArr.add(fn);
             }
         }
+
+        applyModelMetadata(root, req);
         return mapper.writeValueAsString(root);
+    }
+
+    private void applyModelMetadata(ObjectNode root, LlmRequest req) {
+        if (req.modelMetadata() == null) {
+            return;
+        }
+        String raw = req.modelMetadata().raw();
+        if (raw == null || raw.isBlank() || "{}".equals(raw.trim())) {
+            return;
+        }
+        JsonNode meta;
+        try {
+            meta = mapper.readTree(raw);
+        } catch (Exception ignored) {
+            return;
+        }
+        if (meta == null || !meta.isObject()) {
+            return;
+        }
+        JsonNode extraBody = meta.get("extraBody");
+        if (extraBody != null && extraBody.isObject()) {
+            for (Map.Entry<String, JsonNode> entry : extraBody.properties()) {
+                String key = entry.getKey();
+                if (key != null && !key.isBlank() && !PROTECTED_REQUEST_KEYS.contains(key)) {
+                    root.set(key, entry.getValue());
+                }
+            }
+        }
+        JsonNode providerRouting = meta.get("provider");
+        if (providerRouting != null && providerRouting.isObject() && !providerRouting.isEmpty()) {
+            root.set("provider", providerRouting);
+        }
     }
 
     private ObjectNode encodeInputItem(LlmInputItem item) {

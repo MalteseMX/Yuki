@@ -226,4 +226,41 @@ class OpenAiResponsesClientTest {
             server.stop(0);
         }
     }
+
+    @Test
+    void injectsOpenRouterProviderRoutingFromModelMetadataWithoutOverridingInvariants() {
+        OpenAiResponsesClient client = new OpenAiResponsesClient(
+                "https://openrouter.ai/api/v1", "sk-or-test", null, mapper, Duration.ofSeconds(5));
+        RawJson metadata = new RawJson("""
+                {
+                  "provider": {
+                    "only": ["anthropic", "google-vertex"],
+                    "order": ["anthropic"],
+                    "sort": "throughput",
+                    "allow_fallbacks": false,
+                    "data_collection": "deny"
+                  },
+                  "extraBody": {
+                    "model": "hijack-attempt",
+                    "store": true,
+                    "transforms": ["middle-out"]
+                  }
+                }
+                """);
+        LlmRequest req = new LlmRequest(
+                "anthropic/claude-sonnet-4", "sys", List.of(LlmInputItem.userText("hi")),
+                List.of(), 512, ReasoningEffort.LOW, "", true,
+                null, null, null, 1, "chat", false, "idem-or")
+                .withModelMetadata(metadata);
+
+        JsonNode sent = mapper.readTree(client.encodeRequest(req));
+        assertThat(sent.path("model").asString()).isEqualTo("anthropic/claude-sonnet-4");
+        assertThat(sent.path("store").asBoolean()).isFalse();
+        assertThat(sent.path("provider").path("only").get(0).asString()).isEqualTo("anthropic");
+        assertThat(sent.path("provider").path("only").get(1).asString()).isEqualTo("google-vertex");
+        assertThat(sent.path("provider").path("sort").asString()).isEqualTo("throughput");
+        assertThat(sent.path("provider").path("allow_fallbacks").asBoolean()).isFalse();
+        assertThat(sent.path("provider").path("data_collection").asString()).isEqualTo("deny");
+        assertThat(sent.path("transforms").get(0).asString()).isEqualTo("middle-out");
+    }
 }

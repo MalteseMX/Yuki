@@ -2,8 +2,11 @@ package app.maltese.yuki.memory;
 
 import app.maltese.yuki.common.crypto.Hashing;
 import app.maltese.yuki.domain.memory.EmbeddingPort;
+import app.maltese.yuki.domain.shared.RawJson;
 import com.openai.client.OpenAIClient;
 import com.openai.client.okhttp.OpenAIOkHttpClient;
+import com.openai.core.JsonValue;
+import com.openai.core.ObjectMappers;
 import com.openai.models.embeddings.CreateEmbeddingResponse;
 import com.openai.models.embeddings.Embedding;
 import com.openai.models.embeddings.EmbeddingCreateParams;
@@ -28,12 +31,22 @@ public final class OpenAiEmbeddingClient implements EmbeddingPort, AutoCloseable
     private static final Logger log = LoggerFactory.getLogger(OpenAiEmbeddingClient.class);
     private static final int MAX_BATCH_SIZE = 128;
 
-    public record EmbeddingConfig(String baseUrl, String apiKey, String model, int dimensions) {
+    public record EmbeddingConfig(
+            String baseUrl,
+            String apiKey,
+            String model,
+            int dimensions,
+            RawJson modelMetadata) {
+        public EmbeddingConfig(String baseUrl, String apiKey, String model, int dimensions) {
+            this(baseUrl, apiKey, model, dimensions, RawJson.EMPTY_OBJECT);
+        }
+
         public EmbeddingConfig {
             baseUrl = baseUrl == null ? "" : baseUrl.trim();
             apiKey = apiKey == null ? "" : apiKey.trim();
             model = (model == null || model.isBlank()) ? "text-embedding-3-small" : model.trim();
             dimensions = dimensions > 0 ? dimensions : 1536;
+            modelMetadata = modelMetadata == null ? RawJson.EMPTY_OBJECT : modelMetadata;
         }
     }
 
@@ -116,8 +129,17 @@ public final class OpenAiEmbeddingClient implements EmbeddingPort, AutoCloseable
     }
 
     public OpenAiEmbeddingClient(OpenAIClient client, String model, int dimensions, EmbeddingCachePort cache) {
+        this(client, model, dimensions, RawJson.EMPTY_OBJECT, cache);
+    }
+
+    public OpenAiEmbeddingClient(
+            OpenAIClient client,
+            String model,
+            int dimensions,
+            RawJson modelMetadata,
+            EmbeddingCachePort cache) {
         this.fixedClient = client == null ? null : new RefCountedClient(client, true);
-        this.configSupplier = () -> new EmbeddingConfig("", "fixed", model, dimensions);
+        this.configSupplier = () -> new EmbeddingConfig("", "fixed", model, dimensions, modelMetadata);
         this.cache = cache == null ? EmbeddingCachePort.noop() : cache;
     }
 
@@ -141,12 +163,12 @@ public final class OpenAiEmbeddingClient implements EmbeddingPort, AutoCloseable
             return Optional.empty();
         }
         try {
-            EmbeddingCreateParams params = EmbeddingCreateParams.builder()
+            EmbeddingCreateParams.Builder builder = EmbeddingCreateParams.builder()
                     .model(cfg.model())
                     .input(normalized)
-                    .dimensions(cfg.dimensions())
-                    .build();
-            CreateEmbeddingResponse response = lease.client.embeddings().create(params);
+                    .dimensions(cfg.dimensions());
+            applyModelMetadata(builder, cfg.modelMetadata());
+            CreateEmbeddingResponse response = lease.client.embeddings().create(builder.build());
             if (response.data().isEmpty()) {
                 return Optional.empty();
             }
@@ -209,6 +231,7 @@ public final class OpenAiEmbeddingClient implements EmbeddingPort, AutoCloseable
                 EmbeddingCreateParams.Builder builder = EmbeddingCreateParams.builder()
                         .model(cfg.model())
                         .dimensions(cfg.dimensions());
+                applyModelMetadata(builder, cfg.modelMetadata());
                 if (chunk.size() == 1) {
                     builder.input(chunk.get(0));
                 } else {
@@ -301,6 +324,42 @@ public final class OpenAiEmbeddingClient implements EmbeddingPort, AutoCloseable
         RefCountedClient dyn = dynamicClient;
         if (dyn != null) {
             dyn.retire();
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void applyModelMetadata(EmbeddingCreateParams.Builder builder, RawJson metadata) {
+        if (metadata == null) {
+            return;
+        }
+        String raw = metadata.raw();
+        if (raw == null || raw.isBlank() || "{}".equals(raw.trim())) {
+            return;
+        }
+        try {
+            Map<String, Object> parsed = ObjectMappers.jsonMapper().readValue(raw, Map.class);
+            if (parsed == null) {
+                return;
+            }
+            Object extraBody = parsed.get("extraBody");
+            if (extraBody instanceof Map<?, ?> extraMap) {
+                for (Map.Entry<?, ?> entry : extraMap.entrySet()) {
+                    if (entry.getKey() instanceof String key
+                            && !key.isBlank()
+                            && !"model".equals(key)
+                            && !"input".equals(key)
+                            && !"dimensions".equals(key)
+                            && !"encoding_format".equals(key)) {
+                        builder.putAdditionalBodyProperty(key, JsonValue.from(entry.getValue()));
+                    }
+                }
+            }
+            Object provider = parsed.get("provider");
+            if (provider instanceof Map<?, ?> providerMap && !providerMap.isEmpty()) {
+                builder.putAdditionalBodyProperty("provider", JsonValue.from(providerMap));
+            }
+        } catch (Exception ex) {
+            log.debug("Ignoring malformed embedding model metadata: {}", ex.getMessage());
         }
     }
 

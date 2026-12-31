@@ -177,6 +177,7 @@ public final class JooqModelCatalogRepository implements ModelCatalogRepository 
                         PROVIDER_MODELS.IS_DEFAULT,
                         PROVIDER_MODELS.ENABLED,
                         PROVIDER_MODELS.SORT_ORDER,
+                        PROVIDER_MODELS.METADATA,
                         PROVIDER_MODELS.CREATED_AT,
                         PROVIDER_MODELS.UPDATED_AT)
                 .from(PROVIDER_MODELS)
@@ -208,6 +209,7 @@ public final class JooqModelCatalogRepository implements ModelCatalogRepository 
                         PROVIDER_MODELS.IS_DEFAULT,
                         PROVIDER_MODELS.ENABLED,
                         PROVIDER_MODELS.SORT_ORDER,
+                        PROVIDER_MODELS.METADATA,
                         PROVIDER_MODELS.CREATED_AT,
                         PROVIDER_MODELS.UPDATED_AT)
                 .from(PROVIDER_MODELS)
@@ -244,6 +246,7 @@ public final class JooqModelCatalogRepository implements ModelCatalogRepository 
                     .set(PROVIDER_MODELS.IS_DEFAULT, model.isDefault())
                     .set(PROVIDER_MODELS.ENABLED, model.enabled())
                     .set(PROVIDER_MODELS.SORT_ORDER, model.sortOrder())
+                    .set(PROVIDER_MODELS.METADATA, JooqSupport.toJsonb(model.metadata()))
                     .returning(PROVIDER_MODELS.ID)
                     .fetchSingle(PROVIDER_MODELS.ID);
         });
@@ -393,6 +396,9 @@ public final class JooqModelCatalogRepository implements ModelCatalogRepository 
             if (update.sortOrder() != null) {
                 step = step.set(PROVIDER_MODELS.SORT_ORDER, update.sortOrder());
             }
+            if (update.metadata() != null) {
+                step = step.set(PROVIDER_MODELS.METADATA, JooqSupport.toJsonb(update.metadata()));
+            }
             return step.where(PROVIDER_MODELS.ID.eq(id)).execute() > 0;
         });
         return updated ? findModelById(id) : Optional.empty();
@@ -474,6 +480,7 @@ public final class JooqModelCatalogRepository implements ModelCatalogRepository 
     }
 
     private static ProviderModel mapProviderModel(Record r) {
+        JSONB meta = r.get(PROVIDER_MODELS.METADATA);
         return new ProviderModel(
                 r.get(PROVIDER_MODELS.ID),
                 r.get(PROVIDER_MODELS.PROVIDER_ID),
@@ -490,6 +497,7 @@ public final class JooqModelCatalogRepository implements ModelCatalogRepository 
                 Boolean.TRUE.equals(r.get(PROVIDER_MODELS.IS_DEFAULT)),
                 Boolean.TRUE.equals(r.get(PROVIDER_MODELS.ENABLED)),
                 r.get(PROVIDER_MODELS.SORT_ORDER),
+                meta == null ? RawJson.EMPTY_OBJECT : new RawJson(meta.data()),
                 JooqSupport.toInstant(r.get(PROVIDER_MODELS.CREATED_AT)),
                 JooqSupport.toInstant(r.get(PROVIDER_MODELS.UPDATED_AT)));
     }

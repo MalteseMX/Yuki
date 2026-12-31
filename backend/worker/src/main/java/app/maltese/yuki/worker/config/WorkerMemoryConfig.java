@@ -16,6 +16,7 @@ import app.maltese.yuki.domain.memory.EmbeddingPort;
 import app.maltese.yuki.domain.memory.MemoryGraphPort;
 import app.maltese.yuki.domain.settings.SystemSettings;
 import app.maltese.yuki.domain.settings.SystemSettingsRepository;
+import app.maltese.yuki.domain.shared.RawJson;
 import app.maltese.yuki.execution.media.StorageMediaHydrator;
 import app.maltese.yuki.memory.CoreMemoryDeltaService;
 import app.maltese.yuki.memory.EmbeddingCachePort;
@@ -73,6 +74,7 @@ public class WorkerMemoryConfig {
                     : fallbackModel;
             int dims = fallbackDims > 0 ? fallbackDims : 1536;
             ModelProvider matchedProvider = null;
+            RawJson matchedMetadata = RawJson.EMPTY_OBJECT;
             List<ProviderModel> embeddingModels = catalog.listModels(null, "embedding", true);
             for (ProviderModel pm : embeddingModels) {
                 if (pm.modelId().equals(model)) {
@@ -80,6 +82,7 @@ public class WorkerMemoryConfig {
                         dims = pm.embeddingDimensions();
                     }
                     matchedProvider = catalog.findProviderById(pm.providerId()).orElse(null);
+                    matchedMetadata = pm.metadata();
                     break;
                 }
             }
@@ -90,7 +93,8 @@ public class WorkerMemoryConfig {
                 try {
                     String key = cipher.decrypt(
                             new EncryptedSecret(matchedProvider.apiKeyEnc(), matchedProvider.keyVersion()));
-                    return new OpenAiEmbeddingClient.EmbeddingConfig(matchedProvider.baseUrl(), key, model, dims);
+                    return new OpenAiEmbeddingClient.EmbeddingConfig(
+                            matchedProvider.baseUrl(), key, model, dims, matchedMetadata);
                 } catch (RuntimeException ex) {
                     log.warn("Failed to decrypt embedding provider id={}; falling back to static config: {}",
                             matchedProvider.id(), ex.getMessage());

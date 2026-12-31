@@ -448,6 +448,23 @@ export interface ProviderTestResult {
 
 export type ProviderModelType = 'chat' | 'embedding'
 
+export interface OpenRouterProviderRouting {
+  only?: string[]
+  order?: string[]
+  ignore?: string[]
+  sort?: 'price' | 'throughput' | 'latency'
+  quantizations?: string[]
+  allow_fallbacks?: boolean
+  data_collection?: 'allow' | 'deny'
+  zdr?: boolean
+  require_parameters?: boolean
+}
+
+export interface ProviderModelMetadata extends Record<string, unknown> {
+  provider?: OpenRouterProviderRouting
+  extraBody?: Record<string, unknown>
+}
+
 export interface ProviderModelView {
   id: string
   providerId: string
@@ -464,6 +481,7 @@ export interface ProviderModelView {
   isDefault: boolean
   enabled: boolean
   sortOrder: number
+  metadata?: ProviderModelMetadata
   createdAt: string
   updatedAt: string
 }
@@ -482,6 +500,7 @@ export interface UpsertModelPayload {
   isDefault?: boolean
   enabled?: boolean
   sortOrder?: number
+  metadata?: ProviderModelMetadata
 }
 
 export interface SystemSettingsMap {

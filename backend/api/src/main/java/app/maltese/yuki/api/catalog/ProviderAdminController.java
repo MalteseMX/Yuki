@@ -86,8 +86,72 @@ public final class ProviderAdminController {
             String defaultReasoningEffort,
             Boolean isDefault,
             Boolean enabled,
-            Integer sortOrder
+            Integer sortOrder,
+            JsonNode metadata
     ) {
+    }
+
+    public record ModelView(
+            UUID id,
+            UUID providerId,
+            String providerName,
+            String modelId,
+            String displayName,
+            String modelType,
+            int maxInputTokens,
+            int maxOutputTokens,
+            int embeddingDimensions,
+            boolean supportsReasoning,
+            boolean supportsVision,
+            String defaultReasoningEffort,
+            boolean isDefault,
+            boolean enabled,
+            int sortOrder,
+            JsonNode metadata,
+            Instant createdAt,
+            Instant updatedAt
+    ) {
+        static ModelView from(ProviderModel m, ObjectMapper mapper) {
+            JsonNode meta;
+            try {
+                meta = mapper.readTree(m.metadata() == null ? "{}" : m.metadata().raw());
+            } catch (Exception ex) {
+                meta = mapper.createObjectNode();
+            }
+            return new ModelView(
+                    m.id(), m.providerId(), m.providerName(), m.modelId(), m.displayName(),
+                    m.modelType(), m.maxInputTokens(), m.maxOutputTokens(), m.embeddingDimensions(),
+                    m.supportsReasoning(), m.supportsVision(), m.defaultReasoningEffort(),
+                    m.isDefault(), m.enabled(), m.sortOrder(), meta, m.createdAt(), m.updatedAt());
+        }
+    }
+
+    public record PublicModelView(
+            UUID id,
+            UUID providerId,
+            String providerName,
+            String modelId,
+            String displayName,
+            String modelType,
+            int maxInputTokens,
+            int maxOutputTokens,
+            int embeddingDimensions,
+            boolean supportsReasoning,
+            boolean supportsVision,
+            String defaultReasoningEffort,
+            boolean isDefault,
+            boolean enabled,
+            int sortOrder,
+            Instant createdAt,
+            Instant updatedAt
+    ) {
+        static PublicModelView from(ProviderModel m) {
+            return new PublicModelView(
+                    m.id(), m.providerId(), m.providerName(), m.modelId(), m.displayName(),
+                    m.modelType(), m.maxInputTokens(), m.maxOutputTokens(), m.embeddingDimensions(),
+                    m.supportsReasoning(), m.supportsVision(), m.defaultReasoningEffort(),
+                    m.isDefault(), m.enabled(), m.sortOrder(), m.createdAt(), m.updatedAt());
+        }
     }
 
     public record CreatePriceRequest(
@@ -134,7 +198,7 @@ public final class ProviderAdminController {
 
     @GetMapping("/models")
     @RequireAuth(AccessLevel.USER)
-    public Map<String, List<ProviderModel>> listPublicModels(
+    public Map<String, List<PublicModelView>> listPublicModels(
             @RequestParam(value = "modelType", defaultValue = "chat") String modelType) {
         return Map.of("items", catalogAdminService.listPublicModels(modelType));
     }
@@ -187,7 +251,7 @@ public final class ProviderAdminController {
 
     @GetMapping("/admin/models")
     @RequireAuth(AccessLevel.ADMIN_READ)
-    public Map<String, List<ProviderModel>> listModels(
+    public Map<String, List<ModelView>> listModels(
             @RequestParam(value = "providerId", required = false) UUID providerId,
             @RequestParam(value = "modelType", required = false) String modelType) {
         return Map.of("items", catalogAdminService.listModels(providerId, modelType));
@@ -196,7 +260,7 @@ public final class ProviderAdminController {
     @PostMapping("/admin/models")
     @ResponseStatus(HttpStatus.CREATED)
     @RequireAuth(AccessLevel.ADMIN_WRITE)
-    public ProviderModel createModel(
+    public ModelView createModel(
             AuthPrincipal admin,
             @RequestBody UpsertModelRequest body) {
         return catalogAdminService.createModel(admin.subjectId(), body);
@@ -204,7 +268,7 @@ public final class ProviderAdminController {
 
     @PatchMapping("/admin/models/{id}")
     @RequireAuth(AccessLevel.ADMIN_WRITE)
-    public ProviderModel updateModel(
+    public ModelView updateModel(
             AuthPrincipal admin,
             @PathVariable UUID id,
             @RequestBody UpsertModelRequest body) {

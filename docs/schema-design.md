@@ -110,7 +110,7 @@
 
 ### 1.6 模型目录与 TCC 不可变微美元账本
 - **`model_providers`**：`id`, `name`, `category (llm / search)`, `protocol (openai_responses / tavily)`, `base_url`, `api_key_enc`, `api_key_hint`, `key_version`, `weight`, `priority`, `enabled`, `rpm_limit`, `tpm_limit`, `extra_config (JSONB)`, `is_default`, `created_at`, `updated_at`
-- **`provider_models`**：`id`, `provider_id (FK)`, `model_id`, `display_name`, `model_type (chat / embedding)`, `max_input_tokens`, `max_output_tokens`, `embedding_dimensions`, `supports_reasoning`, `supports_vision`, `default_reasoning_effort`, `is_default`, `enabled`, `sort_order`, `created_at`, `updated_at`
+- **`provider_models`**：`id`, `provider_id (FK)`, `model_id`, `display_name`, `model_type (chat / embedding)`, `max_input_tokens`, `max_output_tokens`, `embedding_dimensions`, `supports_reasoning`, `supports_vision`, `default_reasoning_effort`, `is_default`, `enabled`, `sort_order`, `metadata (JSONB，含 OpenRouter provider 路由分组与自定义扩展元数据)`, `created_at`, `updated_at`
 - **`system_settings`**：`key (TEXT PK)`, `value_json (JSONB)`, `updated_by (FK)`, `updated_at`
 - **`model_prices`**：`id`, `model_name`, `input_micros_per_1m`, `cached_input_micros_per_1m`, `output_micros_per_1m`, `effective_from`, `created_at`
 - **`credit_accounts`**：`user_id (UUID PK)`, `balance_usd_micros (BIGINT NOT NULL DEFAULT 0)`, `reserved_usd_micros (BIGINT NOT NULL DEFAULT 0)`, `status (active / frozen)`, `frozen_reason`, `frozen_at`, `updated_at`

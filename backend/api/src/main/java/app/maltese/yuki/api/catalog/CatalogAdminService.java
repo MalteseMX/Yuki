@@ -53,8 +53,10 @@ public final class CatalogAdminService {
         this.mapper = mapper == null ? new ObjectMapper() : mapper;
     }
 
-    public List<ProviderModel> listPublicModels(String modelType) {
-        return catalog.listModels(null, modelType, true);
+    public List<ProviderAdminController.PublicModelView> listPublicModels(String modelType) {
+        return catalog.listModels(null, modelType, true).stream()
+                .map(ProviderAdminController.PublicModelView::from)
+                .toList();
     }
 
     public List<ProviderAdminController.ProviderView> listProviders(String category) {
@@ -153,12 +155,14 @@ public final class CatalogAdminService {
         adminConsoleService.deleteProvider(adminId, providerId);
     }
 
-    public List<ProviderModel> listModels(UUID providerId, String modelType) {
-        return adminConsoleService.listModels(providerId, modelType, false);
+    public List<ProviderAdminController.ModelView> listModels(UUID providerId, String modelType) {
+        return adminConsoleService.listModels(providerId, modelType, false).stream()
+                .map(m -> ProviderAdminController.ModelView.from(m, mapper))
+                .toList();
     }
 
-    public ProviderModel createModel(UUID adminId, ProviderAdminController.UpsertModelRequest body) {
-        return adminConsoleService.createModel(
+    public ProviderAdminController.ModelView createModel(UUID adminId, ProviderAdminController.UpsertModelRequest body) {
+        ProviderModel created = adminConsoleService.createModel(
                 adminId,
                 body == null ? null : body.providerId(),
                 body == null ? null : body.modelId(),
@@ -172,11 +176,13 @@ public final class CatalogAdminService {
                 body == null ? "medium" : body.defaultReasoningEffort(),
                 body != null && Boolean.TRUE.equals(body.isDefault()),
                 body == null || body.enabled() == null || body.enabled(),
-                body == null || body.sortOrder() == null ? 50 : body.sortOrder());
+                body == null || body.sortOrder() == null ? 50 : body.sortOrder(),
+                body == null ? null : body.metadata());
+        return ProviderAdminController.ModelView.from(created, mapper);
     }
 
-    public ProviderModel updateModel(UUID adminId, UUID id, ProviderAdminController.UpsertModelRequest body) {
-        return adminConsoleService.updateModel(
+    public ProviderAdminController.ModelView updateModel(UUID adminId, UUID id, ProviderAdminController.UpsertModelRequest body) {
+        ProviderModel updated = adminConsoleService.updateModel(
                 adminId,
                 id,
                 body == null ? null : body.providerId(),
@@ -191,7 +197,9 @@ public final class CatalogAdminService {
                 body == null ? null : body.defaultReasoningEffort(),
                 body == null ? null : body.isDefault(),
                 body == null ? null : body.enabled(),
-                body == null ? null : body.sortOrder());
+                body == null ? null : body.sortOrder(),
+                body == null ? null : body.metadata());
+        return ProviderAdminController.ModelView.from(updated, mapper);
     }
 
     public void deleteModel(UUID adminId, UUID id) {

@@ -399,6 +399,29 @@ public final class AdminConsoleService {
             boolean isDefault,
             boolean enabled,
             int sortOrder) {
+        return createModel(
+                adminId, providerId, modelId, displayName, modelType,
+                maxInputTokens, maxOutputTokens, embeddingDimensions,
+                supportsReasoning, supportsVision, defaultReasoningEffort,
+                isDefault, enabled, sortOrder, null);
+    }
+
+    public ProviderModel createModel(
+            UUID adminId,
+            UUID providerId,
+            String modelId,
+            String displayName,
+            String modelType,
+            int maxInputTokens,
+            int maxOutputTokens,
+            int embeddingDimensions,
+            boolean supportsReasoning,
+            boolean supportsVision,
+            String defaultReasoningEffort,
+            boolean isDefault,
+            boolean enabled,
+            int sortOrder,
+            JsonNode metadataNode) {
         if (cachedCatalog == null) {
             throw new ApiException(ErrorCode.INTERNAL_ERROR, "model catalog unavailable");
         }
@@ -415,6 +438,7 @@ public final class AdminConsoleService {
         if (!VALID_EFFORTS.contains(normEffort)) {
             throw new ApiException(ErrorCode.VALIDATION_ERROR, "invalid defaultReasoningEffort");
         }
+        RawJson metadata = normalizeMetadataObject(metadataNode, true);
         ProviderModel created = cachedCatalog.createModel(new NewProviderModel(
                 providerId, modelId.trim(), displayName, normType,
                 Math.max(0, maxInputTokens),
@@ -423,7 +447,7 @@ public final class AdminConsoleService {
                 !"embedding".equals(normType) && supportsReasoning,
                 !"embedding".equals(normType) && supportsVision,
                 "embedding".equals(normType) ? "off" : normEffort,
-                isDefault, enabled, sortOrder));
+                isDefault, enabled, sortOrder, metadata));
         recordAdminAudit(adminId, null, "general", "admin.model.created", "info",
                 "provider_model", created.id().toString(),
                 Map.of("modelId", created.modelId(), "modelType", created.modelType()));
@@ -446,6 +470,30 @@ public final class AdminConsoleService {
             Boolean isDefault,
             Boolean enabled,
             Integer sortOrder) {
+        return updateModel(
+                adminId, id, providerId, modelId, displayName, modelType,
+                maxInputTokens, maxOutputTokens, embeddingDimensions,
+                supportsReasoning, supportsVision, defaultReasoningEffort,
+                isDefault, enabled, sortOrder, null);
+    }
+
+    public ProviderModel updateModel(
+            UUID adminId,
+            UUID id,
+            UUID providerId,
+            String modelId,
+            String displayName,
+            String modelType,
+            Integer maxInputTokens,
+            Integer maxOutputTokens,
+            Integer embeddingDimensions,
+            Boolean supportsReasoning,
+            Boolean supportsVision,
+            String defaultReasoningEffort,
+            Boolean isDefault,
+            Boolean enabled,
+            Integer sortOrder,
+            JsonNode metadataNode) {
         if (cachedCatalog == null) {
             throw new ApiException(ErrorCode.INTERNAL_ERROR, "model catalog unavailable");
         }
@@ -456,6 +504,7 @@ public final class AdminConsoleService {
                 && !VALID_EFFORTS.contains(defaultReasoningEffort.trim().toLowerCase())) {
             throw new ApiException(ErrorCode.VALIDATION_ERROR, "invalid defaultReasoningEffort");
         }
+        RawJson metadata = normalizeMetadataObject(metadataNode, false);
         ProviderModel updated = cachedCatalog.updateModel(
                         id,
                         new ProviderModelUpdate(
@@ -464,12 +513,25 @@ public final class AdminConsoleService {
                                 maxInputTokens, maxOutputTokens, embeddingDimensions,
                                 supportsReasoning, supportsVision,
                                 defaultReasoningEffort == null ? null : defaultReasoningEffort.trim().toLowerCase(),
-                                isDefault, enabled, sortOrder))
+                                isDefault, enabled, sortOrder, metadata))
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "model not found"));
         recordAdminAudit(adminId, null, "general", "admin.model.updated", "info",
                 "provider_model", updated.id().toString(),
                 Map.of("modelId", updated.modelId(), "enabled", updated.enabled()));
         return updated;
+    }
+
+    private RawJson normalizeMetadataObject(JsonNode metadataNode, boolean defaultEmpty) {
+        if (metadataNode == null) {
+            return defaultEmpty ? RawJson.EMPTY_OBJECT : null;
+        }
+        if (metadataNode.isNull()) {
+            return RawJson.EMPTY_OBJECT;
+        }
+        if (!metadataNode.isObject()) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "metadata must be a JSON object");
+        }
+        return new RawJson(mapper.writeValueAsString(metadataNode));
     }
 
     public void deleteModel(UUID adminId, UUID id) {

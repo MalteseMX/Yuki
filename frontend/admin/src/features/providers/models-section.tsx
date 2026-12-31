@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Loader2, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, Loader2, Pencil, Plus, Route, Sparkles, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/common/confirm-dialog'
 import { EmptyState } from '@/components/common/empty-state'
@@ -39,6 +39,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { Textarea } from '@/components/ui/textarea'
 import { adminApi } from '@/lib/api/admin'
 import { getErrorMessage } from '@/lib/api/error-map'
 import { queryKeys } from '@/lib/api/query-keys'
@@ -48,16 +49,35 @@ import {
   formatModelType,
   formatReasoningEffort,
 } from '@/lib/formatters/labels'
-import type { ProviderModelType, ProviderModelView, ProviderView } from '@/lib/types/admin'
+import type {
+  ProviderModelType,
+  ProviderModelView,
+  ProviderView,
+  UpsertModelPayload,
+} from '@/lib/types/admin'
 import { useAuth } from '@/stores/auth-context'
 
-import { modelSchema, type ModelFormInput, type ModelFormValues } from './model-schema'
+import {
+  buildModelMetadata,
+  extractRoutingFields,
+  formatRoutingSummary,
+  modelSchema,
+  type ModelFormInput,
+  type ModelFormValues,
+} from './model-schema'
 
 interface ModelsSectionProps {
   models: ProviderModelView[]
   llmProviders: ProviderView[]
   isLoading: boolean
 }
+
+const PROVIDER_SORT_OPTIONS = [
+  { value: '', label: '默认智能路由' },
+  { value: 'price', label: '价格优先 (price)' },
+  { value: 'throughput', label: '吞吐优先 (throughput)' },
+  { value: 'latency', label: '延迟优先 (latency)' },
+] as const
 
 function defaultsFor(editing: ProviderModelView | null, defaultProviderId: string): ModelFormInput {
   if (editing) {
@@ -76,6 +96,7 @@ function defaultsFor(editing: ProviderModelView | null, defaultProviderId: strin
       isDefault: editing.isDefault,
       enabled: editing.enabled,
       sortOrder: editing.sortOrder,
+      ...extractRoutingFields(editing.metadata),
     }
   }
   return {
@@ -92,6 +113,7 @@ function defaultsFor(editing: ProviderModelView | null, defaultProviderId: strin
     isDefault: false,
     enabled: true,
     sortOrder: 50,
+    ...extractRoutingFields(undefined),
   }
 }
 
@@ -102,6 +124,8 @@ export function ModelsSection({ models, llmProviders, isLoading }: ModelsSection
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<ProviderModelView | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<ProviderModelView | null>(null)
+  const [routingOpen, setRoutingOpen] = useState(false)
+  const [advancedMetaOpen, setAdvancedMetaOpen] = useState(false)
 
   const defaultProviderId = llmProviders[0]?.id ?? ''
 
@@ -111,28 +135,71 @@ export function ModelsSection({ models, llmProviders, isLoading }: ModelsSection
   })
 
   const watchType = useWatch({ control: form.control, name: 'modelType' })
+  const watchProviderId = useWatch({ control: form.control, name: 'providerId' })
+  const selectedProvider = llmProviders.find((p) => p.id === watchProviderId)
+  const isOpenRouterProvider = Boolean(
+    selectedProvider &&
+      (selectedProvider.name.toLowerCase().includes('openrouter') ||
+        selectedProvider.baseUrl.toLowerCase().includes('openrouter.ai')),
+  )
 
-  useEffect(() => {
-    if (dialogOpen) {
-      form.reset(defaultsFor(editing, defaultProviderId))
-    }
-  }, [dialogOpen, editing, defaultProviderId, form])
+  function openModelDialog(target: ProviderModelView | null) {
+    const defaults = defaultsFor(target, defaultProviderId)
+    const prov = llmProviders.find((p) => p.id === defaults.providerId)
+    const provIsOpenRouter = Boolean(
+      prov &&
+        (prov.name.toLowerCase().includes('openrouter') ||
+          prov.baseUrl.toLowerCase().includes('openrouter.ai')),
+    )
+    const hasRouting = Boolean(
+      defaults.providerOnly ||
+        defaults.providerOrder ||
+        defaults.providerIgnore ||
+        defaults.providerSort ||
+        defaults.providerQuantizations ||
+        defaults.providerAllowFallbacks === false ||
+        defaults.providerDenyDataCollection ||
+        defaults.providerZdr,
+    )
+    setEditing(target)
+    form.reset(defaults)
+    setRoutingOpen(provIsOpenRouter || hasRouting)
+    setAdvancedMetaOpen(Boolean(defaults.extraMetadataJson))
+    setDialogOpen(true)
+  }
 
   const saveMutation = useMutation({
     mutationFn: (values: ModelFormValues) => {
-      const payload: ModelFormValues =
+      const metadata = buildModelMetadata(values)
+      const base: UpsertModelPayload = {
+        providerId: values.providerId,
+        modelId: values.modelId,
+        displayName: values.displayName,
+        modelType: values.modelType,
+        isDefault: values.isDefault,
+        enabled: values.enabled,
+        sortOrder: values.sortOrder,
+        metadata,
+      }
+      const payload: UpsertModelPayload =
         values.modelType === 'embedding'
           ? {
-              ...values,
+              ...base,
               maxInputTokens: values.maxInputTokens > 0 ? values.maxInputTokens : 8191,
               maxOutputTokens: 0,
+              embeddingDimensions: values.embeddingDimensions,
               supportsReasoning: false,
               supportsVision: false,
               defaultReasoningEffort: 'none',
             }
           : {
-              ...values,
+              ...base,
+              maxInputTokens: values.maxInputTokens,
+              maxOutputTokens: values.maxOutputTokens,
               embeddingDimensions: 0,
+              supportsReasoning: values.supportsReasoning,
+              supportsVision: values.supportsVision,
+              defaultReasoningEffort: values.defaultReasoningEffort,
             }
       return editing ? adminApi.updateModel(editing.id, payload) : adminApi.createModel(payload)
     },
@@ -150,7 +217,9 @@ export function ModelsSection({ models, llmProviders, isLoading }: ModelsSection
       adminApi.updateModel(vars.id, { enabled: vars.enabled }),
     onSuccess: (updated) => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.catalog.models })
-      toast.success(updated.enabled ? `已启用模型「${updated.displayName}」` : `已停用模型「${updated.displayName}」`)
+      toast.success(
+        updated.enabled ? `已启用模型「${updated.displayName}」` : `已停用模型「${updated.displayName}」`,
+      )
     },
     onError: (err) => toast.error(getErrorMessage(err)),
   })
@@ -195,10 +264,7 @@ export function ModelsSection({ models, llmProviders, isLoading }: ModelsSection
             type="button"
             size="sm"
             disabled={llmProviders.length === 0}
-            onClick={() => {
-              setEditing(null)
-              setDialogOpen(true)
-            }}
+            onClick={() => openModelDialog(null)}
           >
             <Plus className="size-4" strokeWidth={1.75} />
             新增模型
@@ -222,7 +288,7 @@ export function ModelsSection({ models, llmProviders, isLoading }: ModelsSection
                   <TableHead>模型名称</TableHead>
                   <TableHead>所属服务商</TableHead>
                   <TableHead>类型</TableHead>
-                  <TableHead>规格与能力</TableHead>
+                  <TableHead>规格与路由</TableHead>
                   <TableHead>默认思考深度</TableHead>
                   <TableHead>状态</TableHead>
                   <TableHead className="text-right">操作</TableHead>
@@ -231,6 +297,7 @@ export function ModelsSection({ models, llmProviders, isLoading }: ModelsSection
               <TableBody>
                 {filtered.map((m) => {
                   const typeMeta = formatModelType(m.modelType)
+                  const routingBadges = formatRoutingSummary(m.metadata)
                   return (
                     <TableRow key={m.id}>
                       <TableCell>
@@ -249,20 +316,27 @@ export function ModelsSection({ models, llmProviders, isLoading }: ModelsSection
                         <StatusBadge label={typeMeta.label} tone={typeMeta.tone} />
                       </TableCell>
                       <TableCell>
-                        {m.modelType === 'embedding' ? (
-                          <span className="font-mono text-xs tabular-nums text-muted-foreground">
-                            {m.embeddingDimensions} 维
-                          </span>
-                        ) : (
-                          <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                            <span className="tabular-nums text-muted-foreground">
-                              {formatCompactNumber(m.maxInputTokens)} /{' '}
-                              {formatCompactNumber(m.maxOutputTokens)}
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                          {m.modelType === 'embedding' ? (
+                            <span className="font-mono tabular-nums text-muted-foreground">
+                              {m.embeddingDimensions} 维
                             </span>
-                            {m.supportsReasoning ? <Badge variant="secondary">思考</Badge> : null}
-                            {m.supportsVision ? <Badge variant="secondary">视觉</Badge> : null}
-                          </div>
-                        )}
+                          ) : (
+                            <>
+                              <span className="tabular-nums text-muted-foreground">
+                                {formatCompactNumber(m.maxInputTokens)} /{' '}
+                                {formatCompactNumber(m.maxOutputTokens)}
+                              </span>
+                              {m.supportsReasoning ? <Badge variant="secondary">思考</Badge> : null}
+                              {m.supportsVision ? <Badge variant="secondary">视觉</Badge> : null}
+                            </>
+                          )}
+                          {routingBadges.map((label) => (
+                            <Badge key={label} variant="outline" className="font-mono text-[10.5px]">
+                              {label}
+                            </Badge>
+                          ))}
+                        </div>
                       </TableCell>
                       <TableCell className="text-xs text-muted-foreground">
                         {m.modelType === 'chat'
@@ -287,10 +361,7 @@ export function ModelsSection({ models, llmProviders, isLoading }: ModelsSection
                               variant="ghost"
                               size="xs"
                               aria-label={`编辑模型 ${m.displayName}`}
-                              onClick={() => {
-                                setEditing(m)
-                                setDialogOpen(true)
-                              }}
+                              onClick={() => openModelDialog(m)}
                             >
                               <Pencil className="size-3.5" strokeWidth={1.75} />
                               编辑
@@ -324,7 +395,7 @@ export function ModelsSection({ models, llmProviders, isLoading }: ModelsSection
         <SheetContent className="flex flex-col sm:max-w-lg">
           <SheetHeader>
             <SheetTitle>{editing ? '编辑模型配置' : '新增可用模型'}</SheetTitle>
-            <SheetDescription>配置上游模型标识、上下文容量与默认思考深度。</SheetDescription>
+            <SheetDescription>配置上游模型标识、上下文容量、默认思考深度与请求分组路由。</SheetDescription>
           </SheetHeader>
           <form
             id="model-editor-form"
@@ -394,7 +465,7 @@ export function ModelsSection({ models, llmProviders, isLoading }: ModelsSection
                 <Input
                   id="model-id"
                   spellCheck={false}
-                  placeholder="例如 gpt-6.3-astra"
+                  placeholder="例如 anthropic/claude-sonnet-4"
                   className="font-mono"
                   {...form.register('modelId')}
                 />
@@ -406,7 +477,7 @@ export function ModelsSection({ models, llmProviders, isLoading }: ModelsSection
                 error={form.formState.errors.displayName?.message}
                 required
               >
-                <Input id="model-display" placeholder="例如 GPT-5.4" {...form.register('displayName')} />
+                <Input id="model-display" placeholder="例如 Claude Sonnet 4" {...form.register('displayName')} />
               </FormField>
             </div>
 
@@ -535,6 +606,206 @@ export function ModelsSection({ models, llmProviders, isLoading }: ModelsSection
               </div>
             </div>
 
+            {/* OpenRouter Provider Routing & Extensible Metadata */}
+            <div className="overflow-hidden rounded-[14px] border border-(--separator)/70 bg-(--bg-grouped)/60">
+              <button
+                type="button"
+                onClick={() => setRoutingOpen((prev) => !prev)}
+                className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-[13px] font-medium text-foreground transition-colors hover:bg-(--fill-2)/50"
+              >
+                <span className="flex items-center gap-2">
+                  <Route className="size-4 text-(--accent)" strokeWidth={1.75} />
+                  <span>OpenRouter 请求分组与路由</span>
+                  {isOpenRouterProvider ? (
+                    <Badge variant="secondary" className="text-[10.5px]">
+                      OpenRouter
+                    </Badge>
+                  ) : null}
+                </span>
+                {routingOpen ? (
+                  <ChevronDown className="size-4 text-muted-foreground" />
+                ) : (
+                  <ChevronRight className="size-4 text-muted-foreground" />
+                )}
+              </button>
+
+              {routingOpen ? (
+                <div className="space-y-3 border-t border-(--separator)/70 p-3.5">
+                  <p className="text-[11.5px] leading-relaxed text-muted-foreground">
+                    配置会写入模型 <code className="font-mono">metadata.provider</code>，仅对 OpenRouter 等支持{' '}
+                    <code className="font-mono">provider</code> 路由对象的服务商生效；多个供应商分组以逗号分隔。
+                  </p>
+
+                  <FormField
+                    htmlFor="model-provider-only"
+                    label="仅限供应商分组 (only)"
+                    hint="严格白名单，只路由到指定供应商（例如 google-vertex, anthropic）"
+                  >
+                    <Input
+                      id="model-provider-only"
+                      spellCheck={false}
+                      placeholder="例如 anthropic, google-vertex"
+                      className="font-mono text-xs"
+                      {...form.register('providerOnly')}
+                    />
+                  </FormField>
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <FormField
+                      htmlFor="model-provider-order"
+                      label="优先顺序 (order)"
+                    >
+                      <Input
+                        id="model-provider-order"
+                        spellCheck={false}
+                        placeholder="例如 anthropic, amazon-bedrock"
+                        className="font-mono text-xs"
+                        {...form.register('providerOrder')}
+                      />
+                    </FormField>
+
+                    <FormField
+                      htmlFor="model-provider-ignore"
+                      label="排除供应商 (ignore)"
+                    >
+                      <Input
+                        id="model-provider-ignore"
+                        spellCheck={false}
+                        placeholder="例如 deepinfra, fireworks"
+                        className="font-mono text-xs"
+                        {...form.register('providerIgnore')}
+                      />
+                    </FormField>
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <FormField htmlFor="model-provider-sort" label="排序策略 (sort)">
+                      <Controller
+                        control={form.control}
+                        name="providerSort"
+                        render={({ field }) => (
+                          <Select value={field.value} onValueChange={field.onChange}>
+                            <SelectTrigger id="model-provider-sort">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {PROVIDER_SORT_OPTIONS.map((opt) => (
+                                <SelectItem key={opt.value || 'default'} value={opt.value}>
+                                  {opt.label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        )}
+                      />
+                    </FormField>
+
+                    <FormField
+                      htmlFor="model-provider-quant"
+                      label="量化筛选 (quantizations)"
+                    >
+                      <Input
+                        id="model-provider-quant"
+                        spellCheck={false}
+                        placeholder="例如 bf16, fp8"
+                        className="font-mono text-xs"
+                        {...form.register('providerQuantizations')}
+                      />
+                    </FormField>
+                  </div>
+
+                  <div className="divide-y divide-(--separator)/70 overflow-hidden rounded-[12px] bg-(--bg-cell)">
+                    <div className="flex items-center justify-between px-3 py-2">
+                      <Label htmlFor="model-provider-fallbacks" className="text-[12.5px]">
+                        允许回退其他供应商 (allow_fallbacks)
+                      </Label>
+                      <Controller
+                        control={form.control}
+                        name="providerAllowFallbacks"
+                        render={({ field }) => (
+                          <Switch
+                            id="model-provider-fallbacks"
+                            size="sm"
+                            checked={field.value}
+                            onCheckedChange={field.onChange}
+                          />
+                        )}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between px-3 py-2">
+                      <Label htmlFor="model-provider-deny-data" className="text-[12.5px]">
+                        拒绝训练/留存数据 (data_collection: deny)
+                      </Label>
+                      <Controller
+                        control={form.control}
+                        name="providerDenyDataCollection"
+                        render={({ field }) => (
+                          <Switch
+                            id="model-provider-deny-data"
+                            size="sm"
+                            checked={field.value}
+                            onCheckedChange={field.onChange}
+                          />
+                        )}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between px-3 py-2">
+                      <Label htmlFor="model-provider-zdr" className="text-[12.5px]">
+                        仅零数据保留端点 (zdr)
+                      </Label>
+                      <Controller
+                        control={form.control}
+                        name="providerZdr"
+                        render={({ field }) => (
+                          <Switch
+                            id="model-provider-zdr"
+                            size="sm"
+                            checked={field.value}
+                            onCheckedChange={field.onChange}
+                          />
+                        )}
+                      />
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+
+            {/* Advanced Extra Metadata JSON */}
+            <div className="overflow-hidden rounded-[14px] border border-(--separator)/70 bg-(--bg-grouped)/60">
+              <button
+                type="button"
+                onClick={() => setAdvancedMetaOpen((prev) => !prev)}
+                className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-[13px] font-medium text-foreground transition-colors hover:bg-(--fill-2)/50"
+              >
+                <span>扩展 Metadata（JSON）</span>
+                {advancedMetaOpen ? (
+                  <ChevronDown className="size-4 text-muted-foreground" />
+                ) : (
+                  <ChevronRight className="size-4 text-muted-foreground" />
+                )}
+              </button>
+
+              {advancedMetaOpen ? (
+                <div className="border-t border-(--separator)/70 p-3.5">
+                  <FormField
+                    htmlFor="model-extra-metadata"
+                    label="附加 JSON 对象"
+                    hint='可存 extraBody（附加透传字段，不能覆盖核心参数）或自定义业务元数据；无需手写 "provider" 键'
+                    error={form.formState.errors.extraMetadataJson?.message}
+                  >
+                    <Textarea
+                      id="model-extra-metadata"
+                      rows={4}
+                      spellCheck={false}
+                      placeholder='{"extraBody": {"transforms": ["middle-out"]}}'
+                      className="font-mono text-xs"
+                      {...form.register('extraMetadataJson')}
+                    />
+                  </FormField>
+                </div>
+              ) : null}
+            </div>
           </form>
 
           <SheetFooter>

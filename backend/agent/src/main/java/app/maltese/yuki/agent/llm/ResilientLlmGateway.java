@@ -13,6 +13,7 @@ import app.maltese.yuki.domain.llm.LlmResponse;
 import app.maltese.yuki.domain.llm.LlmStreamListener;
 import app.maltese.yuki.domain.llm.RateLimitPort;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
+import app.maltese.yuki.domain.shared.RawJson;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
@@ -21,10 +22,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 /**
  * Multi-provider LLM routing gateway with per-provider Resilience4j circuit breaking,
@@ -72,18 +73,22 @@ public final class ResilientLlmGateway implements LlmClient {
                 .build();
     }
 
+    private record CandidateTarget(ModelProvider provider, RawJson modelMetadata) {
+    }
+
     @Override
     public LlmResponse streamResponse(LlmRequest request, LlmStreamListener listener) {
         DomainPreconditions.requireNonNull(request, "request");
-        List<ModelProvider> providers = resolveCandidateProviders(request.model());
-        if (providers.isEmpty()) {
+        List<CandidateTarget> targets = resolveCandidateTargets(request.model());
+        if (targets.isEmpty()) {
             throw new LlmGatewayException("no enabled LLM providers configured", 503, true);
         }
 
         long estimatedTokens = estimateRequestTokens(request);
         RuntimeException lastFailure = null;
 
-        for (ModelProvider provider : providers) {
+        for (CandidateTarget target : targets) {
+            ModelProvider provider = target.provider();
             if (rateLimiter != null && (provider.rpmLimit() > 0 || provider.tpmLimit() > 0)) {
                 RateLimitPort.LimitDecision decision = rateLimiter.tryAcquire(
                         "provider",
@@ -103,9 +108,12 @@ public final class ResilientLlmGateway implements LlmClient {
             CircuitBreaker cb = circuitBreakers.circuitBreaker("llm-provider-" + provider.id());
             String apiKey = cipher.decrypt(new EncryptedSecret(provider.apiKeyEnc(), provider.keyVersion()));
             LlmClient client = clientFactory.create(provider, apiKey);
+            LlmRequest effectiveRequest = target.modelMetadata() != null
+                    ? request.withModelMetadata(target.modelMetadata())
+                    : request;
 
             try {
-                LlmResponse response = cb.executeSupplier(() -> client.streamResponse(request, listener));
+                LlmResponse response = cb.executeSupplier(() -> client.streamResponse(effectiveRequest, listener));
                 if (rateLimiter != null && provider.tpmLimit() > 0) {
                     long actualTokens = response.usage().totalTokens();
                     rateLimiter.reconcileTokens("provider", provider.id().toString(), actualTokens - estimatedTokens);
@@ -134,26 +142,37 @@ public final class ResilientLlmGateway implements LlmClient {
         throw new LlmGatewayException("all enabled LLM providers failed", 503, true, lastFailure);
     }
 
-    private List<ModelProvider> resolveCandidateProviders(String modelId) {
+    private List<CandidateTarget> resolveCandidateTargets(String modelId) {
         List<ModelProvider> enabledProviders = catalog.listEnabledProviders();
         if (enabledProviders.isEmpty() || modelId == null || modelId.isBlank()) {
-            return enabledProviders;
+            return enabledProviders.stream()
+                    .map(p -> new CandidateTarget(p, RawJson.EMPTY_OBJECT))
+                    .toList();
         }
         List<ProviderModel> enabledModels = catalog.listModels(null, null, true);
         if (enabledModels == null || enabledModels.isEmpty()) {
-            return enabledProviders;
+            return enabledProviders.stream()
+                    .map(p -> new CandidateTarget(p, RawJson.EMPTY_OBJECT))
+                    .toList();
         }
-        Set<UUID> matchedProviderIds = enabledModels.stream()
-                .filter(pm -> pm.enabled() && modelId.equals(pm.modelId()))
-                .map(ProviderModel::providerId)
-                .collect(Collectors.toSet());
-        if (matchedProviderIds.isEmpty()) {
-            return enabledProviders;
+        Map<UUID, RawJson> metadataByProviderId = new HashMap<>();
+        for (ProviderModel pm : enabledModels) {
+            if (pm.enabled() && modelId.equals(pm.modelId())) {
+                metadataByProviderId.putIfAbsent(pm.providerId(), pm.metadata());
+            }
         }
-        List<ModelProvider> matched = enabledProviders.stream()
-                .filter(p -> matchedProviderIds.contains(p.id()))
+        if (metadataByProviderId.isEmpty()) {
+            return enabledProviders.stream()
+                    .map(p -> new CandidateTarget(p, RawJson.EMPTY_OBJECT))
+                    .toList();
+        }
+        List<CandidateTarget> matched = enabledProviders.stream()
+                .filter(p -> metadataByProviderId.containsKey(p.id()))
+                .map(p -> new CandidateTarget(p, metadataByProviderId.get(p.id())))
                 .toList();
-        return matched.isEmpty() ? enabledProviders : matched;
+        return matched.isEmpty()
+                ? enabledProviders.stream().map(p -> new CandidateTarget(p, RawJson.EMPTY_OBJECT)).toList()
+                : matched;
     }
 
     CircuitBreaker.State circuitState(ModelProvider provider) {

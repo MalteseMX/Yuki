@@ -9,6 +9,7 @@ import app.maltese.yuki.persistence.jooq.tables.ProviderModels;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
+import org.jooq.JSONB;
 import org.jooq.Record1;
 import org.jooq.impl.UpdatableRecordImpl;
 
@@ -245,6 +246,20 @@ public class ProviderModelsRecord extends UpdatableRecordImpl<ProviderModelsReco
         return (OffsetDateTime) get(15);
     }
 
+    /**
+     * Setter for <code>public.provider_models.metadata</code>.
+     */
+    public void setMetadata(JSONB value) {
+        set(16, value);
+    }
+
+    /**
+     * Getter for <code>public.provider_models.metadata</code>.
+     */
+    public JSONB getMetadata() {
+        return (JSONB) get(16);
+    }
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------
@@ -268,7 +283,7 @@ public class ProviderModelsRecord extends UpdatableRecordImpl<ProviderModelsReco
     /**
      * Create a detached, initialised ProviderModelsRecord
      */
-    public ProviderModelsRecord(UUID id, UUID providerId, String modelId, String displayName, String modelType, Integer maxInputTokens, Integer maxOutputTokens, Integer embeddingDimensions, Boolean supportsReasoning, Boolean supportsVision, String defaultReasoningEffort, Boolean isDefault, Boolean enabled, Integer sortOrder, OffsetDateTime createdAt, OffsetDateTime updatedAt) {
+    public ProviderModelsRecord(UUID id, UUID providerId, String modelId, String displayName, String modelType, Integer maxInputTokens, Integer maxOutputTokens, Integer embeddingDimensions, Boolean supportsReasoning, Boolean supportsVision, String defaultReasoningEffort, Boolean isDefault, Boolean enabled, Integer sortOrder, OffsetDateTime createdAt, OffsetDateTime updatedAt, JSONB metadata) {
         super(ProviderModels.PROVIDER_MODELS);
 
         setId(id);
@@ -287,6 +302,7 @@ public class ProviderModelsRecord extends UpdatableRecordImpl<ProviderModelsReco
         setSortOrder(sortOrder);
         setCreatedAt(createdAt);
         setUpdatedAt(updatedAt);
+        setMetadata(metadata);
         resetTouchedOnNotNull();
     }
 }

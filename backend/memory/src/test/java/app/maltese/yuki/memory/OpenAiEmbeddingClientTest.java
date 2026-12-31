@@ -1,11 +1,14 @@
 package app.maltese.yuki.memory;
 
+import app.maltese.yuki.domain.shared.RawJson;
 import com.openai.client.OpenAIClient;
+import com.openai.core.JsonValue;
 import com.openai.models.embeddings.CreateEmbeddingResponse;
 import com.openai.models.embeddings.Embedding;
 import com.openai.models.embeddings.EmbeddingCreateParams;
 import com.openai.services.blocking.EmbeddingService;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.util.List;
 import java.util.Map;
@@ -54,5 +57,48 @@ class OpenAiEmbeddingClientTest {
         assertThat(first).containsExactly(0.1f, 0.2f, 0.3f);
         assertThat(second).containsExactly(0.1f, 0.2f, 0.3f);
         verify(embeddingService, times(1)).create(any(EmbeddingCreateParams.class));
+    }
+
+    @Test
+    void forwardsOpenRouterProviderRoutingAndSafeExtraBodyWithoutOverridingCoreFields() {
+        OpenAIClient sdkClient = mock(OpenAIClient.class);
+        EmbeddingService embeddingService = mock(EmbeddingService.class);
+        when(sdkClient.embeddings()).thenReturn(embeddingService);
+
+        CreateEmbeddingResponse response = mock(CreateEmbeddingResponse.class);
+        Embedding embedding = mock(Embedding.class);
+        when(embedding.embedding()).thenReturn(List.of(0.5f, 0.6f));
+        when(response.data()).thenReturn(List.of(embedding));
+        when(embeddingService.create(any(EmbeddingCreateParams.class))).thenReturn(response);
+
+        RawJson metadata = new RawJson("""
+                {
+                  "provider": {
+                    "only": ["deepinfra/fp8"],
+                    "allow_fallbacks": false
+                  },
+                  "extraBody": {
+                    "model": "should-not-override",
+                    "input": "should-not-override",
+                    "dimensions": 999,
+                    "custom_flag": "ok"
+                  }
+                }
+                """);
+
+        OpenAiEmbeddingClient client = new OpenAiEmbeddingClient(
+                sdkClient, "qwen/qwen3-embedding-8b", 2, metadata, EmbeddingCachePort.noop());
+
+        float[] vector = client.embed("Hello OpenRouter").orElseThrow();
+        assertThat(vector).containsExactly(0.5f, 0.6f);
+
+        ArgumentCaptor<EmbeddingCreateParams> captor = ArgumentCaptor.forClass(EmbeddingCreateParams.class);
+        verify(embeddingService).create(captor.capture());
+        EmbeddingCreateParams params = captor.getValue();
+        Map<String, JsonValue> additional = params._additionalBodyProperties();
+
+        assertThat(additional).containsKey("provider");
+        assertThat(additional).containsKey("custom_flag");
+        assertThat(additional).doesNotContainKeys("model", "input", "dimensions");
     }
 }

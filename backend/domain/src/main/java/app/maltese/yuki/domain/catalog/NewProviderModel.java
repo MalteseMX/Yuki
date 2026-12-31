@@ -1,6 +1,7 @@
 package app.maltese.yuki.domain.catalog;
 
 import app.maltese.yuki.domain.shared.DomainPreconditions;
+import app.maltese.yuki.domain.shared.RawJson;
 
 import java.util.UUID;
 
@@ -17,8 +18,28 @@ public record NewProviderModel(
         String defaultReasoningEffort,
         boolean isDefault,
         boolean enabled,
-        int sortOrder
+        int sortOrder,
+        RawJson metadata
 ) {
+
+    public NewProviderModel(
+            UUID providerId,
+            String modelId,
+            String displayName,
+            String modelType,
+            int maxInputTokens,
+            int maxOutputTokens,
+            int embeddingDimensions,
+            boolean supportsReasoning,
+            boolean supportsVision,
+            String defaultReasoningEffort,
+            boolean isDefault,
+            boolean enabled,
+            int sortOrder) {
+        this(providerId, modelId, displayName, modelType, maxInputTokens, maxOutputTokens,
+                embeddingDimensions, supportsReasoning, supportsVision, defaultReasoningEffort,
+                isDefault, enabled, sortOrder, RawJson.EMPTY_OBJECT);
+    }
 
     public NewProviderModel {
         DomainPreconditions.requireNonNull(providerId, "providerId");
@@ -31,5 +52,6 @@ public record NewProviderModel(
         defaultReasoningEffort = (defaultReasoningEffort == null || defaultReasoningEffort.isBlank())
                 ? ("embedding".equals(modelType) ? "off" : "medium")
                 : defaultReasoningEffort.trim();
+        metadata = metadata == null ? RawJson.EMPTY_OBJECT : metadata;
     }
 }

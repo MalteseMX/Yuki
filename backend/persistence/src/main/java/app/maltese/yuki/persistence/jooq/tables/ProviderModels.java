@@ -22,6 +22,7 @@ import org.jooq.Field;
 import org.jooq.ForeignKey;
 import org.jooq.Index;
 import org.jooq.InverseForeignKey;
+import org.jooq.JSONB;
 import org.jooq.Name;
 import org.jooq.Path;
 import org.jooq.PlainSQL;
@@ -141,6 +142,11 @@ public class ProviderModels extends TableImpl<ProviderModelsRecord> {
      * The column <code>public.provider_models.updated_at</code>.
      */
     public final TableField<ProviderModelsRecord, OffsetDateTime> UPDATED_AT = createField(DSL.name("updated_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6).nullable(false).defaultValue(DSL.field(DSL.raw("now()"), SQLDataType.TIMESTAMPWITHTIMEZONE)), this, "");
+
+    /**
+     * The column <code>public.provider_models.metadata</code>.
+     */
+    public final TableField<ProviderModelsRecord, JSONB> METADATA = createField(DSL.name("metadata"), SQLDataType.JSONB.nullable(false).defaultValue(DSL.field(DSL.raw("'{}'::jsonb"), SQLDataType.JSONB)), this, "");
 
     private ProviderModels(Name alias, Table<ProviderModelsRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);

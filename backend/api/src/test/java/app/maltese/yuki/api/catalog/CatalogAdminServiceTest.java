@@ -1,24 +1,32 @@
 package app.maltese.yuki.api.catalog;
 
 import app.maltese.yuki.api.admin.AdminConsoleService;
+import app.maltese.yuki.api.error.ApiException;
 import app.maltese.yuki.common.crypto.CredentialCipher;
+import app.maltese.yuki.domain.admin.AdminConsoleRepository;
 import app.maltese.yuki.domain.audit.AuditEventRepository;
 import app.maltese.yuki.domain.audit.NewAuditEvent;
 import app.maltese.yuki.domain.catalog.ModelCatalogRepository;
 import app.maltese.yuki.domain.catalog.ModelPrice;
 import app.maltese.yuki.domain.catalog.ModelProvider;
+import app.maltese.yuki.domain.catalog.NewProviderModel;
+import app.maltese.yuki.domain.catalog.ProviderModel;
 import app.maltese.yuki.domain.shared.RawJson;
+import app.maltese.yuki.runtime.cache.CachedModelCatalogRepository;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -61,5 +69,68 @@ class CatalogAdminServiceTest {
         verify(auditRepo, times(3)).record(captor.capture());
         assertThat(captor.getAllValues().stream().map(NewAuditEvent::action))
                 .containsExactly("provider_create", "provider_toggle", "price_create");
+    }
+
+    @Test
+    void persistsModelMetadataObjectAndRejectsNonObjectMetadata() {
+        UUID adminId = UUID.randomUUID();
+        UUID providerId = UUID.randomUUID();
+        UUID modelPk = UUID.randomUUID();
+        ModelCatalogRepository catalog = mock(ModelCatalogRepository.class);
+        AuditEventRepository auditRepo = mock(AuditEventRepository.class);
+        CredentialCipher cipher = CredentialCipher.fromBase64(
+                "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "v1");
+        ObjectMapper mapper = new ObjectMapper();
+        CachedModelCatalogRepository cachedCatalog =
+                new CachedModelCatalogRepository(catalog, null, Duration.ofMinutes(5), Duration.ofMinutes(5));
+        AdminConsoleService adminConsoleService = new AdminConsoleService(
+                mock(AdminConsoleRepository.class), null, auditRepo, null, cachedCatalog, null, null, mapper);
+
+        ModelProvider openRouter = new ModelProvider(
+                providerId, "OpenRouter", "llm", "openai_responses", "https://openrouter.ai/api/v1",
+                "enc", "sk-or-...1234", "v1", 100, 1, true, 60, 100_000L,
+                RawJson.EMPTY_OBJECT, true, Instant.now(), Instant.now());
+        when(catalog.findProviderById(providerId)).thenReturn(Optional.of(openRouter));
+
+        RawJson expectedMeta = new RawJson("{\"provider\":{\"only\":[\"anthropic\"],\"allow_fallbacks\":false}}");
+        ProviderModel created = new ProviderModel(
+                modelPk, providerId, "OpenRouter", "anthropic/claude-sonnet-4.6", "Claude Sonnet 4.6", "chat",
+                200_000, 16_384, 0, true, true, "medium", false, true, 0,
+                expectedMeta, Instant.now(), Instant.now());
+        when(catalog.createModel(any(NewProviderModel.class))).thenReturn(created);
+        when(catalog.listModels(null, "chat", true)).thenReturn(List.of(created));
+
+        CatalogAdminService service = new CatalogAdminService(
+                catalog, cipher, adminConsoleService, auditRepo, mapper);
+
+        JsonNode metaNode = mapper.readTree("{\"provider\":{\"only\":[\"anthropic\"],\"allow_fallbacks\":false}}");
+        ProviderAdminController.ModelView adminView = service.createModel(
+                adminId,
+                new ProviderAdminController.UpsertModelRequest(
+                        providerId, "anthropic/claude-sonnet-4.6", "Claude Sonnet 4.6", "chat",
+                        200_000, 16_384, 0, true, true, "medium", false, true, 0, metaNode));
+
+        ArgumentCaptor<NewProviderModel> modelCaptor = ArgumentCaptor.forClass(NewProviderModel.class);
+        verify(catalog).createModel(modelCaptor.capture());
+        assertThat(modelCaptor.getValue().metadata().raw())
+                .contains("\"only\":[\"anthropic\"]")
+                .contains("\"allow_fallbacks\":false");
+        assertThat(adminView.metadata().path("provider").path("only").get(0).asString()).isEqualTo("anthropic");
+        assertThat(adminView.metadata().path("provider").path("allow_fallbacks").asBoolean()).isFalse();
+
+        // Public view intentionally omits internal routing metadata
+        List<ProviderAdminController.PublicModelView> publicViews = service.listPublicModels("chat");
+        assertThat(publicViews).hasSize(1);
+        assertThat(publicViews.getFirst().modelId()).isEqualTo("anthropic/claude-sonnet-4.6");
+
+        // Non-object metadata (e.g. JSON array) is rejected with VALIDATION_ERROR
+        JsonNode invalidArray = mapper.readTree("[\"anthropic\"]");
+        assertThatThrownBy(() -> service.createModel(
+                adminId,
+                new ProviderAdminController.UpsertModelRequest(
+                        providerId, "anthropic/claude-sonnet-4.6", "Claude Sonnet 4.6", "chat",
+                        200_000, 16_384, 0, true, true, "medium", false, true, 0, invalidArray)))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("metadata must be a JSON object");
     }
 }

@@ -7,11 +7,13 @@ import app.maltese.yuki.domain.catalog.ModelPrice;
 import app.maltese.yuki.domain.catalog.ModelProvider;
 import app.maltese.yuki.domain.catalog.NewModelPrice;
 import app.maltese.yuki.domain.catalog.NewModelProvider;
+import app.maltese.yuki.domain.catalog.ProviderModel;
 import app.maltese.yuki.domain.llm.LlmInputItem;
 import app.maltese.yuki.domain.llm.LlmRequest;
 import app.maltese.yuki.domain.llm.LlmResponse;
 import app.maltese.yuki.domain.llm.LlmStreamListener;
 import app.maltese.yuki.domain.llm.RateLimitPort;
+import app.maltese.yuki.domain.shared.RawJson;
 import app.maltese.yuki.domain.shared.ReasoningEffort;
 import app.maltese.yuki.domain.shared.TokenUsage;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
@@ -25,6 +27,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -135,7 +138,39 @@ class ResilientLlmGatewayTest {
         assertThat(backupCalls.get()).isZero();
     }
 
+    @Test
+    void attachesMatchedProviderModelMetadataToLlmRequest() {
+        CredentialCipher cipher = testCipher();
+        ModelProvider openRouter = provider("openrouter", 10, cipher, 0, 0);
+        RawJson routingMeta = new RawJson("{\"provider\":{\"only\":[\"anthropic\"],\"allow_fallbacks\":false}}");
+        ProviderModel model = new ProviderModel(
+                UUID.randomUUID(), openRouter.id(), openRouter.name(), "gpt-5.2", "GPT 5.2", "chat",
+                200_000, 16_384, 0, true, true, "medium", false, true, 0,
+                routingMeta, Instant.now(), Instant.now());
+
+        AtomicReference<LlmRequest> captured = new AtomicReference<>();
+        ResilientLlmGateway gateway = new ResilientLlmGateway(
+                stubCatalog(List.of(openRouter), List.of(model)),
+                cipher,
+                (p, key) -> (req, listener) -> {
+                    captured.set(req);
+                    return new LlmResponse("resp-or", List.of(), TokenUsage.ZERO, 1, 2);
+                },
+                null,
+                null);
+
+        assertThat(gateway.streamResponse(sampleReq(), LlmStreamListener.NOOP).responseId()).isEqualTo("resp-or");
+        assertThat(captured.get()).isNotNull();
+        assertThat(captured.get().modelMetadata().raw())
+                .contains("\"only\":[\"anthropic\"]")
+                .contains("\"allow_fallbacks\":false");
+    }
+
     private static ModelCatalogRepository stubCatalog(List<ModelProvider> providers) {
+        return stubCatalog(providers, List.of());
+    }
+
+    private static ModelCatalogRepository stubCatalog(List<ModelProvider> providers, List<ProviderModel> models) {
         return new ModelCatalogRepository() {
             @Override
             public ModelProvider createProvider(NewModelProvider provider) {
@@ -160,6 +195,15 @@ class ResilientLlmGatewayTest {
             @Override
             public ModelProvider updateProviderEnabled(UUID id, boolean enabled) {
                 throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public List<ProviderModel> listModels(UUID providerId, String modelType, Boolean enabledOnly) {
+                return models.stream()
+                        .filter(m -> providerId == null || m.providerId().equals(providerId))
+                        .filter(m -> modelType == null || m.modelType().equals(modelType))
+                        .filter(m -> !Boolean.TRUE.equals(enabledOnly) || m.enabled())
+                        .toList();
             }
 
             @Override
