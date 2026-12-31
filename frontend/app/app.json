@@ -10,7 +10,13 @@
     "ios": {
       "bundleIdentifier": "app.maltese.yuki",
       "buildNumber": "1",
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSCameraUsageDescription": "Allow Yuki to take photos to share in chats or update avatars.",
+        "NSPhotoLibraryUsageDescription": "Allow Yuki to access your photo library to share images or update avatars.",
+        "NSPhotoLibraryAddUsageDescription": "Allow Yuki to save images from chats to your photo library.",
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "app.maltese.yuki",

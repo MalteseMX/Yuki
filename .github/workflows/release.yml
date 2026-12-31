@@ -798,6 +798,122 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
+  ios-ipa:
+    name: Build iOS IPA (unsigned arm64)
+    if: github.event_name != 'workflow_dispatch' || inputs.scope == 'all' || inputs.scope == 'clients'
+    needs: android-prepare
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: frontend/app
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Setup Node.js with pnpm store cache
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Restore CocoaPods & Metro cache
+        id: ios-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods
+            frontend/app/.expo
+            /tmp/metro-cache
+          key: ios-pods-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/pnpm-lock.yaml', 'frontend/app/app.json', 'frontend/app/modules/**') }}
+          restore-keys: |
+            ios-pods-v1-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --prefer-offline
+
+      - name: Prebuild iOS project
+        env:
+          CI: "1"
+        run: pnpm exec expo prebuild --platform ios --clean --no-install
+
+      - name: Pin Node binary for Xcode bundle script & install CocoaPods
+        run: |
+          echo "export NODE_BINARY=$(command -v node)" > ios/.xcode.env.local
+          cd ios
+          pod install
+
+      - name: Archive unsigned iOS Release IPA
+        id: xcode
+        env:
+          CI: "1"
+        run: |
+          WORKSPACE="$(ls -d ios/*.xcworkspace | head -n 1)"
+          if [ -z "$WORKSPACE" ]; then
+            echo "No .xcworkspace found under ios/" >&2
+            exit 1
+          fi
+          SCHEME="$(basename "$WORKSPACE" .xcworkspace)"
+          ARCHIVE_PATH="${RUNNER_TEMP}/Yuki.xcarchive"
+
+          xcodebuild \
+            -workspace "$WORKSPACE" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -archivePath "$ARCHIVE_PATH" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            archive
+
+          APP_BUNDLE="$(ls -d "${ARCHIVE_PATH}/Products/Applications/"*.app | head -n 1)"
+          if [ -z "$APP_BUNDLE" ] || [ ! -d "$APP_BUNDLE" ]; then
+            echo "Expected .app bundle not found in ${ARCHIVE_PATH}/Products/Applications" >&2
+            exit 1
+          fi
+
+          PAYLOAD_DIR="${RUNNER_TEMP}/ipa-payload/Payload"
+          rm -rf "${RUNNER_TEMP}/ipa-payload"
+          mkdir -p "$PAYLOAD_DIR"
+          cp -R "$APP_BUNDLE" "$PAYLOAD_DIR/"
+
+          SAFE_REF="${GITHUB_REF_NAME//\//-}"
+          IPA_NAME="yuki-ios-${SAFE_REF}-unsigned.ipa"
+          IPA_DEST="${RUNNER_TEMP}/${IPA_NAME}"
+          (cd "${RUNNER_TEMP}/ipa-payload" && zip -qry "$IPA_DEST" Payload)
+          ls -lh "$IPA_DEST"
+
+          echo "ipa_name=${IPA_NAME}" >> "$GITHUB_OUTPUT"
+          echo "ipa_path=${IPA_DEST}" >> "$GITHUB_OUTPUT"
+
+      - name: Save CocoaPods & Metro cache
+        if: steps.ios-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods
+            frontend/app/.expo
+            /tmp/metro-cache
+          key: ${{ steps.ios-cache.outputs.cache-primary-key }}
+
+      - name: Upload unsigned iOS IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.xcode.outputs.ipa_name }}
+          path: ${{ steps.xcode.outputs.ipa_path }}
+          retention-days: 30
+          if-no-files-found: error
+
   desktop-release:
     name: Desktop (${{ matrix.platform }}) Tauri v2 installer build
     if: github.event_name != 'workflow_dispatch' || inputs.scope == 'all' || inputs.scope == 'clients'
@@ -967,6 +1083,7 @@ jobs:
       - sandbox-daemon
       - frontend-images
       - android-apk
+      - ios-ipa
       - desktop-release
     runs-on: ubuntu-24.04
     permissions:
@@ -991,6 +1108,13 @@ jobs:
           path: ${{ runner.temp }}/release-assets
           merge-multiple: true
 
+      - name: Download built iOS IPA
+        uses: actions/download-artifact@v4
+        with:
+          pattern: yuki-ios-*
+          path: ${{ runner.temp }}/release-assets
+          merge-multiple: true
+
       - name: Download built desktop installers
         uses: actions/download-artifact@v4
         with:
@@ -1006,7 +1130,7 @@ jobs:
           OWNER_LOWER="${OWNER,,}"
           IMAGE_TAG="${TAG#v}"
           cd "${RUNNER_TEMP}/release-assets"
-          sha256sum *.tar.gz *.zip *.apk *.exe *.msi *.dmg *.AppImage *.deb 2>/dev/null > SHA256SUMS.txt || true
+          sha256sum *.tar.gz *.zip *.apk *.ipa *.exe *.msi *.dmg *.AppImage *.deb 2>/dev/null > SHA256SUMS.txt || true
           ls -lh
 
           cat > "${RUNNER_TEMP}/release-body.md" <<EOF
@@ -1033,6 +1157,7 @@ jobs:
 
           ## Client Installers (64-bit)
           - **Android**: \`yuki-android-${TAG}-arm64-v8a.apk\` (phones/tablets) · \`yuki-android-${TAG}-x86_64.apk\` (emulators/x86_64)
+          - **iOS (arm64, unsigned)**: \`yuki-ios-${TAG}-unsigned.ipa\` (for AltStore / SideStore / Sideloadly / TrollStore)
           - **Windows (x64)**: \`yuki-desktop-windows-x64-${TAG}-setup.exe\` · \`yuki-desktop-windows-x64-${TAG}.msi\`
           - **macOS**: \`yuki-desktop-macos-arm64-${TAG}.dmg\` (Apple Silicon) · \`yuki-desktop-macos-x64-${TAG}.dmg\` (Intel)
           - **Linux (x64)**: \`yuki-desktop-linux-x64-${TAG}.AppImage\` · \`yuki-desktop-linux-x64-${TAG}.deb\`
@@ -1049,6 +1174,7 @@ jobs:
             ${{ runner.temp }}/release-assets/*.tar.gz
             ${{ runner.temp }}/release-assets/*.zip
             ${{ runner.temp }}/release-assets/*.apk
+            ${{ runner.temp }}/release-assets/*.ipa
             ${{ runner.temp }}/release-assets/*.exe
             ${{ runner.temp }}/release-assets/*.msi
             ${{ runner.temp }}/release-assets/*.dmg
