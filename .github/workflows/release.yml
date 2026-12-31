@@ -865,6 +865,7 @@ jobs:
         env:
           VITE_API_BASE_URL: ${{ inputs.api_url || 'https://yuki.maltese.app' }}
         run: |
+          rm -rf desktop/src-tauri/target/release/bundle desktop/src-tauri/target/*/release/bundle
           if [ -n "${{ matrix.rust_target }}" ]; then
             pnpm --filter @yuki/desktop exec tauri build --target ${{ matrix.rust_target }}
           else
@@ -876,6 +877,7 @@ jobs:
         shell: bash
         env:
           PLATFORM: ${{ matrix.platform }}
+          RUST_TARGET: ${{ matrix.rust_target }}
           OUT_DIR: ${{ runner.temp }}/desktop-assets
           REF_NAME: ${{ github.ref_name }}
         run: |
@@ -884,9 +886,12 @@ jobs:
           const path = require('node:path');
 
           const platform = process.env.PLATFORM;
+          const rustTarget = (process.env.RUST_TARGET || '').trim();
           const outDir = process.env.OUT_DIR;
           const safeRef = process.env.REF_NAME.replace(/\//g, '-');
-          const targetRoot = path.resolve('frontend/desktop/src-tauri/target');
+          const bundleRoot = rustTarget
+            ? path.resolve('frontend/desktop/src-tauri/target', rustTarget, 'release/bundle')
+            : path.resolve('frontend/desktop/src-tauri/target/release/bundle');
 
           fs.mkdirSync(outDir, { recursive: true });
 
@@ -898,42 +903,47 @@ jobs:
             { dir: 'deb', ext: '.deb', suffix: '.deb' },
           ];
 
-          function walk(dir, acc) {
-            if (!fs.existsSync(dir)) return;
-            for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-              const full = path.join(dir, entry.name);
-              if (entry.isDirectory()) {
-                walk(full, acc);
-              } else if (entry.isFile()) {
-                acc.push(full);
-              }
+          const productPrefixRe = /^yuki[\s_.-]/i;
+          let copied = 0;
+
+          for (const rule of rules) {
+            const ruleDir = path.join(bundleRoot, rule.dir);
+            if (!fs.existsSync(ruleDir)) continue;
+
+            // Only read direct files in release/bundle/<dir> (never recurse into *.AppDir or helper dirs)
+            // and filter by product name prefix to exclude linuxdeploy/appimagetool helper AppImages.
+            const entries = fs
+              .readdirSync(ruleDir, { withFileTypes: true })
+              .filter(
+                (entry) =>
+                  entry.isFile() &&
+                  entry.name.endsWith(rule.ext) &&
+                  productPrefixRe.test(entry.name),
+              )
+              .map((entry) => path.join(ruleDir, entry.name))
+              .sort();
+
+            if (entries.length > 1) {
+              console.error(
+                `Unexpected multiple ${rule.ext} installers in ${ruleDir}: ${entries.join(', ')}`,
+              );
+              process.exit(1);
+            }
+
+            if (entries.length === 1) {
+              const src = entries[0];
+              const destName = `yuki-desktop-${platform}-${safeRef}${rule.suffix}`;
+              const dest = path.join(outDir, destName);
+              fs.copyFileSync(src, dest);
+              console.log(
+                `Staged ${path.basename(src)} -> ${destName} (${fs.statSync(dest).size} bytes)`,
+              );
+              copied++;
             }
           }
 
-          const allFiles = [];
-          walk(targetRoot, allFiles);
-          allFiles.sort();
-
-          let copied = 0;
-          for (const rule of rules) {
-            const marker = `${path.sep}release${path.sep}bundle${path.sep}${rule.dir}${path.sep}`;
-            const matches = allFiles.filter(
-              (f) => f.includes(marker) && f.endsWith(rule.ext)
-            );
-            matches.forEach((src, i) => {
-              const destName =
-                i === 0
-                  ? `yuki-desktop-${platform}-${safeRef}${rule.suffix}`
-                  : `yuki-desktop-${platform}-${safeRef}-${i + 1}${rule.suffix}`;
-              const dest = path.join(outDir, destName);
-              fs.copyFileSync(src, dest);
-              console.log(`Staged ${destName} (${fs.statSync(dest).size} bytes)`);
-              copied++;
-            });
-          }
-
           if (copied === 0) {
-            console.error(`No desktop installer artifacts found under ${targetRoot}`);
+            console.error(`No desktop installer artifacts found under ${bundleRoot}`);
             process.exit(1);
           }
           NODE
