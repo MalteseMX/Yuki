@@ -119,10 +119,12 @@ class E2bTemplateAndCatalogConfigTest {
             assertThat(ready.cpuCount()).isEqualTo(2);
             assertThat(ready.memoryMb()).isEqualTo(2048);
 
-            // Build using default zero-GHCR spec (debian:bookworm-slim + steps)
+            // Build using default zero-GHCR spec (debian:bookworm-slim + steps starting as USER root)
             E2bBrowserTemplateSpec.BuildDefinition def = E2bBrowserTemplateSpec.buildDefinition("", "");
             assertThat(def.fromImage()).isEqualTo("debian:bookworm-slim");
             assertThat(def.steps()).isNotEmpty();
+            assertThat(def.steps().getFirst().type()).isEqualTo("USER");
+            assertThat(def.steps().getFirst().args()).containsExactly("root");
 
             E2bHttpClient.TemplateBuildRef created = client.createTemplateBuild("yuki-browser-v1", 2, 2048);
             assertThat(created.templateId()).isEqualTo("tpl_new_99");

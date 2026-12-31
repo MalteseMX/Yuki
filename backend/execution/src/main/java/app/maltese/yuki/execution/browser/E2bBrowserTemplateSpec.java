@@ -28,7 +28,7 @@ public final class E2bBrowserTemplateSpec {
 
             export DISPLAY="${DISPLAY:-:99}"
             if [[ -z "${YUKI_VNC_PASSWORD:-}" ]]; then
-              VNC_PASS="$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 8)"
+              VNC_PASS="$(head -c 512 /dev/urandom | LC_ALL=C tr -dc 'A-Za-z0-9' | cut -c1-8)"
             else
               VNC_PASS="${YUKI_VNC_PASSWORD}"
             fi
@@ -116,6 +116,7 @@ public final class E2bBrowserTemplateSpec {
                         + "YUKI_START_EOF\nchmod 0755 /usr/local/bin/start-browser.sh";
 
         List<E2bHttpClient.TemplateBuildStep> steps = List.of(
+                new E2bHttpClient.TemplateBuildStep("USER", List.of("root"), false),
                 new E2bHttpClient.TemplateBuildStep("ENV", List.of("DEBIAN_FRONTEND", "noninteractive"), false),
                 new E2bHttpClient.TemplateBuildStep("ENV", List.of("DISPLAY", ":99"), false),
                 new E2bHttpClient.TemplateBuildStep("RUN", List.of(installPackagesCmd), false),
