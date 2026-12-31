@@ -1,31 +1,27 @@
-import {
-  ApiError,
-  concentric,
-  formatRelativeTime,
-  Radii,
-  type AssistantWebhook,
-} from '@yuki/core';
-import { Loader2 } from 'lucide-react';
+import { ApiError, formatRelativeTime, type AssistantWebhook } from '@yuki/core';
+import { Copy, Link2, Loader2, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { getDisplayApiBaseUrl, yukiApi } from '@/adapters/api.ts';
+import { ConfirmDialog } from '@/components/common/confirm-dialog.tsx';
+import { EmptyState } from '@/components/common/empty-state.tsx';
+import { FormField } from '@/components/common/form-field.tsx';
+import { StatusBadge } from '@/components/common/status-badge.tsx';
+import { Button } from '@/components/ui/button.tsx';
+import { Card, CardContent } from '@/components/ui/card.tsx';
 import {
-  GlassConfirmModal,
-  GlassModal,
-  MODAL_INNER_RADIUS,
-} from '@/components/glass/glass-modal.tsx';
-import {
-  BentoCard,
-  FloatingNavCircle,
-  FloatingTopBar,
-} from '@/components/glass/liquid-glass-surface.tsx';
-import { AppIcon } from '@/components/ui/app-icon.tsx';
-import { AppleSwitch, GlassInput } from '@/components/ui/glass-input.tsx';
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog.tsx';
+import { Input } from '@/components/ui/input.tsx';
+import { Switch } from '@/components/ui/switch.tsx';
+import { Textarea } from '@/components/ui/textarea.tsx';
+import { WorkspaceTopBar } from '@/layouts/workspace-topbar.tsx';
 import { useAppTranslation } from '@/stores/i18n-context.tsx';
-
-const CARD_PAD = 14;
-const INNER_RADIUS = concentric(Radii.card, CARD_PAD);
 
 function buildFullWebhookUrl(wh: AssistantWebhook): string {
   const base = getDisplayApiBaseUrl().replace(/\/+$/, '');
@@ -172,250 +168,211 @@ export function AssistantWebhooksPage() {
   };
 
   return (
-    <div className="relative flex h-full flex-col bg-[var(--canvas-base)]">
-      <FloatingTopBar
-        left={
-          <FloatingNavCircle onClick={() => navigate(-1)} ariaLabel={t('common.back')} size={44}>
-            <AppIcon name="back" size={20} color="var(--text-primary)" />
-          </FloatingNavCircle>
-        }
-        center={t('webhook.title')}
-        right={
-          <FloatingNavCircle onClick={openCreate} ariaLabel={t('webhook.add')} size={44}>
-            <AppIcon name="plus" size={20} color="var(--accent)" />
-          </FloatingNavCircle>
+    <div className="flex h-full flex-col bg-(--bg-grouped)">
+      <WorkspaceTopBar
+        title={t('webhook.title')}
+        onBack={() => navigate(-1)}
+        actions={
+          <Button type="button" size="sm" onClick={openCreate}>
+            <Plus className="size-3.5" />
+            {t('webhook.add')}
+          </Button>
         }
       />
 
-      <div className="yuki-scroll yuki-scroll-with-topbar min-h-0 flex-1 overflow-y-auto px-4 pt-[calc(72px+env(safe-area-inset-top,0px))] pb-9">
-        <div className="mx-auto flex w-full max-w-[560px] flex-col gap-3">
+      <div className="yuki-scroll min-h-0 flex-1 overflow-y-auto px-6 py-6">
+        <div className="mx-auto flex w-full max-w-2xl flex-col gap-3.5">
           {loading ? (
-            <div className="flex justify-center pt-20">
-              <Loader2 className="size-6 animate-spin text-[var(--accent)]" />
+            <div className="flex justify-center py-16">
+              <Loader2 className="size-6 animate-spin text-(--accent)" />
             </div>
           ) : items.length === 0 ? (
-            <div className="flex flex-col items-center gap-4 pt-16">
-              <div
-                className="flex size-[60px] items-center justify-center rounded-[18px]"
-                style={{ backgroundColor: 'var(--accent-soft)' }}
-              >
-                <AppIcon name="link" size={26} color="var(--accent)" />
-              </div>
-              <p className="text-[14px] font-semibold text-[var(--text-primary)]">
-                {t('webhook.empty')}
-              </p>
-              <button
-                type="button"
-                onClick={openCreate}
-                className="yuki-pressable flex h-[44px] items-center gap-1.5 rounded-full border-0 px-5 text-[13.5px] font-semibold text-white"
-                style={{ backgroundColor: 'var(--accent-fill)' }}
-              >
-                <AppIcon name="plus" size={16} color="#FFFFFF" />
-                <span>{t('webhook.addFirst')}</span>
-              </button>
-            </div>
+            <EmptyState
+              icon={<Link2 className="size-5 text-(--accent)" />}
+              title={t('webhook.empty')}
+              action={
+                <Button type="button" onClick={openCreate}>
+                  <Plus className="size-4" />
+                  {t('webhook.addFirst')}
+                </Button>
+              }
+            />
           ) : (
             items.map((wh) => {
               const fullUrl = buildFullWebhookUrl(wh);
               const active = wh.enabled && !wh.disabledByAdmin;
               return (
-                <BentoCard
-                  key={wh.id}
-                  padding={CARD_PAD}
-                  radius={Radii.card}
-                  contentClassName="flex flex-col gap-2.5"
-                >
-                  <div className="flex items-center gap-3">
-                    <div
-                      className="flex size-[38px] shrink-0 items-center justify-center"
-                      style={{
-                        borderRadius: INNER_RADIUS,
-                        backgroundColor: wh.disabledByAdmin
-                          ? 'var(--danger-soft)'
-                          : active
-                            ? 'var(--accent-soft)'
-                            : 'var(--fill-secondary)',
-                      }}
-                    >
-                      <AppIcon
-                        name="link"
-                        size={18}
-                        color={
-                          wh.disabledByAdmin
-                            ? 'var(--danger)'
-                            : active
-                              ? 'var(--accent)'
-                              : 'var(--text-tertiary)'
-                        }
-                      />
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => openEdit(wh)}
-                      className="min-w-0 flex-1 border-0 bg-transparent p-0 text-left"
-                    >
-                      <div className="flex items-center gap-1.5">
-                        <span className="truncate text-[13.5px] font-semibold text-[var(--text-primary)]">
-                          {wh.name}
-                        </span>
-                        {wh.disabledByAdmin ? (
-                          <span
-                            className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold"
-                            style={{
-                              backgroundColor: 'var(--danger-soft)',
-                              color: 'var(--danger)',
-                            }}
-                          >
-                            {t('webhook.adminDisabled')}
+                <Card key={wh.id}>
+                  <CardContent className="space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="truncate text-[14px] font-semibold text-foreground">
+                            {wh.name}
                           </span>
-                        ) : null}
+                          {wh.disabledByAdmin ? (
+                            <StatusBadge label={t('webhook.adminDisabled')} tone="destructive" />
+                          ) : null}
+                        </div>
+                        <p className="mt-0.5 tabular-nums text-[12px] text-muted-foreground">
+                          {t('webhook.triggerCount', { count: wh.triggerCount })}
+                          {wh.lastTriggeredAt
+                            ? ` · ${formatRelativeTime(wh.lastTriggeredAt, t, locale)}`
+                            : ''}
+                        </p>
                       </div>
-                      <p className="tabular-nums truncate text-[11.5px] text-[var(--text-secondary)]">
-                        {t('webhook.triggerCount', { count: wh.triggerCount })}
-                        {wh.lastTriggeredAt
-                          ? ` · ${formatRelativeTime(wh.lastTriggeredAt, t, locale)}`
-                          : ''}
-                      </p>
-                    </button>
 
-                    <AppleSwitch
-                      checked={active}
-                      disabled={wh.disabledByAdmin}
-                      onChange={(val) => void handleToggleEnabled(wh, val)}
-                      ariaLabel={wh.name}
-                    />
-                  </div>
-
-                  {wh.description ? (
-                    <p className="line-clamp-2 text-[12.5px] leading-[17.5px] text-[var(--text-secondary)]">
-                      {wh.description}
-                    </p>
-                  ) : null}
-
-                  <div className="flex items-center justify-between gap-2.5">
-                    <span className="tabular-nums min-w-0 flex-1 truncate font-mono text-[11.5px] text-[var(--text-tertiary)]">
-                      {fullUrl}
-                    </span>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => void handleCopyUrl(wh)}
-                        className="yuki-pressable yuki-touch-target flex min-h-[34px] items-center gap-1.5 border-0 px-3 text-[11.5px] font-semibold"
-                        style={{
-                          borderRadius: INNER_RADIUS,
-                          backgroundColor: 'var(--accent-soft)',
-                          color: 'var(--accent)',
-                        }}
-                      >
-                        <AppIcon name="copy" size={14} color="var(--accent)" />
-                        <span>{t('webhook.copyUrl')}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setRotateTarget(wh)}
-                        aria-label={t('webhook.rotate')}
-                        className="yuki-pressable yuki-touch-target flex size-[34px] items-center justify-center border-0"
-                        style={{
-                          borderRadius: INNER_RADIUS,
-                          backgroundColor: 'var(--fill-secondary)',
-                        }}
-                      >
-                        <AppIcon name="refresh" size={15} color="var(--text-secondary)" />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setDeleteTarget(wh)}
-                        aria-label={t('common.delete')}
-                        className="yuki-pressable yuki-touch-target flex size-[34px] items-center justify-center border-0"
-                        style={{
-                          borderRadius: INNER_RADIUS,
-                          backgroundColor: 'var(--danger-soft)',
-                        }}
-                      >
-                        <AppIcon name="trash" size={15} color="var(--danger)" />
-                      </button>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <Switch
+                          checked={active}
+                          disabled={wh.disabledByAdmin}
+                          onCheckedChange={(val) => void handleToggleEnabled(wh, val)}
+                          aria-label={wh.name}
+                        />
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-xs"
+                          onClick={() => openEdit(wh)}
+                          aria-label={t('webhook.edit')}
+                        >
+                          <Pencil className="size-3.5" />
+                        </Button>
+                      </div>
                     </div>
-                  </div>
-                </BentoCard>
+
+                    {wh.description ? (
+                      <p className="text-[12.5px] leading-relaxed text-muted-foreground">
+                        {wh.description}
+                      </p>
+                    ) : null}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-(--fill-1) px-3 py-2">
+                      <code className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-muted-foreground">
+                        {fullUrl}
+                      </code>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="secondary"
+                          onClick={() => void handleCopyUrl(wh)}
+                        >
+                          <Copy className="size-3" />
+                          {t('webhook.copyUrl')}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="icon-xs"
+                          variant="ghost"
+                          onClick={() => setRotateTarget(wh)}
+                          aria-label={t('webhook.rotate')}
+                          title={t('webhook.rotate')}
+                        >
+                          <RefreshCw className="size-3.5" />
+                        </Button>
+                        <Button
+                          type="button"
+                          size="icon-xs"
+                          variant="ghost"
+                          onClick={() => setDeleteTarget(wh)}
+                          aria-label={t('common.delete')}
+                          title={t('common.delete')}
+                          className="text-(--label-3) hover:bg-(--status-danger-bg) hover:text-(--status-danger-fg)"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
               );
             })
           )}
         </div>
       </div>
 
-      <GlassModal
-        visible={editorOpen}
-        onClose={() => setEditorOpen(false)}
-        position="bottom"
-        ariaLabel={editing ? t('webhook.edit') : t('webhook.add')}
-      >
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void handleSave();
-          }}
-          className="flex flex-col gap-3.5"
-        >
-          <h2 className="text-[15.5px] font-bold text-[var(--text-primary)]">
-            {editing ? t('webhook.edit') : t('webhook.add')}
-          </h2>
-
-          <GlassInput
-            label={t('common.name')}
-            placeholder={t('webhook.nameHint')}
-            value={name}
-            onChangeText={setName}
-            maxLength={80}
-          />
-
-          <GlassInput
-            label={t('webhook.hint')}
-            placeholder={t('webhook.hintPlaceholder')}
-            value={description}
-            onChangeText={setDescription}
-            multiline
-            rows={3}
-            maxLength={1000}
-          />
-
-          {formError ? <p role="alert" className="text-[12px] text-[var(--danger)]">{formError}</p> : null}
-
-          <button
-            type="submit"
-            disabled={saving}
-            className="yuki-pressable mt-1 flex h-[48px] w-full items-center justify-center border-0 text-[13.5px] font-semibold text-white disabled:opacity-50"
-            style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent-fill)' }}
+      {/* Create / Edit Webhook Dialog */}
+      <Dialog open={editorOpen} onOpenChange={setEditorOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{editing ? t('webhook.edit') : t('webhook.add')}</DialogTitle>
+          </DialogHeader>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleSave();
+            }}
+            className="space-y-4"
           >
-            {saving ? t('common.saving') : t('common.save')}
-          </button>
-        </form>
-      </GlassModal>
+            <FormField htmlFor="webhook-name" label={t('common.name')} required>
+              <Input
+                id="webhook-name"
+                placeholder={t('webhook.nameHint')}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                maxLength={80}
+              />
+            </FormField>
 
-      <GlassConfirmModal
-        visible={rotateTarget !== null}
+            <FormField htmlFor="webhook-hint" label={t('webhook.hint')}>
+              <Textarea
+                id="webhook-hint"
+                placeholder={t('webhook.hintPlaceholder')}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                rows={3}
+                maxLength={1000}
+              />
+            </FormField>
+
+            {formError ? (
+              <p role="alert" className="text-[12px] font-medium text-(--status-danger-fg)">
+                {formError}
+              </p>
+            ) : null}
+
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setEditorOpen(false)}>
+                {t('common.cancel')}
+              </Button>
+              <Button type="submit" disabled={saving}>
+                {saving ? t('common.saving') : t('common.save')}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDialog
+        open={rotateTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setRotateTarget(null);
+        }}
         title={t('webhook.rotateConfirm')}
-        message={t('webhook.rotateMessage')}
-        confirmText={t('webhook.rotate')}
+        description={t('webhook.rotateMessage')}
+        confirmLabel={t('webhook.rotate')}
+        cancelLabel={t('common.cancel')}
+        destructive={false}
         loading={rotating}
-        onConfirm={() => void handleRotate()}
-        onCancel={() => setRotateTarget(null)}
+        onConfirm={handleRotate}
       />
 
-      <GlassConfirmModal
-        visible={deleteTarget !== null}
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
         title={
           deleteTarget
             ? t('common.deleteNamed', { name: deleteTarget.name })
             : t('webhook.delete')
         }
-        message={t('webhook.deleteMessage')}
-        confirmText={t('common.delete')}
+        description={t('webhook.deleteMessage')}
+        confirmLabel={t('common.delete')}
+        cancelLabel={t('common.cancel')}
         loading={deleting}
-        onConfirm={() => void handleDelete()}
-        onCancel={() => setDeleteTarget(null)}
+        onConfirm={handleDelete}
       />
     </div>
   );

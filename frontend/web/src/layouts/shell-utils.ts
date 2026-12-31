@@ -1,12 +1,15 @@
 import { createContext, useContext, useEffect, useState } from 'react';
-import type { MainTabKey } from '@/components/glass/dock-constants.ts';
 
-export const WEB_SPLIT_BREAKPOINT_PX = 720;
+export const WEB_SPLIT_BREAKPOINT_PX = 768;
+
+export type MainNavKey = 'chats' | 'schedules' | 'credits' | 'settings';
 
 export interface SplitShellContextValue {
   isRegular: boolean;
   sidebarHidden: boolean;
   toggleSidebar: () => void;
+  openMobileSidebar: () => void;
+  openCommandPalette: () => void;
 }
 
 export const SplitShellContext = createContext<SplitShellContextValue | null>(null);
@@ -32,25 +35,17 @@ export function useIsRegularWidth(): boolean {
   return isRegular;
 }
 
-export function resolveActiveTab(pathname: string): MainTabKey {
+export function resolveActiveNav(pathname: string): MainNavKey {
   if (pathname.startsWith('/schedules') || pathname.startsWith('/schedule/')) return 'schedules';
+  if (pathname.startsWith('/credits')) return 'credits';
   if (
     pathname.startsWith('/profile') ||
+    pathname.startsWith('/settings') ||
     pathname.startsWith('/security') ||
     pathname.startsWith('/mcp') ||
-    pathname.startsWith('/credits') ||
     pathname.startsWith('/server')
   ) {
-    return 'profile';
+    return 'settings';
   }
   return 'chats';
-}
-
-export function isRootTabRoute(pathname: string): boolean {
-  return (
-    pathname === '/' ||
-    pathname === '/chats' ||
-    pathname === '/schedules' ||
-    pathname === '/profile'
-  );
 }

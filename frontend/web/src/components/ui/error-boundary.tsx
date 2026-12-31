@@ -23,14 +23,14 @@ export class ErrorBoundary extends Component<Props, State> {
   render() {
     if (this.state.hasError) {
       return (
-        <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-[var(--canvas-base)] px-6 text-center">
-          <h1 className="text-[16px] font-bold text-[var(--text-primary)]">
+        <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-(--bg) px-6 text-center">
+          <h1 className="text-[16px] font-semibold text-foreground">
             {translate('error.requestFailed')}
           </h1>
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="yuki-pressable h-[44px] rounded-[14px] border-0 bg-[var(--accent-fill)] px-6 text-[13.5px] font-semibold text-white"
+            className="h-10 rounded-xl border-0 bg-(--accent) px-5 text-[13.5px] font-medium text-white transition-opacity hover:opacity-90"
           >
             {translate('error.reload')}
           </button>

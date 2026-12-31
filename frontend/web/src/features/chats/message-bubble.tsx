@@ -7,7 +7,16 @@ import {
   type Message,
   type MessagePart,
 } from '@yuki/core';
-import { Loader2 } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  Globe,
+  Loader2,
+  MoreHorizontal,
+  RefreshCw,
+  Reply,
+  Trash2,
+} from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   fetchSignedMediaUrl,
@@ -16,6 +25,14 @@ import {
   yukiApi,
 } from '@/adapters/api.ts';
 import { AppIcon } from '@/components/ui/app-icon.tsx';
+import { Button } from '@/components/ui/button.tsx';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu.tsx';
 import { MarkdownContent } from '@/features/chats/markdown-content.tsx';
 import { cn } from '@/lib/cn.ts';
 import { useAppTranslation } from '@/stores/i18n-context.tsx';
@@ -77,20 +94,19 @@ function RemoteImageBubble({
       <button
         type="button"
         onClick={() => load(true)}
-        className="yuki-pressable flex flex-col items-center justify-center gap-1.5 border-0"
+        className="flex flex-col items-center justify-center gap-1.5 border-0 bg-(--fill-2) transition-colors hover:bg-(--fill-3)"
         style={{
           width: frameSize.width,
           height: frameSize.height,
           borderRadius: MEDIA_INNER_RADIUS,
-          backgroundColor: 'var(--fill-subtle)',
         }}
       >
         {reloading ? (
-          <Loader2 className="size-5 animate-spin text-[var(--accent)]" aria-hidden="true" />
+          <Loader2 className="size-5 animate-spin text-(--accent)" aria-hidden="true" />
         ) : (
           <>
-            <AppIcon name="refresh" size={20} color="var(--text-secondary)" />
-            <span className="text-[11.5px] text-[var(--text-secondary)]">{t('chat.imageRetry')}</span>
+            <RefreshCw className="size-4.5 text-muted-foreground" />
+            <span className="text-[11.5px] text-muted-foreground">{t('chat.imageRetry')}</span>
           </>
         )}
       </button>
@@ -100,12 +116,11 @@ function RemoteImageBubble({
   if (!urls) {
     return (
       <div
-        className="flex items-center justify-center"
+        className="flex items-center justify-center bg-(--fill-2)"
         style={{
           width: frameSize.width,
           height: frameSize.height,
           borderRadius: MEDIA_INNER_RADIUS,
-          backgroundColor: 'var(--fill-subtle)',
         }}
       >
         <AppIcon name="image" size={24} color="var(--text-tertiary)" />
@@ -117,7 +132,7 @@ function RemoteImageBubble({
     <button
       type="button"
       onClick={() => onPreview(urls.url)}
-      className="yuki-pressable block overflow-hidden border-0 bg-transparent p-0"
+      className="block overflow-hidden border-0 bg-transparent p-0 transition-opacity hover:opacity-95"
       style={{ borderRadius: MEDIA_INNER_RADIUS }}
     >
       <img
@@ -160,10 +175,10 @@ function RemoteFileChip({
     <button
       type="button"
       onClick={() => void handleOpen()}
-      className="yuki-pressable flex max-w-[260px] items-center gap-2 border-0 px-3 py-2 text-left"
+      className="flex max-w-[260px] items-center gap-2 border-0 px-3 py-2 text-left transition-opacity hover:opacity-90"
       style={{
         borderRadius: FILE_CHIP_RADIUS,
-        backgroundColor: isMine ? 'rgba(255,255,255,0.18)' : 'var(--fill-secondary)',
+        backgroundColor: isMine ? 'rgba(255,255,255,0.18)' : 'var(--fill-2)',
       }}
     >
       {opening ? (
@@ -171,13 +186,13 @@ function RemoteFileChip({
       ) : (
         <AppIcon
           name="document"
-          size={18}
+          size={16}
           color={isMine ? '#FFFFFF' : 'var(--accent)'}
         />
       )}
       <span
         className="min-w-0 flex-1 truncate text-[12.5px] font-medium"
-        style={{ color: isMine ? '#FFFFFF' : 'var(--text-primary)' }}
+        style={{ color: isMine ? '#FFFFFF' : 'var(--label)' }}
       >
         {part.filename || t('chat.file')}
       </span>
@@ -195,9 +210,9 @@ interface MessageBubbleProps {
   highlighted?: boolean;
   onPreviewImage: (url: string) => void;
   onRetry?: (optimisticId: string) => void;
+  onDiscardFailed?: (optimisticId: string) => void;
   onQuickReply?: (msg: Message) => void;
   onJumpToQuote?: (seq: number) => void;
-  onOpenActions?: (msg: Message) => void;
   onOpenBrowser?: (assistantId?: string) => void;
   onNotify?: (msg: string) => void;
 }
@@ -212,9 +227,9 @@ export const MessageBubble = memo(function MessageBubble({
   highlighted = false,
   onPreviewImage,
   onRetry,
+  onDiscardFailed,
   onQuickReply,
   onJumpToQuote,
-  onOpenActions,
   onOpenBrowser,
   onNotify,
 }: MessageBubbleProps) {
@@ -223,8 +238,8 @@ export const MessageBubble = memo(function MessageBubble({
   const browserTakeover = (message.parts ?? []).find((p) => p.type === 'browser_takeover');
   const [takeoverStatus, setTakeoverStatus] = useState<string>(browserTakeover?.status || 'pending');
   const [takeoverBusy, setTakeoverBusy] = useState(false);
+  const [justCopied, setJustCopied] = useState(false);
 
-  // Match App 1:1: hide internal context boundary markers, only render real system notices
   if (message.parts?.some((p) => p.type === 'context_boundary')) {
     return null;
   }
@@ -233,13 +248,7 @@ export const MessageBubble = memo(function MessageBubble({
     if (!notice) return null;
     return (
       <div className="my-3 flex justify-center px-4">
-        <span
-          className="rounded-full px-3 py-1 text-[11.5px] font-medium"
-          style={{
-            backgroundColor: 'var(--fill-secondary)',
-            color: 'var(--text-tertiary)',
-          }}
-        >
+        <span className="rounded-full bg-(--fill-2) px-3 py-1 text-[11.5px] font-medium text-muted-foreground">
           {notice}
         </span>
       </div>
@@ -282,9 +291,16 @@ export const MessageBubble = memo(function MessageBubble({
   const handleCopy = () => {
     if (!message.contentText?.trim()) return;
     void navigator.clipboard?.writeText(message.contentText).then(() => {
+      setJustCopied(true);
+      setTimeout(() => setJustCopied(false), 1400);
       onNotify?.(t('chat.copied'));
     });
   };
+
+  const hasDropdownActions =
+    (!message._optimistic && Boolean(onQuickReply)) ||
+    hasText ||
+    (message._failed && Boolean(onRetry || onDiscardFailed));
 
   return (
     <div
@@ -292,12 +308,12 @@ export const MessageBubble = memo(function MessageBubble({
       className={cn(
         'group flex flex-col px-4 transition-colors duration-300',
         prevSameSender ? 'mt-[3px]' : 'mt-3',
-        highlighted ? 'rounded-[16px] bg-[var(--accent-soft)] py-1' : '',
+        highlighted ? 'rounded-2xl bg-(--accent-soft) py-1' : '',
       )}
     >
       {timestampLabel ? (
         <div className="my-2.5 flex justify-center">
-          <span className="tabular-nums text-[11.5px] font-medium text-[var(--text-tertiary)]">
+          <span className="tabular-nums text-[11.5px] font-medium text-(--label-3)">
             {timestampLabel}
           </span>
         </div>
@@ -306,11 +322,6 @@ export const MessageBubble = memo(function MessageBubble({
       <div className={cn('flex items-end gap-1.5', isMine ? 'flex-row-reverse' : 'flex-row')}>
         {/* Bubble */}
         <div
-          onContextMenu={(e) => {
-            if (!onOpenActions) return;
-            e.preventDefault();
-            onOpenActions(message);
-          }}
           className={cn(
             'max-w-[78%] overflow-hidden',
             isPureImage ? 'p-1' : 'px-3.5 py-2.5',
@@ -329,9 +340,9 @@ export const MessageBubble = memo(function MessageBubble({
               onClick={() => {
                 if (replyToMessage.seq > 0) onJumpToQuote?.(Math.floor(replyToMessage.seq));
               }}
-              className="mb-2 flex w-full items-stretch gap-2 rounded-[10px] border-0 px-2.5 py-1.5 text-left"
+              className="mb-2 flex w-full items-stretch gap-2 rounded-[10px] border-0 px-2.5 py-1.5 text-left transition-opacity hover:opacity-90"
               style={{
-                backgroundColor: isMine ? 'rgba(255,255,255,0.16)' : 'var(--fill-secondary)',
+                backgroundColor: isMine ? 'rgba(255,255,255,0.16)' : 'var(--fill-2)',
               }}
             >
               <span
@@ -340,7 +351,7 @@ export const MessageBubble = memo(function MessageBubble({
               />
               <div className="min-w-0 flex-1">
                 <p
-                  className="truncate text-[11.5px] font-bold"
+                  className="truncate text-[11.5px] font-semibold"
                   style={{ color: isMine ? 'rgba(255,255,255,0.92)' : 'var(--accent)' }}
                 >
                   {replyToMessage.role === 'user'
@@ -350,7 +361,7 @@ export const MessageBubble = memo(function MessageBubble({
                 <p
                   className="truncate text-[11.5px]"
                   style={{
-                    color: isMine ? 'rgba(255,255,255,0.82)' : 'var(--text-secondary)',
+                    color: isMine ? 'rgba(255,255,255,0.82)' : 'var(--label-2)',
                   }}
                 >
                   {formatMessagePreview(replyToMessage, t)}
@@ -396,21 +407,21 @@ export const MessageBubble = memo(function MessageBubble({
             <button
               type="button"
               onClick={() => onOpenBrowser?.(message.assistantId)}
-              className="yuki-pressable mt-2 flex w-full items-center gap-2.5 rounded-[12px] border-0 px-3 py-2 text-left"
+              className="mt-2 flex w-full items-center gap-2.5 rounded-[10px] border-0 px-3 py-2 text-left transition-opacity hover:opacity-90"
               style={{
                 backgroundColor: isMine ? 'rgba(255,255,255,0.18)' : 'var(--accent-soft)',
               }}
             >
-              <AppIcon name="browser" size={18} color={isMine ? '#FFFFFF' : 'var(--accent)'} />
+              <AppIcon name="browser" size={16} color={isMine ? '#FFFFFF' : 'var(--accent)'} />
               <span
-                className="flex-1 text-[12.5px] font-semibold"
+                className="flex-1 text-[12.5px] font-medium"
                 style={{ color: isMine ? '#FFFFFF' : 'var(--accent)' }}
               >
                 {browserEntry.label || t('assistant.browser')}
               </span>
               <AppIcon
                 name="chevron-right"
-                size={16}
+                size={15}
                 color={isMine ? '#FFFFFF' : 'var(--accent)'}
               />
             </button>
@@ -418,32 +429,31 @@ export const MessageBubble = memo(function MessageBubble({
 
           {/* Browser Takeover interactive card */}
           {browserTakeover?.takeoverId ? (
-            <div
-              className="mt-2 rounded-[14px] p-3"
-              style={{ backgroundColor: 'var(--fill-secondary)' }}
-            >
+            <div className="mt-2 rounded-[12px] bg-(--fill-2) p-3">
               <div className="flex items-center gap-2">
                 <AppIcon name="browser" size={16} color="var(--accent)" />
-                <span className="text-[12.5px] font-semibold text-[var(--text-primary)]">
+                <span className="text-[12.5px] font-semibold text-foreground">
                   {browserTakeover.reason || t('browser.takeoverTitle')}
                 </span>
               </div>
               {browserTakeover.instructions ? (
-                <p className="mt-1 mb-0 text-[12px] text-[var(--text-secondary)]">
+                <p className="mt-1 mb-0 text-[12px] text-muted-foreground">
                   {browserTakeover.instructions}
                 </p>
               ) : null}
               {takeoverStatus === 'pending' ? (
                 <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                  <button
+                  <Button
                     type="button"
+                    size="sm"
+                    variant="secondary"
                     onClick={() => onOpenBrowser?.(message.assistantId)}
-                    className="yuki-pressable h-8 rounded-full border-0 bg-[var(--accent-soft)] px-3 text-[12px] font-semibold text-[var(--accent)]"
                   >
                     {t('browser.takeoverOpen')}
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
+                    size="sm"
                     disabled={takeoverBusy}
                     onClick={() => {
                       if (!browserTakeover.takeoverId || takeoverBusy) return;
@@ -461,12 +471,13 @@ export const MessageBubble = memo(function MessageBubble({
                         .catch(() => onNotify?.(t('common.actionFailed')))
                         .finally(() => setTakeoverBusy(false));
                     }}
-                    className="yuki-pressable h-8 rounded-full border-0 bg-[var(--accent-fill)] px-3 text-[12px] font-semibold text-white disabled:opacity-50"
                   >
                     {t('browser.takeoverComplete')}
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
+                    size="sm"
+                    variant="ghost"
                     disabled={takeoverBusy}
                     onClick={() => {
                       if (!browserTakeover.takeoverId || takeoverBusy) return;
@@ -484,13 +495,12 @@ export const MessageBubble = memo(function MessageBubble({
                         .catch(() => onNotify?.(t('common.actionFailed')))
                         .finally(() => setTakeoverBusy(false));
                     }}
-                    className="yuki-pressable h-8 rounded-full border-0 bg-transparent px-2.5 text-[12px] font-medium text-[var(--text-tertiary)] disabled:opacity-50"
                   >
                     {t('browser.takeoverCancel')}
-                  </button>
+                  </Button>
                 </div>
               ) : (
-                <p className="mt-2 mb-0 text-[11.5px] font-medium text-[var(--text-tertiary)]">
+                <p className="mt-2 mb-0 text-[11.5px] font-medium text-(--label-3)">
                   {takeoverStatus === 'completed'
                     ? t('browser.takeoverCompleted')
                     : t('browser.takeoverCancelled')}
@@ -508,13 +518,13 @@ export const MessageBubble = memo(function MessageBubble({
                   href={src.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex max-w-[200px] items-center gap-1 rounded-full px-2.5 py-1 text-[11.5px] font-medium no-underline"
+                  className="inline-flex max-w-[200px] items-center gap-1 rounded-full px-2.5 py-0.5 text-[11.5px] font-medium no-underline transition-opacity hover:opacity-85"
                   style={{
-                    backgroundColor: isMine ? 'rgba(255,255,255,0.18)' : 'var(--fill-secondary)',
+                    backgroundColor: isMine ? 'rgba(255,255,255,0.18)' : 'var(--fill-2)',
                     color: isMine ? '#FFFFFF' : 'var(--accent)',
                   }}
                 >
-                  <AppIcon name="globe" size={12} color="currentColor" />
+                  <Globe className="size-3 shrink-0" />
                   <span className="truncate">{src.title || src.url}</span>
                 </a>
               ))}
@@ -528,44 +538,89 @@ export const MessageBubble = memo(function MessageBubble({
             type="button"
             onClick={() => onRetry(message.id)}
             aria-label={t('chat.resend')}
-            className="yuki-pressable yuki-touch-target flex size-7 shrink-0 items-center justify-center rounded-full border-0 text-white"
-            style={{ backgroundColor: 'var(--danger-fill)' }}
+            title={t('chat.resend')}
+            className="flex size-7 shrink-0 items-center justify-center rounded-full border-0 bg-(--danger-fill) text-white transition-opacity hover:opacity-90"
           >
-            <AppIcon name="refresh" size={14} color="#FFFFFF" />
+            <RefreshCw className="size-3.5" />
           </button>
         ) : null}
 
-        {/* Quick actions: revealed on hover/focus on pointer devices, always accessible on touch */}
+        {/* Quick actions: revealed on hover/focus on pointer devices */}
         <div className="yuki-hover-reveal flex shrink-0 items-center gap-0.5">
           {!message._optimistic && onQuickReply ? (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-xs"
               onClick={() => onQuickReply(message)}
               aria-label={t('chat.reply')}
-              className="yuki-pressable yuki-touch-target flex size-7 items-center justify-center rounded-full border-0 bg-transparent hover:bg-[var(--fill-subtle)]"
+              title={t('chat.reply')}
+              className="text-(--label-3) hover:text-foreground"
             >
-              <AppIcon name="reply" size={15} color="var(--text-tertiary)" />
-            </button>
+              <Reply className="size-3.5" />
+            </Button>
           ) : null}
           {hasText ? (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-xs"
               onClick={handleCopy}
               aria-label={t('chat.copyText')}
-              className="yuki-pressable yuki-touch-target flex size-7 items-center justify-center rounded-full border-0 bg-transparent hover:bg-[var(--fill-subtle)]"
+              title={t('chat.copyText')}
+              className="text-(--label-3) hover:text-foreground"
             >
-              <AppIcon name="copy" size={14} color="var(--text-tertiary)" />
-            </button>
+              {justCopied ? <Check className="size-3.5 text-(--status-success-fg)" /> : <Copy className="size-3.5" />}
+            </Button>
           ) : null}
-          {onOpenActions ? (
-            <button
-              type="button"
-              onClick={() => onOpenActions(message)}
-              aria-label={t('chat.moreActions')}
-              className="yuki-pressable yuki-touch-target flex size-7 items-center justify-center rounded-full border-0 bg-transparent hover:bg-[var(--fill-subtle)]"
-            >
-              <AppIcon name="more" size={15} color="var(--text-tertiary)" />
-            </button>
+          {hasDropdownActions ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={t('chat.moreActions')}
+                    className="text-(--label-3) hover:text-foreground"
+                  />
+                }
+              >
+                <MoreHorizontal className="size-3.5" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align={isMine ? 'end' : 'start'} className="w-40">
+                {!message._optimistic && onQuickReply ? (
+                  <DropdownMenuItem onClick={() => onQuickReply(message)}>
+                    <Reply className="size-3.5" />
+                    {t('chat.reply')}
+                  </DropdownMenuItem>
+                ) : null}
+                {hasText ? (
+                  <DropdownMenuItem onClick={handleCopy}>
+                    <Copy className="size-3.5" />
+                    {t('chat.copyText')}
+                  </DropdownMenuItem>
+                ) : null}
+                {message._failed && onRetry ? (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={() => onRetry(message.id)}>
+                      <RefreshCw className="size-3.5" />
+                      {t('chat.resend')}
+                    </DropdownMenuItem>
+                  </>
+                ) : null}
+                {message._failed && onDiscardFailed ? (
+                  <DropdownMenuItem
+                    variant="destructive"
+                    onClick={() => onDiscardFailed(message.id)}
+                  >
+                    <Trash2 className="size-3.5" />
+                    {t('common.delete')}
+                  </DropdownMenuItem>
+                ) : null}
+              </DropdownMenuContent>
+            </DropdownMenu>
           ) : null}
         </div>
       </div>

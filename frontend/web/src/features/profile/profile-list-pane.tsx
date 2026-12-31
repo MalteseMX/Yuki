@@ -1,125 +1,83 @@
 import {
   ApiError,
   APP_LANGUAGES,
-  concentric,
   formatByteSize,
   formatUsdMicros,
   getInterestCards,
-  Radii,
   resolveInterestColors,
-  type AppIconName,
   type AppLanguage,
   type CreditAccount,
   type InterestTopic,
   type LanguagePreference,
   type ThemePreference,
 } from '@yuki/core';
-import { Loader2 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  Camera,
+  Check,
+  Database,
+  Globe,
+  Loader2,
+  LogOut,
+  Plug,
+  Shield,
+  Sliders,
+  Sparkles,
+  User,
+  Wallet,
+} from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
-import {
-  clearSignedMediaCache,
-  getDisplayApiBaseUrl,
-  subscribeApiBaseUrl,
-  yukiApi,
-} from '@/adapters/api.ts';
+import { clearSignedMediaCache, yukiApi } from '@/adapters/api.ts';
 import { clearLocalMessageCache, getWebCacheSizeBytes } from '@/adapters/chat-db.ts';
-import {
-  GlassConfirmModal,
-  GlassModal,
-} from '@/components/glass/glass-modal.tsx';
-import { MODAL_INNER_RADIUS } from '@/components/glass/modal-constants.ts';
-import { BentoCard } from '@/components/glass/liquid-glass-surface.tsx';
+import { ConfirmDialog } from '@/components/common/confirm-dialog.tsx';
+import { FormField } from '@/components/common/form-field.tsx';
+import { SegmentedControl } from '@/components/common/segmented-control.tsx';
 import { AppIcon } from '@/components/ui/app-icon.tsx';
 import { AvatarBadge } from '@/components/ui/avatar-badge.tsx';
-import { AppleSwitch, GlassInput, SegmentedPills } from '@/components/ui/glass-input.tsx';
+import { Button } from '@/components/ui/button.tsx';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card.tsx';
+import { Input } from '@/components/ui/input.tsx';
+import { Switch } from '@/components/ui/switch.tsx';
+import { ServerConfigPage } from '@/features/auth/server-page.tsx';
+import { McpPage } from '@/features/profile/mcp-page.tsx';
+import { SecurityPage } from '@/features/profile/security-page.tsx';
+import { WorkspaceTopBar } from '@/layouts/workspace-topbar.tsx';
+import { cn } from '@/lib/cn.ts';
 import { useAuth } from '@/stores/auth-context.tsx';
-import { useChatAssistants } from '@/stores/chat-context.tsx';
 import { useAppTranslation, useLanguageSettings } from '@/stores/i18n-context.tsx';
 import { useAppTheme } from '@/stores/theme-context.tsx';
 
-const GROUP_PAD_H = 12;
-const SEGMENT_OUTER_RADIUS = concentric(Radii.card, GROUP_PAD_H);
+type SettingsSection = 'account' | 'preferences' | 'mcp' | 'security' | 'server';
 
 const LANGUAGE_OPTIONS: readonly LanguagePreference[] = [
   'system',
   ...(Object.keys(APP_LANGUAGES) as AppLanguage[]),
 ];
 
-function SettingsLinkRow({
-  icon,
-  badgeColor,
-  title,
-  value,
-  onClick,
-}: {
-  icon: AppIconName;
-  badgeColor: string;
-  title: string;
-  value?: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="yuki-pressable flex min-h-[42px] w-full items-center gap-2 border-0 bg-transparent text-left hover:bg-[var(--fill-secondary)]"
-      style={{ paddingInline: GROUP_PAD_H }}
-    >
-      <div
-        className="flex size-[25px] shrink-0 items-center justify-center"
-        style={{ backgroundColor: badgeColor, borderRadius: 7 }}
-      >
-        <AppIcon name={icon} size={14} color="#FFFFFF" />
-      </div>
-      <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-[var(--text-primary)]">
-        {title}
-      </span>
-      {value ? (
-        <span className="tabular-nums max-w-[96px] shrink-0 truncate text-right text-[12px] text-[var(--text-secondary)]">
-          {value}
-        </span>
-      ) : null}
-      <AppIcon name="chevron-right" size={14} color="var(--text-tertiary)" />
-    </button>
-  );
-}
-
-/**
- * 1:1 Web mirror of frontend/app/src/app/(tabs)/profile.tsx
- */
 export function ProfileListPane() {
-  const { t, locale } = useAppTranslation();
+  const { t } = useAppTranslation();
   const language = useLanguageSettings();
   const { palette, preference, setPreference } = useAppTheme();
   const navigate = useNavigate();
   const { user, logout, updateProfile } = useAuth();
-  const { assistants } = useChatAssistants();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const serverUrl = useSyncExternalStore(
-    subscribeApiBaseUrl,
-    getDisplayApiBaseUrl,
-    getDisplayApiBaseUrl,
-  );
+  const [section, setSection] = useState<SettingsSection>('account');
 
-  const [mcpEnabledCount, setMcpEnabledCount] = useState(0);
-  const [activeSchedulesCount, setActiveSchedulesCount] = useState(0);
   const [creditAccount, setCreditAccount] = useState<CreditAccount | null>(null);
-  const [languageOpen, setLanguageOpen] = useState(false);
   const [languageBusy, setLanguageBusy] = useState(false);
 
-  const [editOpen, setEditOpen] = useState(false);
-  const [displayName, setDisplayName] = useState(user?.displayName ?? '');
+  const [displayNameDraft, setDisplayNameDraft] = useState<string | null>(null);
+  const displayName = displayNameDraft ?? user?.displayName ?? user?.username ?? '';
   const [avatarLocalUri, setAvatarLocalUri] = useState<string | null>(null);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
 
   const [remoteInterests, setRemoteInterests] = useState<InterestTopic[]>([]);
   const interestTopics = getInterestCards(remoteInterests, t);
-  const [interestsOpen, setInterestsOpen] = useState(false);
-  const [draftInterests, setDraftInterests] = useState<string[]>([]);
+  const [draftInterestsOverride, setDraftInterestsOverride] = useState<string[] | null>(null);
+  const draftInterests = draftInterestsOverride ?? user?.settings?.interests ?? [];
   const [savingInterests, setSavingInterests] = useState(false);
   const [proactiveBusy, setProactiveBusy] = useState(false);
 
@@ -129,7 +87,7 @@ export function ProfileListPane() {
   const [clearCacheOpen, setClearCacheOpen] = useState(false);
   const [clearingCache, setClearingCache] = useState(false);
 
-  const appearanceOptions: readonly { value: ThemePreference; label: string }[] = [
+  const appearanceOptions: Array<{ value: ThemePreference; label: string }> = [
     { value: 'system', label: t('common.system') },
     { value: 'light', label: t('profile.light') },
     { value: 'dark', label: t('profile.dark') },
@@ -137,13 +95,9 @@ export function ProfileListPane() {
 
   const loadStats = useCallback(() => {
     Promise.all([
-      yukiApi.listMcpServers().catch(() => ({ items: [] })),
-      yukiApi.listAllSchedules().catch(() => ({ items: [] })),
       yukiApi.getCreditAccount().catch(() => null),
       getWebCacheSizeBytes().catch(() => 0),
-    ]).then(([mcpRes, schedRes, creditRes, usageBytes]) => {
-      setMcpEnabledCount((mcpRes.items ?? []).filter((s) => s.enabled).length);
-      setActiveSchedulesCount((schedRes.items ?? []).filter((s) => s.enabled).length);
+    ]).then(([creditRes, usageBytes]) => {
       if (creditRes) setCreditAccount(creditRes);
       setCacheBytes(usageBytes);
     });
@@ -164,7 +118,6 @@ export function ProfileListPane() {
     setLanguageBusy(true);
     try {
       await language.setPreference(next);
-      setLanguageOpen(false);
       if (user) {
         void updateProfile({
           settings: {
@@ -207,7 +160,8 @@ export function ProfileListPane() {
     setSavingProfile(true);
     try {
       await updateProfile({ displayName: trimmed });
-      setEditOpen(false);
+      setDisplayNameDraft(null);
+      toast.success(t('common.save'));
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : t('common.saveFailed'));
     } finally {
@@ -226,7 +180,8 @@ export function ProfileListPane() {
           onboardingCompleted: true,
         },
       });
-      setInterestsOpen(false);
+      setDraftInterestsOverride(null);
+      toast.success(t('common.save'));
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : t('common.saveFailed'));
     } finally {
@@ -280,32 +235,38 @@ export function ProfileListPane() {
     }
   };
 
-  const selectedInterestsCount = user?.settings?.interests?.length ?? 0;
   const proactiveEnabled = user?.settings?.proactiveEnabled ?? true;
-  const activeAssistantsCount = assistants.filter((a) => !a.archived).length;
   const userTitle = user?.displayName || user?.username || t('profile.defaultUser');
   const userHandle = [user?.username ? `@${user.username}` : '', user?.email || '']
     .filter(Boolean)
     .join(' · ');
 
-  return (
-    <div className="flex h-full flex-col overflow-hidden">
-      {/* Unified 48px Header Bar */}
-      <header
-        className="yuki-sidebar-topbar flex shrink-0 items-center justify-between gap-2 px-3"
-        style={{
-          paddingTop: 'env(safe-area-inset-top, 0px)',
-          minHeight: 'calc(48px + env(safe-area-inset-top, 0px))',
-        }}
-      >
-        <div className="flex h-[48px] min-w-0 items-center">
-          <h1 className="m-0 truncate text-[15px] font-bold tracking-[-0.2px] text-[var(--text-primary)]">
-            {t('tabs.profile')}
-          </h1>
-        </div>
-      </header>
+  const navItems: Array<{ id: SettingsSection; label: string; icon: typeof User }> = [
+    { id: 'account', label: t('tabs.profile'), icon: User },
+    { id: 'preferences', label: t('profile.preferences'), icon: Sliders },
+    { id: 'mcp', label: t('profile.customMcp'), icon: Plug },
+    { id: 'security', label: t('security.title'), icon: Shield },
+    { id: 'server', label: t('auth.serverAddress'), icon: Globe },
+  ];
 
-      <div className="yuki-scroll flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 pt-4 pb-6">
+  return (
+    <div className="flex h-full flex-col bg-(--bg-grouped)">
+      <WorkspaceTopBar
+        title={t('tabs.profile')}
+        actions={
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => setLogoutOpen(true)}
+            className="text-(--status-danger-fg) hover:bg-(--status-danger-bg) hover:text-(--status-danger-fg)"
+          >
+            <LogOut className="size-3.5" />
+            {t('profile.logout')}
+          </Button>
+        }
+      />
+
       <input
         ref={fileInputRef}
         type="file"
@@ -318,374 +279,305 @@ export function ProfileListPane() {
         }}
       />
 
-      {/* Borderless Centered Profile Hero */}
-      <div className="flex flex-col items-center gap-1.5 pt-2 pb-1 text-center">
-        <button
-          type="button"
-          disabled={uploadingAvatar}
-          onClick={() => fileInputRef.current?.click()}
-          aria-label={t('profile.changeAvatar')}
-          className="yuki-pressable relative border-0 bg-transparent p-0"
-        >
-          <AvatarBadge
-            name={userTitle}
-            seed={user?.id || 'me'}
-            assetId={user?.avatarAssetId}
-            imageUrl={avatarLocalUri}
-            size={68}
-          />
-          <span
-            className="absolute -right-0.5 -bottom-0.5 flex size-[28px] items-center justify-center rounded-full text-white"
-            style={{ backgroundColor: 'var(--accent-fill)' }}
+      <div className="yuki-scroll min-h-0 flex-1 overflow-y-auto px-6 py-6">
+        <div className="mx-auto grid w-full max-w-5xl grid-cols-1 items-start gap-6 md:grid-cols-[200px_1fr]">
+          {/* Section Navigation */}
+          <nav
+            aria-label={t('tabs.profile')}
+            className="flex flex-row gap-1 overflow-x-auto pb-1 md:flex-col md:overflow-visible"
           >
-            {uploadingAvatar ? (
-              <Loader2 className="size-3.5 animate-spin text-white" />
-            ) : (
-              <AppIcon name="camera" size={14} color="#FFFFFF" />
-            )}
-          </span>
-        </button>
-
-        <h1 className="mt-1.5 max-w-full truncate text-[18px] font-bold tracking-[-0.4px] text-[var(--text-primary)]">
-          {userTitle}
-        </h1>
-        {userHandle ? (
-          <p className="max-w-full truncate text-[12.5px] text-[var(--text-secondary)]">
-            {userHandle}
-          </p>
-        ) : null}
-
-        <button
-          type="button"
-          onClick={() => {
-            setDisplayName(user?.displayName ?? user?.username ?? '');
-            setEditOpen(true);
-          }}
-          className="yuki-pressable mt-1.5 flex h-[32px] items-center gap-1.5 rounded-full border-0 bg-[var(--card-surface)] px-3.5 text-[12px] font-semibold text-[var(--accent)]"
-        >
-          <AppIcon name="edit" size={14} color="var(--accent)" />
-          <span>{t('profile.edit')}</span>
-        </button>
-      </div>
-
-      {/* Group 1: Features & Extensions */}
-      <div className="flex flex-col gap-[7px]">
-        <p className="ml-3.5 text-[12px] font-semibold text-[var(--text-secondary)]">
-          {t('profile.features')}
-        </p>
-        <BentoCard padding={0} radius={Radii.card} contentClassName="py-1">
-          {creditAccount ? (
-            <SettingsLinkRow
-              icon="wallet"
-              badgeColor={
-                creditAccount.status === 'frozen' || creditAccount.availableUsdMicros <= 0
-                  ? palette.dangerFill
-                  : palette.successFill
-              }
-              title={t('profile.credits')}
-              value={
-                creditAccount.status === 'frozen'
-                  ? t('profile.creditsFrozen')
-                  : formatUsdMicros(creditAccount.availableUsdMicros)
-              }
-              onClick={() => navigate('/credits')}
-            />
-          ) : null}
-          <SettingsLinkRow
-            icon="extension"
-            badgeColor={palette.purpleFill}
-            title={t('profile.customMcp')}
-            value={t('profile.mcpEnabled', { count: mcpEnabledCount })}
-            onClick={() => navigate('/mcp')}
-          />
-          <SettingsLinkRow
-            icon="clock"
-            badgeColor={palette.warningFill}
-            title={t('schedule.title')}
-            value={t('profile.activeSchedules', { count: activeSchedulesCount })}
-            onClick={() => navigate('/schedules')}
-          />
-          <SettingsLinkRow
-            icon="chat-filled"
-            badgeColor={palette.accentFill}
-            title={t('profile.assistants')}
-            value={t('profile.assistantCount', { count: activeAssistantsCount })}
-            onClick={() => navigate('/chats')}
-          />
-          <SettingsLinkRow
-            icon="lock"
-            badgeColor={palette.successFill}
-            title={t('security.title')}
-            value={user?.totpEnabled ? t('security.totpOn') : undefined}
-            onClick={() => navigate('/security')}
-          />
-        </BentoCard>
-      </div>
-
-      {/* Group 2: Preferences */}
-      <div className="flex flex-col gap-[7px]">
-        <p className="ml-3.5 text-[12px] font-semibold text-[var(--text-secondary)]">
-          {t('profile.preferences')}
-        </p>
-        <BentoCard padding={0} radius={Radii.card} contentClassName="py-1">
-          <SettingsLinkRow
-            icon="sparkles"
-            badgeColor={palette.accentFill}
-            title={t('profile.interests')}
-            value={
-              selectedInterestsCount > 0
-                ? t('profile.selected', { count: selectedInterestsCount })
-                : t('profile.pickInterests')
-            }
-            onClick={() => {
-              setDraftInterests(user?.settings?.interests ?? []);
-              setInterestsOpen(true);
-            }}
-          />
-
-          <div
-            className="flex min-h-[42px] items-center gap-2"
-            style={{ paddingInline: GROUP_PAD_H }}
-          >
-            <div
-              className="flex size-[25px] shrink-0 items-center justify-center"
-              style={{ backgroundColor: palette.purpleFill, borderRadius: 7 }}
-            >
-              <AppIcon name="chat" size={14} color="#FFFFFF" />
-            </div>
-            <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-[var(--text-primary)]">
-              {t('profile.proactive')}
-            </span>
-            <AppleSwitch
-              checked={proactiveEnabled}
-              disabled={proactiveBusy}
-              onChange={(val) => void handleToggleProactive(val)}
-              ariaLabel={t('profile.proactive')}
-            />
-          </div>
-
-          <div
-            className="flex flex-col gap-2.5 py-2"
-            style={{ paddingInline: GROUP_PAD_H }}
-          >
-            <div className="flex items-center gap-2">
-              <div
-                className="flex size-[25px] shrink-0 items-center justify-center"
-                style={{ backgroundColor: palette.accentFill, borderRadius: 7 }}
-              >
-                <AppIcon name="contrast" size={14} color="#FFFFFF" />
-              </div>
-              <span className="text-[13.5px] font-medium text-[var(--text-primary)]">
-                {t('profile.appearance')}
-              </span>
-            </div>
-            <SegmentedPills
-              options={appearanceOptions}
-              value={preference}
-              onChange={setPreference}
-              outerRadius={SEGMENT_OUTER_RADIUS}
-              ariaLabel={t('profile.appearance')}
-            />
-          </div>
-
-          <SettingsLinkRow
-            icon="globe"
-            badgeColor={palette.accentFill}
-            title={t('profile.language')}
-            value={language.preference === 'system' ? t('common.system') : APP_LANGUAGES[locale]}
-            onClick={() => setLanguageOpen(true)}
-          />
-
-          <SettingsLinkRow
-            icon="globe"
-            badgeColor={palette.successFill}
-            title={t('auth.serverAddress')}
-            value={serverUrl.replace(/^https?:\/\//i, '')}
-            onClick={() => navigate('/server')}
-          />
-
-          <SettingsLinkRow
-            icon="document"
-            badgeColor={palette.warningFill}
-            title={t('profile.storageCache')}
-            value={formatByteSize(cacheBytes)}
-            onClick={() => setClearCacheOpen(true)}
-          />
-        </BentoCard>
-      </div>
-
-      {/* Group 3: Logout */}
-      <BentoCard padding={0} radius={Radii.card} onClick={() => setLogoutOpen(true)}>
-        <div className="flex h-[52px] items-center justify-center">
-          <span className="text-[14px] font-semibold text-[var(--danger)]">
-            {t('profile.logout')}
-          </span>
-        </div>
-      </BentoCard>
-
-      {/* Language Picker Modal */}
-      <GlassModal
-        visible={languageOpen}
-        onClose={() => !languageBusy && setLanguageOpen(false)}
-        position="bottom"
-        ariaLabel={t('profile.language')}
-      >
-        <h2 className="mb-2 text-center text-[15.5px] font-bold text-[var(--text-primary)]">
-          {t('profile.language')}
-        </h2>
-        <div className="max-h-[360px] overflow-y-auto">
-          {LANGUAGE_OPTIONS.map((opt) => {
-            const selected = language.preference === opt;
-            return (
-              <button
-                key={opt}
-                type="button"
-                disabled={languageBusy}
-                onClick={() => void handleSelectLanguage(opt)}
-                className="yuki-pressable flex h-[50px] w-full items-center justify-between border-0 bg-transparent px-2 text-left"
-              >
-                <span className="text-[14px] font-medium text-[var(--text-primary)]">
-                  {opt === 'system' ? t('common.system') : APP_LANGUAGES[opt]}
-                </span>
-                {selected ? <AppIcon name="check" size={20} color="var(--accent)" /> : null}
-              </button>
-            );
-          })}
-        </div>
-      </GlassModal>
-
-      {/* Edit Profile Modal */}
-      <GlassModal
-        visible={editOpen}
-        onClose={() => setEditOpen(false)}
-        position="bottom"
-        ariaLabel={t('profile.edit')}
-      >
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void handleSaveProfile();
-          }}
-          className="flex flex-col gap-3.5"
-        >
-          <h2 className="text-center text-[15.5px] font-bold text-[var(--text-primary)]">
-            {t('profile.edit')}
-          </h2>
-          <div className="flex justify-center py-1">
-            <button
-              type="button"
-              disabled={uploadingAvatar}
-              onClick={() => fileInputRef.current?.click()}
-              aria-label={t('profile.changeAvatar')}
-              className="yuki-pressable relative border-0 bg-transparent p-0"
-            >
-              <AvatarBadge
-                name={displayName.trim() || userTitle}
-                seed={user?.id || 'me'}
-                assetId={user?.avatarAssetId}
-                imageUrl={avatarLocalUri}
-                size={74}
-              />
-              <span
-                className="absolute -right-0.5 -bottom-0.5 flex size-[26px] items-center justify-center rounded-full text-white"
-                style={{ backgroundColor: 'var(--accent-fill)' }}
-              >
-                <AppIcon name="camera" size={13} color="#FFFFFF" />
-              </span>
-            </button>
-          </div>
-          <GlassInput
-            label={t('auth.nickname')}
-            value={displayName}
-            onChangeText={setDisplayName}
-            placeholder={t('profile.enterName')}
-          />
-          <button
-            type="submit"
-            disabled={savingProfile}
-            className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[13.5px] font-bold text-white disabled:opacity-50"
-            style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent-fill)' }}
-          >
-            {savingProfile ? t('common.saving') : t('common.save')}
-          </button>
-        </form>
-      </GlassModal>
-
-      {/* Interests Modal */}
-      <GlassModal
-        visible={interestsOpen}
-        onClose={() => setInterestsOpen(false)}
-        position="bottom"
-        ariaLabel={t('profile.chooseInterests')}
-      >
-        <div className="flex flex-col gap-3.5">
-          <h2 className="text-center text-[15.5px] font-bold text-[var(--text-primary)]">
-            {t('profile.chooseInterests')}
-          </h2>
-          <div className="flex flex-wrap justify-center gap-2 py-1">
-            {interestTopics.map((topic) => {
-              const selected = draftInterests.includes(topic.id);
-              const tone = resolveInterestColors(palette, topic.tone);
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active = section === item.id;
               return (
                 <button
-                  key={topic.id}
+                  key={item.id}
                   type="button"
-                  onClick={() =>
-                    setDraftInterests((prev) =>
-                      prev.includes(topic.id)
-                        ? prev.filter((x) => x !== topic.id)
-                        : [...prev, topic.id],
-                    )
-                  }
-                  className="yuki-pressable flex h-[36px] items-center gap-1.5 border-0 px-3.5 text-[12.5px] font-semibold"
-                  style={{
-                    borderRadius: MODAL_INNER_RADIUS,
-                    backgroundColor: selected ? palette.accentFill : palette.fillSecondary,
-                    color: selected ? '#FFFFFF' : palette.text,
-                  }}
+                  onClick={() => setSection(item.id)}
+                  className={cn(
+                    'flex h-9 shrink-0 items-center gap-2.5 rounded-xl border-0 px-3 text-[13px] font-medium transition-colors',
+                    active
+                      ? 'bg-(--bg-cell) text-foreground shadow-[0_1px_2px_rgba(0,0,0,0.05)]'
+                      : 'bg-transparent text-muted-foreground hover:bg-(--fill-1) hover:text-foreground',
+                  )}
                 >
-                  <AppIcon
-                    name={topic.icon}
-                    size={15}
-                    color={selected ? '#FFFFFF' : tone.solid}
+                  <Icon
+                    className={cn('size-4 shrink-0', active ? 'text-(--accent)' : 'text-(--label-3)')}
                   />
-                  <span>{topic.label}</span>
+                  <span>{item.label}</span>
                 </button>
               );
             })}
+          </nav>
+
+          {/* Active Section Pane */}
+          <div className="min-w-0">
+            {section === 'account' ? (
+              <div className="space-y-5">
+                {/* Profile Card */}
+                <Card>
+                  <CardContent className="space-y-5">
+                    <div className="flex items-center gap-4">
+                      <button
+                        type="button"
+                        disabled={uploadingAvatar}
+                        onClick={() => fileInputRef.current?.click()}
+                        aria-label={t('profile.changeAvatar')}
+                        className="group relative rounded-full border-0 bg-transparent p-0"
+                      >
+                        <AvatarBadge
+                          name={userTitle}
+                          seed={user?.id || 'me'}
+                          assetId={user?.avatarAssetId}
+                          imageUrl={avatarLocalUri}
+                          size={68}
+                        />
+                        <span className="absolute inset-0 flex items-center justify-center rounded-full bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">
+                          {uploadingAvatar ? (
+                            <Loader2 className="size-5 animate-spin text-white" />
+                          ) : (
+                            <Camera className="size-5 text-white" />
+                          )}
+                        </span>
+                      </button>
+
+                      <div className="min-w-0 space-y-0.5">
+                        <h2 className="truncate text-[17px] font-bold text-foreground">
+                          {userTitle}
+                        </h2>
+                        {userHandle ? (
+                          <p className="truncate text-[12.5px] text-muted-foreground">
+                            {userHandle}
+                          </p>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void handleSaveProfile();
+                      }}
+                      className="flex flex-wrap items-end gap-3"
+                    >
+                      <FormField
+                        htmlFor="profile-display-name"
+                        label={t('auth.nickname')}
+                        className="min-w-[220px] flex-1"
+                      >
+                        <Input
+                          id="profile-display-name"
+                          value={displayName}
+                          onChange={(e) => setDisplayNameDraft(e.target.value)}
+                          placeholder={t('profile.enterName')}
+                        />
+                      </FormField>
+                      <Button type="submit" disabled={savingProfile || !displayName.trim()}>
+                        {savingProfile ? t('common.saving') : t('common.save')}
+                      </Button>
+                    </form>
+                  </CardContent>
+                </Card>
+
+                {/* Credits Overview Shortcut */}
+                {creditAccount ? (
+                  <Card>
+                    <CardContent className="flex items-center justify-between gap-4 py-4">
+                      <div className="flex items-center gap-3">
+                        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-(--status-success-bg) text-(--status-success-fg)">
+                          <Wallet className="size-4.5" />
+                        </span>
+                        <div>
+                          <p className="text-[13.5px] font-medium text-foreground">
+                            {t('profile.credits')}
+                          </p>
+                          <p className="tabular-nums text-[12.5px] text-muted-foreground">
+                            {creditAccount.status === 'frozen'
+                              ? t('profile.creditsFrozen')
+                              : formatUsdMicros(creditAccount.availableUsdMicros)}
+                          </p>
+                        </div>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => navigate('/credits')}
+                      >
+                        {t('credits.title')}
+                      </Button>
+                    </CardContent>
+                  </Card>
+                ) : null}
+
+                {/* Interests Card */}
+                <Card>
+                  <CardHeader className="flex flex-row items-center justify-between gap-3">
+                    <div className="flex items-center gap-2">
+                      <Sparkles className="size-4 text-(--accent)" />
+                      <CardTitle>{t('profile.interests')}</CardTitle>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={savingInterests}
+                      onClick={() => void handleSaveInterests()}
+                    >
+                      {savingInterests ? t('common.saving') : t('common.save')}
+                    </Button>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="flex flex-wrap gap-2">
+                      {interestTopics.map((topic) => {
+                        const selected = draftInterests.includes(topic.id);
+                        const tone = resolveInterestColors(palette, topic.tone);
+                        return (
+                          <button
+                            key={topic.id}
+                            type="button"
+                            onClick={() =>
+                              setDraftInterestsOverride((prev) => {
+                                const current = prev ?? user?.settings?.interests ?? [];
+                                return current.includes(topic.id)
+                                  ? current.filter((x) => x !== topic.id)
+                                  : [...current, topic.id];
+                              })
+                            }
+                            className={cn(
+                              'inline-flex h-8.5 items-center gap-1.5 rounded-full border-0 px-3.5 text-[12.5px] font-medium transition-colors',
+                              selected
+                                ? 'bg-(--accent) text-white'
+                                : 'bg-(--fill-2) text-foreground hover:bg-(--fill-3)',
+                            )}
+                          >
+                            <AppIcon
+                              name={topic.icon}
+                              size={14}
+                              color={selected ? '#FFFFFF' : tone.solid}
+                            />
+                            <span>{topic.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+            ) : null}
+
+            {section === 'preferences' ? (
+              <div className="space-y-5">
+                <Card>
+                  <CardHeader>
+                    <CardTitle>{t('profile.appearance')}</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-5">
+                    <SegmentedControl
+                      value={preference}
+                      onValueChange={setPreference}
+                      options={appearanceOptions}
+                      ariaLabel={t('profile.appearance')}
+                      className="w-full [&>button]:flex-1"
+                    />
+
+                    <div className="flex items-center justify-between gap-4 border-t border-(--border-subtle) pt-4">
+                      <span className="text-[13.5px] font-medium text-foreground">
+                        {t('profile.proactive')}
+                      </span>
+                      <Switch
+                        checked={proactiveEnabled}
+                        disabled={proactiveBusy}
+                        onCheckedChange={(val) => void handleToggleProactive(val)}
+                        aria-label={t('profile.proactive')}
+                      />
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <CardTitle>{t('profile.language')}</CardTitle>
+                  </CardHeader>
+                  <CardContent className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                    {LANGUAGE_OPTIONS.map((opt) => {
+                      const selected = language.preference === opt;
+                      return (
+                        <button
+                          key={opt}
+                          type="button"
+                          disabled={languageBusy}
+                          onClick={() => void handleSelectLanguage(opt)}
+                          className={cn(
+                            'flex h-10 items-center justify-between rounded-xl border-0 px-3.5 text-left text-[13px] font-medium transition-colors',
+                            selected
+                              ? 'bg-(--accent-soft) text-(--accent)'
+                              : 'bg-(--fill-1) text-foreground hover:bg-(--fill-2)',
+                          )}
+                        >
+                          <span>{opt === 'system' ? t('common.system') : APP_LANGUAGES[opt]}</span>
+                          {selected ? <Check className="size-4 shrink-0" /> : null}
+                        </button>
+                      );
+                    })}
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardContent className="flex items-center justify-between gap-4 py-4">
+                    <div className="flex items-center gap-3">
+                      <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-(--status-warning-bg) text-(--status-warning-fg)">
+                        <Database className="size-4" />
+                      </span>
+                      <div>
+                        <p className="text-[13.5px] font-medium text-foreground">
+                          {t('profile.storageCache')}
+                        </p>
+                        <p className="tabular-nums text-[12px] text-muted-foreground">
+                          {formatByteSize(cacheBytes)}
+                        </p>
+                      </div>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setClearCacheOpen(true)}
+                    >
+                      {t('profile.clearCacheConfirm')}
+                    </Button>
+                  </CardContent>
+                </Card>
+              </div>
+            ) : null}
+
+            {section === 'mcp' ? <McpPage embedded /> : null}
+            {section === 'security' ? <SecurityPage embedded /> : null}
+            {section === 'server' ? <ServerConfigPage embedded /> : null}
           </div>
-          <button
-            type="button"
-            disabled={savingInterests}
-            onClick={() => void handleSaveInterests()}
-            className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[13.5px] font-bold text-white disabled:opacity-50"
-            style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent-fill)' }}
-          >
-            {savingInterests ? t('common.saving') : t('common.save')}
-          </button>
         </div>
-      </GlassModal>
-
-      <GlassConfirmModal
-        visible={clearCacheOpen}
-        title={t('profile.clearCacheTitle')}
-        message={t('profile.clearCacheMessage', { size: formatByteSize(cacheBytes) })}
-        confirmText={t('profile.clearCacheConfirm')}
-        loading={clearingCache}
-        onConfirm={() => void handleConfirmClearCache()}
-        onCancel={() => setClearCacheOpen(false)}
-      />
-
-      <GlassConfirmModal
-        visible={logoutOpen}
-        title={t('profile.logout')}
-        message={t('profile.logoutMessage')}
-        confirmText={t('profile.logoutConfirm')}
-        loading={loggingOut}
-        onConfirm={() => void handleConfirmLogout()}
-        onCancel={() => setLogoutOpen(false)}
-      />
       </div>
+
+      <ConfirmDialog
+        open={clearCacheOpen}
+        onOpenChange={setClearCacheOpen}
+        title={t('profile.clearCacheTitle')}
+        description={t('profile.clearCacheMessage', { size: formatByteSize(cacheBytes) })}
+        confirmLabel={t('profile.clearCacheConfirm')}
+        cancelLabel={t('common.cancel')}
+        loading={clearingCache}
+        onConfirm={handleConfirmClearCache}
+      />
+
+      <ConfirmDialog
+        open={logoutOpen}
+        onOpenChange={setLogoutOpen}
+        title={t('profile.logout')}
+        description={t('profile.logoutMessage')}
+        confirmLabel={t('profile.logoutConfirm')}
+        cancelLabel={t('common.cancel')}
+        loading={loggingOut}
+        onConfirm={handleConfirmLogout}
+      />
     </div>
   );
 }

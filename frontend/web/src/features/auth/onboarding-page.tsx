@@ -1,26 +1,15 @@
-import {
-  concentric,
-  getInterestCards,
-  Radii,
-  resolveInterestColors,
-  type InterestTopic,
-} from '@yuki/core';
+import { getInterestCards, resolveInterestColors, type InterestTopic } from '@yuki/core';
+import { Check, Loader2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { yukiApi } from '@/adapters/api.ts';
 import { AppIcon } from '@/components/ui/app-icon.tsx';
+import { Button } from '@/components/ui/button.tsx';
+import { cn } from '@/lib/cn.ts';
 import { useAuth } from '@/stores/auth-context.tsx';
 import { useAppTranslation } from '@/stores/i18n-context.tsx';
 import { useAppTheme } from '@/stores/theme-context.tsx';
 
-const CARD_RADIUS = Radii.card;
-const CARD_PAD = 14;
-const ICON_RADIUS = concentric(CARD_RADIUS, CARD_PAD);
-
-/**
- * 1:1 Web mirror of App's /(auth)/onboarding.tsx — 2-column Bento interest cards
- * with solid accent active state, concentric icon badges, and bottom CTA bar.
- */
 export function OnboardingPage() {
   const { t } = useAppTranslation();
   const { palette } = useAppTheme();
@@ -73,19 +62,19 @@ export function OnboardingPage() {
   const count = selected.length;
 
   return (
-    <div className="yuki-standalone-page relative flex min-h-dvh flex-col bg-[var(--canvas-base)]">
-      <div className="yuki-window-drag absolute inset-x-0 top-0 h-[48px]" aria-hidden="true" />
-      <main className="yuki-scroll yuki-scroll-with-dock mx-auto w-full max-w-[520px] flex-1 overflow-y-auto px-4 pt-[max(52px,env(safe-area-inset-top,52px))] pb-[140px]">
-        <div className="mb-[22px] flex flex-col gap-2 px-1">
-          <h1 className="text-[20px] font-bold tracking-[-0.5px] text-[var(--text-primary)]">
+    <main className="relative flex min-h-dvh items-center justify-center bg-(--bg-grouped) px-4 py-12">
+      <div className="yuki-window-drag fixed inset-x-0 top-0 h-12" aria-hidden="true" />
+      <div className="apple-surface w-full max-w-[640px] rounded-[24px] p-8">
+        <div className="mb-6">
+          <h1 className="text-[22px] font-semibold tracking-[-0.015em] text-foreground">
             {t('onboarding.title')}
           </h1>
-          <p className="text-[13px] leading-[19px] text-[var(--text-secondary)]">
+          <p className="mt-1.5 text-[13.5px] leading-relaxed text-muted-foreground">
             {t('onboarding.description')}
           </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:grid-cols-3">
           {topics.map((topic) => {
             const isSelected = selected.includes(topic.id);
             const tone = resolveInterestColors(palette, topic.tone);
@@ -95,86 +84,69 @@ export function OnboardingPage() {
                 type="button"
                 aria-pressed={isSelected}
                 onClick={() => toggleTopic(topic.id)}
-                className="yuki-pressable flex min-h-[122px] w-full flex-col gap-1.5 overflow-hidden border-0 text-left transition-colors"
-                style={{
-                  borderRadius: CARD_RADIUS,
-                  padding: CARD_PAD,
-                  backgroundColor: isSelected ? palette.accentFill : palette.cardSurface,
-                }}
+                className={cn(
+                  'flex flex-col gap-2 rounded-[14px] p-3.5 text-left transition-all',
+                  isSelected
+                    ? 'bg-primary text-primary-foreground shadow-xs'
+                    : 'bg-(--bg-2) text-foreground hover:bg-(--fill)',
+                )}
               >
-                <div className="mb-1 flex items-center justify-between">
-                  <div
-                    className="flex size-[34px] items-center justify-center"
+                <div className="flex items-center justify-between">
+                  <span
+                    className="flex size-8 items-center justify-center rounded-[9px]"
                     style={{
-                      borderRadius: ICON_RADIUS,
-                      backgroundColor: isSelected ? 'rgba(255, 255, 255, 0.22)' : tone.soft,
+                      backgroundColor: isSelected ? 'rgba(255, 255, 255, 0.2)' : tone.soft,
                     }}
                   >
                     <AppIcon
                       name={topic.icon}
-                      size={18}
+                      size={16}
                       color={isSelected ? '#FFFFFF' : tone.solid}
                     />
-                  </div>
-
-                  <div
-                    className="flex size-[22px] items-center justify-center rounded-full"
-                    style={{
-                      backgroundColor: isSelected ? '#FFFFFF' : palette.fillSecondary,
-                    }}
-                  >
-                    {isSelected ? <AppIcon name="check" size={13} color={palette.accent} /> : null}
-                  </div>
+                  </span>
+                  {isSelected ? (
+                    <span className="flex size-5 items-center justify-center rounded-full bg-white text-primary">
+                      <Check className="size-3" strokeWidth={2.5} aria-hidden="true" />
+                    </span>
+                  ) : null}
                 </div>
-
-                <span
-                  className="truncate text-[13.5px] font-bold"
-                  style={{ color: isSelected ? '#FFFFFF' : palette.text }}
-                >
-                  {topic.label}
-                </span>
-                <span
-                  className="line-clamp-2 text-[11.5px] leading-[16.5px]"
-                  style={{
-                    color: isSelected ? 'rgba(255, 255, 255, 0.84)' : palette.textSecondary,
-                  }}
-                >
-                  {topic.subtitle}
-                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-[13.5px] font-semibold">{topic.label}</p>
+                  <p
+                    className={cn(
+                      'mt-0.5 line-clamp-2 text-[11.5px] leading-snug',
+                      isSelected ? 'text-white/85' : 'text-muted-foreground',
+                    )}
+                  >
+                    {topic.subtitle}
+                  </p>
+                </div>
               </button>
             );
           })}
         </div>
-      </main>
 
-      <div className="yuki-scroll-edge-bottom fixed inset-x-0 bottom-0 px-4 pt-6 pb-[max(24px,env(safe-area-inset-bottom,24px))]">
-        <div className="mx-auto flex w-full max-w-[560px] flex-col gap-1.5">
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => void handleFinish(false)}
-            className="yuki-pressable flex h-[52px] w-full items-center justify-center border-0 text-[14px] font-bold text-white disabled:opacity-50"
-            style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent-fill)' }}
-          >
+        <div className="mt-7 flex items-center justify-end gap-2.5">
+          {count === 0 ? (
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={saving}
+              onClick={() => void handleFinish(true)}
+            >
+              {t('onboarding.skip')}
+            </Button>
+          ) : null}
+          <Button type="button" disabled={saving} onClick={() => void handleFinish(false)}>
+            {saving ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
             {saving
               ? t('common.saving')
               : count > 0
                 ? t('onboarding.startSelected', { count })
                 : t('onboarding.start')}
-          </button>
-
-          {count === 0 ? (
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => void handleFinish(true)}
-              className="yuki-pressable self-center bg-transparent border-0 px-4 py-2 text-[13px] font-medium text-[var(--text-secondary)]"
-            >
-              {t('onboarding.skip')}
-            </button>
-          ) : null}
+          </Button>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

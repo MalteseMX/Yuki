@@ -58,7 +58,7 @@ export function ZoomableLightbox({ uri, onClose }: { uri: string | null; onClose
               type="button"
               onClick={onClose}
               aria-label={t('common.close')}
-              className="yuki-pressable yuki-touch-target flex size-10 items-center justify-center rounded-full border-0 bg-white/16 text-white"
+              className="flex size-10 items-center justify-center rounded-full border-0 bg-white/16 text-white transition-colors hover:bg-white/24"
             >
               <AppIcon name="close" size={20} color="#FFFFFF" />
             </button>
@@ -67,7 +67,7 @@ export function ZoomableLightbox({ uri, onClose }: { uri: string | null; onClose
                 type="button"
                 onClick={toggleZoom}
                 aria-label={zoom > 1 ? t('browser.resetZoom') : t('browser.expandToolbar')}
-                className="yuki-pressable yuki-touch-target flex size-10 items-center justify-center rounded-full border-0 bg-white/16 text-white"
+                className="flex size-10 items-center justify-center rounded-full border-0 bg-white/16 text-white transition-colors hover:bg-white/24"
               >
                 <AppIcon name={zoom > 1 ? 'contract' : 'expand'} size={18} color="#FFFFFF" />
               </button>
@@ -76,7 +76,7 @@ export function ZoomableLightbox({ uri, onClose }: { uri: string | null; onClose
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={t('chat.saveImage')}
-                className="yuki-pressable yuki-touch-target flex size-10 items-center justify-center rounded-full bg-white/16 text-white"
+                className="flex size-10 items-center justify-center rounded-full bg-white/16 text-white transition-colors hover:bg-white/24"
               >
                 <AppIcon name="share" size={19} color="#FFFFFF" />
               </a>

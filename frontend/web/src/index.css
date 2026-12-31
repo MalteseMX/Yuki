@@ -1,5 +1,7 @@
 @import "tailwindcss";
+@import "tw-animate-css";
 
+/* Tailwind dark: responds to explicit <meta name="color-scheme"> override AND system preference */
 @custom-variant dark {
   &:where(:root:has(> head > meta[name="color-scheme"][content="dark"]) *) {
     @slot;
@@ -11,132 +13,268 @@
   }
 }
 
-/* 1:1 mirror of @yuki/core PALETTES (WCAG AA >= 4.5:1 verified across light & dark) */
+/* ---------- Apple HIG Minimalist Web Tokens (unified with frontend/admin) ---------- */
 :root {
   color-scheme: light dark;
 
   &:has(> head > meta[name="color-scheme"][content="dark"]) {
     color-scheme: dark;
   }
+
   &:has(> head > meta[name="color-scheme"][content="light"]) {
     color-scheme: light;
   }
 
-  --canvas-base: light-dark(#EFEFF4, #000000);
-  --sidebar-surface: light-dark(#F7F7FA, #141416);
-  --rail-surface: light-dark(#E8E8EE, #0B0B0D);
-  --topbar-bg: light-dark(rgba(239, 239, 244, 0.84), rgba(0, 0, 0, 0.80));
-  --sidebar-topbar-bg: light-dark(rgba(247, 247, 250, 0.86), rgba(20, 20, 22, 0.86));
-  --card-surface: light-dark(#FFFFFF, #1C1C1E);
-  --fill-subtle: light-dark(rgba(118, 118, 128, 0.12), rgba(118, 118, 128, 0.24));
-  --fill-secondary: light-dark(rgba(118, 118, 128, 0.08), rgba(118, 118, 128, 0.16));
+  /* Semantic surfaces: elevation via luminance, not box borders */
+  --bg: light-dark(#ffffff, #000000);
+  --bg-2: light-dark(#f2f2f7, #1c1c1e);
+  --bg-grouped: light-dark(#f2f2f7, #000000);
+  --bg-cell: light-dark(#ffffff, #1c1c1e);
+  --bg-elevated: light-dark(#ffffff, #2c2c2e);
+  --bg-sidebar: light-dark(#ebebf0, #141416);
 
-  --text-primary: light-dark(#000000, #FFFFFF);
-  --text-secondary: light-dark(#555558, #AEAEB2);
-  --text-tertiary: light-dark(#6B6B70, #8E8E93);
-  --text-inverse: #FFFFFF;
+  /* Text & subtle internal dividers (WCAG AA >= 4.5:1) */
+  --label: light-dark(#000000, #ffffff);
+  --label-2: light-dark(rgba(60, 60, 67, 0.73), rgba(235, 235, 245, 0.65));
+  --label-3: light-dark(rgba(60, 60, 67, 0.34), rgba(235, 235, 245, 0.34));
+  --label-4: light-dark(rgba(60, 60, 67, 0.18), rgba(235, 235, 245, 0.16));
+  --placeholder: light-dark(rgba(60, 60, 67, 0.68), rgba(235, 235, 245, 0.56));
+  --separator: light-dark(rgba(60, 60, 67, 0.14), rgba(84, 84, 88, 0.38));
 
-  /* Foreground / icon / link semantic colors (>= 4.5:1 on cardSurface & canvasBase) */
-  --accent: light-dark(#0066D6, #409CFF);
-  --accent-soft: light-dark(rgba(0, 102, 214, 0.12), rgba(64, 156, 255, 0.18));
-  --accent-fill: #0066D6;
+  /* Neutral fills & controls */
+  --fill: light-dark(rgba(120, 120, 128, 0.18), rgba(120, 120, 128, 0.36));
+  --fill-2: light-dark(rgba(120, 120, 128, 0.11), rgba(120, 120, 128, 0.24));
+  --switch-off: light-dark(#e9e9eb, #39393d);
+  --segment-selected: light-dark(#ffffff, #48484a);
+  --segment-track: light-dark(rgba(118, 118, 128, 0.12), rgba(118, 118, 128, 0.24));
 
-  --success: light-dark(#157F3D, #30D158);
-  --success-soft: light-dark(rgba(21, 127, 61, 0.12), rgba(48, 209, 88, 0.18));
-  --success-fill: #157F3D;
+  /* Apple system accent & semantic signals */
+  --accent: light-dark(#007aff, #0a84ff);
+  --accent-fill: light-dark(#0071ec, #0974df);
+  --accent-text: light-dark(#0062ce, #3f9eff);
+  --red: light-dark(#ff3b30, #ff453a);
+  --red-fill: light-dark(#de332a, #d83b31);
+  --green: light-dark(#34c759, #30d158);
+  --orange: light-dark(#ff9500, #ff9f0a);
+  --purple: light-dark(#892cdc, #da8fff);
+  --gray: #8e8e93;
 
-  --warning: light-dark(#B25000, #FFB340);
-  --warning-soft: light-dark(rgba(178, 80, 0, 0.12), rgba(255, 179, 64, 0.18));
-  --warning-fill: #B25000;
+  /* Verified >= 4.5:1 status badge foregrounds & soft tints */
+  --status-success-fg: light-dark(#1a7f37, #30d158);
+  --status-success-bg: light-dark(rgba(52, 199, 89, 0.13), rgba(48, 209, 88, 0.16));
+  --status-warning-fg: light-dark(#9a5000, #ff9f0a);
+  --status-warning-bg: light-dark(rgba(255, 149, 0, 0.14), rgba(255, 159, 10, 0.18));
+  --status-danger-fg: light-dark(#c7231a, #ff6961);
+  --status-danger-bg: light-dark(rgba(255, 59, 48, 0.12), rgba(255, 69, 58, 0.18));
+  --status-info-fg: light-dark(#0062ce, #3f9eff);
+  --status-info-bg: light-dark(rgba(0, 122, 255, 0.11), rgba(10, 132, 255, 0.18));
 
-  --danger: light-dark(#C81E1E, #FF6961);
-  --danger-soft: light-dark(rgba(200, 30, 30, 0.11), rgba(255, 105, 97, 0.18));
-  --danger-fill: #C81E1E;
+  /* Functional glass (used strictly for scrolled toolbar & command palette) */
+  --glass-bg: light-dark(rgba(242, 242, 247, 0.8), rgba(20, 20, 22, 0.8));
+  --glass-border: light-dark(rgba(255, 255, 255, 0.65), rgba(255, 255, 255, 0.1));
 
-  --purple: light-dark(#892CDC, #DA8FFF);
-  --purple-soft: light-dark(rgba(137, 44, 220, 0.12), rgba(218, 143, 255, 0.18));
-  --purple-fill: #892CDC;
+  /* Soft tactile shadows */
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.03), 0 4px 16px rgba(0, 0, 0, 0.025);
+  --shadow-card-hover: 0 2px 6px rgba(0, 0, 0, 0.05), 0 8px 24px rgba(0, 0, 0, 0.04);
+  --shadow-control: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-popover: 0 12px 36px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.05);
+  --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.16), 0 4px 16px rgba(0, 0, 0, 0.06);
+  --shadow-scroll-edge: 0 1px 0 rgba(0, 0, 0, 0.06), 0 6px 20px rgba(0, 0, 0, 0.04);
 
-  /* Liquid Glass floating surface tints, rims & valid shadow color tokens */
-  --glass-island-tint: light-dark(rgba(255, 255, 255, 0.84), rgba(36, 36, 40, 0.86));
-  --glass-sheet-tint: light-dark(rgba(255, 255, 255, 0.96), rgba(28, 28, 30, 0.96));
-  --glass-rim: light-dark(rgba(0, 0, 0, 0.06), rgba(255, 255, 255, 0.12));
-  --island-shadow-key: light-dark(rgba(0, 0, 0, 0.10), rgba(0, 0, 0, 0.50));
-  --island-shadow-ambient: light-dark(rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.28));
-  --sheet-shadow-key: light-dark(rgba(0, 0, 0, 0.16), rgba(0, 0, 0, 0.64));
-  --island-shadow:
-    inset 0 0 0 0.5px var(--glass-rim),
-    0 8px 24px var(--island-shadow-key),
-    0 1px 4px var(--island-shadow-ambient);
-  --sheet-shadow:
-    inset 0 0 0 0.5px var(--glass-rim),
-    0 14px 36px var(--sheet-shadow-key);
+  /* Scrollbar tokens (>= 3:1 contrast) */
+  --scrollbar-thumb: light-dark(#86868b, #7c7c84);
+  --scrollbar-track: transparent;
 
-  --split-divider: light-dark(rgba(60, 60, 67, 0.14), rgba(255, 255, 255, 0.12));
+  /* Radii & motion */
+  --radius: 0.75rem;
+  --radius-sm: 10px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
 
+  /* Bridge Apple semantic tokens to Tailwind/shadcn utilities */
+  --background: var(--bg-grouped);
+  --foreground: var(--label);
+  --card: var(--bg-cell);
+  --card-foreground: var(--label);
+  --popover: var(--bg-elevated);
+  --popover-foreground: var(--label);
+  --primary: var(--accent-fill);
+  --primary-foreground: #ffffff;
+  --secondary: var(--fill-2);
+  --secondary-foreground: var(--label);
+  --muted: var(--fill-2);
+  --muted-foreground: var(--label-2);
+  --accent-surface: var(--fill-2);
+  --accent-foreground: var(--label);
+  --destructive: var(--red-fill);
+  --destructive-foreground: #ffffff;
+  --border: var(--separator);
+  --input: var(--fill-2);
+  --ring: var(--accent);
+
+  /* Chat bubble tokens */
   --bubble-mine-bg: var(--accent-fill);
-  --bubble-mine-text: #FFFFFF;
-  --bubble-peer-bg: var(--card-surface);
-  --bubble-peer-text: var(--text-primary);
+  --bubble-mine-text: #ffffff;
+  --bubble-peer-bg: var(--bg-2);
+  --bubble-peer-text: var(--label);
 
-  /* Subtle desktop scrollbar thumb (stronger in prefers-contrast: more) */
-  --scrollbar-thumb: light-dark(rgba(60, 60, 67, 0.22), rgba(235, 235, 245, 0.22));
-  --scrollbar-thumb-hover: light-dark(rgba(60, 60, 67, 0.42), rgba(235, 235, 245, 0.40));
-  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
-
-  accent-color: var(--accent-fill);
-  caret-color: var(--accent);
-  scrollbar-width: thin;
-  scrollbar-color: var(--scrollbar-thumb) transparent;
+  /* Semantic compatibility aliases for shared components */
+  --canvas-base: var(--bg-grouped);
+  --sidebar-surface: var(--bg-sidebar);
+  --card-surface: var(--bg-cell);
+  --fill-subtle: var(--fill-2);
+  --fill-secondary: var(--fill-2);
+  --text-primary: var(--label);
+  --text-secondary: var(--label-2);
+  --text-tertiary: var(--label-3);
+  --text-inverse: #ffffff;
+  --accent-soft: var(--status-info-bg);
+  --success: var(--status-success-fg);
+  --success-soft: var(--status-success-bg);
+  --success-fill: #157f3d;
+  --warning: var(--status-warning-fg);
+  --warning-soft: var(--status-warning-bg);
+  --warning-fill: #b25000;
+  --danger: var(--status-danger-fg);
+  --danger-soft: var(--status-danger-bg);
+  --danger-fill: var(--red-fill);
+  --purple-soft: light-dark(rgba(137, 44, 220, 0.12), rgba(218, 143, 255, 0.18));
+  --purple-fill: #892cdc;
+  --split-divider: var(--separator);
 }
 
-/* Increased Contrast adaptation matching @yuki/core PALETTES_HIGH_CONTRAST */
-@media (prefers-contrast: more) {
-  :root {
-    --text-secondary: light-dark(#3A3A3C, #D1D1D6);
-    --text-tertiary: light-dark(#48484A, #AEAEB2);
-    --accent: light-dark(#004BA0, #66B2FF);
-    --accent-soft: light-dark(rgba(0, 75, 160, 0.14), rgba(102, 178, 255, 0.22));
-    --accent-fill: light-dark(#004BA0, #0052AD);
-    --success: light-dark(#0F5C2B, #52E075);
-    --success-fill: #0F5C2B;
-    --warning: light-dark(#8C3D00, #FFC46B);
-    --warning-fill: #8C3D00;
-    --danger: light-dark(#991B1B, #FF857D);
-    --danger-fill: #991B1B;
-    --purple: light-dark(#6B1FB1, #E4AEFF);
-    --purple-fill: #6B1FB1;
-    --glass-island-tint: var(--card-surface);
-    --glass-sheet-tint: var(--card-surface);
-    --topbar-bg: var(--canvas-base);
-    --sidebar-topbar-bg: var(--sidebar-surface);
-    --glass-rim: light-dark(rgba(0, 0, 0, 0.28), rgba(255, 255, 255, 0.30));
-    --split-divider: light-dark(rgba(0, 0, 0, 0.28), rgba(255, 255, 255, 0.28));
-    --scrollbar-thumb: light-dark(#48484A, #AEAEB2);
-    --scrollbar-thumb-hover: light-dark(#2C2C2E, #D1D1D6);
+/* ---------- Non-color Dark Shadows ---------- */
+@media (prefers-color-scheme: dark) {
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) {
+    --shadow-card: none;
+    --shadow-card-hover: 0 4px 20px rgba(0, 0, 0, 0.35);
+    --shadow-control: none;
+    --shadow-popover: 0 16px 40px rgba(0, 0, 0, 0.55);
+    --shadow-modal: 0 28px 72px rgba(0, 0, 0, 0.7);
+    --shadow-scroll-edge: 0 1px 0 rgba(255, 255, 255, 0.07), 0 8px 24px rgba(0, 0, 0, 0.45);
   }
 }
 
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  --shadow-card: none;
+  --shadow-card-hover: 0 4px 20px rgba(0, 0, 0, 0.35);
+  --shadow-control: none;
+  --shadow-popover: 0 16px 40px rgba(0, 0, 0, 0.55);
+  --shadow-modal: 0 28px 72px rgba(0, 0, 0, 0.7);
+  --shadow-scroll-edge: 0 1px 0 rgba(255, 255, 255, 0.07), 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+/* ---------- Accessibility: Increase Contrast ---------- */
+@media (prefers-contrast: more) {
+  :root {
+    --label-2: light-dark(rgba(60, 60, 67, 0.88), rgba(235, 235, 245, 0.88));
+    --label-3: light-dark(rgba(60, 60, 67, 0.7), rgba(235, 235, 245, 0.7));
+    --separator: light-dark(rgba(60, 60, 67, 0.55), rgba(235, 235, 245, 0.45));
+    --scrollbar-thumb: light-dark(#000000, #ffffff);
+    --scrollbar-track: light-dark(#ffffff, #1c1c1e);
+  }
+}
+
+/* ---------- Accessibility: Reduce Transparency ---------- */
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --glass-bg: var(--bg-elevated);
+  }
+  .apple-glass {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background-color: var(--bg-elevated) !important;
+  }
+}
+
+/* ---------- Accessibility: Reduce Motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@theme inline {
+  --font-heading: var(--font-sans);
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent-surface);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --radius-sm: 10px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-xl: 20px;
+  --radius-2xl: 24px;
+}
+
 @layer base {
+  * {
+    @apply border-border;
+    box-sizing: border-box;
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  }
+
+  @supports not (scrollbar-color: auto) {
+    * {
+      scrollbar-width: auto;
+    }
+    *::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    *::-webkit-scrollbar-button {
+      display: none;
+    }
+    *::-webkit-scrollbar-thumb {
+      background: var(--scrollbar-thumb);
+      border-radius: 9999px;
+    }
+    *::-webkit-scrollbar-track {
+      background: var(--scrollbar-track);
+    }
+  }
+
   html,
   body,
   #root {
     height: 100%;
     margin: 0;
     padding: 0;
-    background-color: var(--canvas-base);
-    color: var(--text-primary);
-    font-family:
-      -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Roboto,
-      "Helvetica Neue", "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
-    font-size: 14px;
-    line-height: 1.45;
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-    text-rendering: optimizeLegibility;
+    font-size: 100%;
+    -webkit-text-size-adjust: 100%;
+    accent-color: var(--accent);
+    caret-color: var(--accent);
+    @apply font-sans antialiased;
   }
 
   body {
+    background-color: var(--bg-grouped);
+    color: var(--label);
+    text-rendering: optimizeLegibility;
     overflow-wrap: break-word;
   }
 
@@ -155,32 +293,49 @@
     overflow-wrap: anywhere;
   }
 
-  *,
-  *::before,
-  *::after {
-    box-sizing: border-box;
-  }
-
-  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
-
-  :where(button, [role="button"]) {
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
     cursor: pointer;
   }
 
-  :where(button:disabled, [aria-disabled="true"]) {
+  button:disabled,
+  [aria-disabled="true"] {
     cursor: not-allowed;
+  }
+
+  :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2.5px solid var(--accent);
+    outline-offset: 2px;
   }
 }
 
-/* Mobile visual-viewport shell locking (keeps header & composer inside visible area when virtual keyboard opens) */
+/* Functional Liquid Glass (strictly scrolled toolbars & command palette) */
+.apple-glass {
+  background-color: var(--glass-bg);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+}
+
+/* Borderless surface elevation cards */
+.apple-surface {
+  background-color: var(--bg-cell);
+  box-shadow: var(--shadow-card);
+}
+
+/* Clean macOS table */
+.apple-table tbody tr {
+  transition: background-color 120ms ease;
+}
+.apple-table tbody tr:hover {
+  background-color: var(--fill-2);
+}
+
+/* App shell viewport locking (handles mobile virtual keyboard gracefully too) */
 .yuki-app-shell {
   height: var(--app-vh, 100dvh);
 }
 
-@media (max-width: 719px) {
+@media (max-width: 767px) {
   html[data-keyboard-open="true"] .yuki-app-shell {
     position: fixed;
     inset-inline: 0;
@@ -189,377 +344,36 @@
   }
 }
 
-.yuki-composer-pad {
-  padding-bottom: max(14px, env(safe-area-inset-bottom, 14px));
-}
-
-html[data-keyboard-open="true"] .yuki-composer-pad {
-  padding-bottom: 8px;
-}
-
-.yuki-scroll {
-  scrollbar-width: thin;
-  scrollbar-color: var(--scrollbar-thumb) transparent;
-}
-
-/* Keep keyboard-focused elements clear of top/bottom bars (WCAG 2.4.11) */
-.yuki-scroll-with-topbar {
-  scroll-padding-top: calc(64px + env(safe-area-inset-top, 0px));
-  scroll-padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
-}
-
-.yuki-scroll-with-dock {
-  scroll-padding-bottom: calc(108px + env(safe-area-inset-bottom, 0px));
-}
-
-.yuki-scroll::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-
-.yuki-scroll::-webkit-scrollbar-thumb {
-  background: var(--scrollbar-thumb);
-  border: 2px solid transparent;
-  background-clip: content-box;
-  border-radius: 9999px;
-}
-
-.yuki-scroll::-webkit-scrollbar-thumb:hover {
-  background: var(--scrollbar-thumb-hover);
-  border: 2px solid transparent;
-  background-clip: content-box;
-}
-
-.yuki-scroll::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-/* Unified input shell: never show double inner browser outlines on text fields */
-.yuki-input-shell :is(input, textarea, select):focus,
-.yuki-input-shell :is(input, textarea, select):focus-visible {
-  outline: none;
-}
-
-/* Standalone rounded fields (search bars, modal GlassInput): subtle concentric accent rim */
-.yuki-field-ring {
-  transition: box-shadow 150ms ease, background-color 150ms ease;
-}
-
-.yuki-field-ring:focus-within {
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent);
-}
-
-/* Floating chat composer pill: refined glass rim lift on focus (no harsh blue box on tap/click) */
-.yuki-composer-shell {
-  transition: box-shadow 160ms ease;
-}
-
-.yuki-composer-shell:focus-within {
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--accent) 44%, var(--glass-rim)),
-    0 8px 24px var(--island-shadow-key),
-    0 1px 4px var(--island-shadow-ambient);
-}
-
-/* Stacked rows inside rounded BentoCard: clean row highlight + accent label, never clipped at corners */
-.yuki-grouped-row {
-  transition: background-color 150ms ease;
-}
-
-.yuki-grouped-row:focus-within {
-  background-color: color-mix(in srgb, var(--accent) 5%, transparent);
-}
-
-.yuki-grouped-row:focus-within > label {
-  color: var(--accent);
-}
-
-@media (prefers-contrast: more) {
-  .yuki-field-ring:focus-within {
-    box-shadow: inset 0 0 0 2px var(--accent);
-  }
-
-  .yuki-composer-shell:focus-within {
-    box-shadow:
-      inset 0 0 0 2px var(--accent),
-      0 8px 24px var(--island-shadow-key);
-  }
-
-  .yuki-grouped-row:focus-within {
-    box-shadow: inset 3px 0 0 var(--accent);
-  }
-}
-
-/* Borderless translucent top bar & bottom bar separated by soft scroll-edge fade (toolbars.md / layout.md) */
-.yuki-topbar {
-  background: linear-gradient(
-    to bottom,
-    var(--canvas-base) 0%,
-    var(--topbar-bg) 72%,
-    color-mix(in srgb, var(--canvas-base) 0%, transparent) 100%
-  );
-  backdrop-filter: blur(18px) saturate(150%);
-  -webkit-backdrop-filter: blur(18px) saturate(150%);
-}
-
-.yuki-sidebar-topbar {
-  background-color: var(--sidebar-topbar-bg);
-  backdrop-filter: blur(18px) saturate(150%);
-  -webkit-backdrop-filter: blur(18px) saturate(150%);
-}
-
-.yuki-bottom-bar {
-  background-color: var(--topbar-bg);
-  backdrop-filter: blur(18px) saturate(150%);
-  -webkit-backdrop-filter: blur(18px) saturate(150%);
-}
-
-@media (prefers-contrast: more) {
-  .yuki-topbar,
-  .yuki-sidebar-topbar {
-    border-bottom: 0.5px solid var(--split-divider);
-  }
-
-  .yuki-bottom-bar {
-    border-top: 0.5px solid var(--split-divider);
-  }
-
-  .yuki-desktop-rail,
-  .yuki-desktop-list {
-    border-right: 0.5px solid var(--split-divider);
-  }
-}
-
-/* Native Tauri titlebar drag cursor & OS window-control clearance (zero effect in browser Web) */
+/* Native Tauri titlebar drag cursor & OS window-control clearance */
 html[data-custom-window-controls="true"] .yuki-topbar-clearance {
   padding-right: 148px;
 }
 
-html[data-desktop-platform="darwin"] .yuki-desktop-rail {
-  width: 74px;
-}
-
-html[data-desktop-platform="darwin"] .yuki-desktop-rail-logo {
-  display: none;
-}
-
-/* Standalone pages without the left rail clear macOS traffic lights */
-html[data-desktop-platform="darwin"] .yuki-standalone-page .yuki-topbar-clearance {
-  padding-left: 84px;
+html[data-desktop-platform="darwin"] .yuki-macos-traffic-lights {
+  padding-left: 78px;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
-/* Liquid Glass floating surfaces (functional layer only, never on content cards) */
-.yuki-glass-island {
-  background-color: var(--glass-island-tint);
-  box-shadow: var(--island-shadow);
-  backdrop-filter: blur(24px) saturate(160%);
-  -webkit-backdrop-filter: blur(24px) saturate(160%);
-}
-
-.yuki-glass-island-dark {
-  background-color: rgba(36, 36, 40, 0.86);
-  box-shadow:
-    inset 0 0 0 0.5px rgba(255, 255, 255, 0.14),
-    0 10px 28px rgba(0, 0, 0, 0.50);
-  backdrop-filter: blur(24px) saturate(160%);
-  -webkit-backdrop-filter: blur(24px) saturate(160%);
-}
-
-.yuki-glass-sheet {
-  background-color: var(--glass-sheet-tint);
-  box-shadow: var(--sheet-shadow);
-  backdrop-filter: blur(28px) saturate(160%);
-  -webkit-backdrop-filter: blur(28px) saturate(160%);
-}
-
-/* Scroll edge fade effects behind floating bars (liquid-glass.md › Scroll edge effect) */
-.yuki-scroll-edge-top {
-  background: linear-gradient(
-    to bottom,
-    var(--canvas-base) 0%,
-    color-mix(in srgb, var(--canvas-base) 76%, transparent) 55%,
-    transparent 100%
-  );
-}
-
-.yuki-scroll-edge-bottom {
-  background: linear-gradient(
-    to top,
-    var(--canvas-base) 0%,
-    color-mix(in srgb, var(--canvas-base) 78%, transparent) 55%,
-    transparent 100%
-  );
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  :root {
-    --glass-island-tint: var(--card-surface);
-    --glass-sheet-tint: var(--card-surface);
-  }
-
-  .yuki-glass-island,
-  .yuki-glass-sheet,
-  .yuki-topbar,
-  .yuki-sidebar-topbar,
-  .yuki-bottom-bar,
-  dialog.yuki-glass-dialog::backdrop {
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
-
-  .yuki-glass-island-dark {
-    background-color: #1C1C1E;
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
-}
-
-/* Hover-revealed secondary actions: also visible on focus-within and touch devices */
+/* Hover-revealed secondary actions (also visible on focus-within and touch) */
 .yuki-hover-reveal {
   opacity: 0;
-  transition: opacity 150ms ease;
+  transition: opacity 140ms ease;
 }
-
 .group:hover .yuki-hover-reveal,
 .group:focus-within .yuki-hover-reveal,
 .yuki-hover-reveal:focus-visible {
   opacity: 1;
 }
-
 @media (hover: none) {
   .yuki-hover-reveal {
     opacity: 1;
   }
 }
 
-/* Coarse pointer (touch) hit-target expansion */
-@media (pointer: coarse) {
-  .yuki-touch-target {
-    min-width: 44px;
-    min-height: 44px;
-  }
-}
-
-/* Horizontal swipeable rail with snap */
-.yuki-snap-x {
-  scroll-snap-type: x proximity;
-  -webkit-overflow-scrolling: touch;
-}
-
-.yuki-snap-x > * {
-  scroll-snap-align: start;
-}
-
-/* Crisp, damped tactile feedback matching App's refined pressable */
-.yuki-pressable {
-  transition: opacity 140ms ease;
-}
-
-.yuki-pressable:active:not(:disabled) {
-  opacity: 0.86;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .yuki-pressable {
-    transition: transform 140ms var(--ease-spring), opacity 140ms ease;
-  }
-
-  .yuki-pressable:active:not(:disabled) {
-    transform: scale(0.97);
-  }
-}
-
-/* Native <dialog> GlassModal with top-layer entry/exit & scroll containment */
-dialog.yuki-glass-dialog {
-  margin: auto;
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: var(--text-primary);
-  max-width: calc(100vw - 24px);
-  max-height: calc(100dvh - 24px);
-  overflow: visible;
-  opacity: 0;
-  transition-property: opacity, transform, display, overlay;
-  transition-duration: 180ms;
-  transition-timing-function: var(--ease-spring);
-  transition-behavior: allow-discrete;
-}
-
-dialog.yuki-glass-dialog:modal {
-  overscroll-behavior: contain;
-}
-
-dialog.yuki-glass-dialog::backdrop {
-  background: rgba(8, 12, 22, 0);
-  backdrop-filter: blur(0px);
-  -webkit-backdrop-filter: blur(0px);
-  overflow: hidden;
-  overscroll-behavior: contain;
-  transition-property: background-color, backdrop-filter, display, overlay;
-  transition-duration: 180ms;
-  transition-timing-function: ease-out;
-  transition-behavior: allow-discrete;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  dialog.yuki-glass-dialog[data-position="center"] {
-    transform: scale(0.96);
-  }
-
-  dialog.yuki-glass-dialog[data-position="bottom"] {
-    transform: translateY(18px);
-  }
-}
-
-dialog.yuki-glass-dialog[open]:not([data-closing]) {
-  opacity: 1;
-  transform: none;
-
-  @starting-style {
-    opacity: 0;
-  }
-
-  &::backdrop {
-    background: rgba(8, 12, 22, 0.36);
-    backdrop-filter: blur(4px);
-    -webkit-backdrop-filter: blur(4px);
-
-    @starting-style {
-      background: rgba(8, 12, 22, 0);
-      backdrop-filter: blur(0px);
-      -webkit-backdrop-filter: blur(0px);
-    }
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  dialog.yuki-glass-dialog[open]:not([data-closing])[data-position="center"] {
-    @starting-style {
-      transform: scale(0.96);
-    }
-  }
-
-  dialog.yuki-glass-dialog[open]:not([data-closing])[data-position="bottom"] {
-    @starting-style {
-      transform: translateY(18px);
-    }
-  }
-}
-
-/* On compact viewports, bottom sheets anchor to the bottom edge like iOS sheets */
-@media (max-width: 639px) {
-  dialog.yuki-glass-dialog[data-position="bottom"] {
-    margin-top: auto;
-    margin-bottom: max(12px, env(safe-area-inset-bottom, 12px));
-  }
-}
-
-/* Native <dialog> fullscreen lightbox */
+/* Native <dialog> fullscreen image lightbox */
 dialog.yuki-lightbox-dialog {
   margin: 0;
   padding: 0;
@@ -569,7 +383,7 @@ dialog.yuki-lightbox-dialog {
   max-width: 100vw;
   max-height: 100dvh;
   background: rgba(0, 0, 0, 0.92);
-  color: #FFFFFF;
+  color: #ffffff;
   opacity: 0;
   transition-property: opacity, display, overlay;
   transition-duration: 160ms;
@@ -589,32 +403,18 @@ dialog.yuki-lightbox-dialog::backdrop {
 
 dialog.yuki-lightbox-dialog[open]:not([data-closing]) {
   opacity: 1;
-
   @starting-style {
     opacity: 0;
   }
 }
 
 @keyframes yuki-pulse-dot {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.4;
-  }
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .yuki-live-dot {
     animation: yuki-pulse-dot 1.4s ease-in-out infinite;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  dialog.yuki-glass-dialog,
-  dialog.yuki-glass-dialog::backdrop,
-  dialog.yuki-lightbox-dialog {
-    transition-duration: 90ms;
   }
 }

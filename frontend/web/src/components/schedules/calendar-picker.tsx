@@ -103,11 +103,7 @@ export function CalendarMonthPicker({
             <button
               type="button"
               onClick={goToday}
-              className="yuki-pressable flex h-[28px] items-center justify-center rounded-full border-0 px-2.5 text-[11.5px] font-semibold"
-              style={{
-                backgroundColor: 'var(--accent-soft)',
-                color: 'var(--accent)',
-              }}
+              className="flex h-7 items-center justify-center rounded-full border-0 bg-(--accent-soft) px-2.5 text-[11.5px] font-semibold text-(--accent) transition-colors hover:bg-(--accent)/15"
             >
               {t('calendar.today')}
             </button>
@@ -117,8 +113,7 @@ export function CalendarMonthPicker({
             type="button"
             onClick={goPrevMonth}
             aria-label={t('calendar.previousMonth')}
-            className="yuki-pressable yuki-touch-target flex size-[34px] items-center justify-center rounded-full border-0"
-            style={{ backgroundColor: 'var(--fill-secondary)' }}
+            className="flex size-8 items-center justify-center rounded-full border-0 bg-(--fill-2) transition-colors hover:bg-(--fill-3)"
           >
             <AppIcon name="back" size={16} color="var(--text-primary)" />
           </button>
@@ -127,8 +122,7 @@ export function CalendarMonthPicker({
             type="button"
             onClick={goNextMonth}
             aria-label={t('calendar.nextMonth')}
-            className="yuki-pressable yuki-touch-target flex size-[34px] items-center justify-center rounded-full border-0"
-            style={{ backgroundColor: 'var(--fill-secondary)' }}
+            className="flex size-8 items-center justify-center rounded-full border-0 bg-(--fill-2) transition-colors hover:bg-(--fill-3)"
           >
             <AppIcon name="chevron-right" size={16} color="var(--text-primary)" />
           </button>
@@ -228,7 +222,7 @@ export function MonthDayGridPicker({ selectedDay, onSelectDay }: MonthDayGridPic
                 type="button"
                 aria-pressed={active}
                 onClick={() => onSelectDay(day)}
-                className="yuki-pressable tabular-nums flex size-[36px] items-center justify-center rounded-full border-0 text-[12.5px]"
+                className="tabular-nums flex size-9 items-center justify-center rounded-full border-0 text-[12.5px] transition-colors hover:opacity-90"
                 style={{
                   backgroundColor: active ? 'var(--accent-fill)' : 'var(--fill-secondary)',
                   color: active ? '#FFFFFF' : 'var(--text-primary)',

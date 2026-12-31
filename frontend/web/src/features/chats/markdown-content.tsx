@@ -112,7 +112,7 @@ function CodeBlock({ lang, code, isMine }: { lang: string; code: string; isMine:
         <button
           type="button"
           onClick={handleCopy}
-          className="yuki-pressable flex items-center gap-1 border-0 bg-transparent text-[11.5px] font-semibold text-current"
+          className="flex items-center gap-1 border-0 bg-transparent text-[11.5px] font-semibold text-current transition-opacity hover:opacity-80"
         >
           <AppIcon name={copied ? 'check' : 'copy'} size={13} color="currentColor" />
           <span>{copied ? t('chat.copied') : t('chat.copy')}</span>

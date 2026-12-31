@@ -1,30 +1,35 @@
 import {
   ApiError,
   computeCompressedTargetSize,
-  concentric,
   formatMessagePreview,
-  Radii,
   type DraftAttachment,
   type Message,
   type MessagePart,
 } from '@yuki/core';
-import { Loader2 } from 'lucide-react';
-import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
+import {
+  ArrowUp,
+  CalendarClock,
+  Check,
+  FileText,
+  ImagePlus,
+  Loader2,
+  Paperclip,
+  Square,
+  X,
+} from 'lucide-react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type DragEvent,
+  type KeyboardEvent,
+} from 'react';
 import { yukiApi } from '@/adapters/api.ts';
-import { LiquidGlassSurface } from '@/components/glass/liquid-glass-surface.tsx';
-import { AppIcon } from '@/components/ui/app-icon.tsx';
+import { Button } from '@/components/ui/button.tsx';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.tsx';
+import { cn } from '@/lib/cn.ts';
 import { useAppTranslation } from '@/stores/i18n-context.tsx';
-
-// Exact 1:1 concentric geometry from frontend/app/src/components/chat/glass-composer.tsx
-const COMPOSER_PAD = 5;
-const CIRCLE_BTN_SIZE = 32;
-const COMPOSER_OUTER_RADIUS = CIRCLE_BTN_SIZE / 2 + COMPOSER_PAD; // 21
-const TRAY_OUTER_RADIUS = 24;
-const TRAY_PAD = 12;
-const TRAY_ICON_RADIUS = concentric(TRAY_OUTER_RADIUS, TRAY_PAD); // 12
-const ATTACH_OUTER_RADIUS = 15;
-const ATTACH_PAD = 5;
-const ATTACH_THUMB_RADIUS = concentric(ATTACH_OUTER_RADIUS, ATTACH_PAD); // 10
 
 interface GlassComposerProps {
   initialText?: string;
@@ -115,9 +120,9 @@ async function compressImageIfNeeded(
 }
 
 /**
- * 1:1 Web mirror of App's floating GlassComposer:
- * Floating Liquid Glass capsule, + tray (Photo / Camera / File / Remind + Original Quality toggle),
- * reply banner, upload progress chip, attachment chips, IME-safe Enter submit, Send/Stop button.
+ * Minimalist desktop & tablet chat composer:
+ * integrated surface with inline reply bar, drag-and-drop & clipboard upload,
+ * flat toolbar controls (no mobile 9-grid drawer), IME-safe Enter submit.
  */
 export function GlassComposer({
   initialText = '',
@@ -135,15 +140,14 @@ export function GlassComposer({
   const { t } = useAppTranslation();
   const [text, setText] = useState(initialText);
   const [attachments, setAttachments] = useState<DraftAttachment[]>(initialAttachments);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [originalQuality, setOriginalQuality] = useState(false);
   const [activeUploads, setActiveUploads] = useState(0);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [sending, setSending] = useState(false);
+  const [dragging, setDragging] = useState(false);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
-  const cameraInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const uploadControllersRef = useRef<Set<AbortController>>(new Set());
   const latestTextRef = useRef(text);
@@ -170,7 +174,7 @@ export function GlassComposer({
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = 'auto';
-    el.style.height = `${Math.min(120, Math.max(CIRCLE_BTN_SIZE, el.scrollHeight))}px`;
+    el.style.height = `${Math.min(180, Math.max(40, el.scrollHeight))}px`;
   }, [text]);
 
   useEffect(() => {
@@ -250,7 +254,6 @@ export function GlassComposer({
   };
 
   const handleFilesSelected = async (files: FileList | File[], forceKind?: 'image' | 'file') => {
-    setMenuOpen(false);
     for (const f of Array.from(files)) {
       const kind = forceKind ?? (f.type.startsWith('image/') ? 'image' : 'file');
       await uploadSingleFile(f, kind);
@@ -262,6 +265,27 @@ export function GlassComposer({
     if (pastedFiles.length > 0) {
       e.preventDefault();
       void handleFilesSelected(pastedFiles);
+    }
+  };
+
+  const handleDragOver = (e: DragEvent<HTMLDivElement>) => {
+    if (e.dataTransfer.types.includes('Files')) {
+      e.preventDefault();
+      if (!dragging) setDragging(true);
+    }
+  };
+
+  const handleDragLeave = (e: DragEvent<HTMLDivElement>) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+      setDragging(false);
+    }
+  };
+
+  const handleDrop = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setDragging(false);
+    if (e.dataTransfer.files?.length) {
+      void handleFilesSelected(e.dataTransfer.files);
     }
   };
 
@@ -284,7 +308,6 @@ export function GlassComposer({
     latestAttachmentsRef.current = [];
     setText('');
     setAttachments([]);
-    setMenuOpen(false);
     onDraftChange?.('', []);
     onCancelReply?.();
     setSending(true);
@@ -296,7 +319,6 @@ export function GlassComposer({
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    // IME-safe Enter submit (guards CJK composition and legacy keyCode 229)
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
       e.preventDefault();
       void handleSubmit();
@@ -304,24 +326,17 @@ export function GlassComposer({
   };
 
   return (
-    <div className="yuki-composer-pad flex flex-col gap-2 pr-[max(14px,env(safe-area-inset-right,14px))] pl-[max(14px,env(safe-area-inset-left,14px))]">
-      {/* Hidden file pickers */}
+    <div
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+      className="px-4 pt-2 pb-[max(14px,env(safe-area-inset-bottom,14px))]"
+    >
       <input
         ref={imageInputRef}
         type="file"
         accept="image/*"
         multiple
-        className="hidden"
-        onChange={(e) => {
-          if (e.target.files?.length) void handleFilesSelected(e.target.files, 'image');
-          e.target.value = '';
-        }}
-      />
-      <input
-        ref={cameraInputRef}
-        type="file"
-        accept="image/*"
-        capture="environment"
         className="hidden"
         onChange={(e) => {
           if (e.target.files?.length) void handleFilesSelected(e.target.files, 'image');
@@ -339,268 +354,107 @@ export function GlassComposer({
         }}
       />
 
-      {/* Floating '+' Quick Action Tray */}
-      {menuOpen ? (
-        <LiquidGlassSurface
-          variant="island"
-          radius={TRAY_OUTER_RADIUS}
-          floating
-          className="flex flex-col gap-2.5"
-          style={{ padding: TRAY_PAD }}
-        >
-          <div className="flex justify-around">
-            <button
-              type="button"
-              onClick={() => imageInputRef.current?.click()}
-              className="yuki-pressable flex min-w-[68px] flex-col items-center gap-1.5 border-0 bg-transparent px-1"
-            >
-              <div
-                className="flex size-[44px] items-center justify-center"
-                style={{
-                  borderRadius: TRAY_ICON_RADIUS,
-                  backgroundColor: 'var(--accent-soft)',
-                }}
-              >
-                <AppIcon name="image" size={20} color="var(--accent)" />
-              </div>
-              <span className="text-[11.5px] font-semibold text-[var(--text-primary)]">
-                {t('chat.photoLibrary')}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => cameraInputRef.current?.click()}
-              className="yuki-pressable flex min-w-[68px] flex-col items-center gap-1.5 border-0 bg-transparent px-1"
-            >
-              <div
-                className="flex size-[44px] items-center justify-center"
-                style={{
-                  borderRadius: TRAY_ICON_RADIUS,
-                  backgroundColor: 'var(--success-soft)',
-                }}
-              >
-                <AppIcon name="camera" size={20} color="var(--success)" />
-              </div>
-              <span className="text-[11.5px] font-semibold text-[var(--text-primary)]">
-                {t('chat.takePhoto')}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="yuki-pressable flex min-w-[68px] flex-col items-center gap-1.5 border-0 bg-transparent px-1"
-            >
-              <div
-                className="flex size-[44px] items-center justify-center"
-                style={{
-                  borderRadius: TRAY_ICON_RADIUS,
-                  backgroundColor: 'var(--purple-soft)',
-                }}
-              >
-                <AppIcon name="document" size={20} color="var(--purple)" />
-              </div>
-              <span className="text-[11.5px] font-semibold text-[var(--text-primary)]">
-                {t('chat.file')}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setMenuOpen(false);
-                onOpenSchedules();
-              }}
-              className="yuki-pressable flex min-w-[68px] flex-col items-center gap-1.5 border-0 bg-transparent px-1"
-            >
-              <div
-                className="flex size-[44px] items-center justify-center"
-                style={{
-                  borderRadius: TRAY_ICON_RADIUS,
-                  backgroundColor: 'var(--warning-soft)',
-                }}
-              >
-                <AppIcon name="clock" size={20} color="var(--warning)" />
-              </div>
-              <span className="text-[11.5px] font-semibold text-[var(--text-primary)]">
-                {t('chat.remind')}
-              </span>
-            </button>
-          </div>
-
-          <div className="flex justify-center">
-            <button
-              type="button"
-              aria-pressed={originalQuality}
-              onClick={() => setOriginalQuality((v) => !v)}
-              className="yuki-pressable yuki-touch-target flex min-h-[32px] items-center gap-1.5 rounded-full border-0 px-3"
-              style={{
-                backgroundColor: originalQuality ? 'var(--accent-soft)' : 'var(--fill-subtle)',
-              }}
-            >
-              <span
-                className="flex size-[15px] items-center justify-center rounded-full border-[1.5px]"
-                style={{
-                  borderColor: originalQuality ? 'var(--accent-fill)' : 'var(--text-tertiary)',
-                  backgroundColor: originalQuality ? 'var(--accent-fill)' : 'transparent',
-                }}
-              >
-                {originalQuality ? <AppIcon name="check" size={10} color="#FFFFFF" /> : null}
-              </span>
-              <span
-                className="text-[11.5px] font-semibold"
-                style={{
-                  color: originalQuality ? 'var(--accent)' : 'var(--text-secondary)',
-                }}
-              >
-                {originalQuality ? t('chat.originalImage') : t('chat.standardQuality')}
-              </span>
-            </button>
-          </div>
-        </LiquidGlassSurface>
-      ) : null}
-
-      {/* Floating Reply Banner */}
-      {replyTarget ? (
-        <LiquidGlassSurface
-          variant="island"
-          radius={Radii.island}
-          floating
-          className="flex items-center gap-2.5 px-3 py-2"
-        >
-          <span className="h-[30px] w-[3px] shrink-0 rounded-full bg-[var(--accent)]" />
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-[11.5px] font-bold text-[var(--accent)]">
-              {t('chat.replyTo', {
-                name:
-                  replyTarget.role === 'user'
-                    ? t('chat.me')
-                    : replySenderName || t('chat.assistant'),
-              })}
-            </p>
-            <p className="truncate text-[12px] text-[var(--text-secondary)]">
-              {formatMessagePreview(replyTarget, t)}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onCancelReply}
-            aria-label={t('common.cancel')}
-            className="yuki-pressable yuki-touch-target flex size-8 items-center justify-center rounded-full border-0 bg-transparent"
-          >
-            <AppIcon name="close" size={16} color="var(--text-secondary)" />
-          </button>
-        </LiquidGlassSurface>
-      ) : null}
-
-      {/* Upload Progress Banner */}
-      {uploading ? (
-        <LiquidGlassSurface
-          variant="chip"
-          radius={Radii.island}
-          floating
-          className="flex items-center gap-2.5 px-3 py-2"
-        >
-          <Loader2 className="size-4 shrink-0 animate-spin text-[var(--accent)]" aria-hidden="true" />
-          <div className="min-w-0 flex-1">
-            <p className="mb-1 text-[11.5px] font-semibold text-[var(--text-primary)]">
-              {t('chat.uploading', { percent: Math.round(uploadProgress * 100) })}
-            </p>
-            <div className="h-1 overflow-hidden rounded-full bg-[var(--fill-subtle)]">
-              <div
-                className="h-full rounded-full bg-[var(--accent)] transition-all duration-150"
-                style={{ width: `${Math.max(6, Math.round(uploadProgress * 100))}%` }}
-              />
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={cancelUploads}
-            aria-label={t('common.cancel')}
-            className="yuki-pressable yuki-touch-target flex size-8 items-center justify-center rounded-full border-0 bg-transparent"
-          >
-            <AppIcon name="close" size={16} color="var(--text-secondary)" />
-          </button>
-        </LiquidGlassSurface>
-      ) : null}
-
-      {/* Pending Attachment Chips */}
-      {attachments.length > 0 ? (
-        <div className="flex gap-2 overflow-x-auto px-0.5">
-          {attachments.map((att) => (
-            <LiquidGlassSurface
-              key={att.assetId}
-              variant="chip"
-              radius={ATTACH_OUTER_RADIUS}
-              floating
-              className="flex shrink-0 items-center gap-1.5"
-              style={{ padding: ATTACH_PAD, paddingRight: 10 }}
-            >
-              {att.localUri ? (
-                <img
-                  src={att.localUri}
-                  alt={att.filename}
-                  className="size-6 object-cover"
-                  style={{ borderRadius: ATTACH_THUMB_RADIUS }}
-                />
-              ) : (
-                <AppIcon name="document" size={16} color="var(--accent)" />
-              )}
-              <span className="max-w-[120px] truncate text-[11.5px] text-[var(--text-primary)]">
-                {att.filename}
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  const next = latestAttachmentsRef.current.filter(
-                    (item) => item.assetId !== att.assetId,
-                  );
-                  latestAttachmentsRef.current = next;
-                  setAttachments(next);
-                  onDraftChange?.(latestTextRef.current, next);
-                }}
-                aria-label={t('common.delete')}
-                className="yuki-pressable yuki-touch-target flex size-6 items-center justify-center rounded-full border-0 bg-transparent"
-              >
-                <AppIcon name="close" size={14} color="var(--text-secondary)" />
-              </button>
-            </LiquidGlassSurface>
-          ))}
-        </div>
-      ) : null}
-
-      {/* Main Floating Liquid Glass Composer Island */}
-      <LiquidGlassSurface
-        variant="island"
-        radius={COMPOSER_OUTER_RADIUS}
-        floating
-        className="yuki-input-shell yuki-composer-shell flex items-end gap-2"
-        style={{ padding: COMPOSER_PAD }}
+      <div
+        className={cn(
+          'rounded-[16px] bg-(--bg-2) transition-shadow focus-within:ring-2 focus-within:ring-ring/35',
+          dragging && 'ring-2 ring-(--accent)',
+        )}
       >
-        <button
-          type="button"
-          onClick={() => setMenuOpen((prev) => !prev)}
-          aria-label={t('chat.attach')}
-          aria-expanded={menuOpen}
-          className="yuki-pressable yuki-touch-target flex shrink-0 items-center justify-center rounded-full border-0"
-          style={{
-            width: CIRCLE_BTN_SIZE,
-            height: CIRCLE_BTN_SIZE,
-            backgroundColor: menuOpen ? 'var(--accent-soft)' : 'var(--fill-subtle)',
-          }}
-        >
-          {uploading ? (
-            <Loader2 className="size-4 animate-spin text-[var(--accent)]" aria-hidden="true" />
-          ) : (
-            <AppIcon
-              name={menuOpen ? 'close' : 'plus'}
-              size={20}
-              color={menuOpen ? 'var(--accent)' : 'var(--text-secondary)'}
-            />
-          )}
-        </button>
+        {/* Reply Bar */}
+        {replyTarget ? (
+          <div className="flex items-center gap-2.5 border-b border-(--separator)/60 px-3.5 py-2">
+            <span className="h-6 w-[2.5px] shrink-0 rounded-full bg-(--accent)" />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[11.5px] font-semibold text-(--accent-text)">
+                {t('chat.replyTo', {
+                  name:
+                    replyTarget.role === 'user'
+                      ? t('chat.me')
+                      : replySenderName || t('chat.assistant'),
+                })}
+              </p>
+              <p className="truncate text-[12px] text-muted-foreground">
+                {formatMessagePreview(replyTarget, t)}
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              onClick={onCancelReply}
+              aria-label={t('common.cancel')}
+            >
+              <X className="size-3.5" strokeWidth={1.75} />
+            </Button>
+          </div>
+        ) : null}
 
+        {/* Upload Progress */}
+        {uploading ? (
+          <div className="flex items-center gap-2.5 border-b border-(--separator)/60 px-3.5 py-2">
+            <Loader2 className="size-3.5 shrink-0 animate-spin text-(--accent)" aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              <p className="mb-1 text-[11.5px] font-medium text-foreground">
+                {t('chat.uploading', { percent: Math.round(uploadProgress * 100) })}
+              </p>
+              <div className="h-1 overflow-hidden rounded-full bg-(--fill)">
+                <div
+                  className="h-full rounded-full bg-(--accent) transition-all duration-150"
+                  style={{ width: `${Math.max(6, Math.round(uploadProgress * 100))}%` }}
+                />
+              </div>
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              onClick={cancelUploads}
+              aria-label={t('common.cancel')}
+            >
+              <X className="size-3.5" strokeWidth={1.75} />
+            </Button>
+          </div>
+        ) : null}
+
+        {/* Pending Attachments */}
+        {attachments.length > 0 ? (
+          <div className="flex flex-wrap gap-1.5 px-3 pt-2.5">
+            {attachments.map((att) => (
+              <div
+                key={att.assetId}
+                className="flex items-center gap-1.5 rounded-[10px] bg-(--bg-cell) py-1 pr-1.5 pl-1.5 text-[12px] shadow-(--shadow-control)"
+              >
+                {att.localUri ? (
+                  <img
+                    src={att.localUri}
+                    alt={att.filename}
+                    className="size-5 rounded-[6px] object-cover"
+                  />
+                ) : (
+                  <FileText className="size-4 text-(--accent-text)" strokeWidth={1.75} />
+                )}
+                <span className="max-w-[140px] truncate text-foreground">{att.filename}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = latestAttachmentsRef.current.filter(
+                      (item) => item.assetId !== att.assetId,
+                    );
+                    latestAttachmentsRef.current = next;
+                    setAttachments(next);
+                    onDraftChange?.(latestTextRef.current, next);
+                  }}
+                  aria-label={t('common.delete')}
+                  className="flex size-4 items-center justify-center rounded-full border-0 bg-transparent text-muted-foreground hover:bg-(--fill-2) hover:text-foreground"
+                >
+                  <X className="size-3" strokeWidth={2} />
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : null}
+
+        {/* Textarea */}
         <textarea
           ref={textareaRef}
           rows={1}
@@ -612,44 +466,110 @@ export function GlassComposer({
             setText(nextText);
             onDraftChange?.(nextText, latestAttachmentsRef.current);
           }}
-          onFocus={() => setMenuOpen(false)}
           onKeyDown={handleKeyDown}
           onPaste={handlePaste}
           placeholder={t('chat.placeholder')}
-          className="max-h-[120px] min-h-[32px] min-w-0 flex-1 resize-none border-0 bg-transparent py-[6px] text-[13.5px] leading-[19px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none"
+          className="block max-h-[180px] min-h-[40px] w-full resize-none border-0 bg-transparent px-3.5 pt-3 pb-1 text-[14px] leading-relaxed text-foreground placeholder:text-(--placeholder) focus:outline-none"
         />
 
-        {isRunning && !canSend && onCancelRun ? (
-          <button
-            type="button"
-            onClick={onCancelRun}
-            aria-label={t('chat.stop')}
-            className="yuki-pressable yuki-touch-target flex shrink-0 items-center justify-center rounded-full border-0"
-            style={{
-              width: CIRCLE_BTN_SIZE,
-              height: CIRCLE_BTN_SIZE,
-              backgroundColor: 'var(--danger-fill)',
-            }}
-          >
-            <AppIcon name="stop" size={16} color="#FFFFFF" />
-          </button>
-        ) : (
-          <button
-            type="button"
-            disabled={!canSend}
-            onClick={() => void handleSubmit()}
-            aria-label={t('chat.send')}
-            className="yuki-pressable yuki-touch-target flex shrink-0 items-center justify-center rounded-full border-0 disabled:cursor-not-allowed"
-            style={{
-              width: CIRCLE_BTN_SIZE,
-              height: CIRCLE_BTN_SIZE,
-              backgroundColor: canSend ? 'var(--accent-fill)' : 'var(--fill-subtle)',
-            }}
-          >
-            <AppIcon name="send" size={18} color={canSend ? '#FFFFFF' : 'var(--text-tertiary)'} />
-          </button>
-        )}
-      </LiquidGlassSurface>
+        {/* Bottom Compact Toolbar */}
+        <div className="flex items-center justify-between gap-2 px-2 pb-2">
+          <div className="flex items-center gap-0.5">
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={() => imageInputRef.current?.click()}
+                    aria-label={t('chat.photoLibrary')}
+                    className="text-muted-foreground hover:text-foreground"
+                  />
+                }
+              >
+                <ImagePlus className="size-4" strokeWidth={1.75} />
+              </TooltipTrigger>
+              <TooltipContent>{t('chat.photoLibrary')}</TooltipContent>
+            </Tooltip>
+
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={() => fileInputRef.current?.click()}
+                    aria-label={t('chat.file')}
+                    className="text-muted-foreground hover:text-foreground"
+                  />
+                }
+              >
+                <Paperclip className="size-4" strokeWidth={1.75} />
+              </TooltipTrigger>
+              <TooltipContent>{t('chat.file')}</TooltipContent>
+            </Tooltip>
+
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={onOpenSchedules}
+                    aria-label={t('chat.remind')}
+                    className="text-muted-foreground hover:text-foreground"
+                  />
+                }
+              >
+                <CalendarClock className="size-4" strokeWidth={1.75} />
+              </TooltipTrigger>
+              <TooltipContent>{t('chat.remind')}</TooltipContent>
+            </Tooltip>
+
+            <button
+              type="button"
+              aria-pressed={originalQuality}
+              onClick={() => setOriginalQuality((v) => !v)}
+              className={cn(
+                'ml-1 inline-flex h-7 items-center gap-1 rounded-full border-0 px-2.5 text-[11.5px] font-medium transition-colors',
+                originalQuality
+                  ? 'bg-(--status-info-bg) text-(--status-info-fg)'
+                  : 'bg-transparent text-muted-foreground hover:bg-(--fill-2) hover:text-foreground',
+              )}
+            >
+              {originalQuality ? <Check className="size-3" strokeWidth={2.2} /> : null}
+              <span>{originalQuality ? t('chat.originalImage') : t('chat.standardQuality')}</span>
+            </button>
+          </div>
+
+          {isRunning && !canSend && onCancelRun ? (
+            <Button
+              type="button"
+              variant="destructive"
+              size="icon-sm"
+              onClick={onCancelRun}
+              aria-label={t('chat.stop')}
+              className="rounded-full"
+            >
+              <Square className="size-3.5 fill-current" strokeWidth={1.75} />
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              size="icon-sm"
+              disabled={!canSend}
+              onClick={() => void handleSubmit()}
+              aria-label={t('chat.send')}
+              className="rounded-full"
+            >
+              <ArrowUp className="size-4" strokeWidth={2.2} />
+            </Button>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

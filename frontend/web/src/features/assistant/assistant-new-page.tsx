@@ -1,32 +1,29 @@
 import {
   ApiError,
-  concentric,
   getThinkingStyleOptions,
-  Radii,
   thinkingStyleToEffort,
   type AssistantTemplate,
   type McpServer,
   type ThinkingStyle,
   type TranslationKey,
 } from '@yuki/core';
-import { Loader2 } from 'lucide-react';
+import { Check, Loader2, Plus, Plug } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { yukiApi } from '@/adapters/api.ts';
-import {
-  BentoCard,
-  FloatingNavCircle,
-  FloatingTopBar,
-} from '@/components/glass/liquid-glass-surface.tsx';
-import { AppIcon } from '@/components/ui/app-icon.tsx';
+import { FormField } from '@/components/common/form-field.tsx';
+import { SegmentedControl } from '@/components/common/segmented-control.tsx';
 import { AvatarBadge } from '@/components/ui/avatar-badge.tsx';
-import { AppleSwitch, GroupedInputRow, SegmentedPills } from '@/components/ui/glass-input.tsx';
+import { Button } from '@/components/ui/button.tsx';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card.tsx';
+import { Input } from '@/components/ui/input.tsx';
+import { Switch } from '@/components/ui/switch.tsx';
+import { Textarea } from '@/components/ui/textarea.tsx';
+import { WorkspaceTopBar } from '@/layouts/workspace-topbar.tsx';
+import { cn } from '@/lib/cn.ts';
 import { useChatActions } from '@/stores/chat-context.tsx';
 import { useAppTranslation } from '@/stores/i18n-context.tsx';
-
-const CARD_PAD = 14;
-const CARD_INNER_RADIUS = concentric(Radii.card, CARD_PAD);
 
 interface PersonaStarter {
   id: string;
@@ -171,74 +168,70 @@ export function AssistantNewPage() {
   };
 
   return (
-    <div className="relative flex h-full flex-col bg-[var(--canvas-base)]">
-      <FloatingTopBar
-        left={
-          <FloatingNavCircle onClick={() => navigate(-1)} ariaLabel={t('common.cancel')} size={44}>
-            <AppIcon name="close" size={20} color="var(--text-primary)" />
-          </FloatingNavCircle>
-        }
-        center={t('assistant.new')}
-      />
+    <div className="flex h-full flex-col bg-(--bg-grouped)">
+      <WorkspaceTopBar title={t('assistant.new')} onBack={() => navigate(-1)} />
 
-      <div className="yuki-scroll yuki-scroll-with-topbar min-h-0 flex-1 overflow-y-auto px-4 pt-[calc(72px+env(safe-area-inset-top,0px))] pb-9">
+      <div className="yuki-scroll min-h-0 flex-1 overflow-y-auto px-6 py-6">
         <form
           onSubmit={(e) => {
             e.preventDefault();
             void handleCreate();
           }}
-          className="mx-auto flex w-full max-w-[560px] flex-col gap-3.5"
+          className="mx-auto flex w-full max-w-2xl flex-col gap-6"
         >
-          {/* Templates strip */}
+          {/* Templates Grid */}
           {templates.length > 0 ? (
-            <div className="flex flex-col gap-2">
-              <p className="ml-3 text-[12px] font-semibold text-[var(--text-secondary)]">
+            <section className="space-y-2.5">
+              <h2 className="text-[12.5px] font-semibold tracking-tight text-muted-foreground">
                 {t('assistant.templates')}
-              </p>
-              <div className="flex gap-2.5 overflow-x-auto pb-1">
+              </h2>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {templates.map((tpl) => {
                   const busy = creatingTplId === tpl.id;
                   return (
-                    <BentoCard
+                    <button
                       key={tpl.id}
-                      padding={14}
-                      radius={Radii.card}
-                      className="w-[158px] shrink-0"
-                      contentClassName="flex min-h-[132px] flex-col justify-between gap-1.5"
+                      type="button"
+                      disabled={busy}
                       onClick={() => void handleQuickCreateTemplate(tpl)}
+                      className="group flex flex-col justify-between gap-2.5 rounded-2xl bg-(--bg-cell) p-4 text-left transition-colors hover:bg-(--fill-1) disabled:opacity-60"
                     >
-                      <div className="flex items-start justify-between">
+                      <div className="flex items-start justify-between gap-2">
                         <AvatarBadge
                           name={tpl.name}
                           seed={tpl.id}
                           imageUrl={tpl.avatarUrl || null}
-                          size={42}
+                          size={40}
                         />
-                        {busy ? (
-                          <Loader2 className="size-4 animate-spin text-[var(--accent)]" />
-                        ) : (
-                          <AppIcon name="plus" size={18} color="var(--accent)" />
-                        )}
+                        <span className="flex size-7 items-center justify-center rounded-full bg-(--accent-soft) text-(--accent) transition-colors group-hover:bg-(--accent) group-hover:text-white">
+                          {busy ? (
+                            <Loader2 className="size-3.5 animate-spin" />
+                          ) : (
+                            <Plus className="size-3.5" />
+                          )}
+                        </span>
                       </div>
-                      <p className="mt-1 truncate text-[13.5px] font-bold text-[var(--text-primary)]">
-                        {tpl.name}
-                      </p>
-                      <p className="line-clamp-2 text-[11.5px] leading-[17px] text-[var(--text-secondary)]">
-                        {tpl.bio || t('assistant.startFromTemplate')}
-                      </p>
-                    </BentoCard>
+                      <div className="space-y-0.5">
+                        <p className="truncate text-[13.5px] font-semibold text-foreground">
+                          {tpl.name}
+                        </p>
+                        <p className="line-clamp-2 text-[12px] leading-relaxed text-muted-foreground">
+                          {tpl.bio || t('assistant.startFromTemplate')}
+                        </p>
+                      </div>
+                    </button>
                   );
                 })}
               </div>
-            </div>
+            </section>
           ) : null}
 
-          {/* Persona inspiration chips */}
-          <div className="flex flex-col gap-2">
-            <p className="ml-3 text-[12px] font-semibold text-[var(--text-secondary)]">
+          {/* Quick-fill starters */}
+          <section className="space-y-2">
+            <h2 className="text-[12.5px] font-semibold tracking-tight text-muted-foreground">
               {t('assistant.inspiration')}
-            </p>
-            <div className="flex gap-2 overflow-x-auto pb-1">
+            </h2>
+            <div className="flex flex-wrap gap-2">
               {PERSONA_STARTERS.map((starter) => {
                 const active = name === t(starter.name);
                 return (
@@ -246,69 +239,89 @@ export function AssistantNewPage() {
                     key={starter.id}
                     type="button"
                     onClick={() => applyStarter(starter)}
-                    className="yuki-pressable flex h-[36px] shrink-0 items-center justify-center rounded-full border-0 px-3.5 text-[12.5px] font-semibold"
-                    style={{
-                      backgroundColor: active ? 'var(--accent-fill)' : 'var(--card-surface)',
-                      color: active ? '#FFFFFF' : 'var(--text-primary)',
-                    }}
+                    className={cn(
+                      'inline-flex h-8 items-center rounded-full border-0 px-3.5 text-[12.5px] font-medium transition-colors',
+                      active
+                        ? 'bg-(--accent) text-white'
+                        : 'bg-(--bg-cell) text-foreground hover:bg-(--fill-2)',
+                    )}
                   >
                     {t(starter.label)}
                   </button>
                 );
               })}
             </div>
-          </div>
+          </section>
 
-          <BentoCard padding={0} radius={Radii.card}>
-            <GroupedInputRow
-              label={t('assistant.name')}
-              placeholder={t('assistant.nameHint')}
-              value={name}
-              onChangeText={setName}
-            />
-            <GroupedInputRow
-              label={t('assistant.description')}
-              placeholder={t('assistant.descriptionHint')}
-              value={bio}
-              onChangeText={setBio}
-            />
-            <GroupedInputRow
-              label={t('assistant.personality')}
-              placeholder={t('assistant.personalityHint')}
-              multiline
-              value={prompt}
-              onChangeText={setPrompt}
-              isLast
-            />
-          </BentoCard>
+          {/* Identity Card */}
+          <Card>
+            <CardContent className="space-y-4">
+              <FormField htmlFor="assistant-name" label={t('assistant.name')} required>
+                <Input
+                  id="assistant-name"
+                  placeholder={t('assistant.nameHint')}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </FormField>
 
-          <BentoCard padding={CARD_PAD} contentClassName="flex flex-col gap-4">
-            <div className="flex items-center justify-between">
-              <span className="text-[13.5px] font-semibold text-[var(--text-primary)]">
-                {t('assistant.webSearch')}
-              </span>
-              <AppleSwitch checked={webSearch} onChange={setWebSearch} />
-            </div>
+              <FormField htmlFor="assistant-bio" label={t('assistant.description')}>
+                <Input
+                  id="assistant-bio"
+                  placeholder={t('assistant.descriptionHint')}
+                  value={bio}
+                  onChange={(e) => setBio(e.target.value)}
+                />
+              </FormField>
 
-            <div>
-              <p className="mb-2 text-[11.5px] font-semibold text-[var(--text-secondary)]">
-                {t('assistant.thinking')}
-              </p>
-              <SegmentedPills
-                options={getThinkingStyleOptions(t)}
-                value={thinking}
-                onChange={setThinking}
-                outerRadius={CARD_INNER_RADIUS}
-              />
-            </div>
-          </BentoCard>
+              <FormField htmlFor="assistant-prompt" label={t('assistant.personality')}>
+                <Textarea
+                  id="assistant-prompt"
+                  rows={4}
+                  placeholder={t('assistant.personalityHint')}
+                  value={prompt}
+                  onChange={(e) => setPrompt(e.target.value)}
+                />
+              </FormField>
+            </CardContent>
+          </Card>
 
+          {/* Capabilities Card */}
+          <Card>
+            <CardContent className="space-y-5">
+              <div className="flex items-center justify-between gap-4">
+                <span className="text-[13.5px] font-medium text-foreground">
+                  {t('assistant.webSearch')}
+                </span>
+                <Switch
+                  checked={webSearch}
+                  onCheckedChange={setWebSearch}
+                  aria-label={t('assistant.webSearch')}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-[13px] font-medium text-foreground">
+                  {t('assistant.thinking')}
+                </p>
+                <SegmentedControl
+                  value={thinking}
+                  onValueChange={setThinking}
+                  options={[...getThinkingStyleOptions(t)]}
+                  ariaLabel={t('assistant.thinking')}
+                  className="w-full [&>button]:flex-1"
+                />
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* MCP Extensions */}
           {mcpServers.length > 0 ? (
-            <div className="flex flex-col gap-2">
-              <p className="ml-3 text-[12px] font-semibold text-[var(--text-secondary)]">
-                {t('mcp.enable')}
-              </p>
-              <BentoCard padding={0} radius={Radii.card} contentClassName="py-1">
+            <Card>
+              <CardHeader>
+                <CardTitle>{t('mcp.enable')}</CardTitle>
+              </CardHeader>
+              <CardContent className="divide-y divide-(--border-subtle) p-0">
                 {mcpServers.map((srv) => {
                   const selected = selectedMcpIds.includes(srv.id);
                   return (
@@ -316,36 +329,46 @@ export function AssistantNewPage() {
                       key={srv.id}
                       type="button"
                       onClick={() => toggleMcp(srv.id)}
-                      className="yuki-pressable flex h-[50px] w-full items-center gap-3 border-0 bg-transparent px-4 text-left"
+                      className="flex h-12 w-full items-center gap-3 border-0 bg-transparent px-5 text-left transition-colors hover:bg-(--fill-1)"
                     >
-                      <AppIcon
-                        name="extension"
-                        size={18}
-                        color={selected ? 'var(--accent)' : 'var(--text-secondary)'}
+                      <Plug
+                        className={cn(
+                          'size-4 shrink-0',
+                          selected ? 'text-(--accent)' : 'text-muted-foreground',
+                        )}
                       />
-                      <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-[var(--text-primary)]">
+                      <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-foreground">
                         {srv.name}
                       </span>
-                      {selected ? <AppIcon name="check" size={18} color="var(--accent)" /> : null}
+                      {selected ? <Check className="size-4 shrink-0 text-(--accent)" /> : null}
                     </button>
                   );
                 })}
-              </BentoCard>
-            </div>
+              </CardContent>
+            </Card>
           ) : null}
 
           {errorMsg ? (
-            <p className="text-center text-[12px] text-[var(--danger)]">{errorMsg}</p>
+            <p role="alert" className="text-center text-[12.5px] font-medium text-(--status-danger-fg)">
+              {errorMsg}
+            </p>
           ) : null}
 
-          <button
-            type="submit"
-            disabled={saving}
-            className="yuki-pressable mt-1 flex h-[50px] w-full items-center justify-center border-0 text-[14px] font-semibold text-white disabled:opacity-50"
-            style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent-fill)' }}
-          >
-            {saving ? t('assistant.creating') : t('assistant.createAndChat')}
-          </button>
+          <div className="flex items-center justify-end gap-2.5 pt-1">
+            <Button type="button" variant="outline" onClick={() => navigate(-1)}>
+              {t('common.cancel')}
+            </Button>
+            <Button type="submit" disabled={saving}>
+              {saving ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  {t('assistant.creating')}
+                </>
+              ) : (
+                t('assistant.createAndChat')
+              )}
+            </Button>
+          </div>
         </form>
       </div>
     </div>

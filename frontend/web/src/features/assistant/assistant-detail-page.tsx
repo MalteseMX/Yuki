@@ -1,34 +1,44 @@
-import { ApiError, concentric, Radii, type McpServer } from '@yuki/core';
-import { Loader2 } from 'lucide-react';
+import { ApiError, type McpServer } from '@yuki/core';
+import {
+  Brain,
+  Check,
+  ChevronRight,
+  Clock,
+  Globe,
+  Link2,
+  Loader2,
+  MessageSquare,
+  Monitor,
+  Pencil,
+  Pin,
+  PinOff,
+  Plug,
+  Trash2,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { yukiApi } from '@/adapters/api.ts';
-import {
-  GlassConfirmModal,
-  GlassModal,
-  MODAL_INNER_RADIUS,
-} from '@/components/glass/glass-modal.tsx';
-import {
-  BentoCard,
-  FloatingNavCircle,
-  FloatingTopBar,
-} from '@/components/glass/liquid-glass-surface.tsx';
-import { AppIcon } from '@/components/ui/app-icon.tsx';
+import { ConfirmDialog } from '@/components/common/confirm-dialog.tsx';
+import { EmptyState } from '@/components/common/empty-state.tsx';
 import { AvatarBadge } from '@/components/ui/avatar-badge.tsx';
-import { AppleSwitch } from '@/components/ui/glass-input.tsx';
+import { Badge } from '@/components/ui/badge.tsx';
+import { Button } from '@/components/ui/button.tsx';
+import { Card, CardContent } from '@/components/ui/card.tsx';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog.tsx';
+import { Switch } from '@/components/ui/switch.tsx';
+import { WorkspaceTopBar } from '@/layouts/workspace-topbar.tsx';
+import { cn } from '@/lib/cn.ts';
 import { useChatActions, useChatAssistants } from '@/stores/chat-context.tsx';
 import { useAppTranslation } from '@/stores/i18n-context.tsx';
 
-const CARD_PAD = 14;
-const TILE_ICON_RADIUS = concentric(Radii.card, CARD_PAD);
-
-/**
- * 1:1 Web mirror of frontend/app/src/app/assistant/[id]/index.tsx:
- * Centered 82px hero avatar, 3 equal quick-action Bento tiles,
- * 3 rows of 2-column Bento square tiles (Schedules, MCP, Web Search, Memory, Webhooks, Browser),
- * MCP binding sheet, and delete BentoCard.
- */
 export function AssistantDetailPage() {
   const { t } = useAppTranslation();
   const { id: assistantId } = useParams<{ id: string }>();
@@ -39,7 +49,7 @@ export function AssistantDetailPage() {
   const [scheduleCount, setScheduleCount] = useState(0);
   const [webhookCount, setWebhookCount] = useState(0);
   const [mcpServers, setMcpServers] = useState<McpServer[]>([]);
-  const [mcpSheetOpen, setMcpSheetOpen] = useState(false);
+  const [mcpDialogOpen, setMcpDialogOpen] = useState(false);
   const [savingMcp, setSavingMcp] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -138,363 +148,323 @@ export function AssistantDetailPage() {
   const enabledMcpServers = mcpServers.filter((s) => s.enabled);
 
   return (
-    <div className="relative flex h-full flex-col bg-[var(--canvas-base)]">
-      <FloatingTopBar
-        headingLevel="span"
-        left={
-          <FloatingNavCircle onClick={() => navigate(-1)} ariaLabel={t('common.back')} size={44}>
-            <AppIcon name="back" size={20} color="var(--text-primary)" />
-          </FloatingNavCircle>
-        }
-        center={t('assistant.details')}
-        right={
-          <FloatingNavCircle
-            onClick={() => assistantId && navigate(`/assistant/${assistantId}/edit`)}
-            ariaLabel={t('assistant.edit')}
-            size={44}
-          >
-            <AppIcon name="edit" size={18} color="var(--accent)" />
-          </FloatingNavCircle>
+    <div className="flex h-full flex-col bg-(--bg-grouped)">
+      <WorkspaceTopBar
+        title={t('assistant.details')}
+        onBack={() => navigate(-1)}
+        actions={
+          assistant ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => navigate(`/assistant/${assistant.id}/edit`)}
+            >
+              <Pencil className="size-3.5" />
+              {t('assistant.edit')}
+            </Button>
+          ) : null
         }
       />
 
       {!assistant ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6">
+        <div className="flex flex-1 items-center justify-center">
           {loadFailed ? (
-            <>
-              <p className="text-[13px] text-[var(--text-secondary)]">
-                {t('assistant.loadFailed')}
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setLoadFailed(false);
-                  setReloadTick((n) => n + 1);
-                }}
-                className="yuki-pressable h-[44px] border-0 px-5 text-[13px] font-semibold text-white"
-                style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent-fill)' }}
-              >
-                {t('error.reload')}
-              </button>
-            </>
+            <EmptyState
+              icon={<MessageSquare className="size-5" />}
+              title={t('assistant.loadFailed')}
+              action={
+                <Button
+                  type="button"
+                  onClick={() => {
+                    setLoadFailed(false);
+                    setReloadTick((n) => n + 1);
+                  }}
+                >
+                  {t('error.reload')}
+                </Button>
+              }
+            />
           ) : (
-            <Loader2 className="size-6 animate-spin text-[var(--accent)]" />
+            <Loader2 className="size-6 animate-spin text-(--accent)" />
           )}
         </div>
       ) : (
-        <div className="yuki-scroll yuki-scroll-with-topbar min-h-0 flex-1 overflow-y-auto px-4 pt-[calc(72px+env(safe-area-inset-top,0px))] pb-9">
-          <div className="mx-auto flex w-full max-w-[560px] flex-col gap-3.5">
-            {/* Hero avatar + name + bio */}
-            <div className="flex flex-col items-center gap-1.5 py-2 text-center">
-              <AvatarBadge
-                name={assistant.name}
-                seed={assistant.id}
-                assetId={assistant.avatarAssetId}
-                size={82}
-              />
-              <h1 className="mt-1.5 text-[18px] font-bold tracking-[-0.3px] text-[var(--text-primary)]">
-                {assistant.name}
-              </h1>
-              {assistant.bio ? (
-                <p className="px-3 text-[13px] leading-[18px] text-[var(--text-secondary)]">
-                  {assistant.bio}
-                </p>
-              ) : null}
-            </div>
-
-            {/* 3 Quick-action Bento tiles */}
-            <div className="grid grid-cols-3 gap-2.5">
-              <BentoCard
-                padding={12}
-                radius={Radii.card}
-                contentClassName="flex h-[62px] flex-col items-center justify-center gap-1"
-                onClick={() => navigate(`/chat/${assistant.id}`)}
-              >
-                <AppIcon name="chat-filled" size={20} color="var(--accent)" />
-                <span className="text-[11.5px] font-semibold text-[var(--accent)]">
-                  {t('assistant.send')}
-                </span>
-              </BentoCard>
-
-              <BentoCard
-                padding={12}
-                radius={Radii.card}
-                contentClassName="flex h-[62px] flex-col items-center justify-center gap-1"
-                onClick={() => void handleTogglePin()}
-              >
-                <AppIcon
-                  name={assistant.pinned ? 'pin-filled' : 'pin'}
-                  size={20}
-                  color={assistant.pinned ? 'var(--accent)' : 'var(--text-primary)'}
-                />
-                <span
-                  className="text-[11.5px] font-semibold"
-                  style={{
-                    color: assistant.pinned ? 'var(--accent)' : 'var(--text-primary)',
-                  }}
-                >
-                  {assistant.pinned ? t('chats.pinned') : t('chats.pin')}
-                </span>
-              </BentoCard>
-
-              <BentoCard
-                padding={12}
-                radius={Radii.card}
-                contentClassName="flex h-[62px] flex-col items-center justify-center gap-1"
-                onClick={() => navigate(`/assistant/${assistant.id}/edit`)}
-              >
-                <AppIcon name="edit" size={20} color="var(--text-primary)" />
-                <span className="text-[11.5px] font-semibold text-[var(--text-primary)]">
-                  {t('assistant.settings')}
-                </span>
-              </BentoCard>
-            </div>
-
-            {/* Bento Grid Row 1: Schedules + MCP */}
-            <div className="grid grid-cols-2 gap-3">
-              <BentoCard
-                padding={CARD_PAD}
-                contentClassName="flex min-h-[128px] flex-col justify-between"
-                onClick={() => navigate(`/assistant/${assistant.id}/schedules`)}
-              >
-                <div
-                  className="flex size-[40px] items-center justify-center"
-                  style={{
-                    borderRadius: TILE_ICON_RADIUS,
-                    backgroundColor: 'var(--warning-soft)',
-                  }}
-                >
-                  <AppIcon name="clock" size={20} color="var(--warning)" />
-                </div>
-                <div>
-                  <p className="tabular-nums text-[20px] leading-tight font-bold text-[var(--text-primary)]">
-                    {scheduleCount}
-                  </p>
-                  <p className="mt-0.5 text-[12px] font-semibold text-[var(--text-secondary)]">
-                    {t('schedule.title')}
-                  </p>
-                </div>
-              </BentoCard>
-
-              <BentoCard
-                padding={CARD_PAD}
-                contentClassName="flex min-h-[128px] flex-col justify-between"
-                onClick={() => setMcpSheetOpen(true)}
-              >
-                <div
-                  className="flex size-[40px] items-center justify-center"
-                  style={{
-                    borderRadius: TILE_ICON_RADIUS,
-                    backgroundColor: 'var(--purple-soft)',
-                  }}
-                >
-                  <AppIcon name="extension" size={20} color="var(--purple)" />
-                </div>
-                <div>
-                  <p className="tabular-nums text-[20px] leading-tight font-bold text-[var(--text-primary)]">
-                    {boundMcpIds.length}
-                  </p>
-                  <p className="mt-0.5 text-[12px] font-semibold text-[var(--text-secondary)]">
-                    {t('mcp.extensions')}
-                  </p>
-                </div>
-              </BentoCard>
-            </div>
-
-            {/* Bento Grid Row 2: Web Search + Memory */}
-            <div className="grid grid-cols-2 gap-3">
-              <BentoCard
-                padding={CARD_PAD}
-                contentClassName="flex min-h-[128px] flex-col justify-between"
-              >
-                <div className="flex items-center justify-between">
-                  <div
-                    className="flex size-[40px] items-center justify-center"
-                    style={{
-                      borderRadius: TILE_ICON_RADIUS,
-                      backgroundColor: 'var(--accent-soft)',
-                    }}
-                  >
-                    <AppIcon name="globe" size={20} color="var(--accent)" />
-                  </div>
-                  <AppleSwitch
-                    checked={Boolean(assistant.toolConfig?.tavilyEnabled)}
-                    onChange={(val) => void handleToggleWebSearch(val)}
-                    ariaLabel={t('assistant.webSearch')}
+        <div className="yuki-scroll min-h-0 flex-1 overflow-y-auto px-6 py-6">
+          <div className="mx-auto flex w-full max-w-2xl flex-col gap-5">
+            {/* Hero Profile Card */}
+            <Card>
+              <CardContent className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex min-w-0 items-center gap-4">
+                  <AvatarBadge
+                    name={assistant.name}
+                    seed={assistant.id}
+                    assetId={assistant.avatarAssetId}
+                    size={64}
                   />
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex items-center gap-2">
+                      <h1 className="truncate text-[18px] font-bold tracking-[-0.02em] text-foreground">
+                        {assistant.name}
+                      </h1>
+                      {assistant.pinned ? (
+                        <Badge variant="secondary">{t('chats.pinned')}</Badge>
+                      ) : null}
+                    </div>
+                    {assistant.bio ? (
+                      <p className="line-clamp-2 text-[13px] leading-relaxed text-muted-foreground">
+                        {assistant.bio}
+                      </p>
+                    ) : null}
+                  </div>
                 </div>
-                <p className="text-[13.5px] font-bold text-[var(--text-primary)]">
-                  {t('assistant.webSearch')}
-                </p>
-              </BentoCard>
 
-              <BentoCard
-                padding={CARD_PAD}
-                contentClassName="flex min-h-[128px] flex-col justify-between"
-                onClick={() => navigate(`/assistant/${assistant.id}/memory`)}
-              >
-                <div
-                  className="flex size-[40px] items-center justify-center"
-                  style={{
-                    borderRadius: TILE_ICON_RADIUS,
-                    backgroundColor: 'var(--success-soft)',
-                  }}
-                >
-                  <AppIcon name="brain" size={20} color="var(--success)" />
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  <Button type="button" size="sm" onClick={() => navigate(`/chat/${assistant.id}`)}>
+                    <MessageSquare className="size-3.5" />
+                    {t('assistant.send')}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void handleTogglePin()}
+                  >
+                    {assistant.pinned ? (
+                      <>
+                        <PinOff className="size-3.5" />
+                        {t('chats.unpin')}
+                      </>
+                    ) : (
+                      <>
+                        <Pin className="size-3.5" />
+                        {t('chats.pin')}
+                      </>
+                    )}
+                  </Button>
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-[13.5px] font-bold text-[var(--text-primary)]">
-                    {t('assistant.memory')}
+              </CardContent>
+            </Card>
+
+            {/* Capabilities Grid */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => navigate(`/assistant/${assistant.id}/schedules`)}
+                className="flex items-center justify-between gap-3 rounded-2xl bg-(--bg-cell) p-4 text-left transition-colors hover:bg-(--fill-1)"
+              >
+                <div className="flex items-center gap-3">
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-(--status-warning-bg) text-(--status-warning-fg)">
+                    <Clock className="size-4.5" />
                   </span>
-                  <AppIcon name="chevron-right" size={16} color="var(--text-tertiary)" />
+                  <div>
+                    <p className="text-[13.5px] font-semibold text-foreground">
+                      {t('schedule.title')}
+                    </p>
+                    <p className="tabular-nums text-[12px] text-muted-foreground">
+                      {scheduleCount} {t('schedule.active')}
+                    </p>
+                  </div>
                 </div>
-              </BentoCard>
-            </div>
+                <ChevronRight className="size-4 text-(--label-3)" />
+              </button>
 
-            {/* Bento Grid Row 3: Webhooks + Browser Sandbox */}
-            <div className="grid grid-cols-2 gap-3">
-              <BentoCard
-                padding={CARD_PAD}
-                contentClassName="flex min-h-[128px] flex-col justify-between"
-                onClick={() => navigate(`/assistant/${assistant.id}/webhooks`)}
+              <button
+                type="button"
+                onClick={() => setMcpDialogOpen(true)}
+                className="flex items-center justify-between gap-3 rounded-2xl bg-(--bg-cell) p-4 text-left transition-colors hover:bg-(--fill-1)"
               >
-                <div
-                  className="flex size-[40px] items-center justify-center"
-                  style={{
-                    borderRadius: TILE_ICON_RADIUS,
-                    backgroundColor: 'var(--accent-soft)',
-                  }}
-                >
-                  <AppIcon name="link" size={20} color="var(--accent)" />
-                </div>
-                <div>
-                  <p className="tabular-nums text-[20px] leading-tight font-bold text-[var(--text-primary)]">
-                    {webhookCount}
-                  </p>
-                  <p className="mt-0.5 text-[12px] font-semibold text-[var(--text-secondary)]">
-                    {t('webhook.title')}
-                  </p>
-                </div>
-              </BentoCard>
-
-              <BentoCard
-                padding={CARD_PAD}
-                contentClassName="flex min-h-[128px] flex-col justify-between"
-                onClick={() => navigate(`/assistant/${assistant.id}/browser`)}
-              >
-                <div
-                  className="flex size-[40px] items-center justify-center"
-                  style={{
-                    borderRadius: TILE_ICON_RADIUS,
-                    backgroundColor: 'var(--accent-soft)',
-                  }}
-                >
-                  <AppIcon name="browser" size={20} color="var(--accent)" />
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-[13.5px] font-bold text-[var(--text-primary)]">
-                    {t('assistant.browser')}
+                <div className="flex items-center gap-3">
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-(--purple-soft) text-(--purple)">
+                    <Plug className="size-4.5" />
                   </span>
-                  <AppIcon name="chevron-right" size={16} color="var(--text-tertiary)" />
+                  <div>
+                    <p className="text-[13.5px] font-semibold text-foreground">
+                      {t('mcp.extensions')}
+                    </p>
+                    <p className="tabular-nums text-[12px] text-muted-foreground">
+                      {boundMcpIds.length}
+                    </p>
+                  </div>
                 </div>
-              </BentoCard>
-            </div>
+                <ChevronRight className="size-4 text-(--label-3)" />
+              </button>
 
-            {/* Delete BentoCard */}
-            <BentoCard padding={0} radius={Radii.card} onClick={() => setDeleteOpen(true)}>
-              <div className="flex h-[50px] items-center gap-3 px-4">
-                <AppIcon name="trash" size={18} color="var(--danger)" />
-                <span className="text-[13.5px] font-medium text-[var(--danger)]">
-                  {t('assistant.delete')}
-                </span>
+              <div className="flex items-center justify-between gap-3 rounded-2xl bg-(--bg-cell) p-4">
+                <div className="flex items-center gap-3">
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-(--accent-soft) text-(--accent)">
+                    <Globe className="size-4.5" />
+                  </span>
+                  <p className="text-[13.5px] font-semibold text-foreground">
+                    {t('assistant.webSearch')}
+                  </p>
+                </div>
+                <Switch
+                  checked={Boolean(assistant.toolConfig?.tavilyEnabled)}
+                  onCheckedChange={(val) => void handleToggleWebSearch(val)}
+                  aria-label={t('assistant.webSearch')}
+                />
               </div>
-            </BentoCard>
+
+              <button
+                type="button"
+                onClick={() => navigate(`/assistant/${assistant.id}/memory`)}
+                className="flex items-center justify-between gap-3 rounded-2xl bg-(--bg-cell) p-4 text-left transition-colors hover:bg-(--fill-1)"
+              >
+                <div className="flex items-center gap-3">
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-(--status-success-bg) text-(--status-success-fg)">
+                    <Brain className="size-4.5" />
+                  </span>
+                  <p className="text-[13.5px] font-semibold text-foreground">
+                    {t('assistant.memory')}
+                  </p>
+                </div>
+                <ChevronRight className="size-4 text-(--label-3)" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => navigate(`/assistant/${assistant.id}/webhooks`)}
+                className="flex items-center justify-between gap-3 rounded-2xl bg-(--bg-cell) p-4 text-left transition-colors hover:bg-(--fill-1)"
+              >
+                <div className="flex items-center gap-3">
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-(--accent-soft) text-(--accent)">
+                    <Link2 className="size-4.5" />
+                  </span>
+                  <div>
+                    <p className="text-[13.5px] font-semibold text-foreground">
+                      {t('webhook.title')}
+                    </p>
+                    <p className="tabular-nums text-[12px] text-muted-foreground">
+                      {webhookCount}
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="size-4 text-(--label-3)" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => navigate(`/assistant/${assistant.id}/browser`)}
+                className="flex items-center justify-between gap-3 rounded-2xl bg-(--bg-cell) p-4 text-left transition-colors hover:bg-(--fill-1)"
+              >
+                <div className="flex items-center gap-3">
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-(--accent-soft) text-(--accent)">
+                    <Monitor className="size-4.5" />
+                  </span>
+                  <p className="text-[13.5px] font-semibold text-foreground">
+                    {t('assistant.browser')}
+                  </p>
+                </div>
+                <ChevronRight className="size-4 text-(--label-3)" />
+              </button>
+            </div>
+
+            {/* Danger Zone */}
+            <Card>
+              <CardContent className="flex items-center justify-between gap-4 py-4">
+                <div className="min-w-0">
+                  <p className="text-[13.5px] font-medium text-foreground">
+                    {t('assistant.delete')}
+                  </p>
+                  <p className="text-[12px] text-muted-foreground">
+                    {t('assistant.deleteMessage')}
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  onClick={() => setDeleteOpen(true)}
+                >
+                  <Trash2 className="size-3.5" />
+                  {t('common.delete')}
+                </Button>
+              </CardContent>
+            </Card>
           </div>
         </div>
       )}
 
-      {/* MCP Extensions Binding Sheet */}
-      <GlassModal
-        visible={mcpSheetOpen}
-        onClose={() => setMcpSheetOpen(false)}
-        position="bottom"
-        ariaLabel={t('mcp.extensions')}
-      >
-        <div className="pt-0.5">
-          <h2 className="pb-2.5 text-center text-[15px] font-bold text-[var(--text-primary)]">
-            {t('mcp.extensions')}
-          </h2>
+      {/* MCP Extensions Dialog */}
+      <Dialog open={mcpDialogOpen} onOpenChange={setMcpDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t('mcp.extensions')}</DialogTitle>
+            <DialogDescription>{t('mcp.enable')}</DialogDescription>
+          </DialogHeader>
 
           {enabledMcpServers.length === 0 ? (
-            <div className="flex flex-col items-center gap-3.5 pt-2">
-              <p className="text-[13px] text-[var(--text-secondary)]">{t('mcp.noneAvailable')}</p>
-              <button
+            <div className="py-6 text-center">
+              <p className="text-[13px] text-muted-foreground">{t('mcp.noneAvailable')}</p>
+              <Button
                 type="button"
+                className="mt-4"
                 onClick={() => {
-                  setMcpSheetOpen(false);
+                  setMcpDialogOpen(false);
                   navigate('/mcp');
-                }}
-                className="yuki-pressable flex h-[46px] w-full items-center justify-center border-0 text-[13.5px] font-semibold text-white"
-                style={{
-                  borderRadius: MODAL_INNER_RADIUS,
-                  backgroundColor: 'var(--accent-fill)',
                 }}
               >
                 {t('mcp.goAdd')}
-              </button>
+              </Button>
             </div>
           ) : (
-            <>
-              <div className="flex flex-col gap-0.5">
-                {enabledMcpServers.map((srv) => {
-                  const active = boundMcpIds.includes(srv.id);
-                  return (
-                    <button
-                      key={srv.id}
-                      type="button"
-                      disabled={savingMcp}
-                      onClick={() => void handleToggleMcpBinding(srv.id)}
-                      className="yuki-pressable flex h-[50px] w-full items-center gap-3 border-0 bg-transparent px-1 text-left"
-                    >
-                      <AppIcon
-                        name="extension"
-                        size={18}
-                        color={active ? 'var(--accent)' : 'var(--text-secondary)'}
-                      />
-                      <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-[var(--text-primary)]">
-                        {srv.name}
-                      </span>
-                      {active ? <AppIcon name="check" size={18} color="var(--accent)" /> : null}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setMcpSheetOpen(false);
-                  navigate('/mcp');
-                }}
-                className="yuki-pressable mt-3 block w-full border-0 bg-transparent py-1 text-center text-[13px] font-semibold text-[var(--accent)]"
-              >
-                {t('mcp.manageAll')}
-              </button>
-            </>
+            <div className="divide-y divide-(--border-subtle) rounded-xl bg-(--bg-grouped)">
+              {enabledMcpServers.map((srv) => {
+                const active = boundMcpIds.includes(srv.id);
+                return (
+                  <button
+                    key={srv.id}
+                    type="button"
+                    disabled={savingMcp}
+                    onClick={() => void handleToggleMcpBinding(srv.id)}
+                    className="flex h-11 w-full items-center gap-3 border-0 bg-transparent px-3.5 text-left transition-colors hover:bg-(--fill-1) disabled:opacity-60"
+                  >
+                    <Plug
+                      className={cn(
+                        'size-4 shrink-0',
+                        active ? 'text-(--accent)' : 'text-muted-foreground',
+                      )}
+                    />
+                    <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">
+                      {srv.name}
+                    </span>
+                    {active ? <Check className="size-4 shrink-0 text-(--accent)" /> : null}
+                  </button>
+                );
+              })}
+            </div>
           )}
-        </div>
-      </GlassModal>
 
-      <GlassConfirmModal
-        visible={deleteOpen}
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                setMcpDialogOpen(false);
+                navigate('/mcp');
+              }}
+            >
+              {t('mcp.manageAll')}
+            </Button>
+            <Button type="button" onClick={() => setMcpDialogOpen(false)}>
+              {t('common.done')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
         title={
           assistant ? t('common.deleteNamed', { name: assistant.name }) : t('assistant.delete')
         }
-        message={t('assistant.deleteMessage')}
-        confirmText={t('common.delete')}
+        description={t('assistant.deleteMessage')}
+        confirmLabel={t('common.delete')}
+        cancelLabel={t('common.cancel')}
         loading={deleting}
-        onConfirm={() => void handleDelete()}
-        onCancel={() => setDeleteOpen(false)}
+        onConfirm={handleDelete}
       />
     </div>
   );

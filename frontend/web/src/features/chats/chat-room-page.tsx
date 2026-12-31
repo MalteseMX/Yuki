@@ -8,23 +8,43 @@ import {
   type MessagePart,
   type MessageSearchHit,
 } from '@yuki/core';
-import { Loader2 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Brain,
+  CalendarClock,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
+  Globe,
+  Loader2,
+  PanelRight,
+  Pencil,
+  Search,
+  Webhook,
+  X,
+} from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { yukiApi } from '@/adapters/api.ts';
-import { GlassModal } from '@/components/glass/glass-modal.tsx';
-import {
-  FloatingNavCircle,
-  FloatingTopBar,
-} from '@/components/glass/liquid-glass-surface.tsx';
-import { AppIcon } from '@/components/ui/app-icon.tsx';
 import { AvatarBadge } from '@/components/ui/avatar-badge.tsx';
+import { Badge } from '@/components/ui/badge.tsx';
+import { Button } from '@/components/ui/button.tsx';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet.tsx';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.tsx';
 import { ApprovalCard } from '@/features/chats/approval-card.tsx';
 import { GlassComposer } from '@/features/chats/glass-composer.tsx';
 import { MessageBubble } from '@/features/chats/message-bubble.tsx';
 import { ZoomableLightbox } from '@/features/chats/zoomable-lightbox.tsx';
-import { useIsRegularWidth } from '@/layouts/shell-utils.ts';
+import { WorkspaceTopBar } from '@/layouts/workspace-topbar.tsx';
+import { cn } from '@/lib/cn.ts';
 import {
   useChatActions,
   useChatAssistants,
@@ -33,22 +53,20 @@ import {
 } from '@/stores/chat-context.tsx';
 import { useAppTranslation } from '@/stores/i18n-context.tsx';
 
+const AssistantBrowserPage = lazy(
+  () => import('@/features/assistant/assistant-browser-page.tsx'),
+);
+
 const QUICK_STARTERS = [
   'chat.suggestIntro',
   'chat.suggestNews',
   'chat.suggestReminder',
 ] as const;
 
-/**
- * 1:1 Web mirror of frontend/app/src/app/chat/[id].tsx:
- * Floating glass top pills + scroll-edge fades, dynamic ResizeObserver padding so overlays never cover messages,
- * in-chat search pill, welcome starters, native <dialog> lightbox & action sheet, floating GlassComposer.
- */
 function ChatRoomInner({ assistantId }: { assistantId: string }) {
   const { t, locale } = useAppTranslation();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const isRegular = useIsRegularWidth();
 
   const { assistants, wsState } = useChatAssistants();
   const { messagesByAssistant, activeRuns, approvalsByAssistant } = useChatTimeline();
@@ -76,7 +94,6 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
   const [hasMoreOlder, setHasMoreOlder] = useState(true);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [replyTarget, setReplyTarget] = useState<Message | null>(null);
-  const [actionTarget, setActionTarget] = useState<Message | null>(null);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
   const [unreadWhileScrolled, setUnreadWhileScrolled] = useState(0);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -84,11 +101,9 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
   const [searchHits, setSearchHits] = useState<MessageSearchHit[]>([]);
   const [searchIndex, setSearchIndex] = useState(0);
   const [highlightedSeq, setHighlightedSeq] = useState<number | null>(null);
-  const [topPadPx, setTopPadPx] = useState(74);
-  const [bottomPadPx, setBottomPadPx] = useState(112);
+  const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [browserSplitOpen, setBrowserSplitOpen] = useState(false);
 
-  const topOverlayRef = useRef<HTMLDivElement>(null);
-  const bottomOverlayRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const bottomSentinelRef = useRef<HTMLDivElement>(null);
   const atBottomRef = useRef(true);
@@ -103,20 +118,6 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
   useEffect(() => {
     jumpParamRef.current = searchParams.get('jumpSeq');
   }, [searchParams]);
-
-  // Measure real floating header & composer heights so timeline content is never obscured
-  useEffect(() => {
-    if (typeof ResizeObserver === 'undefined') return;
-    const obs = new ResizeObserver(() => {
-      const topH = topOverlayRef.current?.getBoundingClientRect().height ?? 74;
-      const bottomH = bottomOverlayRef.current?.getBoundingClientRect().height ?? 112;
-      setTopPadPx(Math.ceil(topH) + 8);
-      setBottomPadPx(Math.ceil(bottomH) + 12);
-    });
-    if (topOverlayRef.current) obs.observe(topOverlayRef.current);
-    if (bottomOverlayRef.current) obs.observe(bottomOverlayRef.current);
-    return () => obs.disconnect();
-  }, [searchOpen]);
 
   const assistant = useMemo(
     () => assistants.find((a) => a.id === assistantId) ?? fallbackAssistant,
@@ -172,7 +173,6 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
     [assistantId, ensureMessageSeqLoaded],
   );
 
-  // Active chat lifecycle & initial load
   useEffect(() => {
     let active = true;
     setActiveChatId(assistantId);
@@ -220,7 +220,6 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
     upsertAssistantLocal,
   ]);
 
-  // Auto-scroll when new messages arrive while pinned near bottom
   useEffect(() => {
     if (messages.length === 0) return;
     const latest = messages[messages.length - 1];
@@ -238,7 +237,6 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
     prevCountRef.current = messages.length;
   }, [assistantId, messages, markRead, scrollToBottom]);
 
-  // In-chat search debounce
   const trimmedSearchQuery = searchQuery.trim();
   useEffect(() => {
     if (!trimmedSearchQuery) return;
@@ -262,7 +260,8 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
   }, [assistantId, trimmedSearchQuery, searchMessages]);
 
   const activeSearchHits = trimmedSearchQuery ? searchHits : [];
-  const activeSearchIdx = activeSearchHits.length > 0 ? Math.min(searchIndex, activeSearchHits.length - 1) : 0;
+  const activeSearchIdx =
+    activeSearchHits.length > 0 ? Math.min(searchIndex, activeSearchHits.length - 1) : 0;
 
   const handleLoadOlder = async () => {
     if (loadingOlder || !hasMoreOlder) return;
@@ -343,6 +342,15 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
     if (target) void jumpToMessageSeq(target.seq);
   };
 
+  const handleOpenBrowser = (targetAid?: string) => {
+    const idToOpen = targetAid || assistantId;
+    if (idToOpen === assistantId && window.innerWidth >= 1024) {
+      setBrowserSplitOpen(true);
+    } else {
+      navigate(`/assistant/${idToOpen}/browser`);
+    }
+  };
+
   const liveStatus = formatAssistantLiveStatus(assistant?.status, activeRun?.toolName, t);
   const isRunning = Boolean(liveStatus || activeRun);
   const subLabel =
@@ -353,60 +361,48 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
         : wsState === 'disconnected'
           ? t('chat.offline')
           : t('chat.online');
-  const subLabelColor =
-    wsState === 'reconnecting'
-      ? 'var(--warning)'
-      : isRunning
-        ? 'var(--accent)'
-        : wsState === 'connected'
-          ? 'var(--text-secondary)'
-          : 'var(--text-tertiary)';
 
   return (
-    <div className="relative flex h-full w-full flex-col overflow-hidden bg-[var(--canvas-base)]">
-      {/* Unified 56px Translucent Top Bar (identical visual language across wide & narrow) */}
-      <div
-        ref={topOverlayRef}
-        className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col"
-      >
-        <FloatingTopBar
-          embedded
-          withScrollEdge={false}
+    <div className="flex h-full w-full overflow-hidden bg-(--bg)">
+      {/* Main Chat Column */}
+      <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
+        <WorkspaceTopBar
           left={
-            !isRegular ? (
-              <FloatingNavCircle onClick={() => navigate('/chats')} ariaLabel={t('common.back')}>
-                <AppIcon name="back" size={20} color="var(--text-primary)" />
-              </FloatingNavCircle>
-            ) : null
-          }
-          center={
             <button
               type="button"
-              onClick={() => navigate(`/assistant/${assistantId}`)}
-              className="yuki-pressable flex max-w-[360px] min-w-0 items-center gap-2.5 rounded-[10px] border-0 bg-transparent px-1.5 py-1 text-left transition-colors hover:bg-[var(--fill-subtle)]"
+              onClick={() => setInspectorOpen(true)}
+              className="flex min-w-0 items-center gap-2.5 rounded-[10px] border-0 bg-transparent px-1.5 py-1 text-left transition-colors hover:bg-(--fill-2)"
             >
               <AvatarBadge
                 name={assistant?.name ?? t('chat.assistant')}
                 seed={assistantId}
                 assetId={assistant?.avatarAssetId}
-                size={30}
+                size={28}
               />
-              <div className="min-w-0 flex-1">
-                <div className="flex min-w-0 items-center gap-2">
-                  <span className="truncate text-[13.5px] leading-tight font-semibold text-[var(--text-primary)]">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="truncate text-[14px] font-semibold tracking-[-0.01em] text-foreground">
                     {assistant?.name ?? t('chat.newConversation')}
                   </span>
                   <span
-                    className="flex shrink-0 items-center gap-1 text-[11.5px] leading-tight"
-                    style={{ color: subLabelColor, fontWeight: isRunning ? 600 : 500 }}
+                    className={cn(
+                      'inline-flex shrink-0 items-center gap-1 text-[11.5px]',
+                      wsState === 'reconnecting'
+                        ? 'font-medium text-(--status-warning-fg)'
+                        : isRunning
+                          ? 'font-medium text-(--accent-text)'
+                          : 'text-muted-foreground',
+                    )}
                   >
                     {isRunning || wsState === 'reconnecting' ? (
                       <span
-                        className="yuki-live-dot size-1.5 shrink-0 rounded-full"
-                        style={{ backgroundColor: subLabelColor }}
+                        className={cn(
+                          'yuki-live-dot size-1.5 rounded-full',
+                          wsState === 'reconnecting' ? 'bg-(--orange)' : 'bg-(--accent)',
+                        )}
                       />
                     ) : null}
-                    <span>{subLabel}</span>
+                    {subLabel}
                   </span>
                 </div>
               </div>
@@ -414,42 +410,85 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
           }
           right={
             <div className="flex items-center gap-1">
-              <FloatingNavCircle
-                onClick={() => {
-                  setSearchOpen((prev) => {
-                    const next = !prev;
-                    if (!next) {
-                      setSearchQuery('');
-                      setSearchHits([]);
-                      setSearchIndex(0);
-                    }
-                    return next;
-                  });
-                }}
-                ariaLabel={searchOpen ? t('common.close') : t('chats.search')}
-              >
-                <AppIcon
-                  name={searchOpen ? 'close' : 'search'}
-                  size={18}
-                  color={searchOpen ? 'var(--accent)' : 'var(--text-primary)'}
-                />
-              </FloatingNavCircle>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant={searchOpen ? 'secondary' : 'ghost'}
+                      size="icon-sm"
+                      aria-label={searchOpen ? t('common.close') : t('chats.search')}
+                      onClick={() => {
+                        setSearchOpen((prev) => {
+                          const next = !prev;
+                          if (!next) {
+                            setSearchQuery('');
+                            setSearchHits([]);
+                            setSearchIndex(0);
+                          }
+                          return next;
+                        });
+                      }}
+                    />
+                  }
+                >
+                  {searchOpen ? (
+                    <X className="size-4" strokeWidth={1.75} />
+                  ) : (
+                    <Search className="size-4" strokeWidth={1.75} />
+                  )}
+                </TooltipTrigger>
+                <TooltipContent>{t('chats.search')}</TooltipContent>
+              </Tooltip>
 
-              <FloatingNavCircle
-                onClick={() => navigate(`/assistant/${assistantId}/schedules`)}
-                ariaLabel={t('schedule.title')}
-              >
-                <AppIcon name="clock" size={19} color="var(--text-primary)" />
-              </FloatingNavCircle>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant={browserSplitOpen ? 'secondary' : 'ghost'}
+                      size="icon-sm"
+                      aria-label={t('assistant.browser')}
+                      onClick={() => {
+                        if (window.innerWidth >= 1024) {
+                          setBrowserSplitOpen((v) => !v);
+                        } else {
+                          navigate(`/assistant/${assistantId}/browser`);
+                        }
+                      }}
+                    />
+                  }
+                >
+                  <Globe className="size-4" strokeWidth={1.75} />
+                </TooltipTrigger>
+                <TooltipContent>{t('assistant.browser')}</TooltipContent>
+              </Tooltip>
+
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant={inspectorOpen ? 'secondary' : 'ghost'}
+                      size="icon-sm"
+                      aria-label={t('assistant.details')}
+                      onClick={() => setInspectorOpen(true)}
+                    />
+                  }
+                >
+                  <PanelRight className="size-4" strokeWidth={1.75} />
+                </TooltipTrigger>
+                <TooltipContent>{t('assistant.details')}</TooltipContent>
+              </Tooltip>
             </div>
           }
         />
 
-        {/* In-chat Search Bar */}
+        {/* Inline In-Chat Search Strip */}
         {searchOpen ? (
-          <div className="yuki-topbar pointer-events-auto flex items-center justify-center px-3.5 py-2">
-            <div className="yuki-input-shell yuki-field-ring flex h-[36px] w-full max-w-[520px] items-center gap-2 rounded-[10px] bg-[var(--fill-subtle)] px-3">
-              <AppIcon name="search" size={15} color="var(--text-tertiary)" />
+          <div className="flex shrink-0 items-center justify-center border-b border-(--separator)/60 bg-(--bg) px-4 py-2">
+            <div className="flex h-8 w-full max-w-[540px] items-center gap-2 rounded-[9px] bg-(--fill-2) px-3">
+              <Search className="size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.75} />
               <input
                 type="search"
                 autoFocus
@@ -470,10 +509,10 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
                   }
                 }}
                 placeholder={t('chat.searchHistoryPlaceholder')}
-                className="h-full min-w-0 flex-1 border-0 bg-transparent text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none"
+                className="h-full min-w-0 flex-1 border-0 bg-transparent text-[13px] text-foreground placeholder:text-(--placeholder) focus:outline-none"
               />
               {trimmedSearchQuery ? (
-                <span className="tabular-nums shrink-0 text-[11.5px] font-semibold text-[var(--text-secondary)]">
+                <span className="tabular-nums shrink-0 text-[11.5px] font-medium text-muted-foreground">
                   {activeSearchHits.length > 0
                     ? `${activeSearchIdx + 1}/${activeSearchHits.length}`
                     : t('chat.searchNoResults')}
@@ -481,184 +520,178 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
               ) : null}
               {activeSearchHits.length > 1 ? (
                 <div className="flex items-center gap-0.5">
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="icon-xs"
                     onClick={() => handleStepSearch(1)}
                     aria-label={t('chat.prevMatch')}
-                    className="yuki-pressable flex size-7 items-center justify-center rounded-[7px] border-0 bg-transparent hover:bg-[var(--fill-subtle)]"
                   >
-                    <AppIcon name="chevron-up" size={15} color="var(--text-primary)" />
-                  </button>
-                  <button
+                    <ChevronUp className="size-3.5" strokeWidth={1.75} />
+                  </Button>
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="icon-xs"
                     onClick={() => handleStepSearch(-1)}
                     aria-label={t('chat.nextMatch')}
-                    className="yuki-pressable flex size-7 items-center justify-center rounded-[7px] border-0 bg-transparent hover:bg-[var(--fill-subtle)]"
                   >
-                    <AppIcon name="chevron-down" size={15} color="var(--text-primary)" />
-                  </button>
+                    <ChevronDown className="size-3.5" strokeWidth={1.75} />
+                  </Button>
                 </div>
               ) : null}
             </div>
           </div>
         ) : null}
-      </div>
 
-      {/* Scrollable Timeline with dynamically measured overlay padding & scroll-padding (WCAG 2.4.11) */}
-      <div
-        ref={scrollerRef}
-        onScroll={handleScroll}
-        className="yuki-scroll min-h-0 flex-1 overflow-y-auto"
-        style={{
-          paddingTop: topPadPx,
-          paddingBottom: bottomPadPx,
-          scrollPaddingTop: topPadPx,
-          scrollPaddingBottom: bottomPadPx,
-        }}
-      >
-        <div className="mx-auto flex min-h-full w-full max-w-[680px] flex-col">
-          {loadingInitial && messages.length === 0 ? (
-            <div className="flex flex-1 items-center justify-center">
-              <Loader2 className="size-6 animate-spin text-[var(--accent)]" aria-hidden="true" />
-            </div>
-          ) : messages.length === 0 ? (
-            /* 1:1 Welcome Screen */
-            <div className="flex flex-1 flex-col items-center justify-center gap-2.5 px-6 text-center">
-              <AvatarBadge
-                name={assistant?.name ?? t('chat.assistant')}
-                seed={assistantId}
-                assetId={assistant?.avatarAssetId}
-                size={74}
-              />
-              <h1 className="mt-1 text-[17px] font-bold text-[var(--text-primary)]">
-                {assistant?.name ?? t('chat.newConversation')}
-              </h1>
-              {assistant?.bio ? (
-                <p className="mb-2 max-w-[420px] text-[13px] leading-[18px] text-[var(--text-secondary)]">
-                  {assistant.bio}
-                </p>
-              ) : null}
-
-              <div className="mt-2 flex w-full max-w-[440px] flex-col gap-2.5">
-                {QUICK_STARTERS.map((starter) => (
-                  <button
-                    key={starter}
-                    type="button"
-                    onClick={() => {
-                      const content = t(starter);
-                      void handleSend(content, [{ type: 'text', text: content }]);
-                    }}
-                    className="yuki-pressable flex w-full items-center justify-between gap-2.5 rounded-[18px] border-0 bg-[var(--card-surface)] px-4 py-3.5 text-left"
-                  >
-                    <span className="flex-1 text-[13px] font-medium text-[var(--text-primary)]">
-                      {t(starter)}
-                    </span>
-                    <AppIcon name="send" size={14} color="var(--accent)" />
-                  </button>
-                ))}
+        {/* Scrollable Timeline */}
+        <div
+          ref={scrollerRef}
+          onScroll={handleScroll}
+          className="relative min-h-0 flex-1 overflow-y-auto px-2 py-4"
+        >
+          <div className="mx-auto flex min-h-full w-full max-w-[740px] flex-col">
+            {loadingInitial && messages.length === 0 ? (
+              <div className="flex flex-1 items-center justify-center">
+                <Loader2 className="size-5 animate-spin text-muted-foreground" aria-hidden="true" />
               </div>
-            </div>
-          ) : (
-            <div className="mt-auto flex flex-col">
-              {loadingOlder ? (
-                <div className="flex justify-center py-3.5">
-                  <Loader2 className="size-4 animate-spin text-[var(--text-tertiary)]" aria-hidden="true" />
-                </div>
-              ) : null}
-
-              {messages.map((item, idx) => {
-                const earlier = messages[idx - 1];
-                const later = messages[idx + 1];
-                const prevSameSender =
-                  Boolean(earlier) &&
-                  earlier.role === item.role &&
-                  earlier.role !== 'system_event';
-                const nextSameSender =
-                  Boolean(later) &&
-                  later.role === item.role &&
-                  later.role !== 'system_event';
-                const quoted = item.replyToSeq
-                  ? (messageBySeq.get(Math.floor(item.replyToSeq)) ?? null)
-                  : null;
-                const timestampLabel =
-                  item.role !== 'system_event' &&
-                  shouldShowChatTimestamp(item.createdAt, earlier?.createdAt)
-                    ? formatChatTimestamp(item.createdAt, t, locale)
-                    : undefined;
-
-                return (
-                  <MessageBubble
-                    key={item.id}
-                    message={item}
-                    assistantName={assistant?.name}
-                    replyToMessage={quoted}
-                    prevSameSender={prevSameSender}
-                    nextSameSender={nextSameSender}
-                    timestampLabel={timestampLabel}
-                    highlighted={
-                      highlightedSeq !== null &&
-                      item.seq > 0 &&
-                      Math.floor(item.seq) === highlightedSeq
-                    }
-                    onPreviewImage={setPreviewUrl}
-                    onRetry={(optId) => void retryMessage(assistantId, optId)}
-                    onQuickReply={handleSetReplyTarget}
-                    onJumpToQuote={(seq) => void jumpToMessageSeq(seq)}
-                    onOpenActions={setActionTarget}
-                    onOpenBrowser={(targetAid) => {
-                      const idToOpen = targetAid || assistantId;
-                      navigate(`/assistant/${idToOpen}/browser`);
-                    }}
-                    onNotify={(msg) => toast(msg)}
-                  />
-                );
-              })}
-
-              {approvals.map((approval) => (
-                <ApprovalCard
-                  key={approval.id}
-                  approval={approval}
-                  onDecide={async (decision) => {
-                    await decideApproval(assistantId, approval.id, decision);
-                  }}
+            ) : messages.length === 0 ? (
+              <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
+                <AvatarBadge
+                  name={assistant?.name ?? t('chat.assistant')}
+                  seed={assistantId}
+                  assetId={assistant?.avatarAssetId}
+                  size={64}
                 />
-              ))}
+                <div>
+                  <h2 className="text-[18px] font-semibold tracking-[-0.015em] text-foreground">
+                    {assistant?.name ?? t('chat.newConversation')}
+                  </h2>
+                  {assistant?.bio ? (
+                    <p className="mt-1 max-w-[440px] text-[13px] leading-relaxed text-muted-foreground">
+                      {assistant.bio}
+                    </p>
+                  ) : null}
+                </div>
 
-              <div ref={bottomSentinelRef} className="h-2" />
-            </div>
-          )}
-        </div>
-      </div>
+                <div className="mt-3 grid w-full max-w-[520px] grid-cols-1 gap-2 sm:grid-cols-3">
+                  {QUICK_STARTERS.map((starter) => (
+                    <button
+                      key={starter}
+                      type="button"
+                      onClick={() => {
+                        const content = t(starter);
+                        void handleSend(content, [{ type: 'text', text: content }]);
+                      }}
+                      className="flex flex-col justify-between gap-2 rounded-[14px] border-0 bg-(--bg-2) p-3.5 text-left transition-colors hover:bg-(--fill)"
+                    >
+                      <span className="text-[12.5px] leading-snug font-medium text-foreground">
+                        {t(starter)}
+                      </span>
+                      <ArrowUp
+                        className="size-3.5 self-end text-muted-foreground"
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                      />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="mt-auto flex flex-col">
+                {loadingOlder ? (
+                  <div className="flex justify-center py-3">
+                    <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden="true" />
+                  </div>
+                ) : null}
 
-      {/* Bottom Floating Scroll-to-Bottom Button + Floating GlassComposer + Scroll-Edge Fade */}
-      <div
-        ref={bottomOverlayRef}
-        className="yuki-scroll-edge-bottom pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col pt-4"
-      >
-        <div className="mx-auto w-full max-w-[680px]">
+                {messages.map((item, idx) => {
+                  const earlier = messages[idx - 1];
+                  const later = messages[idx + 1];
+                  const prevSameSender =
+                    Boolean(earlier) &&
+                    earlier.role === item.role &&
+                    earlier.role !== 'system_event';
+                  const nextSameSender =
+                    Boolean(later) &&
+                    later.role === item.role &&
+                    later.role !== 'system_event';
+                  const quoted = item.replyToSeq
+                    ? (messageBySeq.get(Math.floor(item.replyToSeq)) ?? null)
+                    : null;
+                  const timestampLabel =
+                    item.role !== 'system_event' &&
+                    shouldShowChatTimestamp(item.createdAt, earlier?.createdAt)
+                      ? formatChatTimestamp(item.createdAt, t, locale)
+                      : undefined;
+
+                  return (
+                    <MessageBubble
+                      key={item.id}
+                      message={item}
+                      assistantName={assistant?.name}
+                      replyToMessage={quoted}
+                      prevSameSender={prevSameSender}
+                      nextSameSender={nextSameSender}
+                      timestampLabel={timestampLabel}
+                      highlighted={
+                        highlightedSeq !== null &&
+                        item.seq > 0 &&
+                        Math.floor(item.seq) === highlightedSeq
+                      }
+                      onPreviewImage={setPreviewUrl}
+                      onRetry={(optId) => void retryMessage(assistantId, optId)}
+                      onDiscardFailed={(optId) => discardFailedMessage(assistantId, optId)}
+                      onQuickReply={handleSetReplyTarget}
+                      onJumpToQuote={(seq) => void jumpToMessageSeq(seq)}
+                      onOpenBrowser={handleOpenBrowser}
+                      onNotify={(msg) => toast(msg)}
+                    />
+                  );
+                })}
+
+                {approvals.map((approval) => (
+                  <ApprovalCard
+                    key={approval.id}
+                    approval={approval}
+                    onDecide={async (decision) => {
+                      await decideApproval(assistantId, approval.id, decision);
+                    }}
+                  />
+                ))}
+
+                <div ref={bottomSentinelRef} className="h-2" />
+              </div>
+            )}
+          </div>
+
+          {/* Scroll to bottom floating pill */}
           {showScrollBottom ? (
-            <div className="mb-2 flex justify-end pr-4">
-              <div className="pointer-events-auto relative">
-                <FloatingNavCircle
+            <div className="sticky bottom-3 flex justify-end pr-4">
+              <div className="relative">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="icon-sm"
                   onClick={() => scrollToBottom(true)}
-                  ariaLabel={t('chat.scrollToBottom')}
-                  size={40}
+                  aria-label={t('chat.scrollToBottom')}
+                  className="rounded-full bg-(--bg-elevated) shadow-(--shadow-popover)"
                 >
-                  <AppIcon name="chevron-down" size={20} color="var(--text-primary)" />
-                </FloatingNavCircle>
+                  <ArrowDown className="size-4" strokeWidth={1.75} />
+                </Button>
                 {unreadWhileScrolled > 0 ? (
-                  <span
-                    className="tabular-nums absolute -top-1.5 -right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[10.5px] font-bold text-white"
-                    style={{ backgroundColor: 'var(--accent-fill)' }}
-                  >
+                  <span className="tabular-nums absolute -top-1.5 -right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
                     {unreadWhileScrolled > 99 ? '99+' : unreadWhileScrolled}
                   </span>
                 ) : null}
               </div>
             </div>
           ) : null}
+        </div>
 
-          <div className="pointer-events-auto">
+        {/* Minimalist Integrated Composer */}
+        <div className="shrink-0 bg-(--bg)">
+          <div className="mx-auto w-full max-w-[740px]">
             <GlassComposer
               key={assistantId}
               initialText={currentDraft?.text ?? ''}
@@ -677,84 +710,137 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
         </div>
       </div>
 
-      {/* Message Actions Sheet */}
-      <GlassModal
-        visible={actionTarget !== null}
-        onClose={() => setActionTarget(null)}
-        position="bottom"
-        ariaLabel={t('chat.moreActions')}
-      >
-        {actionTarget ? (
-          <div className="flex flex-col gap-0.5 py-0.5">
-            {!actionTarget._optimistic ? (
-              <button
-                type="button"
-                onClick={() => {
-                  const target = actionTarget;
-                  setActionTarget(null);
-                  handleSetReplyTarget(target);
-                }}
-                className="yuki-pressable flex h-[48px] w-full items-center gap-3 border-0 bg-transparent px-1 text-left"
-              >
-                <AppIcon name="reply" size={19} color="var(--accent)" />
-                <span className="text-[13.5px] font-medium text-[var(--text-primary)]">
-                  {t('chat.reply')}
-                </span>
-              </button>
+      {/* Desktop Side-by-Side Live Browser Sandbox Split Pane */}
+      {browserSplitOpen ? (
+        <aside
+          aria-label={t('assistant.browser')}
+          className="hidden h-full w-[48%] min-w-[420px] max-w-[760px] shrink-0 border-l border-(--separator)/70 lg:flex"
+        >
+          <Suspense
+            fallback={
+              <div className="flex h-full w-full items-center justify-center bg-[#0c0c0e]">
+                <Loader2 className="size-6 animate-spin text-[#409CFF]" aria-hidden="true" />
+              </div>
+            }
+          >
+            <AssistantBrowserPage
+              assistantIdOverride={assistantId}
+              embedded
+              onCloseSplit={() => setBrowserSplitOpen(false)}
+            />
+          </Suspense>
+        </aside>
+      ) : null}
+
+      {/* Assistant Inspector Right Sheet */}
+      <Sheet open={inspectorOpen} onOpenChange={setInspectorOpen}>
+        <SheetContent className="flex flex-col sm:max-w-[380px]">
+          <SheetHeader>
+            <div className="flex items-center gap-3">
+              <AvatarBadge
+                name={assistant?.name ?? t('chat.assistant')}
+                seed={assistantId}
+                assetId={assistant?.avatarAssetId}
+                size={42}
+              />
+              <div className="min-w-0 flex-1">
+                <SheetTitle className="truncate">
+                  {assistant?.name ?? t('chat.assistant')}
+                </SheetTitle>
+                <SheetDescription className="truncate font-mono text-[12px]">
+                  {assistant?.modelName || '—'}
+                </SheetDescription>
+              </div>
+            </div>
+          </SheetHeader>
+
+          <div className="flex-1 space-y-5 overflow-y-auto px-6 py-4">
+            {assistant?.bio ? (
+              <div>
+                <p className="mb-1.5 text-[11.5px] font-semibold tracking-wider text-muted-foreground uppercase">
+                  {t('assistant.description')}
+                </p>
+                <p className="text-[13px] leading-relaxed text-foreground">{assistant.bio}</p>
+              </div>
             ) : null}
 
-            {actionTarget.contentText?.trim() ? (
-              <button
-                type="button"
-                onClick={() => {
-                  const content = actionTarget.contentText;
-                  setActionTarget(null);
-                  void navigator.clipboard?.writeText(content).then(() => toast(t('chat.copied')));
-                }}
-                className="yuki-pressable flex h-[48px] w-full items-center gap-3 border-0 bg-transparent px-1 text-left"
-              >
-                <AppIcon name="copy" size={19} color="var(--text-primary)" />
-                <span className="text-[13.5px] font-medium text-[var(--text-primary)]">
-                  {t('chat.copyText')}
-                </span>
-              </button>
+            {assistant ? (
+              <div className="flex flex-wrap gap-1.5">
+                {assistant.modelName ? (
+                  <Badge variant="secondary" className="font-mono text-[11px]">
+                    {assistant.modelName}
+                  </Badge>
+                ) : null}
+                {assistant.pinned ? <Badge variant="secondary">{t('chats.pin')}</Badge> : null}
+              </div>
             ) : null}
 
-            {actionTarget._failed ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const optId = actionTarget.id;
-                    setActionTarget(null);
-                    void retryMessage(assistantId, optId);
-                  }}
-                  className="yuki-pressable flex h-[48px] w-full items-center gap-3 border-0 bg-transparent px-1 text-left"
-                >
-                  <AppIcon name="refresh" size={19} color="var(--accent)" />
-                  <span className="text-[13.5px] font-medium text-[var(--accent)]">
-                    {t('chat.resend')}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const optId = actionTarget.id;
-                    setActionTarget(null);
-                    discardFailedMessage(assistantId, optId);
-                  }}
-                  className="yuki-pressable flex h-[48px] w-full items-center gap-3 border-0 bg-transparent px-1 text-left"
-                >
-                  <AppIcon name="trash" size={19} color="var(--danger)" />
-                  <span className="text-[13.5px] font-medium text-[var(--danger)]">
-                    {t('chat.discardFailed')}
-                  </span>
-                </button>
-              </>
-            ) : null}
+            <div className="space-y-1">
+              <p className="mb-2 text-[11.5px] font-semibold tracking-wider text-muted-foreground uppercase">
+                {t('assistant.details')}
+              </p>
+              {(
+                [
+                  {
+                    icon: Pencil,
+                    label: t('assistant.edit'),
+                    onClick: () => {
+                      setInspectorOpen(false);
+                      navigate(`/assistant/${assistantId}/edit`);
+                    },
+                  },
+                  {
+                    icon: Brain,
+                    label: t('assistant.memory'),
+                    onClick: () => {
+                      setInspectorOpen(false);
+                      navigate(`/assistant/${assistantId}/memory`);
+                    },
+                  },
+                  {
+                    icon: CalendarClock,
+                    label: t('tabs.schedules'),
+                    onClick: () => {
+                      setInspectorOpen(false);
+                      navigate(`/assistant/${assistantId}/schedules`);
+                    },
+                  },
+                  {
+                    icon: Webhook,
+                    label: t('webhook.title'),
+                    onClick: () => {
+                      setInspectorOpen(false);
+                      navigate(`/assistant/${assistantId}/webhooks`);
+                    },
+                  },
+                  {
+                    icon: Globe,
+                    label: t('assistant.browser'),
+                    onClick: () => {
+                      setInspectorOpen(false);
+                      handleOpenBrowser(assistantId);
+                    },
+                  },
+                ] as const
+              ).map((entry) => {
+                const Icon = entry.icon;
+                return (
+                  <button
+                    key={entry.label}
+                    type="button"
+                    onClick={entry.onClick}
+                    className="flex w-full items-center gap-3 rounded-[10px] border-0 bg-(--bg-2) px-3.5 py-2.5 text-left text-[13.5px] font-medium text-foreground transition-colors hover:bg-(--fill)"
+                  >
+                    <Icon className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.75} />
+                    <span className="flex-1">{entry.label}</span>
+                    <ChevronRight className="size-4 text-muted-foreground/70" strokeWidth={1.75} />
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        ) : null}
-      </GlassModal>
+        </SheetContent>
+      </Sheet>
 
       <ZoomableLightbox uri={previewUrl} onClose={() => setPreviewUrl(null)} />
     </div>

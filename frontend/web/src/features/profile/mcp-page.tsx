@@ -1,25 +1,27 @@
-import { ApiError, concentric, Radii, type McpServer, type ToolSpec } from '@yuki/core';
-import { Loader2 } from 'lucide-react';
+import { ApiError, type McpServer, type ToolSpec } from '@yuki/core';
+import { Loader2, Lock, Pencil, Plug, Plus, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { yukiApi } from '@/adapters/api.ts';
+import { ConfirmDialog } from '@/components/common/confirm-dialog.tsx';
+import { EmptyState } from '@/components/common/empty-state.tsx';
+import { FormField } from '@/components/common/form-field.tsx';
+import { StatusBadge } from '@/components/common/status-badge.tsx';
+import { Badge } from '@/components/ui/badge.tsx';
+import { Button } from '@/components/ui/button.tsx';
+import { Card, CardContent } from '@/components/ui/card.tsx';
 import {
-  GlassConfirmModal,
-  GlassModal,
-  MODAL_INNER_RADIUS,
-} from '@/components/glass/glass-modal.tsx';
-import {
-  BentoCard,
-  FloatingNavCircle,
-  FloatingTopBar,
-} from '@/components/glass/liquid-glass-surface.tsx';
-import { AppIcon } from '@/components/ui/app-icon.tsx';
-import { AppleSwitch, GlassInput } from '@/components/ui/glass-input.tsx';
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog.tsx';
+import { Input } from '@/components/ui/input.tsx';
+import { Switch } from '@/components/ui/switch.tsx';
+import { WorkspaceTopBar } from '@/layouts/workspace-topbar.tsx';
 import { useAppTranslation } from '@/stores/i18n-context.tsx';
-
-const CARD_PAD = 14;
-const SRV_ICON_RADIUS = concentric(Radii.card, CARD_PAD);
 
 function slugifyServerName(name: string): string {
   return name
@@ -28,10 +30,11 @@ function slugifyServerName(name: string): string {
     .replace(/^_+|_+$/g, '');
 }
 
-/**
- * 1:1 Web mirror of frontend/app/src/app/mcp/index.tsx
- */
-export function McpPage() {
+interface McpPageProps {
+  embedded?: boolean;
+}
+
+export function McpPage({ embedded = false }: McpPageProps) {
   const { t } = useAppTranslation();
   const navigate = useNavigate();
 
@@ -204,207 +207,231 @@ export function McpPage() {
       );
   };
 
-  return (
-    <div className="relative flex h-full flex-col bg-[var(--canvas-base)]">
-      <FloatingTopBar
-        left={
-          <FloatingNavCircle onClick={() => navigate(-1)} ariaLabel={t('common.back')} size={44}>
-            <AppIcon name="back" size={20} color="var(--text-primary)" />
-          </FloatingNavCircle>
-        }
-        center={t('mcp.custom')}
-        right={
-          <FloatingNavCircle onClick={openCreate} ariaLabel={t('mcp.add')} size={44}>
-            <AppIcon name="plus" size={20} color="var(--accent)" />
-          </FloatingNavCircle>
-        }
-      />
+  const content = (
+    <div className="space-y-4">
+      {embedded ? (
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 className="text-[16px] font-semibold text-foreground">{t('mcp.custom')}</h2>
+            <p className="text-[12.5px] text-muted-foreground">{t('mcp.extensions')}</p>
+          </div>
+          <Button type="button" size="sm" onClick={openCreate}>
+            <Plus className="size-3.5" />
+            {t('mcp.add')}
+          </Button>
+        </div>
+      ) : null}
 
-      <div className="yuki-scroll yuki-scroll-with-topbar min-h-0 flex-1 overflow-y-auto px-4 pt-[calc(72px+env(safe-area-inset-top,0px))] pb-9">
-        <div className="mx-auto flex w-full max-w-[560px] flex-col gap-3">
-          {loading ? (
-            <div className="flex justify-center py-16">
-              <Loader2 className="size-6 animate-spin text-[var(--accent)]" />
-            </div>
-          ) : servers.length === 0 ? (
-            <div className="flex flex-col items-center gap-3.5 pt-[72px]">
-              <div
-                className="flex size-[60px] items-center justify-center rounded-full"
-                style={{ backgroundColor: 'var(--purple-soft)' }}
-              >
-                <AppIcon name="extension" size={26} color="var(--purple)" />
-              </div>
-              <p className="text-[14px] font-semibold text-[var(--text-primary)]">
-                {t('mcp.empty')}
-              </p>
-              <button
-                type="button"
-                onClick={openCreate}
-                className="yuki-pressable flex h-[44px] items-center justify-center border-0 px-6 text-[13px] font-semibold text-white"
-                style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent-fill)' }}
-              >
-                {t('mcp.add')}
-              </button>
-            </div>
-          ) : (
-            servers.map((srv) => {
-              const discovered = toolsForServer(srv);
-              return (
-                <BentoCard key={srv.id} padding={CARD_PAD} radius={Radii.card}>
+      {loading ? (
+        <div className="flex justify-center py-14">
+          <Loader2 className="size-6 animate-spin text-(--accent)" />
+        </div>
+      ) : servers.length === 0 ? (
+        <Card>
+          <CardContent className="p-0">
+            <EmptyState
+              icon={<Plug className="size-5 text-(--purple)" />}
+              title={t('mcp.empty')}
+              action={
+                <Button type="button" onClick={openCreate}>
+                  <Plus className="size-4" />
+                  {t('mcp.add')}
+                </Button>
+              }
+            />
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="space-y-3">
+          {servers.map((srv) => {
+            const discovered = toolsForServer(srv);
+            return (
+              <Card key={srv.id}>
+                <CardContent className="space-y-3">
                   <div className="flex items-center gap-3">
-                    <div
-                      className="flex size-[40px] shrink-0 items-center justify-center"
-                      style={{
-                        borderRadius: SRV_ICON_RADIUS,
-                        backgroundColor: 'var(--purple-soft)',
-                      }}
-                    >
-                      <AppIcon name="extension" size={20} color="var(--purple)" />
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => openEdit(srv)}
-                      className="min-w-0 flex-1 border-0 bg-transparent p-0 text-left"
-                    >
-                      <div className="flex items-center gap-1.5">
-                        <span className="truncate text-[13.5px] font-semibold text-[var(--text-primary)]">
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-(--purple-soft) text-(--purple)">
+                      <Plug className="size-4" />
+                    </span>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="truncate text-[14px] font-semibold text-foreground">
                           {srv.name}
                         </span>
                         {srv.hasAuth ? (
-                          <span
-                            className="inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold"
-                            style={{
-                              backgroundColor: 'var(--success-soft)',
-                              color: 'var(--success)',
-                            }}
-                          >
-                            <AppIcon name="lock" size={11} color="var(--success)" />
-                            {t('mcp.authorized')}
-                          </span>
+                          <StatusBadge label={t('mcp.authorized')} tone="success" />
                         ) : null}
                       </div>
-                      <p className="truncate text-[12px] text-[var(--text-secondary)]">
+                      <p className="truncate font-mono text-[12px] text-muted-foreground">
                         {srv.endpointOrCmd}
                       </p>
-                    </button>
+                    </div>
 
                     <div className="flex shrink-0 items-center gap-2">
-                      <AppleSwitch
+                      <Switch
                         checked={srv.enabled}
-                        onChange={(val) => void handleToggleEnabled(srv, val)}
-                        ariaLabel={srv.name}
+                        onCheckedChange={(val) => void handleToggleEnabled(srv, val)}
+                        aria-label={srv.name}
                       />
-                      <button
+                      <Button
                         type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        onClick={() => openEdit(srv)}
+                        aria-label={t('mcp.edit')}
+                      >
+                        <Pencil className="size-3.5" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
                         onClick={() => setDeleteTarget(srv)}
                         aria-label={t('common.delete')}
-                        className="yuki-pressable yuki-touch-target flex size-8 items-center justify-center rounded-full border-0 bg-transparent hover:bg-[var(--danger-soft)]"
+                        className="text-(--label-3) hover:bg-(--status-danger-bg) hover:text-(--status-danger-fg)"
                       >
-                        <AppIcon name="trash" size={15} color="var(--text-tertiary)" />
-                      </button>
+                        <Trash2 className="size-3.5" />
+                      </Button>
                     </div>
                   </div>
 
                   {discovered.length > 0 ? (
-                    <div className="mt-2.5 flex flex-wrap gap-1.5">
-                      {discovered.slice(0, 8).map((toolName, i) => (
-                        <span
-                          key={i}
-                          className="rounded-full bg-[var(--fill-secondary)] px-2.5 py-0.5 text-[11.5px] font-medium text-[var(--text-secondary)]"
-                        >
+                    <div className="flex flex-wrap gap-1.5">
+                      {discovered.slice(0, 10).map((toolName, i) => (
+                        <Badge key={i} variant="secondary">
                           {toolName}
-                        </span>
+                        </Badge>
                       ))}
                     </div>
                   ) : null}
-                </BentoCard>
-              );
-            })
-          )}
+                </CardContent>
+              </Card>
+            );
+          })}
         </div>
-      </div>
+      )}
 
-      <GlassModal
-        visible={editorOpen}
-        onClose={() => setEditorOpen(false)}
-        position="bottom"
-        ariaLabel={editing ? t('mcp.edit') : t('mcp.add')}
-      >
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void handleSave();
-          }}
-          className="yuki-scroll flex max-h-[75dvh] flex-col gap-3.5 overflow-y-auto"
-        >
-          <h2 className="text-center text-[15.5px] font-bold text-[var(--text-primary)]">
-            {editing ? t('mcp.edit') : t('mcp.add')}
-          </h2>
-
-          <GlassInput
-            label={t('common.name')}
-            placeholder={t('mcp.nameHint')}
-            value={name}
-            onChangeText={setName}
-          />
-          <GlassInput
-            label={t('mcp.url')}
-            placeholder="https://mcp.example.com/sse"
-            type="url"
-            value={endpoint}
-            onChangeText={setEndpoint}
-          />
-          <GlassInput
-            label={t('mcp.token')}
-            placeholder={editing?.hasAuth ? t('mcp.keepSecret') : t('mcp.secretHint')}
-            type="password"
-            autoComplete="off"
-            value={bearerToken}
-            onChangeText={setBearerToken}
-          />
-          <div className="grid grid-cols-2 gap-2.5">
-            <GlassInput
-              label={t('mcp.header')}
-              placeholder={t('mcp.headerHint')}
-              value={customHeaderKey}
-              onChangeText={setCustomHeaderKey}
-            />
-            <GlassInput
-              label={t('mcp.headerValue')}
-              placeholder={t('common.optional')}
-              type="password"
-              autoComplete="off"
-              value={customHeaderVal}
-              onChangeText={setCustomHeaderVal}
-            />
-          </div>
-
-          {formError ? (
-            <p role="alert" className="text-center text-[12px] text-[var(--danger)]">{formError}</p>
-          ) : null}
-
-          <button
-            type="submit"
-            disabled={saving}
-            className="yuki-pressable flex h-[48px] w-full items-center justify-center border-0 text-[13.5px] font-semibold text-white disabled:opacity-50"
-            style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent-fill)' }}
+      {/* Create / Edit MCP Dialog */}
+      <Dialog open={editorOpen} onOpenChange={setEditorOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{editing ? t('mcp.edit') : t('mcp.add')}</DialogTitle>
+          </DialogHeader>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleSave();
+            }}
+            className="space-y-4"
           >
-            {saving ? t('common.saving') : t('common.save')}
-          </button>
-        </form>
-      </GlassModal>
+            <FormField htmlFor="mcp-name" label={t('common.name')} required>
+              <Input
+                id="mcp-name"
+                placeholder={t('mcp.nameHint')}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </FormField>
 
-      <GlassConfirmModal
-        visible={deleteTarget !== null}
+            <FormField htmlFor="mcp-url" label={t('mcp.url')} required>
+              <Input
+                id="mcp-url"
+                type="url"
+                spellCheck={false}
+                placeholder="https://mcp.example.com/sse"
+                value={endpoint}
+                onChange={(e) => setEndpoint(e.target.value)}
+              />
+            </FormField>
+
+            <FormField htmlFor="mcp-token" label={t('mcp.token')}>
+              <div className="relative">
+                <Input
+                  id="mcp-token"
+                  type="password"
+                  autoComplete="off"
+                  placeholder={editing?.hasAuth ? t('mcp.keepSecret') : t('mcp.secretHint')}
+                  value={bearerToken}
+                  onChange={(e) => setBearerToken(e.target.value)}
+                  className="pr-9"
+                />
+                <Lock className="pointer-events-none absolute top-1/2 right-3 size-3.5 -translate-y-1/2 text-(--label-3)" />
+              </div>
+            </FormField>
+
+            <div className="grid grid-cols-2 gap-3">
+              <FormField htmlFor="mcp-header-key" label={t('mcp.header')}>
+                <Input
+                  id="mcp-header-key"
+                  placeholder={t('mcp.headerHint')}
+                  value={customHeaderKey}
+                  onChange={(e) => setCustomHeaderKey(e.target.value)}
+                />
+              </FormField>
+              <FormField htmlFor="mcp-header-val" label={t('mcp.headerValue')}>
+                <Input
+                  id="mcp-header-val"
+                  type="password"
+                  autoComplete="off"
+                  placeholder={t('common.optional')}
+                  value={customHeaderVal}
+                  onChange={(e) => setCustomHeaderVal(e.target.value)}
+                />
+              </FormField>
+            </div>
+
+            {formError ? (
+              <p role="alert" className="text-[12px] font-medium text-(--status-danger-fg)">
+                {formError}
+              </p>
+            ) : null}
+
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setEditorOpen(false)}>
+                {t('common.cancel')}
+              </Button>
+              <Button type="submit" disabled={saving}>
+                {saving ? t('common.saving') : t('common.save')}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
         title={
           deleteTarget ? t('common.deleteNamed', { name: deleteTarget.name }) : t('common.delete')
         }
-        message={t('mcp.deleteMessage')}
-        confirmText={t('common.delete')}
+        description={t('mcp.deleteMessage')}
+        confirmLabel={t('common.delete')}
+        cancelLabel={t('common.cancel')}
         loading={deleting}
-        onConfirm={() => void handleDelete()}
-        onCancel={() => setDeleteTarget(null)}
+        onConfirm={handleDelete}
       />
+    </div>
+  );
+
+  if (embedded) return content;
+
+  return (
+    <div className="flex h-full flex-col bg-(--bg-grouped)">
+      <WorkspaceTopBar
+        title={t('mcp.custom')}
+        onBack={() => navigate(-1)}
+        actions={
+          <Button type="button" size="sm" onClick={openCreate}>
+            <Plus className="size-3.5" />
+            {t('mcp.add')}
+          </Button>
+        }
+      />
+      <div className="yuki-scroll min-h-0 flex-1 overflow-y-auto px-6 py-6">
+        <div className="mx-auto w-full max-w-2xl">{content}</div>
+      </div>
     </div>
   );
 }

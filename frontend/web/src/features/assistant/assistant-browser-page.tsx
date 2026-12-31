@@ -1,22 +1,29 @@
 import RFB from '@novnc/novnc';
 import {
   ApiError,
-  Radii,
   type BrowserControlTab,
   type BrowserTakeover,
   type BrowserViewer,
 } from '@yuki/core';
-import { Loader2 } from 'lucide-react';
+import {
+  ArrowLeft,
+  ClipboardPaste,
+  Hand,
+  Keyboard,
+  Loader2,
+  Maximize2,
+  Minimize2,
+  PanelLeftOpen,
+  Pause,
+  RefreshCw,
+  Send,
+  X,
+} from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { resolveGatewayWsUrl, yukiApi } from '@/adapters/api.ts';
-import { GlassConfirmModal } from '@/components/glass/glass-modal.tsx';
-import {
-  FloatingNavCircle,
-  LiquidGlassSurface,
-} from '@/components/glass/liquid-glass-surface.tsx';
-import { AppIcon } from '@/components/ui/app-icon.tsx';
+import { ConfirmDialog } from '@/components/common/confirm-dialog.tsx';
 import { useSplitShell } from '@/layouts/shell-utils.ts';
 import { cn } from '@/lib/cn.ts';
 import { useChatAssistants } from '@/stores/chat-context.tsx';
@@ -33,9 +40,20 @@ function formatCountdown(seconds: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
-export default function AssistantBrowserPage() {
+export interface AssistantBrowserPageProps {
+  assistantIdOverride?: string;
+  embedded?: boolean;
+  onCloseSplit?: () => void;
+}
+
+export default function AssistantBrowserPage({
+  assistantIdOverride,
+  embedded = false,
+  onCloseSplit,
+}: AssistantBrowserPageProps = {}) {
   const { t } = useAppTranslation();
-  const { id: assistantId } = useParams<{ id: string }>();
+  const { id: routeId } = useParams<{ id: string }>();
+  const assistantId = assistantIdOverride ?? routeId;
   const navigate = useNavigate();
   const splitShell = useSplitShell();
   const { assistants } = useChatAssistants();
@@ -374,7 +392,11 @@ export default function AssistantBrowserPage() {
       rfbRef.current?.disconnect();
       await yukiApi.pauseBrowser(assistantId);
       setPauseOpen(false);
-      navigate(-1);
+      if (embedded && onCloseSplit) {
+        onCloseSplit();
+      } else {
+        navigate(-1);
+      }
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : t('common.actionFailed'));
     } finally {
@@ -389,47 +411,39 @@ export default function AssistantBrowserPage() {
   return (
     <div
       className={cn(
-        'relative flex flex-col overflow-hidden bg-[#09090b] text-white',
+        'relative flex flex-col overflow-hidden bg-[#0c0c0e] text-white',
         fullscreen ? 'fixed inset-0 z-50' : 'h-full w-full',
       )}
     >
-      {/* Floating Dark Liquid Glass HUD Overlay */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-2 pt-[max(12px,env(safe-area-inset-top,12px))] pr-[max(14px,env(safe-area-inset-right,14px))] pl-[max(14px,env(safe-area-inset-left,14px))]">
-        <div className="pointer-events-auto flex min-w-0 flex-1 items-center gap-2">
-          {splitShell?.isRegular && !fullscreen ? (
-            <FloatingNavCircle
-              tone="dark"
+      {/* Clean Minimalist Dark Toolbar */}
+      <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-white/10 bg-[#141417] px-3 select-none">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+          {!embedded && splitShell?.isRegular && splitShell.sidebarHidden && !fullscreen ? (
+            <button
+              type="button"
               onClick={splitShell.toggleSidebar}
-              ariaLabel={t('common.toggleSidebar')}
-              size={44}
+              aria-label={t('common.toggleSidebar')}
+              className="flex size-8 shrink-0 items-center justify-center rounded-[8px] border-0 bg-transparent text-white/75 transition-colors hover:bg-white/10 hover:text-white"
             >
-              <AppIcon
-                name="sidebar"
-                size={18}
-                color={splitShell.sidebarHidden ? '#409CFF' : '#FFFFFF'}
-              />
-            </FloatingNavCircle>
+              <PanelLeftOpen className="size-4" strokeWidth={1.75} />
+            </button>
           ) : null}
 
-          <FloatingNavCircle
-            tone="dark"
-            onClick={() => navigate(-1)}
-            ariaLabel={t('common.back')}
-            size={44}
-          >
-            <AppIcon name="back" size={20} color="#FFFFFF" />
-          </FloatingNavCircle>
+          {!embedded ? (
+            <button
+              type="button"
+              onClick={() => navigate(-1)}
+              aria-label={t('common.back')}
+              className="flex size-8 shrink-0 items-center justify-center rounded-[8px] border-0 bg-transparent text-white/75 transition-colors hover:bg-white/10 hover:text-white"
+            >
+              <ArrowLeft className="size-4" strokeWidth={1.75} />
+            </button>
+          ) : null}
 
-          <LiquidGlassSurface
-            variant="island"
-            tone="dark"
-            radius={Radii.pill}
-            floating
-            className="flex h-[44px] min-w-0 max-w-[340px] items-center gap-1.5 px-2.5"
-          >
+          <div className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-[8px] bg-white/8 px-2.5">
             <span
               className={cn(
-                'ml-1 size-2 shrink-0 rounded-full',
+                'size-2 shrink-0 rounded-full',
                 phase === 'connected'
                   ? 'bg-[#30D158]'
                   : phase === 'error'
@@ -441,38 +455,38 @@ export default function AssistantBrowserPage() {
               type="button"
               onClick={() => sendNavAction('back')}
               aria-label={t('browser.navBack')}
-              className="yuki-pressable hidden size-7 shrink-0 items-center justify-center rounded-full border-0 bg-transparent text-white/80 hover:bg-white/10 sm:flex"
+              className="hidden size-6 shrink-0 items-center justify-center rounded-[6px] border-0 bg-transparent text-white/75 hover:bg-white/10 sm:flex"
             >
-              <AppIcon name="back" size={14} color="currentColor" />
+              <ArrowLeft className="size-3.5" strokeWidth={1.75} />
             </button>
             <button
               type="button"
               onClick={() => sendNavAction('reload')}
               aria-label={t('browser.navReload')}
-              className="yuki-pressable hidden size-7 shrink-0 items-center justify-center rounded-full border-0 bg-transparent text-white/80 hover:bg-white/10 sm:flex"
+              className="hidden size-6 shrink-0 items-center justify-center rounded-[6px] border-0 bg-transparent text-white/75 hover:bg-white/10 sm:flex"
             >
-              <AppIcon name="refresh" size={13} color="currentColor" />
+              <RefreshCw className="size-3" strokeWidth={1.75} />
             </button>
             <button
               type="button"
               onClick={handleCopyUrl}
               title={activeUrl || displayHost}
-              className="min-w-0 flex-1 truncate border-0 bg-transparent px-1 text-left text-[12.5px] font-medium text-white"
+              className="min-w-0 flex-1 truncate border-0 bg-transparent px-1 text-left font-mono text-[12px] text-white/90"
             >
               {displayHost}
             </button>
             {tabs.length > 1 ? (
-              <span className="hidden shrink-0 rounded-full bg-white/12 px-1.5 py-0.5 text-[10.5px] font-semibold text-white/80 sm:inline">
+              <span className="hidden shrink-0 rounded-md bg-white/12 px-1.5 py-0.5 text-[10.5px] font-medium text-white/80 sm:inline">
                 {tabs.length}
               </span>
             ) : null}
-            <span className="tabular-nums hidden shrink-0 pr-1 text-[11.5px] font-medium text-white/65 md:inline">
+            <span className="tabular-nums hidden shrink-0 text-[11px] text-white/55 md:inline">
               {formatCountdown(remainingSec)}
             </span>
-          </LiquidGlassSurface>
+          </div>
         </div>
 
-        <div className="pointer-events-auto flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
             disabled={claimingControl || resolvingTakeover || phase !== 'connected'}
@@ -485,13 +499,13 @@ export default function AssistantBrowserPage() {
               }
             }}
             className={cn(
-              'yuki-pressable flex h-[44px] shrink-0 items-center gap-2 rounded-full border-0 px-4 text-[13px] font-semibold transition-all duration-200 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-50',
+              'flex h-8 shrink-0 items-center gap-1.5 rounded-[8px] border-0 px-3 text-[12px] font-medium transition-colors disabled:opacity-50',
               hasControl
-                ? 'bg-[#0A84FF] text-white shadow-[0_0_0_2px_rgba(10,132,255,0.45),0_6px_20px_rgba(10,132,255,0.4)]'
-                : 'bg-white/14 text-white backdrop-blur-md hover:bg-white/20',
+                ? 'bg-[#0A84FF] text-white'
+                : 'bg-white/12 text-white hover:bg-white/18',
             )}
           >
-            <AppIcon name="hand" size={16} color="#FFFFFF" />
+            <Hand className="size-3.5" strokeWidth={1.75} />
             <span>
               {claimingControl
                 ? t('browser.takingControl')
@@ -501,151 +515,152 @@ export default function AssistantBrowserPage() {
             </span>
           </button>
 
-          <LiquidGlassSurface
-            variant="island"
-            tone="dark"
-            radius={Radii.pill}
-            floating
-            className="flex h-[44px] shrink-0 items-center gap-0.5 px-1"
+          <button
+            type="button"
+            onClick={() => {
+              if (!hasControl) {
+                notifyWatchMode();
+                return;
+              }
+              setTextBarOpen((v) => !v);
+            }}
+            aria-label={t('browser.toggleKeyboard')}
+            aria-pressed={textBarOpen}
+            className={cn(
+              'flex size-8 items-center justify-center rounded-[8px] border-0 transition-colors',
+              textBarOpen ? 'bg-[#0A84FF] text-white' : 'bg-transparent text-white/75 hover:bg-white/10 hover:text-white',
+            )}
           >
-            <button
-              type="button"
-              onClick={() => {
-                if (!hasControl) {
-                  notifyWatchMode();
-                  return;
-                }
-                setTextBarOpen((v) => !v);
-              }}
-              aria-label={t('browser.toggleKeyboard')}
-              aria-pressed={textBarOpen}
-              className={cn(
-                'yuki-pressable yuki-touch-target flex size-9 items-center justify-center rounded-full border-0',
-                textBarOpen ? 'bg-[var(--accent-fill)] text-white' : 'bg-transparent text-white/85',
-              )}
-            >
-              <AppIcon name="keyboard" size={17} color="currentColor" />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (!hasControl) {
-                  notifyWatchMode();
-                  return;
-                }
-                void handlePasteClipboard();
-              }}
-              aria-label={t('browser.pasteClipboard')}
-              className="yuki-pressable yuki-touch-target hidden size-9 items-center justify-center rounded-full border-0 bg-transparent text-white/85 sm:flex"
-            >
-              <AppIcon name="copy" size={16} color="currentColor" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setPauseOpen(true)}
-              aria-label={t('browser.pauseSave')}
-              className="yuki-pressable yuki-touch-target flex size-9 items-center justify-center rounded-full border-0 bg-transparent text-[#FFB340]"
-            >
-              <AppIcon name="pause" size={18} color="#FFB340" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setFullscreen((v) => !v)}
-              aria-label={fullscreen ? t('browser.collapseToolbar') : t('browser.expandToolbar')}
-              aria-pressed={fullscreen}
-              className="yuki-pressable yuki-touch-target flex size-9 items-center justify-center rounded-full border-0 bg-transparent text-white/85"
-            >
-              <AppIcon name={fullscreen ? 'contract' : 'expand'} size={17} color="currentColor" />
-            </button>
-          </LiquidGlassSurface>
-        </div>
-      </div>
+            <Keyboard className="size-4" strokeWidth={1.75} />
+          </button>
 
-      {/* Screen-reader live announcement for control ownership transitions */}
+          <button
+            type="button"
+            onClick={() => {
+              if (!hasControl) {
+                notifyWatchMode();
+                return;
+              }
+              void handlePasteClipboard();
+            }}
+            aria-label={t('browser.pasteClipboard')}
+            className="hidden size-8 items-center justify-center rounded-[8px] border-0 bg-transparent text-white/75 transition-colors hover:bg-white/10 hover:text-white sm:flex"
+          >
+            <ClipboardPaste className="size-4" strokeWidth={1.75} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setPauseOpen(true)}
+            aria-label={t('browser.pauseSave')}
+            className="flex size-8 items-center justify-center rounded-[8px] border-0 bg-transparent text-[#FFB340] transition-colors hover:bg-white/10"
+          >
+            <Pause className="size-4" strokeWidth={1.75} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setFullscreen((v) => !v)}
+            aria-label={fullscreen ? t('browser.collapseToolbar') : t('browser.expandToolbar')}
+            aria-pressed={fullscreen}
+            className="flex size-8 items-center justify-center rounded-[8px] border-0 bg-transparent text-white/75 transition-colors hover:bg-white/10 hover:text-white"
+          >
+            {fullscreen ? (
+              <Minimize2 className="size-3.5" strokeWidth={1.75} />
+            ) : (
+              <Maximize2 className="size-3.5" strokeWidth={1.75} />
+            )}
+          </button>
+
+          {embedded && onCloseSplit && !fullscreen ? (
+            <button
+              type="button"
+              onClick={onCloseSplit}
+              aria-label={t('common.close')}
+              className="flex size-8 items-center justify-center rounded-[8px] border-0 bg-transparent text-white/75 transition-colors hover:bg-white/10 hover:text-white"
+            >
+              <X className="size-4" strokeWidth={1.75} />
+            </button>
+          ) : null}
+        </div>
+      </header>
+
       <span className="sr-only" role="status" aria-live="polite">
         {liveStatusAnnouncement}
       </span>
 
-      {/* Active Human Takeover Banner */}
+      {/* Active Human Takeover Strip */}
       {pendingTakeover ? (
-        <div className="pointer-events-none absolute inset-x-4 top-[max(66px,calc(env(safe-area-inset-top,12px)+56px))] z-20 mx-auto max-w-[620px]">
-          <LiquidGlassSurface
-            variant="island"
-            tone="dark"
-            radius={Radii.island}
-            floating
-            className="pointer-events-auto flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5"
-          >
-            <div className="flex min-w-0 flex-1 items-center gap-2.5">
-              <span
-                aria-hidden="true"
-                className="size-2.5 shrink-0 rounded-full bg-[#0A84FF] shadow-[0_0_10px_#0A84FF]"
-              />
-              <div className="min-w-0 flex-1">
-                <p className="m-0 truncate text-[12.5px] font-semibold text-white">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#0A84FF]/30 bg-[#0A84FF]/14 px-3.5 py-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <span
+              aria-hidden="true"
+              className="size-2 shrink-0 rounded-full bg-[#0A84FF] shadow-[0_0_8px_#0A84FF]"
+            />
+            <div className="min-w-0 flex-1">
+              <p className="m-0 truncate text-[12.5px] font-semibold text-white">
+                {isUserInitiatedTakeover
+                  ? t('browser.userControlBannerTitle')
+                  : pendingTakeover.reason || t('browser.takeoverTitle')}
+              </p>
+              {(isUserInitiatedTakeover
+                ? pendingTakeover.instructions || t('browser.userControlBannerDesc')
+                : pendingTakeover.instructions) ? (
+                <p className="m-0 truncate text-[11.5px] text-white/75">
                   {isUserInitiatedTakeover
-                    ? t('browser.userControlBannerTitle')
-                    : pendingTakeover.reason || t('browser.takeoverTitle')}
+                    ? pendingTakeover.instructions || t('browser.userControlBannerDesc')
+                    : pendingTakeover.instructions}
                 </p>
-                {(isUserInitiatedTakeover
-                  ? pendingTakeover.instructions || t('browser.userControlBannerDesc')
-                  : pendingTakeover.instructions) ? (
-                  <p className="m-0 mt-0.5 truncate text-[11.5px] text-white/75">
-                    {isUserInitiatedTakeover
-                      ? pendingTakeover.instructions || t('browser.userControlBannerDesc')
-                      : pendingTakeover.instructions}
-                  </p>
-                ) : null}
-              </div>
+              ) : null}
             </div>
-            <div className="flex shrink-0 items-center gap-1.5">
-              {isUserInitiatedTakeover ? (
-                <>
-                  <button
-                    type="button"
-                    disabled={resolvingTakeover}
-                    onClick={() => void handleResolveTakeover('completed', false)}
-                    className="yuki-pressable h-8 rounded-full border-0 bg-white/14 px-3 text-[12px] font-medium text-white disabled:opacity-50"
-                  >
-                    {t('browser.releaseOnly')}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={resolvingTakeover}
-                    onClick={() => void handleResolveTakeover('completed', true)}
-                    className="yuki-pressable h-8 rounded-full border-0 bg-[#0A84FF] px-3.5 text-[12px] font-semibold text-white disabled:opacity-50"
-                  >
-                    {t('browser.handBackResume')}
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    disabled={resolvingTakeover}
-                    onClick={() => void handleResolveTakeover('cancelled')}
-                    className="yuki-pressable h-8 rounded-full border-0 bg-white/14 px-3 text-[12px] font-medium text-white disabled:opacity-50"
-                  >
-                    {t('browser.takeoverCancel')}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={resolvingTakeover}
-                    onClick={() => void handleResolveTakeover('completed')}
-                    className="yuki-pressable h-8 rounded-full border-0 bg-[#30D158] px-3.5 text-[12px] font-semibold text-black disabled:opacity-50"
-                  >
-                    {t('browser.takeoverComplete')}
-                  </button>
-                </>
-              )}
-            </div>
-          </LiquidGlassSurface>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {isUserInitiatedTakeover ? (
+              <>
+                <button
+                  type="button"
+                  disabled={resolvingTakeover}
+                  onClick={() => void handleResolveTakeover('completed', false)}
+                  className="h-7 rounded-[7px] border-0 bg-white/14 px-2.5 text-[12px] font-medium text-white hover:bg-white/20 disabled:opacity-50"
+                >
+                  {t('browser.releaseOnly')}
+                </button>
+                <button
+                  type="button"
+                  disabled={resolvingTakeover}
+                  onClick={() => void handleResolveTakeover('completed', true)}
+                  className="h-7 rounded-[7px] border-0 bg-[#0A84FF] px-3 text-[12px] font-semibold text-white hover:bg-[#0071EC] disabled:opacity-50"
+                >
+                  {t('browser.handBackResume')}
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  disabled={resolvingTakeover}
+                  onClick={() => void handleResolveTakeover('cancelled')}
+                  className="h-7 rounded-[7px] border-0 bg-white/14 px-2.5 text-[12px] font-medium text-white hover:bg-white/20 disabled:opacity-50"
+                >
+                  {t('browser.takeoverCancel')}
+                </button>
+                <button
+                  type="button"
+                  disabled={resolvingTakeover}
+                  onClick={() => void handleResolveTakeover('completed')}
+                  className="h-7 rounded-[7px] border-0 bg-[#30D158] px-3 text-[12px] font-semibold text-black disabled:opacity-50"
+                >
+                  {t('browser.takeoverComplete')}
+                </button>
+              </>
+            )}
+          </div>
         </div>
       ) : null}
 
       {/* RFB Canvas Stage */}
       <div
-        className="relative min-h-0 flex-1 bg-[#09090b]"
+        className="relative min-h-0 flex-1 bg-[#0c0c0e]"
         onPointerDownCapture={() => {
           if (phase === 'connected' && !hasControl) {
             notifyWatchMode();
@@ -666,7 +681,7 @@ export default function AssistantBrowserPage() {
         />
 
         {phase !== 'connected' ? (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3.5 bg-[#09090b]/92 px-6 text-center">
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3.5 bg-[#0c0c0e]/92 px-6 text-center">
             {phase === 'error' ? (
               <>
                 <p className="max-w-[360px] text-[13.5px] text-white/85">
@@ -680,10 +695,9 @@ export default function AssistantBrowserPage() {
                     setErrorMsg(null);
                     setAttempt((n) => n + 1);
                   }}
-                  className="yuki-pressable flex h-[44px] items-center gap-2 border-0 bg-[#0066D6] px-5 text-[13px] font-semibold text-white"
-                  style={{ borderRadius: Radii.control }}
+                  className="flex h-9 items-center gap-2 rounded-[10px] border-0 bg-[#0071EC] px-4 text-[13px] font-medium text-white hover:bg-[#0062CE]"
                 >
-                  <AppIcon name="refresh" size={16} color="#FFFFFF" />
+                  <RefreshCw className="size-3.5" strokeWidth={1.75} />
                   <span>{t('common.retry')}</span>
                 </button>
               </>
@@ -703,48 +717,41 @@ export default function AssistantBrowserPage() {
         ) : null}
       </div>
 
-      {/* Optional Floating UTF-8/CJK Text Bar */}
+      {/* Optional UTF-8/CJK Text Bar */}
       {textBarOpen && hasControl ? (
-        <div className="absolute inset-x-4 bottom-[max(16px,env(safe-area-inset-bottom,16px))] z-20 mx-auto max-w-[560px]">
-          <LiquidGlassSurface
-            variant="island"
-            tone="dark"
-            radius={Radii.island}
-            floating
-            className="p-2"
-          >
-            <form onSubmit={handleInjectSubmit} className="flex items-center gap-2">
-              <input
-                type="text"
-                value={injectInput}
-                onChange={(e) => setInjectInput(e.target.value)}
-                placeholder={t('chat.placeholder')}
-                aria-label={t('chat.placeholder')}
-                autoFocus
-                className="h-9 min-w-0 flex-1 rounded-[14px] border-0 bg-white/10 px-3 text-[13px] text-white placeholder:text-white/60"
-              />
-              <button
-                type="submit"
-                disabled={!injectInput}
-                className="yuki-pressable flex h-9 items-center gap-1.5 rounded-[14px] border-0 bg-[#0066D6] px-3.5 text-[12.5px] font-semibold text-white disabled:opacity-45"
-              >
-                <AppIcon name="send" size={15} color="#FFFFFF" />
-                <span>{t('assistant.send')}</span>
-              </button>
-            </form>
-          </LiquidGlassSurface>
+        <div className="border-t border-white/10 bg-[#141417] p-2.5">
+          <form onSubmit={handleInjectSubmit} className="mx-auto flex max-w-[560px] items-center gap-2">
+            <input
+              type="text"
+              value={injectInput}
+              onChange={(e) => setInjectInput(e.target.value)}
+              placeholder={t('chat.placeholder')}
+              aria-label={t('chat.placeholder')}
+              autoFocus
+              className="h-9 min-w-0 flex-1 rounded-[9px] border-0 bg-white/10 px-3 text-[13px] text-white placeholder:text-white/55 outline-none focus:ring-2 focus:ring-[#0A84FF]/60"
+            />
+            <button
+              type="submit"
+              disabled={!injectInput}
+              className="flex h-9 items-center gap-1.5 rounded-[9px] border-0 bg-[#0071EC] px-3.5 text-[12.5px] font-medium text-white disabled:opacity-45"
+            >
+              <Send className="size-3.5" strokeWidth={1.75} />
+              <span>{t('assistant.send')}</span>
+            </button>
+          </form>
         </div>
       ) : null}
 
-      <GlassConfirmModal
-        visible={pauseOpen}
+      <ConfirmDialog
+        open={pauseOpen}
+        onOpenChange={setPauseOpen}
         title={t('browser.pauseConfirmTitle')}
-        message={t('browser.pauseConfirmBody')}
-        confirmText={t('browser.pauseSave')}
-        danger={false}
+        description={t('browser.pauseConfirmBody')}
+        confirmLabel={t('browser.pauseSave')}
+        cancelLabel={t('common.cancel')}
+        destructive={false}
         loading={pausing}
-        onConfirm={() => void handlePauseSandbox()}
-        onCancel={() => setPauseOpen(false)}
+        onConfirm={handlePauseSandbox}
       />
     </div>
   );

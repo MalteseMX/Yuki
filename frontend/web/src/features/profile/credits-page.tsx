@@ -1,9 +1,7 @@
 import {
   ApiError,
-  concentric,
   formatUsdMicros,
   formatWeekday,
-  Radii,
   WEEKDAYS_MONDAY_FIRST,
   type AppIconName,
   type CreditDailyBucket,
@@ -12,30 +10,42 @@ import {
   type CreditMonthlySummary,
   type CreditUsageLine,
 } from '@yuki/core';
-import { Loader2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Loader2, Wallet } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { yukiApi } from '@/adapters/api.ts';
+import { EmptyState } from '@/components/common/empty-state.tsx';
+import { SegmentedControl } from '@/components/common/segmented-control.tsx';
 import {
   getDailyMetricValue,
   METRIC_ACCENT,
   type HeatmapMetric,
 } from '@/components/credits/heatmap-utils.ts';
 import { MonthlyHeatmap } from '@/components/credits/monthly-heatmap.tsx';
-import { GlassModal, MODAL_INNER_RADIUS } from '@/components/glass/glass-modal.tsx';
-import {
-  BentoCard,
-  FloatingNavCircle,
-  FloatingTopBar,
-} from '@/components/glass/liquid-glass-surface.tsx';
 import { AppIcon } from '@/components/ui/app-icon.tsx';
+import { Button } from '@/components/ui/button.tsx';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card.tsx';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog.tsx';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet.tsx';
+import { WorkspaceTopBar } from '@/layouts/workspace-topbar.tsx';
+import { cn } from '@/lib/cn.ts';
 import { useAppTranslation } from '@/stores/i18n-context.tsx';
 import { useAppTheme } from '@/stores/theme-context.tsx';
 
 const PAGE_SIZE = 30;
-const KPI_RADIUS = 18;
-const HEATMAP_RADIUS = 22;
 
 function getCurrentYearMonth(): string {
   const now = new Date();
@@ -116,7 +126,7 @@ function formatSignedUsdMicros(deltaMicros: number): string {
   return `${sign}${formatUsdMicros(Math.abs(deltaMicros))}`;
 }
 
-function KpiTile({
+function KpiCard({
   label,
   value,
   active,
@@ -136,29 +146,31 @@ function KpiTile({
       type="button"
       aria-pressed={active}
       onClick={onClick}
-      className="yuki-pressable flex flex-1 flex-col gap-1 border-0 px-3.5 py-3 text-left transition-colors"
+      className={cn(
+        'flex flex-col gap-1.5 rounded-2xl border-0 p-4 text-left transition-colors',
+        active ? 'ring-1 ring-(--border-subtle)' : 'hover:bg-(--fill-1)',
+      )}
       style={{
-        borderRadius: KPI_RADIUS,
         backgroundColor: active
-          ? `color-mix(in srgb, ${accent} 9%, var(--card-surface))`
-          : 'var(--card-surface)',
+          ? `color-mix(in srgb, ${accent} 8%, var(--bg-cell))`
+          : 'var(--bg-cell)',
       }}
     >
       <div className="flex items-center gap-1.5">
         <span
-          className="size-2 shrink-0 rounded-full transition-colors"
-          style={{ backgroundColor: active ? accent : 'var(--fill-subtle)' }}
+          className="size-2 shrink-0 rounded-full"
+          style={{ backgroundColor: active ? accent : 'var(--fill-3)' }}
         />
         <span
-          className="truncate text-[11.5px] font-semibold transition-colors"
-          style={{ color: active ? accent : 'var(--text-secondary)' }}
+          className="truncate text-[12px] font-medium"
+          style={{ color: active ? accent : 'var(--label-2)' }}
         >
           {label}
         </span>
       </div>
       <span
-        className="tabular-nums truncate text-[16px] font-bold"
-        style={{ color: valueColor ?? 'var(--text-primary)' }}
+        className="tabular-nums truncate text-[22px] leading-tight font-bold tracking-[-0.02em]"
+        style={{ color: valueColor ?? 'var(--label)' }}
       >
         {value}
       </span>
@@ -166,14 +178,10 @@ function KpiTile({
   );
 }
 
-/**
- * 1:1 Web mirror of frontend/app/src/app/credits/index.tsx
- */
 export function CreditsPage() {
   const { t, locale } = useAppTranslation();
   const { palette, mode } = useAppTheme();
   const isDark = mode === 'dark';
-  const navigate = useNavigate();
 
   const [currentMonth] = useState(() => getCurrentYearMonth());
   const [tzOffsetMinutes] = useState(() => -new Date().getTimezoneOffset());
@@ -298,9 +306,13 @@ export function CreditsPage() {
         ? t('credits.heatmapTitleTokens')
         : t('credits.heatmapTitleSandbox');
 
-  const resolveEntryMeta = (entry: CreditLedgerEntry): { title: string; icon: AppIconName; color: string } => {
-    if (entry.kind === 'grant') return { title: t('credits.kindGrant'), icon: 'sparkles', color: palette.success };
-    if (entry.kind === 'reversal') return { title: t('credits.kindReversal'), icon: 'refresh', color: palette.success };
+  const resolveEntryMeta = (
+    entry: CreditLedgerEntry,
+  ): { title: string; icon: AppIconName; color: string } => {
+    if (entry.kind === 'grant')
+      return { title: t('credits.kindGrant'), icon: 'sparkles', color: palette.success };
+    if (entry.kind === 'reversal')
+      return { title: t('credits.kindReversal'), icon: 'refresh', color: palette.success };
     if (entry.kind === 'adjustment') {
       return {
         title: t('credits.kindAdjustment'),
@@ -325,17 +337,23 @@ export function CreditsPage() {
     switch (line.meter) {
       case 'input_tokens':
         return {
-          label: modelId ? `${t('credits.meterInputTokens')} (${modelId})` : t('credits.meterInputTokens'),
+          label: modelId
+            ? `${t('credits.meterInputTokens')} (${modelId})`
+            : t('credits.meterInputTokens'),
           qty: formatExactInt(line.quantity, locale),
         };
       case 'cached_input_tokens':
         return {
-          label: modelId ? `${t('credits.meterCachedTokens')} (${modelId})` : t('credits.meterCachedTokens'),
+          label: modelId
+            ? `${t('credits.meterCachedTokens')} (${modelId})`
+            : t('credits.meterCachedTokens'),
           qty: formatExactInt(line.quantity, locale),
         };
       case 'output_tokens':
         return {
-          label: modelId ? `${t('credits.meterOutputTokens')} (${modelId})` : t('credits.meterOutputTokens'),
+          label: modelId
+            ? `${t('credits.meterOutputTokens')} (${modelId})`
+            : t('credits.meterOutputTokens'),
           qty: formatExactInt(line.quantity, locale),
         };
       case 'seconds':
@@ -355,35 +373,31 @@ export function CreditsPage() {
       ? t('profile.creditsFrozen')
       : formatUsdMicros(account.availableUsdMicros);
 
-  const filterOptions: readonly { key: CreditLedgerCategory; label: string }[] = [
-    { key: '', label: t('credits.filterAll') },
-    { key: 'llm', label: t('credits.filterLlm') },
-    { key: 'sandbox', label: t('credits.filterSandbox') },
-    { key: 'adjustment', label: t('credits.filterAdjustment') },
+  const filterOptions: Array<{ value: CreditLedgerCategory; label: string }> = [
+    { value: '', label: t('credits.filterAll') },
+    { value: 'llm', label: t('credits.filterLlm') },
+    { value: 'sandbox', label: t('credits.filterSandbox') },
+    { value: 'adjustment', label: t('credits.filterAdjustment') },
   ];
 
   return (
-    <div className="relative flex h-full flex-col bg-[var(--canvas-base)]">
-      <FloatingTopBar
-        left={
-          <FloatingNavCircle onClick={() => navigate(-1)} ariaLabel={t('common.back')} size={44}>
-            <AppIcon name="back" size={20} color="var(--text-primary)" />
-          </FloatingNavCircle>
-        }
-        center={t('credits.title')}
-        right={
-          <div className="flex h-[34px] shrink-0 items-center rounded-[10px] bg-[var(--fill-secondary)] px-1">
-            <button
+    <div className="flex h-full flex-col bg-(--bg-grouped)">
+      <WorkspaceTopBar
+        title={t('credits.title')}
+        actions={
+          <div className="flex h-8 items-center rounded-lg bg-(--fill-2) px-1">
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-xs"
               aria-label={t('calendar.previousMonth')}
               onClick={() => {
                 setSelectedDay(null);
                 setMonth((prev) => shiftYearMonth(prev, -1));
               }}
-              className="yuki-pressable flex size-7 items-center justify-center rounded-[7px] border-0 bg-transparent transition-colors hover:bg-[var(--fill-subtle)]"
             >
-              <AppIcon name="back" size={15} color="var(--text-primary)" />
-            </button>
+              <ChevronLeft className="size-4" />
+            </Button>
             <button
               type="button"
               aria-label={t('credits.backToCurrentMonth')}
@@ -391,12 +405,14 @@ export function CreditsPage() {
                 setSelectedDay(null);
                 setMonth(currentMonth);
               }}
-              className="tabular-nums border-0 bg-transparent px-2 text-[12px] font-semibold text-[var(--text-primary)]"
+              className="tabular-nums border-0 bg-transparent px-2 text-[12.5px] font-medium text-foreground"
             >
               {formatMonthLabel(month, locale)}
             </button>
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-xs"
               disabled={!canGoNextMonth}
               aria-label={t('calendar.nextMonth')}
               onClick={() => {
@@ -404,318 +420,280 @@ export function CreditsPage() {
                 setSelectedDay(null);
                 setMonth((prev) => shiftYearMonth(prev, 1));
               }}
-              className="yuki-pressable flex size-7 items-center justify-center rounded-[7px] border-0 bg-transparent transition-colors hover:bg-[var(--fill-subtle)] disabled:opacity-40"
             >
-              <AppIcon
-                name="chevron-right"
-                size={15}
-                color={canGoNextMonth ? 'var(--text-primary)' : 'var(--text-tertiary)'}
-              />
-            </button>
+              <ChevronRight className="size-4" />
+            </Button>
           </div>
         }
       />
 
-      <div className="yuki-scroll yuki-scroll-with-topbar min-h-0 flex-1 overflow-y-auto px-4 pt-[calc(72px+env(safe-area-inset-top,0px))] pb-8">
-        <div className="mx-auto flex w-full max-w-[600px] flex-col gap-3">
-
-        {/* 2x2 KPI Bento Grid */}
-        <div className="grid grid-cols-2 gap-2.5">
-          <KpiTile
-            label={t('credits.monthlySpend')}
-            value={summary ? formatUsdMicros(summary.totals.spendUsdMicros) : '—'}
-            active={metric === 'spend'}
-            accent={METRIC_ACCENT.spend[isDark ? 'dark' : 'light']}
-            onClick={() => setMetric('spend')}
-          />
-          <KpiTile
-            label={t('credits.monthlyTokens')}
-            value={summary ? formatCompactTokens(summary.totals.totalTokens) : '—'}
-            active={metric === 'tokens'}
-            accent={METRIC_ACCENT.tokens[isDark ? 'dark' : 'light']}
-            onClick={() => setMetric('tokens')}
-          />
-          <KpiTile
-            label={t('credits.sandboxDuration')}
-            value={summary ? formatDuration(summary.totals.sandboxSeconds) : '—'}
-            active={metric === 'sandbox'}
-            accent={METRIC_ACCENT.sandbox[isDark ? 'dark' : 'light']}
-            onClick={() => setMetric('sandbox')}
-          />
-          <KpiTile
-            label={t('credits.remainingBalance')}
-            value={remainingDisplay}
-            active={false}
-            accent={isFrozen ? palette.danger : palette.success}
-            valueColor={
-              isFrozen || (account && account.availableUsdMicros <= 0)
-                ? palette.danger
-                : palette.text
-            }
-            onClick={() => setBalanceModalOpen(true)}
-          />
-        </div>
-
-        {/* Monthly Heatmap Card */}
-        <BentoCard padding={12} radius={HEATMAP_RADIUS} contentClassName="flex flex-col gap-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: activeAccent }} />
-              <span className="truncate text-[13px] font-bold text-[var(--text-primary)]">
-                {heatmapTitle}
-              </span>
-            </div>
-
-            {selectedDay ? (
-              <button
-                type="button"
-                onClick={() => setSelectedDay(null)}
-                className="yuki-pressable tabular-nums shrink-0 border-0 px-2.5 py-1 text-[11.5px] font-semibold"
-                style={{
-                  backgroundColor: 'var(--fill-subtle)',
-                  borderRadius: concentric(HEATMAP_RADIUS, 12),
-                  color: activeAccent,
-                }}
-              >
-                {`${formatDayShort(selectedDay.date, locale)} · ${formatMetricValue(selectedDay, metric)}`}
-              </button>
-            ) : (
-              <span className="tabular-nums shrink-0 text-[11.5px] font-medium text-[var(--text-secondary)]">
-                {summaryLoading ? '…' : t('credits.activeDays', { count: activeDaysCount })}
-              </span>
-            )}
+      <div className="yuki-scroll min-h-0 flex-1 overflow-y-auto px-6 py-6">
+        <div className="mx-auto flex w-full max-w-5xl flex-col gap-5">
+          {/* 4 KPI Cards */}
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <KpiCard
+              label={t('credits.monthlySpend')}
+              value={summary ? formatUsdMicros(summary.totals.spendUsdMicros) : '—'}
+              active={metric === 'spend'}
+              accent={METRIC_ACCENT.spend[isDark ? 'dark' : 'light']}
+              onClick={() => setMetric('spend')}
+            />
+            <KpiCard
+              label={t('credits.monthlyTokens')}
+              value={summary ? formatCompactTokens(summary.totals.totalTokens) : '—'}
+              active={metric === 'tokens'}
+              accent={METRIC_ACCENT.tokens[isDark ? 'dark' : 'light']}
+              onClick={() => setMetric('tokens')}
+            />
+            <KpiCard
+              label={t('credits.sandboxDuration')}
+              value={summary ? formatDuration(summary.totals.sandboxSeconds) : '—'}
+              active={metric === 'sandbox'}
+              accent={METRIC_ACCENT.sandbox[isDark ? 'dark' : 'light']}
+              onClick={() => setMetric('sandbox')}
+            />
+            <KpiCard
+              label={t('credits.remainingBalance')}
+              value={remainingDisplay}
+              active={false}
+              accent={isFrozen ? palette.danger : palette.success}
+              valueColor={
+                isFrozen || (account && account.availableUsdMicros <= 0)
+                  ? 'var(--status-danger-fg)'
+                  : undefined
+              }
+              onClick={() => setBalanceModalOpen(true)}
+            />
           </div>
 
-          <MonthlyHeatmap
-            month={month}
-            days={summary?.days ?? []}
-            metric={metric}
-            selectedDate={selectedDay?.date ?? null}
-            onSelectDate={setSelectedDay}
-            legendLowLabel={t('credits.legendLow')}
-            legendHighLabel={t('credits.legendHigh')}
-            weekdayLabels={weekdayLabels}
-          />
-        </BentoCard>
-
-        {/* Ledger Section Header + Filter Pills */}
-        <div className="flex items-center justify-between gap-2 pt-1">
-          <span className="ml-1 text-[12px] font-semibold text-[var(--text-secondary)]">
-            {t('credits.ledgerTitle')}
-          </span>
-          <div className="yuki-snap-x flex gap-1.5 overflow-x-auto">
-            {filterOptions.map((opt) => {
-              const selected = category === opt.key;
-              return (
-                <button
-                  key={opt.key || 'all'}
-                  type="button"
-                  aria-pressed={selected}
-                  onClick={() => setCategory(opt.key)}
-                  className="yuki-pressable yuki-touch-target min-h-[32px] shrink-0 rounded-full border-0 px-3 text-[11.5px] font-semibold"
-                  style={{
-                    backgroundColor: selected ? 'var(--accent-fill)' : 'var(--fill-subtle)',
-                    color: selected ? '#FFFFFF' : 'var(--text-secondary)',
-                  }}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Ledger Entries */}
-        {ledgerLoading ? (
-          <div className="flex justify-center py-12">
-            <Loader2 className="size-6 animate-spin text-[var(--accent)]" />
-          </div>
-        ) : entries.length === 0 ? (
-          <div className="flex flex-col items-center gap-2.5 py-12">
-            <AppIcon name="wallet" size={30} color="var(--text-tertiary)" />
-            <p className="text-[13px] text-[var(--text-secondary)]">{t('credits.emptyLedger')}</p>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-2">
-            {entries.map((item) => {
-              const meta = resolveEntryMeta(item);
-              const isPositive = item.deltaUsdMicros > 0;
-              const primaryTitle = item.assistantName
-                ? `${meta.title} · ${item.assistantName}`
-                : meta.title;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setDetailEntry(item)}
-                  className="yuki-pressable flex w-full items-center gap-3 border-0 bg-[var(--card-surface)] px-3.5 py-3 text-left"
-                  style={{ borderRadius: 18 }}
-                >
-                  <div
-                    className="flex size-[34px] shrink-0 items-center justify-center rounded-[10px]"
-                    style={{ backgroundColor: meta.color }}
-                  >
-                    <AppIcon name={meta.icon} size={16} color="#FFFFFF" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
-                      {primaryTitle}
-                    </p>
-                    <p className="tabular-nums truncate text-[11.5px] text-[var(--text-secondary)]">
-                      {`${formatLedgerTimestamp(item.createdAt, locale)} · ${t('credits.balanceShort', {
-                        amount: formatUsdMicros(item.balanceAfterUsdMicros),
-                      })}`}
-                    </p>
-                  </div>
+          {/* 2-Column Main Area: Heatmap + Ledger */}
+          <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[360px_1fr]">
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
+                <div className="flex min-w-0 items-center gap-2">
                   <span
-                    className="tabular-nums shrink-0 text-[13.5px] font-bold"
-                    style={{ color: isPositive ? 'var(--success)' : 'var(--text-primary)' }}
-                  >
-                    {formatSignedUsdMicros(item.deltaUsdMicros)}
-                  </span>
-                </button>
-              );
-            })}
+                    className="size-2 shrink-0 rounded-full"
+                    style={{ backgroundColor: activeAccent }}
+                  />
+                  <CardTitle className="truncate">{heatmapTitle}</CardTitle>
+                </div>
 
-            {hasMore ? (
-              <button
-                type="button"
-                disabled={loadingMore}
-                onClick={() => void handleLoadMore()}
-                className="yuki-pressable mt-1 flex h-[42px] w-full items-center justify-center border-0 bg-[var(--card-surface)] text-[13px] font-semibold text-[var(--accent)]"
-                style={{ borderRadius: Radii.control }}
-              >
-                {loadingMore ? (
-                  <Loader2 className="size-4 animate-spin text-[var(--accent)]" aria-hidden="true" />
+                {selectedDay ? (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDay(null)}
+                    className="tabular-nums shrink-0 rounded-full border-0 bg-(--fill-2) px-2.5 py-0.5 text-[11.5px] font-medium"
+                    style={{ color: activeAccent }}
+                  >
+                    {`${formatDayShort(selectedDay.date, locale)} · ${formatMetricValue(selectedDay, metric)}`}
+                  </button>
                 ) : (
-                  t('common.loadMore')
+                  <span className="tabular-nums shrink-0 text-[12px] text-muted-foreground">
+                    {summaryLoading ? '…' : t('credits.activeDays', { count: activeDaysCount })}
+                  </span>
                 )}
-              </button>
-            ) : null}
+              </CardHeader>
+              <CardContent>
+                <MonthlyHeatmap
+                  month={month}
+                  days={summary?.days ?? []}
+                  metric={metric}
+                  selectedDate={selectedDay?.date ?? null}
+                  onSelectDate={setSelectedDay}
+                  legendLowLabel={t('credits.legendLow')}
+                  legendHighLabel={t('credits.legendHigh')}
+                  weekdayLabels={weekdayLabels}
+                />
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="flex flex-wrap items-center justify-between gap-3 pb-3">
+                <CardTitle>{t('credits.ledgerTitle')}</CardTitle>
+                <SegmentedControl
+                  value={category}
+                  onValueChange={setCategory}
+                  options={filterOptions}
+                  ariaLabel={t('credits.ledgerTitle')}
+                />
+              </CardHeader>
+              <CardContent className="p-0">
+                {ledgerLoading ? (
+                  <div className="flex justify-center py-14">
+                    <Loader2 className="size-6 animate-spin text-(--accent)" />
+                  </div>
+                ) : entries.length === 0 ? (
+                  <EmptyState
+                    icon={<Wallet className="size-5" />}
+                    title={t('credits.emptyLedger')}
+                  />
+                ) : (
+                  <div className="divide-y divide-(--border-subtle)">
+                    {entries.map((item) => {
+                      const meta = resolveEntryMeta(item);
+                      const isPositive = item.deltaUsdMicros > 0;
+                      const primaryTitle = item.assistantName
+                        ? `${meta.title} · ${item.assistantName}`
+                        : meta.title;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => setDetailEntry(item)}
+                          className="flex w-full items-center gap-3 border-0 bg-transparent px-5 py-3 text-left transition-colors hover:bg-(--fill-1)"
+                        >
+                          <div
+                            className="flex size-8 shrink-0 items-center justify-center rounded-lg"
+                            style={{ backgroundColor: meta.color }}
+                          >
+                            <AppIcon name={meta.icon} size={15} color="#FFFFFF" />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-[13.5px] font-medium text-foreground">
+                              {primaryTitle}
+                            </p>
+                            <p className="tabular-nums truncate text-[11.5px] text-muted-foreground">
+                              {`${formatLedgerTimestamp(item.createdAt, locale)} · ${t('credits.balanceShort', {
+                                amount: formatUsdMicros(item.balanceAfterUsdMicros),
+                              })}`}
+                            </p>
+                          </div>
+                          <span
+                            className={cn(
+                              'tabular-nums shrink-0 text-[13.5px] font-semibold',
+                              isPositive ? 'text-(--status-success-fg)' : 'text-foreground',
+                            )}
+                          >
+                            {formatSignedUsdMicros(item.deltaUsdMicros)}
+                          </span>
+                        </button>
+                      );
+                    })}
+
+                    {hasMore ? (
+                      <div className="p-3 text-center">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          disabled={loadingMore}
+                          onClick={() => void handleLoadMore()}
+                        >
+                          {loadingMore ? (
+                            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                          ) : (
+                            t('common.loadMore')
+                          )}
+                        </Button>
+                      </div>
+                    ) : null}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
           </div>
-        )}
         </div>
       </div>
 
-      {/* Balance Modal */}
-      <GlassModal
-        visible={balanceModalOpen}
-        onClose={() => setBalanceModalOpen(false)}
-        position="center"
-        ariaLabel={t('credits.remainingBalance')}
-      >
-        <div className="flex flex-col items-center gap-3 text-center">
-          <div
-            className="flex size-12 items-center justify-center rounded-full"
-            style={{ backgroundColor: 'var(--success-soft)' }}
-          >
-            <AppIcon name="wallet" size={24} color="var(--success)" />
-          </div>
-          <h2 className="text-[15.5px] font-bold text-[var(--text-primary)]">
-            {t('credits.remainingBalance')}
-          </h2>
-          <p className="text-[13px] leading-[18px] text-[var(--text-secondary)]">
-            {t('credits.contactAdminChange')}
-          </p>
+      {/* Balance Dialog */}
+      <Dialog open={balanceModalOpen} onOpenChange={setBalanceModalOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{t('credits.remainingBalance')}</DialogTitle>
+            <DialogDescription>{t('credits.contactAdminChange')}</DialogDescription>
+          </DialogHeader>
           {account ? (
-            <div className="w-full space-y-2 py-1 text-left">
-              <div className="flex justify-between text-[13px]">
-                <span className="text-[var(--text-secondary)]">{t('credits.availableAmount')}</span>
+            <div className="space-y-2.5 rounded-xl bg-(--bg-grouped) p-4 text-[13px]">
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">{t('credits.availableAmount')}</span>
                 <span
-                  className="tabular-nums font-bold"
-                  style={{ color: isFrozen ? 'var(--danger)' : 'var(--text-primary)' }}
+                  className={cn(
+                    'tabular-nums font-semibold',
+                    isFrozen ? 'text-(--status-danger-fg)' : 'text-foreground',
+                  )}
                 >
                   {remainingDisplay}
                 </span>
               </div>
               {account.reservedUsdMicros > 0 ? (
-                <div className="flex justify-between text-[13px]">
-                  <span className="text-[var(--text-secondary)]">
-                    {t('credits.reservedAmount')}
-                  </span>
-                  <span className="tabular-nums font-semibold text-[var(--warning)]">
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">{t('credits.reservedAmount')}</span>
+                  <span className="tabular-nums font-semibold text-(--status-warning-fg)">
                     {formatUsdMicros(account.reservedUsdMicros)}
                   </span>
                 </div>
               ) : null}
             </div>
           ) : null}
-          <button
-            type="button"
-            onClick={() => setBalanceModalOpen(false)}
-            className="yuki-pressable flex h-[46px] w-full items-center justify-center border-0 text-[13.5px] font-semibold text-white"
-            style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--accent-fill)' }}
-          >
-            {t('common.done')}
-          </button>
-        </div>
-      </GlassModal>
+          <DialogFooter>
+            <Button type="button" onClick={() => setBalanceModalOpen(false)}>
+              {t('common.done')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-      {/* Ledger Entry Detail Modal */}
-      <GlassModal
-        visible={detailEntry !== null}
-        onClose={() => setDetailEntry(null)}
-        position="bottom"
-        ariaLabel={t('credits.detailTitle')}
+      {/* Ledger Entry Detail Sheet */}
+      <Sheet
+        open={detailEntry !== null}
+        onOpenChange={(open) => {
+          if (!open) setDetailEntry(null);
+        }}
       >
-        {detailEntry ? (
-          <div className="flex flex-col gap-3">
-            <h2 className="text-center text-[15px] font-bold text-[var(--text-primary)]">
-              {resolveEntryMeta(detailEntry).title}
-            </h2>
-            <p className="tabular-nums text-center text-[20px] font-bold text-[var(--text-primary)]">
-              {formatSignedUsdMicros(detailEntry.deltaUsdMicros)}
-            </p>
-            <div className="flex flex-col gap-2 text-[12.5px]">
-              {detailEntry.assistantName ? (
-                <div className="flex justify-between gap-2">
-                  <span className="text-[var(--text-secondary)]">{t('chat.assistant')}</span>
-                  <span className="font-semibold text-[var(--text-primary)]">
-                    {detailEntry.assistantName}
-                  </span>
+        <SheetContent side="right" className="w-[380px] max-w-[92vw]">
+          {detailEntry ? (
+            <>
+              <SheetHeader>
+                <SheetTitle>{resolveEntryMeta(detailEntry).title}</SheetTitle>
+                <SheetDescription className="tabular-nums text-[22px] font-bold text-foreground">
+                  {formatSignedUsdMicros(detailEntry.deltaUsdMicros)}
+                </SheetDescription>
+              </SheetHeader>
+
+              <div className="mt-4 space-y-4 px-5 pb-6 text-[13px]">
+                <div className="space-y-2.5 rounded-xl bg-(--bg-grouped) p-4">
+                  {detailEntry.assistantName ? (
+                    <div className="flex justify-between gap-2">
+                      <span className="text-muted-foreground">{t('chat.assistant')}</span>
+                      <span className="font-medium text-foreground">
+                        {detailEntry.assistantName}
+                      </span>
+                    </div>
+                  ) : null}
+                  <div className="flex justify-between gap-2">
+                    <span className="text-muted-foreground">{t('credits.balanceAfter')}</span>
+                    <span className="tabular-nums font-medium text-foreground">
+                      {formatUsdMicros(detailEntry.balanceAfterUsdMicros)}
+                    </span>
+                  </div>
+                  {detailEntry.reason ? (
+                    <div className="flex justify-between gap-2">
+                      <span className="text-muted-foreground">{t('credits.detailReason')}</span>
+                      <span className="text-right text-foreground">{detailEntry.reason}</span>
+                    </div>
+                  ) : null}
                 </div>
-              ) : null}
-              <div className="flex justify-between gap-2">
-                <span className="text-[var(--text-secondary)]">{t('credits.balanceAfter')}</span>
-                <span className="tabular-nums font-semibold text-[var(--text-primary)]">
-                  {formatUsdMicros(detailEntry.balanceAfterUsdMicros)}
-                </span>
+
+                {detailEntry.usageLines?.length ? (
+                  <div className="space-y-2 rounded-xl bg-(--bg-grouped) p-4">
+                    {detailEntry.usageLines.map((line, i) => {
+                      const formatted = formatUsageLine(line);
+                      return (
+                        <div key={i} className="flex justify-between gap-2 text-[12px]">
+                          <span className="truncate text-muted-foreground">{formatted.label}</span>
+                          <span className="tabular-nums shrink-0 font-medium text-foreground">
+                            {formatted.qty} · {formatUsdMicros(line.usdMicros)}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : null}
               </div>
-              {detailEntry.reason ? (
-                <div className="flex justify-between gap-2">
-                  <span className="text-[var(--text-secondary)]">{t('credits.detailReason')}</span>
-                  <span className="text-right text-[var(--text-primary)]">{detailEntry.reason}</span>
-                </div>
-              ) : null}
-              {detailEntry.usageLines?.length ? (
-                <div className="mt-1 flex flex-col gap-1.5 rounded-[12px] bg-[var(--fill-secondary)] p-3">
-                  {detailEntry.usageLines.map((line, i) => {
-                    const formatted = formatUsageLine(line);
-                    return (
-                      <div key={i} className="flex justify-between gap-2 text-[11.5px]">
-                        <span className="truncate text-[var(--text-secondary)]">
-                          {formatted.label}
-                        </span>
-                        <span className="tabular-nums shrink-0 font-semibold text-[var(--text-primary)]">
-                          {formatted.qty} · {formatUsdMicros(line.usdMicros)}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : null}
-            </div>
-            <button
-              type="button"
-              onClick={() => setDetailEntry(null)}
-              className="yuki-pressable mt-1 flex h-[46px] w-full items-center justify-center border-0 text-[13.5px] font-semibold text-[var(--text-primary)]"
-              style={{ borderRadius: MODAL_INNER_RADIUS, backgroundColor: 'var(--fill-subtle)' }}
-            >
-              {t('credits.gotIt')}
-            </button>
-          </div>
-        ) : null}
-      </GlassModal>
+            </>
+          ) : null}
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

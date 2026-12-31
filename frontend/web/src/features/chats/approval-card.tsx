@@ -1,15 +1,9 @@
-import {
-  concentric,
-  formatApprovalArguments,
-  Radii,
-  type ToolApproval,
-} from '@yuki/core';
+import { formatApprovalArguments, type ToolApproval } from '@yuki/core';
+import { Loader2, ShieldAlert } from 'lucide-react';
 import { useState } from 'react';
-import { BentoCard } from '@/components/glass/liquid-glass-surface.tsx';
-import { AppIcon } from '@/components/ui/app-icon.tsx';
+import { Button } from '@/components/ui/button.tsx';
+import { Card, CardContent } from '@/components/ui/card.tsx';
 import { useAppTranslation } from '@/stores/i18n-context.tsx';
-
-const INNER_RADIUS = concentric(Radii.card, 14);
 
 interface ApprovalCardProps {
   approval: ToolApproval;
@@ -34,65 +28,54 @@ export function ApprovalCard({ approval, onDecide }: ApprovalCardProps) {
   const formattedArgs = formatApprovalArguments(approval);
 
   return (
-    <BentoCard padding={14} radius={Radii.card} className="mx-4 my-2">
-      <div className="mb-2 flex items-center gap-2.5">
-        <div
-          className="flex size-8 shrink-0 items-center justify-center"
-          style={{
-            borderRadius: INNER_RADIUS,
-            backgroundColor: 'var(--warning-soft)',
-          }}
-        >
-          <AppIcon name="lock" size={16} color="var(--warning)" />
+    <Card className="mx-4 my-2.5 border border-(--separator)/80">
+      <CardContent className="space-y-3 pt-4">
+        <div className="flex items-start gap-2.5">
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-(--status-warning-bg) text-(--status-warning-fg)">
+            <ShieldAlert className="size-4" strokeWidth={1.75} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-mono text-[13px] font-semibold text-foreground">
+              {approval.toolName}
+            </p>
+            {summaryText ? (
+              <p className="mt-0.5 text-[12px] text-muted-foreground">{summaryText}</p>
+            ) : null}
+          </div>
         </div>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-[13px] font-bold text-[var(--text-primary)]">
-            {approval.toolName}
-          </p>
-          {summaryText ? (
-            <p className="text-[11.5px] text-[var(--text-secondary)]">{summaryText}</p>
-          ) : null}
+
+        {formattedArgs ? (
+          <pre className="max-h-[140px] overflow-auto rounded-[10px] bg-(--bg-2) p-3 font-mono text-[11.5px] leading-relaxed text-muted-foreground">
+            {formattedArgs}
+          </pre>
+        ) : null}
+
+        <div className="flex items-center justify-end gap-2">
+          <Button
+            type="button"
+            variant="destructive"
+            size="sm"
+            disabled={busy !== null}
+            onClick={() => void run('rejected')}
+          >
+            {busy === 'rejected' ? (
+              <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+            ) : null}
+            {t('common.reject')}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            disabled={busy !== null}
+            onClick={() => void run('approved')}
+          >
+            {busy === 'approved' ? (
+              <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+            ) : null}
+            {t('common.approve')}
+          </Button>
         </div>
-      </div>
-
-      {formattedArgs ? (
-        <pre
-          className="mb-3 max-h-[120px] overflow-auto p-2.5 font-mono text-[11.5px] text-[var(--text-secondary)]"
-          style={{
-            borderRadius: INNER_RADIUS,
-            backgroundColor: 'var(--fill-secondary)',
-          }}
-        >
-          {formattedArgs}
-        </pre>
-      ) : null}
-
-      <div className="flex gap-2.5">
-        <button
-          type="button"
-          disabled={busy !== null}
-          onClick={() => void run('rejected')}
-          className="yuki-pressable flex h-[40px] flex-1 items-center justify-center border-0 text-[13px] font-semibold text-[var(--danger)] disabled:opacity-50"
-          style={{
-            borderRadius: INNER_RADIUS,
-            backgroundColor: 'var(--danger-soft)',
-          }}
-        >
-          {t('common.reject')}
-        </button>
-        <button
-          type="button"
-          disabled={busy !== null}
-          onClick={() => void run('approved')}
-          className="yuki-pressable flex h-[40px] flex-1 items-center justify-center border-0 text-[13px] font-semibold text-white disabled:opacity-50"
-          style={{
-            borderRadius: INNER_RADIUS,
-            backgroundColor: 'var(--accent-fill)',
-          }}
-        >
-          {t('common.approve')}
-        </button>
-      </div>
-    </BentoCard>
+      </CardContent>
+    </Card>
   );
 }

@@ -1,17 +1,14 @@
-import { ApiError, Radii } from '@yuki/core';
-import { useState, useSyncExternalStore, type FormEvent } from 'react';
+import { ApiError } from '@yuki/core';
+import { Eye, EyeOff, Globe, Loader2, Lock, Mail, Moon, Sun } from 'lucide-react';
+import { useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { getDisplayApiBaseUrl, subscribeApiBaseUrl } from '@/adapters/api.ts';
-import { GlassModal, MODAL_INNER_RADIUS } from '@/components/glass/glass-modal.tsx';
-import {
-  BentoCard,
-  FloatingNavCircle,
-  FloatingTopBar,
-} from '@/components/glass/liquid-glass-surface.tsx';
-import { AppIcon } from '@/components/ui/app-icon.tsx';
-import { GroupedInputRow } from '@/components/ui/glass-input.tsx';
+import { FormField } from '@/components/common/form-field.tsx';
+import { Button } from '@/components/ui/button.tsx';
+import { Input } from '@/components/ui/input.tsx';
 import { useAuth } from '@/stores/auth-context.tsx';
 import { useAppTranslation } from '@/stores/i18n-context.tsx';
+import { useAppTheme } from '@/stores/theme-context.tsx';
 
 function formatServerDisplay(url: string): string {
   return url.replace(/^https?:\/\//i, '');
@@ -19,26 +16,39 @@ function formatServerDisplay(url: string): string {
 
 export function LoginPage() {
   const { t } = useAppTranslation();
+  const { mode, setPreference } = useAppTheme();
   const { login } = useAuth();
   const navigate = useNavigate();
+
+  const identifierRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
   const serverUrl = useSyncExternalStore(
     subscribeApiBaseUrl,
     getDisplayApiBaseUrl,
     getDisplayApiBaseUrl,
   );
 
-  const handleLogin = async (e?: FormEvent) => {
-    e?.preventDefault();
+  const toggleScheme = () => {
+    setPreference(mode === 'dark' ? 'light' : 'dark');
+  };
+
+  const handleLogin = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
     const idTrim = identifier.trim();
-    if (!idTrim || !password) {
+    if (!idTrim) {
       setErrorMsg(t('auth.loginMissing'));
+      identifierRef.current?.focus();
+      return;
+    }
+    if (!password) {
+      setErrorMsg(t('auth.loginMissing'));
+      passwordRef.current?.focus();
       return;
     }
     setErrorMsg('');
@@ -48,148 +58,158 @@ export function LoginPage() {
       navigate('/chats', { replace: true });
     } catch (err) {
       setErrorMsg(err instanceof ApiError ? err.message : t('auth.loginFailed'));
+      passwordRef.current?.focus();
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="yuki-standalone-page relative flex min-h-dvh flex-col bg-[var(--canvas-base)]">
-      <FloatingTopBar
-        right={
-          <FloatingNavCircle
-            onClick={() => setMenuOpen(true)}
-            ariaLabel={t('auth.serverAddress')}
-            size={42}
-          >
-            <AppIcon name="more" size={20} color="var(--text-primary)" />
-          </FloatingNavCircle>
-        }
-      />
+    <main className="relative flex min-h-dvh items-center justify-center bg-(--bg-grouped) px-4 py-12">
+      <div className="yuki-window-drag fixed inset-x-0 top-0 h-12" aria-hidden="true" />
+      <div className="yuki-topbar-clearance fixed top-3 right-3 z-20 flex items-center gap-1.5">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => navigate('/server')}
+          className="h-8 gap-1.5 rounded-full px-3 text-xs font-normal text-muted-foreground hover:text-foreground"
+        >
+          <Globe className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+          <span className="max-w-[160px] truncate">{formatServerDisplay(serverUrl)}</span>
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={mode === 'dark' ? t('profile.light') : t('profile.dark')}
+          onClick={toggleScheme}
+          className="rounded-full text-muted-foreground hover:text-foreground"
+        >
+          {mode === 'dark' ? (
+            <Sun className="size-4" strokeWidth={1.75} aria-hidden="true" />
+          ) : (
+            <Moon className="size-4" strokeWidth={1.75} aria-hidden="true" />
+          )}
+        </Button>
+      </div>
 
-      <main className="flex flex-1 flex-col items-center justify-center px-5 pt-14 pb-8">
-        <div className="mb-5 flex flex-col items-center gap-2.5">
-          <img
-            src="/icon.png"
-            alt="Yuki"
-            className="size-[56px] rounded-[15px] object-cover"
-          />
-          <h1 className="text-[22px] font-bold tracking-[-0.4px] text-[var(--text-primary)]">
+      <div className="apple-surface w-full max-w-[392px] rounded-[24px] p-8">
+        <div className="flex flex-col items-center text-center">
+          <img src="/icon.png" alt="Yuki" className="size-13 rounded-[14px] object-cover shadow-xs" />
+          <h1 className="mt-4 text-[22px] font-semibold tracking-[-0.015em] text-foreground">
             Yuki
           </h1>
+          <p className="mt-1 text-[13px] text-muted-foreground">
+            {t('auth.login')}
+          </p>
         </div>
 
-        <form onSubmit={(e) => void handleLogin(e)} className="flex w-full max-w-[360px] flex-col gap-3">
-          <BentoCard padding={0} radius={Radii.card}>
-            <GroupedInputRow
-              label={t('auth.account')}
-              icon="mail"
-              placeholder={t('auth.usernameOrEmail')}
-              autoComplete="username"
-              autoCapitalize="none"
-              autoCorrect="off"
-              value={identifier}
-              onChangeText={setIdentifier}
-            />
-            <GroupedInputRow
-              label={t('auth.password')}
-              icon="lock"
-              type={showPassword ? 'text' : 'password'}
-              placeholder={t('auth.enterPassword')}
-              autoComplete="current-password"
-              value={password}
-              onChangeText={setPassword}
-              onSubmitEditing={() => void handleLogin()}
-              isLast
-              rightAccessory={
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
-                  aria-pressed={showPassword}
-                  className="yuki-pressable yuki-touch-target flex size-8 items-center justify-center rounded-full border-0 bg-transparent"
-                >
-                  <AppIcon
-                    name={showPassword ? 'eye-off' : 'eye'}
-                    size={18}
-                    color="var(--text-tertiary)"
-                  />
-                </button>
-              }
-            />
-          </BentoCard>
+        <form onSubmit={(e) => void handleLogin(e)} className="mt-6 space-y-4" noValidate>
+          <FormField htmlFor="login-identifier" label={t('auth.account')} required>
+            <div className="relative">
+              <Mail
+                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+              <Input
+                ref={identifierRef}
+                id="login-identifier"
+                name="username"
+                type="text"
+                autoComplete="username"
+                autoCapitalize="none"
+                autoCorrect="off"
+                enterKeyHint="next"
+                spellCheck={false}
+                required
+                placeholder={t('auth.usernameOrEmail')}
+                value={identifier}
+                onChange={(e) => {
+                  setIdentifier(e.target.value);
+                  if (errorMsg) setErrorMsg('');
+                }}
+                className="pl-9"
+                disabled={submitting}
+              />
+            </div>
+          </FormField>
+
+          <FormField htmlFor="login-password" label={t('auth.password')} required>
+            <div className="relative">
+              <Lock
+                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+              <Input
+                ref={passwordRef}
+                id="login-password"
+                name="password"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password"
+                enterKeyHint="done"
+                required
+                placeholder={t('auth.enterPassword')}
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  if (errorMsg) setErrorMsg('');
+                }}
+                className="pr-9 pl-9"
+                disabled={submitting}
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
+                aria-pressed={showPassword}
+                className="absolute top-1/2 right-1.5 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              >
+                {showPassword ? (
+                  <EyeOff className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+                ) : (
+                  <Eye className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+                )}
+              </Button>
+            </div>
+          </FormField>
 
           {errorMsg ? (
-            <p role="alert" className="text-center text-[12px] text-[var(--danger)]">
+            <p
+              role="alert"
+              className="rounded-[10px] bg-(--status-danger-bg) px-3 py-2 text-[12.5px] text-(--status-danger-fg)"
+            >
               {errorMsg}
             </p>
           ) : null}
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="yuki-pressable flex h-[42px] w-full items-center justify-center border-0 text-[14px] font-semibold text-white disabled:opacity-50"
-            style={{ borderRadius: Radii.control, backgroundColor: 'var(--accent-fill)' }}
-          >
-            {submitting ? t('auth.signingIn') : t('auth.login')}
-          </button>
+          <Button type="submit" disabled={submitting} className="mt-1 h-10 w-full">
+            {submitting ? (
+              <>
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                {t('auth.signingIn')}
+              </>
+            ) : (
+              t('auth.login')
+            )}
+          </Button>
         </form>
 
-        <button
-          type="button"
-          onClick={() => navigate('/register', { replace: true })}
-          className="yuki-pressable mt-[22px] border-0 bg-transparent p-2 text-[13px] text-[var(--text-secondary)]"
-        >
-          {t('auth.noAccount')}{' '}
-          <span className="font-semibold text-[var(--accent)]">{t('auth.createAccount')}</span>
-        </button>
-      </main>
-
-      <GlassModal
-        visible={menuOpen}
-        onClose={() => setMenuOpen(false)}
-        position="bottom"
-        ariaLabel={t('auth.serverAddress')}
-      >
-        <div className="flex flex-col gap-2.5">
+        <div className="mt-5 text-center">
           <button
             type="button"
-            onClick={() => {
-              setMenuOpen(false);
-              navigate('/server');
-            }}
-            className="yuki-pressable flex min-h-[54px] w-full items-center gap-3 border-0 bg-transparent px-1 py-2 text-left"
+            onClick={() => navigate('/register', { replace: true })}
+            className="border-0 bg-transparent p-1 text-[13px] text-muted-foreground transition-colors hover:text-foreground"
           >
-            <div
-              className="flex size-[34px] shrink-0 items-center justify-center"
-              style={{
-                borderRadius: MODAL_INNER_RADIUS,
-                backgroundColor: 'var(--accent-soft)',
-              }}
-            >
-              <AppIcon name="globe" size={18} color="var(--accent)" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-[14px] font-semibold text-[var(--text-primary)]">
-                {t('auth.serverAddress')}
-              </p>
-              <p className="truncate text-[12px] text-[var(--text-secondary)]">
-                {formatServerDisplay(serverUrl)}
-              </p>
-            </div>
-            <AppIcon name="chevron-right" size={18} color="var(--text-tertiary)" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setMenuOpen(false)}
-            className="yuki-pressable flex h-[44px] w-full items-center justify-center border-0 bg-[var(--fill-subtle)] text-[14px] font-semibold text-[var(--text-primary)]"
-            style={{ borderRadius: MODAL_INNER_RADIUS }}
-          >
-            {t('common.cancel')}
+            {t('auth.noAccount')}{' '}
+            <span className="font-medium text-(--accent-text)">{t('auth.createAccount')}</span>
           </button>
         </div>
-      </GlassModal>
-    </div>
+      </div>
+    </main>
   );
 }

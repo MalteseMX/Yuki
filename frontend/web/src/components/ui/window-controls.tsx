@@ -34,14 +34,14 @@ export function DesktopWindowControls() {
   return (
     <div
       data-no-drag
-      className="fixed top-0 right-0 z-50 flex h-[48px] items-stretch select-none"
+      className="fixed top-0 right-0 z-50 flex h-13 items-stretch select-none"
       aria-label="Window controls"
     >
       <button
         type="button"
         onClick={() => void controls.minimize()}
         aria-label="Minimize"
-        className="flex w-[46px] items-center justify-center border-0 bg-transparent text-[var(--text-secondary)] transition-colors hover:bg-[var(--fill-subtle)] hover:text-[var(--text-primary)]"
+        className="flex w-[46px] items-center justify-center border-0 bg-transparent text-muted-foreground transition-colors hover:bg-(--fill-2) hover:text-foreground"
       >
         <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
           <path d="M1 5.5h8" stroke="currentColor" strokeWidth="1.15" strokeLinecap="round" />
@@ -51,10 +51,13 @@ export function DesktopWindowControls() {
       <button
         type="button"
         onClick={() => {
-          void controls.toggleMaximize().then(() => controls.isMaximized()).then(setMaximized);
+          void controls
+            .toggleMaximize()
+            .then(() => controls.isMaximized())
+            .then(setMaximized);
         }}
         aria-label={maximized ? 'Restore' : 'Maximize'}
-        className="flex w-[46px] items-center justify-center border-0 bg-transparent text-[var(--text-secondary)] transition-colors hover:bg-[var(--fill-subtle)] hover:text-[var(--text-primary)]"
+        className="flex w-[46px] items-center justify-center border-0 bg-transparent text-muted-foreground transition-colors hover:bg-(--fill-2) hover:text-foreground"
       >
         {maximized ? (
           <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
@@ -93,7 +96,7 @@ export function DesktopWindowControls() {
         type="button"
         onClick={() => void controls.close()}
         aria-label="Close"
-        className="flex w-[46px] items-center justify-center border-0 bg-transparent text-[var(--text-secondary)] transition-colors hover:bg-[#E81123] hover:text-white"
+        className="flex w-[46px] items-center justify-center border-0 bg-transparent text-muted-foreground transition-colors hover:bg-[#E81123] hover:text-white"
       >
         <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
           <path
