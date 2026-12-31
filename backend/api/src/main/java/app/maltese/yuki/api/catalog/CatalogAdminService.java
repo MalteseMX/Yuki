@@ -1,10 +1,13 @@
 package app.maltese.yuki.api.catalog;
 
 import app.maltese.yuki.api.admin.AdminConsoleService;
+import app.maltese.yuki.api.error.ApiException;
+import app.maltese.yuki.api.error.ErrorCode;
 import app.maltese.yuki.common.crypto.CredentialCipher;
 import app.maltese.yuki.common.crypto.EncryptedSecret;
 import app.maltese.yuki.common.crypto.SecretMasker;
 import app.maltese.yuki.common.id.UuidV7;
+import app.maltese.yuki.common.net.OutboundUrlGuard;
 import app.maltese.yuki.domain.audit.AuditEventRepository;
 import app.maltese.yuki.domain.audit.NewAuditEvent;
 import app.maltese.yuki.domain.catalog.ModelCatalogRepository;
@@ -15,6 +18,9 @@ import app.maltese.yuki.domain.catalog.NewModelProvider;
 import app.maltese.yuki.domain.catalog.ProviderModel;
 import app.maltese.yuki.domain.shared.DomainPreconditions;
 import app.maltese.yuki.domain.shared.RawJson;
+import app.maltese.yuki.execution.browser.CatalogBrowserConfigSupplier;
+import app.maltese.yuki.execution.browser.E2bBrowserTemplateSpec;
+import app.maltese.yuki.execution.browser.E2bHttpClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.databind.JsonNode;
@@ -79,7 +85,7 @@ public final class CatalogAdminService {
                 ? "llm"
                 : body.category().trim().toLowerCase(Locale.ROOT);
         String protocol = (body.protocol() == null || body.protocol().isBlank())
-                ? ("search".equals(category) ? "tavily" : "openai_responses")
+                ? ("search".equals(category) ? "tavily" : ("sandbox".equals(category) ? "e2b" : "openai_responses"))
                 : body.protocol().trim().toLowerCase(Locale.ROOT);
 
         String apiKeyEnc = "";
@@ -153,6 +159,180 @@ public final class CatalogAdminService {
 
     public void deleteProvider(UUID adminId, UUID providerId) {
         adminConsoleService.deleteProvider(adminId, providerId);
+    }
+
+    public ProviderAdminController.SandboxTemplateStatusView checkSandboxTemplate(UUID providerId) {
+        ResolvedE2bProvider resolved = resolveE2bProvider(providerId);
+        try {
+            E2bHttpClient.TemplateStatus tpl = resolved.client().getTemplate(resolved.templateId());
+            return new ProviderAdminController.SandboxTemplateStatusView(
+                    tpl.exists(),
+                    tpl.templateId(),
+                    tpl.buildId(),
+                    tpl.buildStatus(),
+                    tpl.cpuCount() > 0 ? tpl.cpuCount() : resolved.cpuCount(),
+                    tpl.memoryMb() > 0 ? tpl.memoryMb() : resolved.memoryMb(),
+                    tpl.updatedAt(),
+                    resolved.sourceImage(),
+                    resolved.daemonDownloadUrl(),
+                    tpl.message());
+        } catch (IllegalStateException ex) {
+            throw mapE2bError(ex);
+        }
+    }
+
+    public ProviderAdminController.SandboxTemplateBuildRefView buildSandboxTemplate(
+            UUID adminId,
+            UUID providerId,
+            ProviderAdminController.BuildSandboxTemplateRequest body) {
+        ResolvedE2bProvider resolved = resolveE2bProvider(providerId);
+        boolean force = body != null && Boolean.TRUE.equals(body.force());
+        E2bHttpClient.RegistryCredentials registry = (body != null
+                && body.registryUsername() != null && !body.registryUsername().isBlank()
+                && body.registryPassword() != null && !body.registryPassword().isBlank())
+                ? new E2bHttpClient.RegistryCredentials(body.registryUsername().trim(), body.registryPassword().trim())
+                : null;
+
+        E2bBrowserTemplateSpec.BuildDefinition def;
+        try {
+            def = E2bBrowserTemplateSpec.buildDefinition(resolved.sourceImage(), resolved.daemonDownloadUrl());
+        } catch (IllegalArgumentException ex) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, ex.getMessage());
+        }
+
+        try {
+            E2bHttpClient.TemplateBuildRef created = resolved.client().createTemplateBuild(
+                    resolved.templateId(), resolved.cpuCount(), resolved.memoryMb());
+            resolved.client().startTemplateBuild(
+                    created.templateId(),
+                    created.buildId(),
+                    def.fromImage(),
+                    registry,
+                    def.steps(),
+                    def.startCmd(),
+                    def.readyCmd(),
+                    force);
+            recordAdminAudit(adminId, "sandbox_template_build", "model_provider", providerId.toString(),
+                    Map.of(
+                            "templateId", created.templateId(),
+                            "buildId", created.buildId(),
+                            "fromImage", def.fromImage(),
+                            "force", force));
+            return new ProviderAdminController.SandboxTemplateBuildRefView(
+                    created.templateId(),
+                    created.buildId(),
+                    "building",
+                    def.fromImage(),
+                    !resolved.sourceImage().isBlank());
+        } catch (IllegalStateException ex) {
+            throw mapE2bError(ex);
+        }
+    }
+
+    public E2bHttpClient.TemplateBuildStatus getSandboxTemplateBuildStatus(
+            UUID providerId,
+            String templateId,
+            String buildId) {
+        ResolvedE2bProvider resolved = resolveE2bProvider(providerId);
+        String effectiveTemplateId = (templateId == null || templateId.isBlank())
+                ? resolved.templateId()
+                : templateId.trim();
+        if (buildId == null || buildId.isBlank()) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "buildId is required");
+        }
+        try {
+            return resolved.client().getTemplateBuildStatus(effectiveTemplateId, buildId.trim());
+        } catch (IllegalStateException ex) {
+            throw mapE2bError(ex);
+        }
+    }
+
+    private record ResolvedE2bProvider(
+            ModelProvider provider,
+            E2bHttpClient client,
+            String templateId,
+            String sandboxDomain,
+            int cpuCount,
+            int memoryMb,
+            String sourceImage,
+            String daemonDownloadUrl
+    ) {
+    }
+
+    private ResolvedE2bProvider resolveE2bProvider(UUID providerId) {
+        ModelProvider provider = catalog.findProviderById(providerId)
+                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "provider not found"));
+        if (!"sandbox".equalsIgnoreCase(provider.category()) || !"e2b".equalsIgnoreCase(provider.protocol())) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "provider is not an E2B sandbox provider");
+        }
+        if (!provider.hasApiKey()) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "E2B API key is not configured");
+        }
+        try {
+            OutboundUrlGuard.validateHttpUri(provider.baseUrl(), true);
+        } catch (IllegalArgumentException ex) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, ex.getMessage());
+        }
+        String rawKey;
+        try {
+            rawKey = cipher.decrypt(new EncryptedSecret(provider.apiKeyEnc(), provider.keyVersion()));
+        } catch (RuntimeException ex) {
+            throw new ApiException(ErrorCode.INTERNAL_ERROR, "Failed to decrypt E2B API key");
+        }
+
+        String templateId = CatalogBrowserConfigSupplier.DEFAULT_E2B_TEMPLATE_ID;
+        String sandboxDomain = CatalogBrowserConfigSupplier.DEFAULT_E2B_SANDBOX_DOMAIN;
+        int cpuCount = E2bBrowserTemplateSpec.DEFAULT_CPU_COUNT;
+        int memoryMb = E2bBrowserTemplateSpec.DEFAULT_MEMORY_MB;
+        String sourceImage = "";
+        String daemonDownloadUrl = E2bBrowserTemplateSpec.DEFAULT_DAEMON_DOWNLOAD_URL;
+
+        try {
+            JsonNode extra = mapper.readTree(provider.extraConfig() == null ? "{}" : provider.extraConfig().raw());
+            if (extra != null && extra.isObject()) {
+                String t = textField(extra, "templateId");
+                if (!t.isBlank()) {
+                    templateId = t;
+                }
+                String d = textField(extra, "sandboxDomain");
+                if (!d.isBlank()) {
+                    sandboxDomain = d;
+                }
+                if (extra.has("cpuCount") && extra.get("cpuCount").isNumber()) {
+                    cpuCount = Math.max(1, Math.min(16, extra.get("cpuCount").asInt()));
+                }
+                if (extra.has("memoryMB") && extra.get("memoryMB").isNumber()) {
+                    memoryMb = Math.max(512, Math.min(32_768, extra.get("memoryMB").asInt()));
+                }
+                sourceImage = textField(extra, "sourceImage");
+                String dl = textField(extra, "daemonDownloadUrl");
+                if (!dl.isBlank()) {
+                    daemonDownloadUrl = dl;
+                }
+            }
+        } catch (RuntimeException ex) {
+            log.warn("Failed to parse extraConfig for sandbox provider {}: {}", provider.id(), ex.getMessage());
+        }
+
+        E2bHttpClient client = new E2bHttpClient(provider.baseUrl(), rawKey, sandboxDomain, null, mapper);
+        return new ResolvedE2bProvider(
+                provider, client, templateId, sandboxDomain, cpuCount, memoryMb, sourceImage, daemonDownloadUrl);
+    }
+
+    private static ApiException mapE2bError(IllegalStateException ex) {
+        String msg = ex.getMessage() == null ? "E2B request failed" : ex.getMessage();
+        if (msg.contains("HTTP 409")) {
+            return new ApiException(ErrorCode.CONFLICT, msg);
+        }
+        if (msg.contains("HTTP 401") || msg.contains("HTTP 403") || msg.contains("HTTP 400")) {
+            return new ApiException(ErrorCode.VALIDATION_ERROR, msg);
+        }
+        return new ApiException(ErrorCode.INTERNAL_ERROR, msg);
+    }
+
+    private static String textField(JsonNode obj, String key) {
+        JsonNode node = obj.get(key);
+        return (node != null && node.isString()) ? node.asString().trim() : "";
     }
 
     public List<ProviderAdminController.ModelView> listModels(UUID providerId, String modelType) {

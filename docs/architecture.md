@@ -17,7 +17,7 @@ Yuki 是一个可自部署、长期在线的多助手（Multi-Assistant）个人
 - **生产级稳定性与可观测**：PostgreSQL 17 逻辑复制 + Debezium CDC Outbox Event Router → Apache Kafka 零丢数据异步骨干、TCC 微美元预冻结防透支账本、Redis + Lua RPM/TPM 双层限流与多 Provider 熔断降级、双层安全风控（静态 AVC + Fail-Closed LLM Reviewer）、ClickHouse 25.8 遥测/成本/审计分析与 OpenTelemetry 全链路追踪。
 
 ### 按需启用特性（默认关闭）
-- **浏览器专属沙箱 + Shell 数据处理（E2B / Local Docker + Restic DEK 加密快照）与独立热点转发网关（`browser-gateway`）**：沙箱镜像（`sandbox/browser/Dockerfile`）仅运行最大化 Chromium（无完整桌面环境/窗口管理器），由零外部依赖的 Go 守护进程（`sandbox/daemon`）统一提供浏览器实时画面（`/ws/rfb` + `/ws/control`）、原生 Chromium CDP 浏览器自动化（`/api/browser/*`）、`/workspace` 隔离 Shell 数据处理（`/api/shell/exec`）与文件同步（`/api/files`），并配合无状态零 DB 网关（`backend/browser-gateway`）。默认 `yuki.browser.enabled=false` 时 `/api/v1/assistants/{id}/browser*` 返回 `501 browser_disabled`，不加载浏览器/Shell 工具与自动休眠任务；开启后支持 `e2b` 云微虚拟机与 `local` 本地/Docker 两种运行模式（两种模式均支持完整 CDP 浏览器控制、Shell 与工作区同步）。
+- **浏览器专属沙箱 + Shell 数据处理（E2B / Local Docker + Restic DEK 加密快照）与独立热点转发网关（`browser-gateway`）**：沙箱仅运行最大化 Chromium（无完整桌面环境/窗口管理器），由零外部依赖的 Go 守护进程（`sandbox/daemon`）统一提供浏览器实时画面（`/ws/rfb` + `/ws/control`）、原生 Chromium CDP 浏览器自动化（`/api/browser/*`）、`/workspace` 隔离 Shell 数据处理（`/api/shell/exec`）与文件同步（`/api/files`），并配合无状态零 DB 网关（`backend/browser-gateway`）。云端 E2B 凭据与模板由管理后台 `model_providers`（`category=sandbox, protocol=e2b`）加密管理并跨 `api`/`worker` 热生效（同时支持在后台检测模板存在性并通过 E2B Build System 2.0 触发云端构建）；未启用 E2B 服务商且未开启本地 `local` 调试模式时 `/api/v1/assistants/{id}/browser*` 返回 `501 browser_disabled`、工具目录与调度器自动隐藏浏览器工具；启用后支持 `e2b` 云微虚拟机与 `local` 本地/Docker 两种运行模式。
 
 ---
 

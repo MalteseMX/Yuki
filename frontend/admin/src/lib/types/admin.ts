@@ -383,11 +383,20 @@ export interface AdminWebhookSummary {
   updatedAt: string
 }
 
-export type ProviderCategory = 'llm' | 'search'
+export type ProviderCategory = 'llm' | 'search' | 'sandbox'
 
 export interface ProviderExtraConfig {
   timeoutSeconds?: number
   cacheTtlSeconds?: number
+  templateId?: string
+  sandboxDomain?: string
+  cpuCount?: number
+  memoryMB?: number
+  sandboxTimeoutSeconds?: number
+  daemonDownloadUrl?: string
+  sourceImage?: string
+  proxyUrl?: string
+  allowPrivateNav?: boolean
   [key: string]: unknown
 }
 
@@ -444,6 +453,48 @@ export interface ProviderTestResult {
   latencyMs: number
   message: string
   modelsFound: number
+}
+
+export interface SandboxTemplateStatusView {
+  exists: boolean
+  templateId: string
+  buildId: string
+  buildStatus: string
+  cpuCount: number
+  memoryMb: number
+  updatedAt: string
+  sourceImage: string
+  daemonDownloadUrl: string
+  message: string
+}
+
+export interface BuildSandboxTemplatePayload {
+  force?: boolean
+  registryUsername?: string
+  registryPassword?: string
+}
+
+export interface SandboxTemplateBuildRefView {
+  templateId: string
+  buildId: string
+  status: string
+  fromImage: string
+  usedCustomImage: boolean
+}
+
+export interface TemplateBuildLogEntry {
+  timestamp: number
+  level: string
+  message: string
+  source: string
+}
+
+export interface SandboxTemplateBuildStatusView {
+  templateId: string
+  buildId: string
+  status: string
+  reason: string
+  logEntries: TemplateBuildLogEntry[]
 }
 
 export type ProviderModelType = 'chat' | 'embedding'

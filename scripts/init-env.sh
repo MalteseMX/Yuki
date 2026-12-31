@@ -140,11 +140,10 @@ NEO4J_PASSWORD=${NEO4J_PASSWORD}
 # JS Runtime (PTC)
 YUKI_PTC_ENABLED=true
 
-# Optional: Browser Sandbox (disabled by default)
+# Browser Sandbox (E2B credentials & template builds are configured in Admin Console -> Providers -> Sandbox)
 YUKI_BROWSER_ENABLED=false
 YUKI_BROWSER_MODE=e2b
 YUKI_BROWSER_GATEWAY_BASE_URL=wss://${DOMAIN}
-YUKI_BROWSER_E2B_API_KEY=
 EOF
 
 chmod 600 "${ENV_FILE}"

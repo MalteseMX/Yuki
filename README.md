@@ -177,21 +177,21 @@ YUKI_JS_RUNTIME_ADDRESS=localhost:50055
 
 ### 7. 按需开启：浏览器沙箱与转发网关
 
-本地 Docker 模式可先构建浏览器沙箱镜像（云端 E2B 模式请直接在 E2B 构建模板 `yuki-browser-v1`）：
+**云端 E2B 模式（推荐，零环境变量配置）**：
+无需在 `.env` 配置任何 E2B Key。启动服务后直接进入管理后台 **模型与服务商 → 沙箱服务商**，填入 E2B API Key 并保存——后台会自动检测目标模板（默认 `yuki-browser-v1`）是否存在，若不存在则通过 E2B Build System 2.0 在 E2B 云端自动构建模板（基于 `debian:bookworm-slim` + Release 中的 `yuki-daemon-linux-amd64` 静态二进制，零 GHCR 占用），启用后 `api` 与 `worker` 热生效、无需重启容器。
+
+**本地 Docker 调试模式**：
+如需在本地 Docker 运行沙箱，可先构建镜像并在 `.env` 开启 `local` 模式：
 
 ```bash
 docker build -f sandbox/browser/Dockerfile -t yuki-browser:local sandbox/
 ```
 
-在 `.env` 中开启配置并重启 `api` 与 `worker`：
-
 ```env
 YUKI_BROWSER_ENABLED=true
-YUKI_BROWSER_MODE=e2b                  # 支持 e2b 或 local
+YUKI_BROWSER_MODE=local
 YUKI_BROWSER_GATEWAY_PORT=8085
 YUKI_BROWSER_GATEWAY_BASE_URL=ws://127.0.0.1:8085
-YUKI_BROWSER_E2B_API_KEY=<your-e2b-api-key>
-YUKI_BROWSER_E2B_TEMPLATE_ID=yuki-browser-v1
 YUKI_BROWSER_RESTIC_ENABLED=true       # 可选：开启加密快照备份
 ```
 

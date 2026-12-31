@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Eye, EyeOff, Loader2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, Eye, EyeOff, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { z } from 'zod'
 import { FormField } from '@/components/common/form-field'
@@ -23,6 +23,9 @@ import { getErrorMessage } from '@/lib/api/error-map'
 import { queryKeys } from '@/lib/api/query-keys'
 import type { ProviderCategory, ProviderView } from '@/lib/types/admin'
 
+const DEFAULT_DAEMON_DOWNLOAD_URL =
+  'https://github.com/MalteseMX/Yuki/releases/latest/download/yuki-daemon-linux-amd64'
+
 const providerSchema = z.object({
   name: z.string().trim().min(1, '请填写服务商名称').max(80, '名称不能超过 80 字'),
   baseUrl: z
@@ -37,6 +40,16 @@ const providerSchema = z.object({
   tpmLimit: z.coerce.number().int().min(0, 'TPM 限流须 ≥ 0'),
   timeoutSeconds: z.coerce.number().int().min(5, '超时时间须 ≥ 5 秒').max(1800),
   cacheTtlSeconds: z.coerce.number().int().min(0).max(86_400),
+  templateId: z.string().trim().max(128, '模板名称不能超过 128 字符'),
+  sandboxDomain: z.string().trim().max(128),
+  cpuCount: z.coerce.number().int().min(1, 'CPU 须 ≥ 1 核').max(16, 'CPU 不能超过 16 核'),
+  memoryMB: z.coerce.number().int().min(512, '内存须 ≥ 512 MB').max(32_768),
+  sandboxTimeoutSeconds: z.coerce.number().int().min(60, '沙箱超时须 ≥ 60 秒').max(86_400),
+  daemonDownloadUrl: z.string().trim().max(512),
+  sourceImage: z.string().trim().max(512),
+  proxyUrl: z.string().trim().max(512),
+  allowPrivateNav: z.boolean(),
+  autoBuildTemplateOnSave: z.boolean(),
   isDefault: z.boolean(),
   enabled: z.boolean(),
 })
@@ -50,6 +63,7 @@ interface ProviderEditorDialogProps {
   editing: ProviderView | null
   isFirstInCategory: boolean
   onOpenChange: (open: boolean) => void
+  onSavedSandbox?: (provider: ProviderView, autoBuild: boolean) => void
 }
 
 function defaultsFor(
@@ -58,6 +72,7 @@ function defaultsFor(
   isFirstInCategory: boolean,
 ): ProviderFormInput {
   if (editing) {
+    const extra = editing.extraConfig ?? {}
     return {
       name: editing.name,
       baseUrl: editing.baseUrl,
@@ -68,22 +83,44 @@ function defaultsFor(
       rpmLimit: editing.rpmLimit,
       tpmLimit: editing.tpmLimit,
       timeoutSeconds:
-        typeof editing.extraConfig?.timeoutSeconds === 'number'
-          ? editing.extraConfig.timeoutSeconds
+        typeof extra.timeoutSeconds === 'number'
+          ? extra.timeoutSeconds
           : category === 'llm'
             ? 600
             : 30,
-      cacheTtlSeconds:
-        typeof editing.extraConfig?.cacheTtlSeconds === 'number'
-          ? editing.extraConfig.cacheTtlSeconds
-          : 600,
+      cacheTtlSeconds: typeof extra.cacheTtlSeconds === 'number' ? extra.cacheTtlSeconds : 600,
+      templateId:
+        typeof extra.templateId === 'string' && extra.templateId.trim()
+          ? extra.templateId
+          : 'yuki-browser-v1',
+      sandboxDomain:
+        typeof extra.sandboxDomain === 'string' && extra.sandboxDomain.trim()
+          ? extra.sandboxDomain
+          : 'e2b.app',
+      cpuCount: typeof extra.cpuCount === 'number' ? extra.cpuCount : 2,
+      memoryMB: typeof extra.memoryMB === 'number' ? extra.memoryMB : 2048,
+      sandboxTimeoutSeconds:
+        typeof extra.sandboxTimeoutSeconds === 'number' ? extra.sandboxTimeoutSeconds : 900,
+      daemonDownloadUrl:
+        typeof extra.daemonDownloadUrl === 'string' && extra.daemonDownloadUrl.trim()
+          ? extra.daemonDownloadUrl
+          : DEFAULT_DAEMON_DOWNLOAD_URL,
+      sourceImage: typeof extra.sourceImage === 'string' ? extra.sourceImage : '',
+      proxyUrl: typeof extra.proxyUrl === 'string' ? extra.proxyUrl : '',
+      allowPrivateNav: Boolean(extra.allowPrivateNav),
+      autoBuildTemplateOnSave: true,
       isDefault: editing.isDefault,
       enabled: editing.enabled,
     }
   }
   return {
-    name: '',
-    baseUrl: category === 'llm' ? 'https://api.openai.com/v1' : 'https://api.tavily.com',
+    name: category === 'sandbox' ? 'E2B' : '',
+    baseUrl:
+      category === 'llm'
+        ? 'https://api.openai.com/v1'
+        : category === 'sandbox'
+          ? 'https://api.e2b.app'
+          : 'https://api.tavily.com',
     apiKey: '',
     clearApiKey: false,
     weight: 100,
@@ -92,6 +129,16 @@ function defaultsFor(
     tpmLimit: 0,
     timeoutSeconds: category === 'llm' ? 600 : 30,
     cacheTtlSeconds: 600,
+    templateId: 'yuki-browser-v1',
+    sandboxDomain: 'e2b.app',
+    cpuCount: 2,
+    memoryMB: 2048,
+    sandboxTimeoutSeconds: 900,
+    daemonDownloadUrl: DEFAULT_DAEMON_DOWNLOAD_URL,
+    sourceImage: '',
+    proxyUrl: '',
+    allowPrivateNav: false,
+    autoBuildTemplateOnSave: true,
     isDefault: isFirstInCategory,
     enabled: true,
   }
@@ -103,9 +150,11 @@ export function ProviderEditorDialog({
   editing,
   isFirstInCategory,
   onOpenChange,
+  onSavedSandbox,
 }: ProviderEditorDialogProps) {
   const queryClient = useQueryClient()
   const [showKey, setShowKey] = useState(false)
+  const [showSandboxAdvanced, setShowSandboxAdvanced] = useState(false)
 
   const form = useForm<ProviderFormInput, unknown, ProviderFormValues>({
     resolver: zodResolver(providerSchema),
@@ -121,71 +170,95 @@ export function ProviderEditorDialog({
   const handleDialogOpenChange = (nextOpen: boolean) => {
     if (!nextOpen) {
       setShowKey(false)
+      setShowSandboxAdvanced(false)
     }
     onOpenChange(nextOpen)
   }
 
   const saveMutation = useMutation({
-    mutationFn: (values: ProviderFormValues) => {
+    mutationFn: async (values: ProviderFormValues) => {
       const extraConfig =
-        category === 'search'
-          ? { timeoutSeconds: values.timeoutSeconds, cacheTtlSeconds: values.cacheTtlSeconds }
-          : { timeoutSeconds: values.timeoutSeconds }
+        category === 'sandbox'
+          ? {
+              templateId: values.templateId.trim() || 'yuki-browser-v1',
+              sandboxDomain: values.sandboxDomain.trim() || 'e2b.app',
+              cpuCount: values.cpuCount,
+              memoryMB: values.memoryMB,
+              sandboxTimeoutSeconds: values.sandboxTimeoutSeconds,
+              daemonDownloadUrl: values.daemonDownloadUrl.trim() || DEFAULT_DAEMON_DOWNLOAD_URL,
+              sourceImage: values.sourceImage.trim(),
+              proxyUrl: values.proxyUrl.trim(),
+              allowPrivateNav: values.allowPrivateNav,
+            }
+          : category === 'search'
+            ? { timeoutSeconds: values.timeoutSeconds, cacheTtlSeconds: values.cacheTtlSeconds }
+            : { timeoutSeconds: values.timeoutSeconds }
 
-      if (editing) {
-        return adminApi.updateProvider(editing.id, {
-          name: values.name,
-          baseUrl: values.baseUrl,
-          apiKey: values.apiKey.trim() || undefined,
-          clearApiKey: values.clearApiKey || undefined,
-          weight: values.weight,
-          priority: values.priority,
-          rpmLimit: values.rpmLimit,
-          tpmLimit: values.tpmLimit,
-          extraConfig,
-          isDefault: values.isDefault,
-          enabled: values.enabled,
-        })
-      }
-      return adminApi.createProvider({
-        name: values.name,
-        category,
-        protocol: category === 'search' ? 'tavily' : 'openai_responses',
-        baseUrl: values.baseUrl,
-        apiKey: values.apiKey.trim() || undefined,
-        weight: values.weight,
-        priority: values.priority,
-        rpmLimit: values.rpmLimit,
-        tpmLimit: values.tpmLimit,
-        extraConfig,
-        isDefault: values.isDefault,
-        enabled: values.enabled,
-      })
+      const saved = editing
+        ? await adminApi.updateProvider(editing.id, {
+            name: values.name,
+            baseUrl: values.baseUrl,
+            apiKey: values.apiKey.trim() || undefined,
+            clearApiKey: values.clearApiKey || undefined,
+            weight: values.weight,
+            priority: values.priority,
+            rpmLimit: values.rpmLimit,
+            tpmLimit: values.tpmLimit,
+            extraConfig,
+            isDefault: values.isDefault,
+            enabled: values.enabled,
+          })
+        : await adminApi.createProvider({
+            name: values.name,
+            category,
+            protocol:
+              category === 'sandbox'
+                ? 'e2b'
+                : category === 'search'
+                  ? 'tavily'
+                  : 'openai_responses',
+            baseUrl: values.baseUrl,
+            apiKey: values.apiKey.trim() || undefined,
+            weight: values.weight,
+            priority: values.priority,
+            rpmLimit: values.rpmLimit,
+            tpmLimit: values.tpmLimit,
+            extraConfig,
+            isDefault: values.isDefault,
+            enabled: values.enabled,
+          })
+
+      return { saved, autoBuild: values.autoBuildTemplateOnSave }
     },
-    onSuccess: () => {
+    onSuccess: ({ saved, autoBuild }) => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.catalog.providers })
       void queryClient.invalidateQueries({ queryKey: queryKeys.catalog.models })
       toast.success(editing ? '已更新服务商配置' : '已新增服务商')
       onOpenChange(false)
+      if (category === 'sandbox' && saved.hasApiKey && autoBuild && onSavedSandbox) {
+        onSavedSandbox(saved, true)
+      }
     },
     onError: (err) => toast.error(getErrorMessage(err)),
   })
 
   const isLlm = category === 'llm'
+  const isSandbox = category === 'sandbox'
+  const categoryLabel = isLlm ? '模型' : isSandbox ? '沙箱' : '搜索'
 
   return (
     <Sheet open={open} onOpenChange={handleDialogOpenChange}>
       <SheetContent className="flex flex-col sm:max-w-lg">
         <SheetHeader>
           <SheetTitle>
-            {editing
-              ? `编辑${isLlm ? '模型' : '搜索'}服务商`
-              : `新增${isLlm ? '模型' : '搜索'}服务商`}
+            {editing ? `编辑${categoryLabel}服务商` : `新增${categoryLabel}服务商`}
           </SheetTitle>
           <SheetDescription>
             {isLlm
               ? '支持 OpenAI Responses 兼容协议，密钥将以 AES-GCM 加密存储。'
-              : '配置 Tavily 联网检索服务商，供助手执行实时搜索。'}
+              : isSandbox
+                ? '配置 E2B 云端浏览器沙箱，保存后自动检测模板并在缺失时由 E2B 云端构建（无需配置环境变量、零 GHCR 占用）。'
+                : '配置 Tavily 联网检索服务商，供助手执行实时搜索。'}
           </SheetDescription>
         </SheetHeader>
 
@@ -203,7 +276,9 @@ export function ProviderEditorDialog({
           >
             <Input
               id="provider-name"
-              placeholder={isLlm ? '例如：OpenAI 主线路' : '例如：Tavily 主密钥'}
+              placeholder={
+                isLlm ? '例如：OpenAI 主线路' : isSandbox ? '例如：E2B 主账号' : '例如：Tavily 主密钥'
+              }
               aria-invalid={Boolean(form.formState.errors.name)}
               {...form.register('name')}
             />
@@ -219,7 +294,13 @@ export function ProviderEditorDialog({
               id="provider-base-url"
               type="url"
               spellCheck={false}
-              placeholder={isLlm ? 'https://api.openai.com/v1' : 'https://api.tavily.com'}
+              placeholder={
+                isLlm
+                  ? 'https://api.openai.com/v1'
+                  : isSandbox
+                    ? 'https://api.e2b.app'
+                    : 'https://api.tavily.com'
+              }
               aria-invalid={Boolean(form.formState.errors.baseUrl)}
               {...form.register('baseUrl')}
             />
@@ -321,6 +402,159 @@ export function ProviderEditorDialog({
                   {...form.register('timeoutSeconds')}
                 />
               </FormField>
+            </div>
+          ) : isSandbox ? (
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <FormField
+                  htmlFor="sandbox-template-id"
+                  label="沙箱模板名称"
+                  error={form.formState.errors.templateId?.message}
+                >
+                  <Input
+                    id="sandbox-template-id"
+                    spellCheck={false}
+                    className="font-mono"
+                    placeholder="yuki-browser-v1"
+                    {...form.register('templateId')}
+                  />
+                </FormField>
+                <FormField
+                  htmlFor="sandbox-domain"
+                  label="沙箱域名"
+                  error={form.formState.errors.sandboxDomain?.message}
+                >
+                  <Input
+                    id="sandbox-domain"
+                    spellCheck={false}
+                    className="font-mono"
+                    placeholder="e2b.app"
+                    {...form.register('sandboxDomain')}
+                  />
+                </FormField>
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                <FormField
+                  htmlFor="sandbox-cpu"
+                  label="CPU（核）"
+                  error={form.formState.errors.cpuCount?.message}
+                >
+                  <Input id="sandbox-cpu" type="number" min={1} max={16} {...form.register('cpuCount')} />
+                </FormField>
+                <FormField
+                  htmlFor="sandbox-memory"
+                  label="内存（MB）"
+                  error={form.formState.errors.memoryMB?.message}
+                >
+                  <Input
+                    id="sandbox-memory"
+                    type="number"
+                    min={512}
+                    step={256}
+                    {...form.register('memoryMB')}
+                  />
+                </FormField>
+                <FormField
+                  htmlFor="sandbox-timeout"
+                  label="空闲休眠（秒）"
+                  error={form.formState.errors.sandboxTimeoutSeconds?.message}
+                >
+                  <Input
+                    id="sandbox-timeout"
+                    type="number"
+                    min={60}
+                    {...form.register('sandboxTimeoutSeconds')}
+                  />
+                </FormField>
+              </div>
+
+              <div className="rounded-[14px] border border-(--separator)/70">
+                <button
+                  type="button"
+                  onClick={() => setShowSandboxAdvanced((v) => !v)}
+                  className="flex w-full items-center justify-between px-3.5 py-2.5 text-left text-xs font-medium text-foreground"
+                >
+                  <span>高级构建与网络选项（零 GHCR 占用）</span>
+                  {showSandboxAdvanced ? (
+                    <ChevronDown className="size-4 text-muted-foreground" />
+                  ) : (
+                    <ChevronRight className="size-4 text-muted-foreground" />
+                  )}
+                </button>
+                {showSandboxAdvanced ? (
+                  <div className="space-y-3 border-t border-(--separator)/70 px-3.5 py-3">
+                    <FormField
+                      htmlFor="sandbox-daemon-url"
+                      label="yuki-daemon 二进制下载地址"
+                      hint="默认从 GitHub Releases 拉取约 8 MB 静态二进制，无需推送容器镜像到 GHCR"
+                    >
+                      <Input
+                        id="sandbox-daemon-url"
+                        spellCheck={false}
+                        className="font-mono text-xs"
+                        {...form.register('daemonDownloadUrl')}
+                      />
+                    </FormField>
+                    <FormField
+                      htmlFor="sandbox-source-image"
+                      label="自定义预构建镜像（可选）"
+                      hint="留空则由 E2B 从 debian:bookworm-slim 云端拼装并缓存；填入后直接 fromImage"
+                    >
+                      <Input
+                        id="sandbox-source-image"
+                        spellCheck={false}
+                        className="font-mono text-xs"
+                        placeholder="留空使用零 GHCR 云端构建"
+                        {...form.register('sourceImage')}
+                      />
+                    </FormField>
+                    <FormField htmlFor="sandbox-proxy" label="沙箱出口代理（可选）">
+                      <Input
+                        id="sandbox-proxy"
+                        spellCheck={false}
+                        className="font-mono text-xs"
+                        placeholder="http://proxy.internal:8080"
+                        {...form.register('proxyUrl')}
+                      />
+                    </FormField>
+                    <div className="flex items-center justify-between rounded-[10px] bg-(--bg-grouped) px-3 py-2">
+                      <Label htmlFor="sandbox-private-nav" className="text-xs text-muted-foreground">
+                        允许浏览器访问内网 / 回环地址（仅限调试）
+                      </Label>
+                      <Controller
+                        control={form.control}
+                        name="allowPrivateNav"
+                        render={({ field }) => (
+                          <Switch
+                            id="sandbox-private-nav"
+                            size="sm"
+                            checked={field.value}
+                            onCheckedChange={field.onChange}
+                          />
+                        )}
+                      />
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+
+              <div className="flex items-center justify-between rounded-[14px] bg-(--bg-grouped) px-3.5 py-2.5">
+                <Label htmlFor="sandbox-autobuild" className="text-[13px]">
+                  保存后检测沙箱模板，若不存在自动构建
+                </Label>
+                <Controller
+                  control={form.control}
+                  name="autoBuildTemplateOnSave"
+                  render={({ field }) => (
+                    <Switch
+                      id="sandbox-autobuild"
+                      size="sm"
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                    />
+                  )}
+                />
+              </div>
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-3">

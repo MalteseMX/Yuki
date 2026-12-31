@@ -73,6 +73,35 @@ func TestDaemonHealthAuthRfbAndControl(t *testing.T) {
 	}
 	_ = unauth.Body.Close()
 
+	// Verify live reload of traffic token from TrafficTokenFile (used by E2B Firecracker snapshots).
+	tokenDir := t.TempDir()
+	tokenFile := filepath.Join(tokenDir, ".yuki-traffic-token")
+	liveSrv := httptest.NewServer(newDaemonMux(DaemonConfig{
+		WorkspaceDir:     tokenDir,
+		TrafficTokenFile: tokenFile,
+	}))
+	defer liveSrv.Close()
+
+	// Before token file exists, daemon stays fail-closed (401) even with a token header.
+	reqBefore, _ := http.NewRequest(http.MethodGet, liveSrv.URL+"/api/files?path=a.txt", nil)
+	reqBefore.Header.Set(sandboxTokenHeader, "dynamic-tok-xyz")
+	respBefore, err := http.DefaultClient.Do(reqBefore)
+	if err != nil || respBefore.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected 401 before token file created, got %v %v", respBefore, err)
+	}
+	_ = respBefore.Body.Close()
+
+	if err := os.WriteFile(tokenFile, []byte("dynamic-tok-xyz\n"), 0o600); err != nil {
+		t.Fatalf("write token file: %v", err)
+	}
+	reqAfter, _ := http.NewRequest(http.MethodGet, liveSrv.URL+"/api/files?path=a.txt", nil)
+	reqAfter.Header.Set(sandboxTokenHeader, "dynamic-tok-xyz")
+	respAfter, err := http.DefaultClient.Do(reqAfter)
+	if err != nil || respAfter.StatusCode != http.StatusNotFound {
+		t.Fatalf("expected authorized request (404 missing file) after token file written, got %v %v", respAfter, err)
+	}
+	_ = respAfter.Body.Close()
+
 	wsBase := "ws" + strings.TrimPrefix(srv.URL, "http")
 	hdrs := http.Header{sandboxTokenHeader: []string{"secret-tok-123"}}
 	rfbConn, _, err := websocket.DefaultDialer.Dial(wsBase+"/ws/rfb", hdrs)

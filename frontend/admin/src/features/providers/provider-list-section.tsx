@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Cpu, Globe, Loader2, Pencil, Plus, Trash2, Zap } from 'lucide-react'
+import { Box, Cpu, Globe, Hammer, Loader2, Pencil, Plus, Trash2, Zap } from 'lucide-react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/common/confirm-dialog'
 import { EmptyState } from '@/components/common/empty-state'
@@ -19,6 +19,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { ProviderEditorDialog } from '@/features/providers/provider-editor-dialog'
+import { SandboxTemplateSheet } from '@/features/providers/sandbox-template-sheet'
 import { adminApi } from '@/lib/api/admin'
 import { getErrorMessage } from '@/lib/api/error-map'
 import { queryKeys } from '@/lib/api/query-keys'
@@ -49,6 +50,8 @@ export function ProviderListSection({
   const [disableTarget, setDisableTarget] = useState<ProviderView | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<ProviderView | null>(null)
   const [testingId, setTestingId] = useState<string | null>(null)
+  const [templateSheetProvider, setTemplateSheetProvider] = useState<ProviderView | null>(null)
+  const [templateAutoBuild, setTemplateAutoBuild] = useState(false)
 
   const toggleMutation = useMutation({
     mutationFn: (vars: { id: string; enabled: boolean }) =>
@@ -88,6 +91,8 @@ export function ProviderListSection({
   })
 
   const isLlm = category === 'llm'
+  const isSandbox = category === 'sandbox'
+  const categoryLabel = isLlm ? '模型' : isSandbox ? '沙箱' : '搜索'
 
   const openCreate = () => {
     setEditing(null)
@@ -99,13 +104,18 @@ export function ProviderListSection({
     setDialogOpen(true)
   }
 
+  const openTemplateSheet = (provider: ProviderView, autoBuild: boolean) => {
+    setTemplateAutoBuild(autoBuild)
+    setTemplateSheetProvider(provider)
+  }
+
   return (
     <div className="space-y-4">
       {canWrite ? (
         <div className="flex justify-end">
           <Button type="button" size="sm" onClick={openCreate}>
             <Plus className="size-4" strokeWidth={1.75} />
-            新增{isLlm ? '模型' : '搜索'}服务商
+            新增{categoryLabel}服务商
           </Button>
         </div>
       ) : null}
@@ -119,8 +129,16 @@ export function ProviderListSection({
             </div>
           ) : providers.length === 0 ? (
             <EmptyState
-              icon={isLlm ? <Cpu className="size-5" /> : <Globe className="size-5" />}
-              title={`尚未配置${isLlm ? '模型' : '联网搜索'}服务商`}
+              icon={
+                isLlm ? (
+                  <Cpu className="size-5" />
+                ) : isSandbox ? (
+                  <Box className="size-5" />
+                ) : (
+                  <Globe className="size-5" />
+                )
+              }
+              title={`尚未配置${isLlm ? '模型' : isSandbox ? '浏览器沙箱' : '联网搜索'}服务商`}
               action={
                 canWrite ? (
                   <Button type="button" size="sm" onClick={openCreate}>
@@ -131,12 +149,21 @@ export function ProviderListSection({
               }
             />
           ) : (
-            <Table caption={isLlm ? '大语言模型服务商列表' : '联网搜索服务商列表'}>
+            <Table
+              caption={
+                isLlm
+                  ? '大语言模型服务商列表'
+                  : isSandbox
+                    ? '浏览器沙箱服务商列表'
+                    : '联网搜索服务商列表'
+              }
+            >
               <TableHeader>
                 <TableRow>
                   <TableHead>服务商</TableHead>
                   <TableHead>协议与密钥</TableHead>
-                  <TableHead className="text-right">优先级 / 权重</TableHead>
+                  {isSandbox ? <TableHead>沙箱模板与规格</TableHead> : null}
+                  {!isSandbox ? <TableHead className="text-right">优先级 / 权重</TableHead> : null}
                   {isLlm ? <TableHead className="text-right">限流（RPM / TPM）</TableHead> : null}
                   {isLlm ? <TableHead className="text-right">关联模型</TableHead> : null}
                   <TableHead>启用状态</TableHead>
@@ -165,9 +192,29 @@ export function ProviderListSection({
                         </span>
                       </div>
                     </TableCell>
-                    <TableCell className="text-right text-xs tabular-nums text-muted-foreground">
-                      P{p.priority} · W{p.weight}
-                    </TableCell>
+                    {isSandbox ? (
+                      <TableCell>
+                        <div className="flex flex-col gap-0.5">
+                          <span className="font-mono text-xs text-foreground">
+                            {typeof p.extraConfig?.templateId === 'string' && p.extraConfig.templateId
+                              ? p.extraConfig.templateId
+                              : 'yuki-browser-v1'}
+                          </span>
+                          <span className="text-[11px] tabular-nums text-muted-foreground">
+                            {typeof p.extraConfig?.cpuCount === 'number' ? p.extraConfig.cpuCount : 2}{' '}
+                            vCPU ·{' '}
+                            {typeof p.extraConfig?.memoryMB === 'number'
+                              ? p.extraConfig.memoryMB
+                              : 2048}{' '}
+                            MB
+                          </span>
+                        </div>
+                      </TableCell>
+                    ) : (
+                      <TableCell className="text-right text-xs tabular-nums text-muted-foreground">
+                        P{p.priority} · W{p.weight}
+                      </TableCell>
+                    )}
                     {isLlm ? (
                       <TableCell className="text-right text-xs tabular-nums text-muted-foreground">
                         {p.rpmLimit > 0 ? formatCompactNumber(p.rpmLimit) : '不限'} /{' '}
@@ -199,6 +246,19 @@ export function ProviderListSection({
                       <div className="flex items-center justify-end gap-1">
                         {canWrite ? (
                           <>
+                            {isSandbox ? (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="xs"
+                                disabled={!p.hasApiKey}
+                                aria-label={`检测或构建 ${p.name} 沙箱模板`}
+                                onClick={() => openTemplateSheet(p, false)}
+                              >
+                                <Hammer className="size-3.5" strokeWidth={1.75} />
+                                检测与构建
+                              </Button>
+                            ) : null}
                             <Button
                               type="button"
                               variant="ghost"
@@ -255,6 +315,16 @@ export function ProviderListSection({
         editing={editing}
         isFirstInCategory={providers.length === 0}
         onOpenChange={setDialogOpen}
+        onSavedSandbox={(saved, autoBuild) => openTemplateSheet(saved, autoBuild)}
+      />
+
+      <SandboxTemplateSheet
+        open={Boolean(templateSheetProvider)}
+        provider={templateSheetProvider}
+        autoBuildIfMissing={templateAutoBuild}
+        onOpenChange={(open) => {
+          if (!open) setTemplateSheetProvider(null)
+        }}
       />
 
       <ConfirmDialog

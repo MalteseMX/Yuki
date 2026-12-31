@@ -49,6 +49,7 @@ type DaemonConfig struct {
 	CDPURL              string
 	WorkspaceDir        string
 	TrafficToken        string
+	TrafficTokenFile    string
 	AllowInsecureNoAuth bool
 	AllowPrivateNav     bool
 	Display             string
@@ -355,8 +356,19 @@ func writeJSONError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]any{"error": msg})
 }
 
+func resolveExpectedTrafficToken(cfg DaemonConfig) string {
+	if path := strings.TrimSpace(cfg.TrafficTokenFile); path != "" {
+		if raw, err := os.ReadFile(path); err == nil {
+			if tok := strings.TrimSpace(string(raw)); tok != "" {
+				return tok
+			}
+		}
+	}
+	return strings.TrimSpace(cfg.TrafficToken)
+}
+
 func authorized(r *http.Request, cfg DaemonConfig) bool {
-	expected := strings.TrimSpace(cfg.TrafficToken)
+	expected := resolveExpectedTrafficToken(cfg)
 	if expected == "" {
 		return cfg.AllowInsecureNoAuth
 	}
@@ -599,6 +611,7 @@ func main() {
 	cdpURL := flag.String("cdp", envOrDefault("YUKI_CDP_URL", "http://127.0.0.1:9222"), "Chromium CDP base URL")
 	workspaceDir := flag.String("workspace", envOrDefault("YUKI_WORKSPACE_DIR", "/workspace"), "Workspace directory for shell execution")
 	display := flag.String("display", envOrDefault("DISPLAY", ":99"), "X11 display")
+	trafficTokenFile := flag.String("traffic-token-file", envOrDefault("YUKI_TRAFFIC_TOKEN_FILE", "/home/user/.yuki-traffic-token"), "Optional file holding live traffic token (reloaded per request for E2B snapshot boot)")
 	allowInsecureNoAuth := flag.Bool("allow-insecure-no-auth", false, "Allow unauthenticated access when YUKI_TRAFFIC_TOKEN is unset (dev only)")
 	allowPrivateNav := flag.Bool("allow-private-nav", strings.EqualFold(os.Getenv("YUKI_ALLOW_PRIVATE_NAV"), "true"), "Allow navigating to loopback/private IP addresses (dev only)")
 	manageChromium := flag.Bool("manage-chromium", false, "Supervise Chromium lifecycle inside daemon")
@@ -631,17 +644,18 @@ func main() {
 		CDPURL:              *cdpURL,
 		WorkspaceDir:        *workspaceDir,
 		TrafficToken:        os.Getenv("YUKI_TRAFFIC_TOKEN"),
+		TrafficTokenFile:    *trafficTokenFile,
 		AllowInsecureNoAuth: *allowInsecureNoAuth,
 		AllowPrivateNav:     *allowPrivateNav,
 		Display:             *display,
 		ChromiumManager:     chromiumMgr,
 	}
 
-	if strings.TrimSpace(cfg.TrafficToken) == "" {
+	if resolveExpectedTrafficToken(cfg) == "" {
 		if cfg.AllowInsecureNoAuth {
 			log.Printf("WARNING: YUKI_TRAFFIC_TOKEN is empty and --allow-insecure-no-auth is enabled; all endpoints are unauthenticated")
 		} else {
-			log.Printf("WARNING: YUKI_TRAFFIC_TOKEN is empty; daemon is running fail-closed (all endpoints except /healthz return 401)")
+			log.Printf("WARNING: YUKI_TRAFFIC_TOKEN is empty; daemon is running fail-closed until %s is populated (all endpoints except /healthz return 401)", cfg.TrafficTokenFile)
 		}
 	}
 

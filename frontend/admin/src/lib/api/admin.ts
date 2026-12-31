@@ -25,6 +25,10 @@ import type {
   ProviderModelView,
   ProviderTestResult,
   ProviderView,
+  SandboxTemplateBuildRefView,
+  SandboxTemplateBuildStatusView,
+  SandboxTemplateStatusView,
+  BuildSandboxTemplatePayload,
   RiskPolicySpec,
   RiskPolicyView,
   SystemSettingsMap,
@@ -350,6 +354,38 @@ export const adminApi = {
     return apiRequest<ProviderTestResult>(`/admin/providers/${encodeURIComponent(providerId)}/test`, {
       method: 'POST',
     })
+  },
+
+  checkSandboxTemplate(providerId: string): Promise<SandboxTemplateStatusView> {
+    return apiRequest<SandboxTemplateStatusView>(
+      `/admin/providers/${encodeURIComponent(providerId)}/sandbox-template`,
+    )
+  },
+
+  buildSandboxTemplate(
+    providerId: string,
+    payload?: BuildSandboxTemplatePayload,
+  ): Promise<SandboxTemplateBuildRefView> {
+    return apiRequest<SandboxTemplateBuildRefView>(
+      `/admin/providers/${encodeURIComponent(providerId)}/sandbox-template/build`,
+      {
+        method: 'POST',
+        body: payload ?? {},
+      },
+    )
+  },
+
+  getSandboxTemplateBuildStatus(
+    providerId: string,
+    buildId: string,
+    templateId?: string,
+  ): Promise<SandboxTemplateBuildStatusView> {
+    return apiRequest<SandboxTemplateBuildStatusView>(
+      `/admin/providers/${encodeURIComponent(providerId)}/sandbox-template/builds/${encodeURIComponent(buildId)}`,
+      {
+        query: { templateId },
+      },
+    )
   },
 
   deleteProvider(providerId: string): Promise<void> {

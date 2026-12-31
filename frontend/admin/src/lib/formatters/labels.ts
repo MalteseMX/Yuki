@@ -434,6 +434,9 @@ export function formatProtocol(protocol: string): string {
   if (protocol === 'tavily') {
     return 'Tavily 联网搜索'
   }
+  if (protocol === 'e2b') {
+    return 'E2B 云端沙箱'
+  }
   return '标准服务接口'
 }
 
@@ -441,6 +444,12 @@ export function translateProbeError(message: string): string {
   const lower = (message || '').toLowerCase()
   if (lower.includes('not configured')) {
     return '请先配置 API 密钥后再测试连接'
+  }
+  if (lower.includes('template not found')) {
+    return 'E2B 密钥有效，但目标沙箱模板尚未构建，请点击「检测与构建」创建模板'
+  }
+  if (lower.includes('build failed')) {
+    return 'E2B 沙箱模板最近一次构建失败，请点击「检测与构建」查看并重建'
   }
   if (lower.includes('401') || lower.includes('403') || lower.includes('unauthorized')) {
     return 'API 密钥鉴权失败，请检查密钥是否有效'

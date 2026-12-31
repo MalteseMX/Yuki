@@ -101,7 +101,7 @@ public class WorkerToolConfig {
         WorkspaceTools.registerAll(registry, workspaceFileSystem, ephemeralMediaStore, mapper);
         MemoryTools.registerAll(registry, coreMemoryRepository, memoryGraphPort, contextRepository, mapper);
         registry.register(new SpawnSubagentTool(mapper));
-        if (browserProvider != null && browserProvider.isEnabled()) {
+        if (browserProvider != null) {
             BrowserTools.createAll(
                     browserProvider,
                     workspaceFileSystem,
@@ -110,7 +110,7 @@ public class WorkerToolConfig {
                     browserLockPortProvider.getIfAvailable(BrowserLockPort::inMemory),
                     assistantRepository,
                     wsPublisher,
-                    mapper).forEach(registry::register);
+                    mapper).forEach(tool -> registry.register(tool, browserProvider::isEnabled));
         }
         registry.register(new TavilySearchTool(
                 new CatalogTavilyConfigSupplier(
@@ -155,7 +155,6 @@ public class WorkerToolConfig {
     }
 
     @Bean
-    @ConditionalOnProperty(name = "yuki.browser.enabled", havingValue = "true")
     public IdleBrowserReaper idleBrowserReaper(
             BrowserSandboxRepository sandboxRepository,
             BrowserProvider browserProvider,

@@ -7,6 +7,7 @@ import app.maltese.yuki.api.auth.RequireAuth;
 import app.maltese.yuki.domain.catalog.ModelPrice;
 import app.maltese.yuki.domain.catalog.ModelProvider;
 import app.maltese.yuki.domain.catalog.ProviderModel;
+import app.maltese.yuki.execution.browser.E2bHttpClient;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -154,6 +155,36 @@ public final class ProviderAdminController {
         }
     }
 
+    public record BuildSandboxTemplateRequest(
+            Boolean force,
+            String registryUsername,
+            String registryPassword
+    ) {
+    }
+
+    public record SandboxTemplateStatusView(
+            boolean exists,
+            String templateId,
+            String buildId,
+            String buildStatus,
+            int cpuCount,
+            int memoryMb,
+            String updatedAt,
+            String sourceImage,
+            String daemonDownloadUrl,
+            String message
+    ) {
+    }
+
+    public record SandboxTemplateBuildRefView(
+            String templateId,
+            String buildId,
+            String status,
+            String fromImage,
+            boolean usedCustomImage
+    ) {
+    }
+
     public record CreatePriceRequest(
             @NotBlank String modelName,
             @Min(0) long inputMicrosPer1M,
@@ -240,6 +271,31 @@ public final class ProviderAdminController {
     @RequireAuth(AccessLevel.ADMIN_WRITE)
     public AdminConsoleService.ProviderTestResult testProvider(@PathVariable UUID providerId) {
         return catalogAdminService.testProvider(providerId);
+    }
+
+    @GetMapping("/admin/providers/{providerId}/sandbox-template")
+    @RequireAuth(AccessLevel.ADMIN_READ)
+    public SandboxTemplateStatusView checkSandboxTemplate(@PathVariable UUID providerId) {
+        return catalogAdminService.checkSandboxTemplate(providerId);
+    }
+
+    @PostMapping("/admin/providers/{providerId}/sandbox-template/build")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    @RequireAuth(AccessLevel.ADMIN_WRITE)
+    public SandboxTemplateBuildRefView buildSandboxTemplate(
+            AuthPrincipal admin,
+            @PathVariable UUID providerId,
+            @RequestBody(required = false) BuildSandboxTemplateRequest body) {
+        return catalogAdminService.buildSandboxTemplate(admin.subjectId(), providerId, body);
+    }
+
+    @GetMapping("/admin/providers/{providerId}/sandbox-template/builds/{buildId}")
+    @RequireAuth(AccessLevel.ADMIN_READ)
+    public E2bHttpClient.TemplateBuildStatus getSandboxTemplateBuildStatus(
+            @PathVariable UUID providerId,
+            @PathVariable String buildId,
+            @RequestParam(value = "templateId", required = false) String templateId) {
+        return catalogAdminService.getSandboxTemplateBuildStatus(providerId, templateId, buildId);
     }
 
     @DeleteMapping("/admin/providers/{providerId}")

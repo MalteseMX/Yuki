@@ -133,4 +133,68 @@ class CatalogAdminServiceTest {
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("metadata must be a JSON object");
     }
+
+    @Test
+    void checksAndTriggersSandboxTemplateBuildWithAuditLog() throws Exception {
+        UUID adminId = UUID.randomUUID();
+        UUID providerId = UUID.randomUUID();
+        ModelCatalogRepository catalog = mock(ModelCatalogRepository.class);
+        AdminConsoleService adminConsoleService = mock(AdminConsoleService.class);
+        AuditEventRepository auditRepo = mock(AuditEventRepository.class);
+        CredentialCipher cipher = CredentialCipher.fromBase64(
+                "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "v1");
+        ObjectMapper mapper = new ObjectMapper();
+
+        com.sun.net.httpserver.HttpServer server =
+                com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v2/templates/", ex -> {
+            if ("GET".equals(ex.getRequestMethod())) {
+                byte[] b = "{\"message\":\"not found\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                ex.sendResponseHeaders(404, b.length);
+                ex.getResponseBody().write(b);
+            } else {
+                byte[] b = "{}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                ex.sendResponseHeaders(202, b.length);
+                ex.getResponseBody().write(b);
+            }
+            ex.close();
+        });
+        server.createContext("/v3/templates", ex -> {
+            byte[] b = "{\"templateID\":\"tpl-1\",\"buildID\":\"bld-1\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            ex.sendResponseHeaders(202, b.length);
+            ex.getResponseBody().write(b);
+            ex.close();
+        });
+        server.start();
+        try {
+            var enc = cipher.encrypt("e2b_admin_key");
+            ModelProvider e2b = new ModelProvider(
+                    providerId, "E2B", "sandbox", "e2b",
+                    "http://127.0.0.1:" + server.getAddress().getPort(),
+                    enc.ciphertext(), "e2b_...key", enc.keyVersion(), 100, 10, true, 0, 0,
+                    new RawJson("{\"templateId\":\"yuki-browser-v1\",\"cpuCount\":2,\"memoryMB\":2048}"),
+                    true, Instant.now(), Instant.now());
+            when(catalog.findProviderById(providerId)).thenReturn(Optional.of(e2b));
+
+            CatalogAdminService service = new CatalogAdminService(
+                    catalog, cipher, adminConsoleService, auditRepo, mapper);
+
+            ProviderAdminController.SandboxTemplateStatusView status = service.checkSandboxTemplate(providerId);
+            assertThat(status.exists()).isFalse();
+            assertThat(status.buildStatus()).isEqualTo("not_found");
+
+            ProviderAdminController.SandboxTemplateBuildRefView build =
+                    service.buildSandboxTemplate(adminId, providerId, null);
+            assertThat(build.templateId()).isEqualTo("tpl-1");
+            assertThat(build.buildId()).isEqualTo("bld-1");
+            assertThat(build.fromImage()).isEqualTo("debian:bookworm-slim");
+            assertThat(build.usedCustomImage()).isFalse();
+
+            ArgumentCaptor<NewAuditEvent> auditCaptor = ArgumentCaptor.forClass(NewAuditEvent.class);
+            verify(auditRepo).record(auditCaptor.capture());
+            assertThat(auditCaptor.getValue().action()).isEqualTo("sandbox_template_build");
+        } finally {
+            server.stop(0);
+        }
+    }
 }

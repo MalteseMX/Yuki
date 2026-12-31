@@ -33,6 +33,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * Unified browser-only sandbox control-plane provider supporting both E2B and local/Docker modes:
@@ -53,19 +54,21 @@ public final class E2bBrowserProvider implements BrowserProvider {
     private static final SecureRandom RNG = new SecureRandom();
     private static final Duration E2B_EXTEND_MIN_INTERVAL = Duration.ofMinutes(3);
 
-    private final BrowserConfig config;
+    private final Supplier<BrowserConfig> configSupplier;
     private final BrowserSandboxRepository sandboxRepository;
     private final BrowserTicketStore ticketStore;
     private final CredentialCipher cipher;
-    private final E2bHttpClient e2bClient;
+    private final E2bHttpClient fixedE2bClient;
     private final BrowserDaemonClient daemonClient;
     private final BrowserWorkspaceSyncService syncService;
-    private final Function<String, String> daemonBaseUrlResolver;
+    private final Function<String, String> customDaemonBaseUrlResolver;
     private final BrowserLockPort lockPort;
     private final BrowserAuditRecorder auditRecorder;
     private final CreditService creditService;
     private final Clock clock;
     private final ConcurrentHashMap<UUID, Instant> lastE2bExtendAt = new ConcurrentHashMap<>();
+    private volatile String cachedE2bClientKey;
+    private volatile E2bHttpClient dynamicE2bClient;
 
     public E2bBrowserProvider(
             BrowserConfig config,
@@ -76,8 +79,9 @@ public final class E2bBrowserProvider implements BrowserProvider {
             BrowserDaemonClient daemonClient,
             BrowserWorkspaceSyncService syncService,
             Clock clock) {
-        this(config, sandboxRepository, ticketStore, cipher, e2bClient, daemonClient, syncService,
-                config::daemonUpstreamBaseUrl, BrowserLockPort.inMemory(), BrowserAuditRecorder.noop(), null, clock);
+        this(() -> DomainPreconditions.requireNonNull(config, "config"), sandboxRepository, ticketStore, cipher,
+                e2bClient, daemonClient, syncService, null,
+                BrowserLockPort.inMemory(), BrowserAuditRecorder.noop(), null, clock);
     }
 
     public E2bBrowserProvider(
@@ -90,8 +94,9 @@ public final class E2bBrowserProvider implements BrowserProvider {
             BrowserWorkspaceSyncService syncService,
             Function<String, String> daemonBaseUrlResolver,
             Clock clock) {
-        this(config, sandboxRepository, ticketStore, cipher, e2bClient, daemonClient, syncService,
-                daemonBaseUrlResolver, BrowserLockPort.inMemory(), BrowserAuditRecorder.noop(), null, clock);
+        this(() -> DomainPreconditions.requireNonNull(config, "config"), sandboxRepository, ticketStore, cipher,
+                e2bClient, daemonClient, syncService, daemonBaseUrlResolver,
+                BrowserLockPort.inMemory(), BrowserAuditRecorder.noop(), null, clock);
     }
 
     public E2bBrowserProvider(
@@ -107,32 +112,80 @@ public final class E2bBrowserProvider implements BrowserProvider {
             BrowserAuditRecorder auditRecorder,
             CreditService creditService,
             Clock clock) {
-        this.config = DomainPreconditions.requireNonNull(config, "config");
+        this(() -> DomainPreconditions.requireNonNull(config, "config"), sandboxRepository, ticketStore, cipher,
+                e2bClient, daemonClient, syncService, daemonBaseUrlResolver,
+                lockPort, auditRecorder, creditService, clock);
+    }
+
+    public E2bBrowserProvider(
+            Supplier<BrowserConfig> configSupplier,
+            BrowserSandboxRepository sandboxRepository,
+            BrowserTicketStore ticketStore,
+            CredentialCipher cipher,
+            E2bHttpClient fixedE2bClient,
+            BrowserDaemonClient daemonClient,
+            BrowserWorkspaceSyncService syncService,
+            Function<String, String> daemonBaseUrlResolver,
+            BrowserLockPort lockPort,
+            BrowserAuditRecorder auditRecorder,
+            CreditService creditService,
+            Clock clock) {
+        this.configSupplier = DomainPreconditions.requireNonNull(configSupplier, "configSupplier");
         this.sandboxRepository = DomainPreconditions.requireNonNull(sandboxRepository, "sandboxRepository");
         this.ticketStore = ticketStore == null ? BrowserTicketStore.noop() : ticketStore;
         this.cipher = DomainPreconditions.requireNonNull(cipher, "cipher");
-        this.e2bClient = e2bClient;
+        this.fixedE2bClient = fixedE2bClient;
         this.daemonClient = DomainPreconditions.requireNonNull(daemonClient, "daemonClient");
         this.syncService = syncService;
-        this.daemonBaseUrlResolver = daemonBaseUrlResolver == null
-                ? config::daemonUpstreamBaseUrl
-                : daemonBaseUrlResolver;
+        this.customDaemonBaseUrlResolver = daemonBaseUrlResolver;
         this.lockPort = lockPort == null ? BrowserLockPort.inMemory() : lockPort;
         this.auditRecorder = auditRecorder == null ? BrowserAuditRecorder.noop() : auditRecorder;
         this.creditService = creditService;
         this.clock = clock == null ? Clock.systemUTC() : clock;
     }
 
+    private BrowserConfig currentConfig() {
+        return DomainPreconditions.requireNonNull(configSupplier.get(), "browserConfig");
+    }
+
+    private E2bHttpClient resolveE2bClient(BrowserConfig cfg) {
+        if (fixedE2bClient != null) {
+            return fixedE2bClient;
+        }
+        if (cfg.isLocalMode() || cfg.e2bApiKey().isBlank()) {
+            return null;
+        }
+        String key = cfg.e2bApiBaseUrl() + "|" + cfg.e2bApiKey() + "|" + cfg.e2bSandboxDomain();
+        E2bHttpClient existing = dynamicE2bClient;
+        if (existing != null && key.equals(cachedE2bClientKey)) {
+            return existing;
+        }
+        synchronized (this) {
+            if (dynamicE2bClient != null && key.equals(cachedE2bClientKey)) {
+                return dynamicE2bClient;
+            }
+            E2bHttpClient created = new E2bHttpClient(
+                    cfg.e2bApiBaseUrl(),
+                    cfg.e2bApiKey(),
+                    cfg.e2bSandboxDomain(),
+                    null,
+                    TOKEN_MAPPER);
+            cachedE2bClientKey = key;
+            dynamicE2bClient = created;
+            return created;
+        }
+    }
+
     @Override
     public boolean isEnabled() {
-        return config.enabled();
+        return currentConfig().enabled();
     }
 
     @Override
     public BrowserSandbox getStatus(UUID userId, UUID assistantId) {
-        ensureEnabled();
+        BrowserConfig cfg = ensureEnabled();
         return sandboxRepository.findByAssistantId(userId, assistantId)
-                .orElseGet(() -> BrowserSandbox.cold(userId, assistantId, config.e2bTemplateId(), clock.instant()));
+                .orElseGet(() -> BrowserSandbox.cold(userId, assistantId, cfg.e2bTemplateId(), clock.instant()));
     }
 
     @Override
@@ -145,16 +198,18 @@ public final class E2bBrowserProvider implements BrowserProvider {
     }
 
     private StartResult startOrResumeLocked(UUID userId, UUID assistantId) {
+        BrowserConfig config = ensureEnabled();
         Instant now = clock.instant();
         BrowserSandbox current = sandboxRepository.findByAssistantId(userId, assistantId)
                 .orElseGet(() -> BrowserSandbox.cold(userId, assistantId, config.e2bTemplateId(), now));
 
         if (config.isLocalMode()) {
-            return startLocalMode(current, now);
+            return startLocalMode(config, current, now);
         }
 
+        E2bHttpClient e2bClient = resolveE2bClient(config);
         if (e2bClient == null) {
-            throw new IllegalStateException("E2B HTTP client is not configured");
+            throw new IllegalStateException("E2B sandbox provider is not configured in Admin Console");
         }
 
         String dekWrapped = current.dekWrapped();
@@ -166,7 +221,7 @@ public final class E2bBrowserProvider implements BrowserProvider {
             dekBytes = Base64.getDecoder().decode(decryptToken(dekWrapped));
         }
 
-        SandboxAuthTokens existingTokens = resolveAuthTokens(current);
+        SandboxAuthTokens existingTokens = resolveAuthTokens(config, current);
         String daemonToken = !existingTokens.daemonToken().isBlank()
                 ? existingTokens.daemonToken()
                 : randomToken(32);
@@ -181,13 +236,13 @@ public final class E2bBrowserProvider implements BrowserProvider {
                 e2bClient.extendTimeout(current.externalId(), timeoutSec);
                 lastE2bExtendAt.put(assistantId, now);
                 String envdToken = decryptTokenOrEmpty(current.envdTokenEnc());
-                configureVncPassword(current.externalId(), envdToken, vncPassword);
+                configureSandboxSecrets(e2bClient, current.externalId(), envdToken, vncPassword, daemonToken);
                 BrowserSandbox updated = sandboxRepository.upsert(new BrowserSandbox(
                         current.id(), userId, assistantId, current.externalId(), current.templateId(),
                         BrowserStatus.RUNNING, "", dekWrapped, current.envdTokenEnc(), trafficTokenEnc,
                         current.lastStartedAt() != null ? current.lastStartedAt() : now,
                         now, current.pausedAt(), current.lastBackupAt(), current.createdAt(), now));
-                ViewerTicket viewer = issueTicketInternal(updated, authTokens, vncPassword, now);
+                ViewerTicket viewer = issueTicketInternal(config, updated, authTokens, vncPassword, now);
                 auditRecorder.record(userId, assistantId, "sandbox.ticket_renewed", "info", "success",
                         updated.externalId(), Map.of("mode", config.mode()));
                 return new StartResult(updated, viewer);
@@ -240,13 +295,13 @@ public final class E2bBrowserProvider implements BrowserProvider {
                     BrowserStatus.INITIALIZING, "", dekWrapped, envdTokenEnc, trafficTokenEnc,
                     now, now, current.pausedAt(), current.lastBackupAt(), current.createdAt(), now));
 
-            String baseUrl = daemonBaseUrl(handle.sandboxId());
+            String baseUrl = daemonBaseUrl(config, handle.sandboxId());
+            configureSandboxSecrets(e2bClient, handle.sandboxId(), envdToken, vncPassword, daemonToken);
             if (!restoredFromPause && current.lastBackupAt() != null && config.restic().enabled()) {
                 stopChromiumBestEffort(baseUrl, authTokens, assistantId);
-                restoreResticSnapshot(handle.sandboxId(), envdToken, userId, assistantId, dekBytes);
+                restoreResticSnapshot(config, e2bClient, handle.sandboxId(), envdToken, userId, assistantId, dekBytes);
                 startChromiumBestEffort(baseUrl, authTokens, assistantId);
             }
-            configureVncPassword(handle.sandboxId(), envdToken, vncPassword);
             if (syncService != null) {
                 syncService.syncToSandbox(userId, assistantId, baseUrl, authTokens);
             }
@@ -257,7 +312,7 @@ public final class E2bBrowserProvider implements BrowserProvider {
                     initializing.id(), userId, assistantId, handle.sandboxId(), initializing.templateId(),
                     BrowserStatus.RUNNING, "", dekWrapped, envdTokenEnc, trafficTokenEnc,
                     now, readyNow, current.pausedAt(), current.lastBackupAt(), current.createdAt(), readyNow));
-            ViewerTicket viewer = issueTicketInternal(running, authTokens, vncPassword, readyNow);
+            ViewerTicket viewer = issueTicketInternal(config, running, authTokens, vncPassword, readyNow);
             auditRecorder.record(userId, assistantId,
                     restoredFromPause ? "sandbox.resume" : "sandbox.start",
                     "info", "success", handle.sandboxId(), Map.of("mode", config.mode()));
@@ -280,6 +335,8 @@ public final class E2bBrowserProvider implements BrowserProvider {
     }
 
     private BrowserSandbox pauseAndBackupLocked(UUID userId, UUID assistantId) {
+        BrowserConfig config = ensureEnabled();
+        E2bHttpClient e2bClient = resolveE2bClient(config);
         Instant now = clock.instant();
         BrowserSandbox current = sandboxRepository.findByAssistantId(userId, assistantId)
                 .orElseGet(() -> BrowserSandbox.cold(userId, assistantId, config.e2bTemplateId(), now));
@@ -292,8 +349,8 @@ public final class E2bBrowserProvider implements BrowserProvider {
             if (config.isLocalMode() && syncService != null && current.status() == BrowserStatus.RUNNING) {
                 try {
                     syncService.syncFromSandbox(
-                            userId, assistantId, daemonBaseUrl(current.externalId()),
-                            resolveAuthTokens(current), localWorkspaceSubdir(assistantId));
+                            userId, assistantId, daemonBaseUrl(config, current.externalId()),
+                            resolveAuthTokens(config, current), localWorkspaceSubdir(config, assistantId));
                 } catch (RuntimeException ex) {
                     log.warn("Local sandbox sync before pause failed for assistant {}: {}", assistantId, ex.getMessage());
                 }
@@ -310,20 +367,22 @@ public final class E2bBrowserProvider implements BrowserProvider {
         sandboxRepository.updateLifecycle(assistantId, BrowserStatus.PAUSING, "", null, null, null);
         try {
             String envdToken = decryptTokenOrEmpty(current.envdTokenEnc());
-            SandboxAuthTokens authTokens = resolveAuthTokens(current);
-            String baseUrl = daemonBaseUrl(current.externalId());
+            SandboxAuthTokens authTokens = resolveAuthTokens(config, current);
+            String baseUrl = daemonBaseUrl(config, current.externalId());
             if (syncService != null) {
                 syncService.syncFromSandbox(userId, assistantId, baseUrl, authTokens);
             }
             Instant backupTime = current.lastBackupAt();
-            if (config.restic().enabled() && !current.dekWrapped().isBlank()) {
+            if (config.restic().enabled() && !current.dekWrapped().isBlank() && e2bClient != null) {
                 // Gracefully stop Chromium before Restic backup so SQLite Cookies/Profile flush cleanly.
                 stopChromiumBestEffort(baseUrl, authTokens, assistantId);
                 byte[] dekBytes = Base64.getDecoder().decode(decryptToken(current.dekWrapped()));
-                runResticBackup(current.externalId(), envdToken, userId, assistantId, dekBytes);
+                runResticBackup(config, e2bClient, current.externalId(), envdToken, userId, assistantId, dekBytes);
                 backupTime = clock.instant();
             }
-            e2bClient.pauseSandbox(current.externalId());
+            if (e2bClient != null) {
+                e2bClient.pauseSandbox(current.externalId());
+            }
             Instant pausedAt = clock.instant();
             recordRuntimeBilling(current, pausedAt, "browser_paused");
             auditRecorder.record(userId, assistantId, "sandbox.pause", "info", "success",
@@ -342,7 +401,7 @@ public final class E2bBrowserProvider implements BrowserProvider {
 
     @Override
     public BrowserSandbox destroy(UUID userId, UUID assistantId) {
-        ensureEnabled();
+        BrowserConfig config = ensureEnabled();
         try (BrowserLockPort.Lease ignored = lockPort.acquireLifecycleLock(
                 assistantId, Duration.ofSeconds(15), Duration.ofSeconds(60))) {
             Instant now = clock.instant();
@@ -352,6 +411,7 @@ public final class E2bBrowserProvider implements BrowserProvider {
             ticketStore.revokeAndEvict(userId, assistantId, "browser_destroyed");
             lockPort.clearTakeoverLock(assistantId);
             lastE2bExtendAt.remove(assistantId);
+            E2bHttpClient e2bClient = resolveE2bClient(config);
             if (!config.isLocalMode() && !current.externalId().isBlank() && e2bClient != null) {
                 sandboxRepository.updateLifecycle(assistantId, BrowserStatus.DESTROYING, "", null, null, null);
                 e2bClient.destroySandbox(current.externalId());
@@ -374,19 +434,19 @@ public final class E2bBrowserProvider implements BrowserProvider {
 
     @Override
     public List<BrowserTab> listTabs(UUID userId, UUID assistantId) {
-        ensureEnabled();
+        BrowserConfig config = ensureEnabled();
         BrowserSandbox running = ensureRunningSandbox(userId, assistantId);
-        touchActivity(running);
-        return daemonClient.listTabs(daemonBaseUrl(running.externalId()), resolveAuthTokens(running));
+        touchActivity(config, running);
+        return daemonClient.listTabs(daemonBaseUrl(config, running.externalId()), resolveAuthTokens(config, running));
     }
 
     @Override
     public NavigateResult navigate(UUID userId, UUID assistantId, NavigateRequest request) {
-        ensureEnabled();
+        BrowserConfig config = ensureEnabled();
         ensureNotTakeoverLocked(assistantId);
         BrowserSandbox running = ensureRunningSandbox(userId, assistantId);
-        touchActivity(running);
-        NavigateResult res = daemonClient.navigate(daemonBaseUrl(running.externalId()), resolveAuthTokens(running), request);
+        touchActivity(config, running);
+        NavigateResult res = daemonClient.navigate(daemonBaseUrl(config, running.externalId()), resolveAuthTokens(config, running), request);
         auditRecorder.record(userId, assistantId, "browser.navigate", "info", "success", running.externalId(),
                 Map.of("action", request.action(), "url", BrowserAuditRecorder.sanitizeUrl(res.url())));
         return res;
@@ -394,19 +454,19 @@ public final class E2bBrowserProvider implements BrowserProvider {
 
     @Override
     public SnapshotResult snapshot(UUID userId, UUID assistantId, SnapshotOptions options) {
-        ensureEnabled();
+        BrowserConfig config = ensureEnabled();
         BrowserSandbox running = ensureRunningSandbox(userId, assistantId);
-        touchActivity(running);
-        return daemonClient.snapshot(daemonBaseUrl(running.externalId()), resolveAuthTokens(running), options);
+        touchActivity(config, running);
+        return daemonClient.snapshot(daemonBaseUrl(config, running.externalId()), resolveAuthTokens(config, running), options);
     }
 
     @Override
     public ActResult act(UUID userId, UUID assistantId, ActRequest request) {
-        ensureEnabled();
+        BrowserConfig config = ensureEnabled();
         ensureNotTakeoverLocked(assistantId);
         BrowserSandbox running = ensureRunningSandbox(userId, assistantId);
-        touchActivity(running);
-        ActResult res = daemonClient.act(daemonBaseUrl(running.externalId()), resolveAuthTokens(running), request);
+        touchActivity(config, running);
+        ActResult res = daemonClient.act(daemonBaseUrl(config, running.externalId()), resolveAuthTokens(config, running), request);
         // Never record typed text/passwords in audit logs
         auditRecorder.record(userId, assistantId, "browser.act", "info", "success", running.externalId(),
                 Map.of("action", request.action(), "ref", request.ref(), "url", BrowserAuditRecorder.sanitizeUrl(res.url())));
@@ -415,11 +475,11 @@ public final class E2bBrowserProvider implements BrowserProvider {
 
     @Override
     public EvalResult evalJs(UUID userId, UUID assistantId, String expression) {
-        ensureEnabled();
+        BrowserConfig config = ensureEnabled();
         ensureNotTakeoverLocked(assistantId);
         BrowserSandbox running = ensureRunningSandbox(userId, assistantId);
-        touchActivity(running);
-        EvalResult res = daemonClient.evalJs(daemonBaseUrl(running.externalId()), resolveAuthTokens(running), expression);
+        touchActivity(config, running);
+        EvalResult res = daemonClient.evalJs(daemonBaseUrl(config, running.externalId()), resolveAuthTokens(config, running), expression);
         auditRecorder.record(userId, assistantId, "browser.eval", "info", res.ok() ? "success" : "error",
                 running.externalId(), Map.of("expressionSha256", BrowserAuditRecorder.hashExpression(expression)));
         return res;
@@ -427,14 +487,14 @@ public final class E2bBrowserProvider implements BrowserProvider {
 
     @Override
     public ShellResult execShell(UUID userId, UUID assistantId, String command, String workdir, int timeoutSeconds) {
-        ensureEnabled();
+        BrowserConfig config = ensureEnabled();
         DomainPreconditions.requireNonBlank(command, "command");
         BrowserSandbox running = ensureRunningSandbox(userId, assistantId);
-        touchActivity(running);
-        String effectiveWorkdir = resolveLocalWorkdir(assistantId, workdir);
+        touchActivity(config, running);
+        String effectiveWorkdir = resolveLocalWorkdir(config, assistantId, workdir);
         return daemonClient.execShell(
-                daemonBaseUrl(running.externalId()),
-                resolveAuthTokens(running),
+                daemonBaseUrl(config, running.externalId()),
+                resolveAuthTokens(config, running),
                 command,
                 effectiveWorkdir,
                 timeoutSeconds);
@@ -442,32 +502,32 @@ public final class E2bBrowserProvider implements BrowserProvider {
 
     @Override
     public SyncStats syncWorkspaceToSandbox(UUID userId, UUID assistantId) {
-        ensureEnabled();
+        BrowserConfig config = ensureEnabled();
         if (syncService == null) {
             return new SyncStats(0, 0, 0);
         }
         BrowserSandbox running = ensureRunningSandbox(userId, assistantId);
-        touchActivity(running);
+        touchActivity(config, running);
         return syncService.syncToSandbox(
-                userId, assistantId, daemonBaseUrl(running.externalId()),
-                resolveAuthTokens(running), localWorkspaceSubdir(assistantId));
+                userId, assistantId, daemonBaseUrl(config, running.externalId()),
+                resolveAuthTokens(config, running), localWorkspaceSubdir(config, assistantId));
     }
 
     @Override
     public SyncStats syncSandboxToWorkspace(UUID userId, UUID assistantId) {
-        ensureEnabled();
+        BrowserConfig config = ensureEnabled();
         if (syncService == null) {
             return new SyncStats(0, 0, 0);
         }
         BrowserSandbox running = ensureRunningSandbox(userId, assistantId);
-        touchActivity(running);
+        touchActivity(config, running);
         return syncService.syncFromSandbox(
-                userId, assistantId, daemonBaseUrl(running.externalId()),
-                resolveAuthTokens(running), localWorkspaceSubdir(assistantId));
+                userId, assistantId, daemonBaseUrl(config, running.externalId()),
+                resolveAuthTokens(config, running), localWorkspaceSubdir(config, assistantId));
     }
 
-    private StartResult startLocalMode(BrowserSandbox current, Instant now) {
-        SandboxAuthTokens existing = resolveAuthTokens(current);
+    private StartResult startLocalMode(BrowserConfig config, BrowserSandbox current, Instant now) {
+        SandboxAuthTokens existing = resolveAuthTokens(config, current);
         String daemonToken = !config.localTrafficToken().isBlank()
                 ? config.localTrafficToken()
                 : (!existing.daemonToken().isBlank() ? existing.daemonToken() : randomToken(24));
@@ -482,26 +542,27 @@ public final class E2bBrowserProvider implements BrowserProvider {
         if (syncService != null && current.status() != BrowserStatus.RUNNING) {
             try {
                 syncService.syncToSandbox(
-                        current.userId(), current.assistantId(), daemonBaseUrl(externalId),
-                        authTokens, localWorkspaceSubdir(current.assistantId()));
+                        current.userId(), current.assistantId(), daemonBaseUrl(config, externalId),
+                        authTokens, localWorkspaceSubdir(config, current.assistantId()));
             } catch (RuntimeException ex) {
                 log.warn("Local sandbox initial sync skipped for assistant {}: {}",
                         current.assistantId(), ex.getMessage());
             }
         }
-        ViewerTicket viewer = issueTicketInternal(running, authTokens, config.localVncPassword(), now);
+        ViewerTicket viewer = issueTicketInternal(config, running, authTokens, config.localVncPassword(), now);
         auditRecorder.record(current.userId(), current.assistantId(), "sandbox.start", "info", "success",
                 externalId, Map.of("mode", "local"));
         return new StartResult(running, viewer);
     }
 
-    private void touchActivity(BrowserSandbox running) {
+    private void touchActivity(BrowserConfig config, BrowserSandbox running) {
         Instant now = clock.instant();
         try {
             sandboxRepository.touchLastActive(running.assistantId(), now);
         } catch (RuntimeException ex) {
             log.debug("Failed to touch last_active_at for assistant {}: {}", running.assistantId(), ex.getMessage());
         }
+        E2bHttpClient e2bClient = resolveE2bClient(config);
         if (!config.isLocalMode() && e2bClient != null && !running.externalId().isBlank()) {
             Instant prev = lastE2bExtendAt.get(running.assistantId());
             if (prev == null || Duration.between(prev, now).compareTo(E2B_EXTEND_MIN_INTERVAL) >= 0) {
@@ -553,12 +614,12 @@ public final class E2bBrowserProvider implements BrowserProvider {
         }
     }
 
-    private String localWorkspaceSubdir(UUID assistantId) {
+    private String localWorkspaceSubdir(BrowserConfig config, UUID assistantId) {
         return config.isLocalMode() ? "assistants/" + assistantId : "";
     }
 
-    private String resolveLocalWorkdir(UUID assistantId, String requested) {
-        String base = localWorkspaceSubdir(assistantId);
+    private String resolveLocalWorkdir(BrowserConfig config, UUID assistantId, String requested) {
+        String base = localWorkspaceSubdir(config, assistantId);
         if (base.isEmpty()) {
             return requested;
         }
@@ -576,11 +637,14 @@ public final class E2bBrowserProvider implements BrowserProvider {
         return startOrResume(userId, assistantId).browser();
     }
 
-    private String daemonBaseUrl(String externalId) {
-        return daemonBaseUrlResolver.apply(externalId);
+    private String daemonBaseUrl(BrowserConfig config, String externalId) {
+        if (customDaemonBaseUrlResolver != null) {
+            return customDaemonBaseUrlResolver.apply(externalId);
+        }
+        return config.daemonUpstreamBaseUrl(externalId);
     }
 
-    private SandboxAuthTokens resolveAuthTokens(BrowserSandbox sandbox) {
+    private SandboxAuthTokens resolveAuthTokens(BrowserConfig config, BrowserSandbox sandbox) {
         if (config.isLocalMode() && !config.localTrafficToken().isBlank()) {
             return SandboxAuthTokens.daemonOnly(config.localTrafficToken());
         }
@@ -592,6 +656,7 @@ public final class E2bBrowserProvider implements BrowserProvider {
     }
 
     private ViewerTicket issueTicketInternal(
+            BrowserConfig config,
             BrowserSandbox sandbox,
             SandboxAuthTokens authTokens,
             String vncPassword,
@@ -599,7 +664,7 @@ public final class E2bBrowserProvider implements BrowserProvider {
         String token = randomToken(32);
         Duration ttl = config.ticketTtl();
         Instant expiresAt = now.plus(ttl);
-        String upstreamBase = daemonBaseUrl(sandbox.externalId());
+        String upstreamBase = daemonBaseUrl(config, sandbox.externalId());
 
         ticketStore.saveTicket(new BrowserTicketStore.TicketRecord(
                 token,
@@ -616,7 +681,7 @@ public final class E2bBrowserProvider implements BrowserProvider {
         String rfbWsUrl = config.gatewayBaseUrl() + "/ws/rfb?ticket=" + encodedTicket;
         String controlWsUrl = config.gatewayBaseUrl() + "/ws/control?ticket=" + encodedTicket;
         long remainingSec = computeRuntimeRemainingSec(
-                sandbox.lastActiveAt() != null ? sandbox.lastActiveAt() : sandbox.lastStartedAt(), now);
+                config, sandbox.lastActiveAt() != null ? sandbox.lastActiveAt() : sandbox.lastStartedAt(), now);
         return new ViewerTicket(
                 ViewerProtocol.RFB_WS,
                 expiresAt,
@@ -626,7 +691,7 @@ public final class E2bBrowserProvider implements BrowserProvider {
                 remainingSec);
     }
 
-    private long computeRuntimeRemainingSec(Instant lastStartedAt, Instant now) {
+    private long computeRuntimeRemainingSec(BrowserConfig config, Instant lastStartedAt, Instant now) {
         if (lastStartedAt == null) {
             return config.sandboxTimeout().toSeconds();
         }
@@ -634,21 +699,36 @@ public final class E2bBrowserProvider implements BrowserProvider {
         return Math.max(0L, config.sandboxTimeout().toSeconds() - elapsed);
     }
 
-    private void configureVncPassword(String sandboxId, String envdToken, String vncPassword) {
-        String cmd = "mkdir -p /home/user/.vnc && printf '%s\\n' \"$YUKI_VNC_PASSWORD\" | vncpasswd -f > /home/user/.vnc/passwd && chmod 600 /home/user/.vnc/passwd";
-        ShellResult res = e2bClient.execCommand(sandboxId, envdToken, cmd, Map.of("YUKI_VNC_PASSWORD", vncPassword), 15);
+    private void configureSandboxSecrets(
+            E2bHttpClient e2bClient,
+            String sandboxId,
+            String envdToken,
+            String vncPassword,
+            String daemonToken) {
+        String cmd = "mkdir -p /home/user/.vnc && "
+                + "printf '%s\\n' \"$YUKI_VNC_PASSWORD\" | vncpasswd -f > /home/user/.vnc/passwd && "
+                + "chmod 600 /home/user/.vnc/passwd && "
+                + "printf '%s' \"$YUKI_TRAFFIC_TOKEN\" > /home/user/.yuki-traffic-token.tmp && "
+                + "chmod 600 /home/user/.yuki-traffic-token.tmp && "
+                + "mv -f /home/user/.yuki-traffic-token.tmp /home/user/.yuki-traffic-token";
+        Map<String, String> env = new LinkedHashMap<>();
+        env.put("YUKI_VNC_PASSWORD", vncPassword);
+        env.put("YUKI_TRAFFIC_TOKEN", daemonToken);
+        ShellResult res = e2bClient.execCommand(sandboxId, envdToken, cmd, env, 15);
         if (res.exitCode() != 0) {
-            log.warn("VNC password update returned exitCode={} stderr={}", res.exitCode(), res.stderr());
+            log.warn("Sandbox VNC/token secret update returned exitCode={} stderr={}", res.exitCode(), res.stderr());
         }
     }
 
     private void runResticBackup(
+            BrowserConfig config,
+            E2bHttpClient e2bClient,
             String sandboxId,
             String envdToken,
             UUID userId,
             UUID assistantId,
             byte[] dekBytes) {
-        Map<String, String> env = resticEnv(userId, assistantId, dekBytes);
+        Map<String, String> env = resticEnv(config, userId, assistantId, dekBytes);
         String cmd = "(restic snapshots >/dev/null 2>&1 || restic init) && "
                 + "restic backup --exclude='*.tmp' --exclude='.cache' --exclude='Cache*' /workspace /home/user/.chrome-profile 2>&1";
         ShellResult res = e2bClient.execCommand(sandboxId, envdToken, cmd, env, 180);
@@ -658,12 +738,14 @@ public final class E2bBrowserProvider implements BrowserProvider {
     }
 
     private void restoreResticSnapshot(
+            BrowserConfig config,
+            E2bHttpClient e2bClient,
             String sandboxId,
             String envdToken,
             UUID userId,
             UUID assistantId,
             byte[] dekBytes) {
-        Map<String, String> env = resticEnv(userId, assistantId, dekBytes);
+        Map<String, String> env = resticEnv(config, userId, assistantId, dekBytes);
         String cmd = "if restic snapshots --latest 1 >/dev/null 2>&1; then restic restore latest --target /; fi";
         ShellResult res = e2bClient.execCommand(sandboxId, envdToken, cmd, env, 180);
         if (res.exitCode() != 0) {
@@ -671,7 +753,7 @@ public final class E2bBrowserProvider implements BrowserProvider {
         }
     }
 
-    private Map<String, String> resticEnv(UUID userId, UUID assistantId, byte[] dekBytes) {
+    private Map<String, String> resticEnv(BrowserConfig config, UUID userId, UUID assistantId, byte[] dekBytes) {
         Map<String, String> env = new LinkedHashMap<>();
         env.put("RESTIC_REPOSITORY", config.restic().repoUri(userId.toString(), assistantId.toString()));
         env.put("RESTIC_PASSWORD", deriveResticPassword(dekBytes, assistantId));
@@ -709,10 +791,13 @@ public final class E2bBrowserProvider implements BrowserProvider {
                 src.lastStartedAt(), src.pausedAt(), src.lastBackupAt(), src.createdAt(), now);
     }
 
-    private void ensureEnabled() {
-        if (!config.enabled()) {
-            throw new UnsupportedOperationException("Browser sandbox is disabled (yuki.browser.enabled=false)");
+    private BrowserConfig ensureEnabled() {
+        BrowserConfig cfg = currentConfig();
+        if (!cfg.enabled()) {
+            throw new UnsupportedOperationException(
+                    "Browser sandbox is disabled (configure and enable an E2B sandbox provider in Admin Console)");
         }
+        return cfg;
     }
 
     private static byte[] randomBytes(int length) {

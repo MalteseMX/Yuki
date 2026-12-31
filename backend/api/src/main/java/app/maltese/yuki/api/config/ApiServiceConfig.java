@@ -199,11 +199,11 @@ public class ApiServiceConfig {
 
     @Bean
     public AssistantToolCatalogService assistantToolCatalogService(
-            ObjectProvider<BrowserConfig> browserConfigProvider,
+            ObjectProvider<BrowserProvider> browserProvider,
             @Value("${yuki.ptc.enabled:false}") boolean ptcEnabled,
             ObjectProvider<HttpMcpClient> mcpClientProvider) {
         return new AssistantToolCatalogService(
-                browserConfigProvider.getIfAvailable(),
+                browserProvider.getIfAvailable(),
                 ptcEnabled,
                 mcpClientProvider.getIfAvailable());
     }

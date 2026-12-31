@@ -4,6 +4,8 @@ import app.maltese.yuki.common.crypto.CredentialCipher;
 import app.maltese.yuki.common.crypto.EncryptedSecret;
 import app.maltese.yuki.common.net.OutboundUrlGuard;
 import app.maltese.yuki.domain.catalog.ModelProvider;
+import app.maltese.yuki.execution.browser.CatalogBrowserConfigSupplier;
+import app.maltese.yuki.execution.browser.E2bHttpClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.databind.JsonNode;
@@ -57,6 +59,9 @@ final class ProviderConnectivityTester {
 
         long start = System.nanoTime();
         try {
+            if ("sandbox".equalsIgnoreCase(provider.category()) || "e2b".equalsIgnoreCase(provider.protocol())) {
+                return probeSandboxProvider(provider, rawKey, start);
+            }
             if ("search".equalsIgnoreCase(provider.category()) || "tavily".equalsIgnoreCase(provider.protocol())) {
                 return probeSearchProvider(provider, rawKey, start);
             }
@@ -70,6 +75,40 @@ final class ProviderConnectivityTester {
                     false, (System.nanoTime() - start) / 1_000_000L,
                     ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage(), 0);
         }
+    }
+
+    private AdminConsoleService.ProviderTestResult probeSandboxProvider(
+            ModelProvider provider, String rawKey, long start) {
+        String templateId = CatalogBrowserConfigSupplier.DEFAULT_E2B_TEMPLATE_ID;
+        String sandboxDomain = CatalogBrowserConfigSupplier.DEFAULT_E2B_SANDBOX_DOMAIN;
+        try {
+            JsonNode extra = mapper.readTree(provider.extraConfig() == null ? "{}" : provider.extraConfig().raw());
+            if (extra != null && extra.isObject()) {
+                JsonNode t = extra.get("templateId");
+                if (t != null && t.isString() && !t.asString().isBlank()) {
+                    templateId = t.asString().trim();
+                }
+                JsonNode d = extra.get("sandboxDomain");
+                if (d != null && d.isString() && !d.asString().isBlank()) {
+                    sandboxDomain = d.asString().trim();
+                }
+            }
+        } catch (RuntimeException ex) {
+            log.debug("Failed to parse extraConfig for sandbox provider {}: {}", provider.id(), ex.getMessage());
+        }
+        E2bHttpClient client = new E2bHttpClient(provider.baseUrl(), rawKey, sandboxDomain, httpClient, mapper);
+        E2bHttpClient.TemplateStatus tpl = client.getTemplate(templateId);
+        long ms = (System.nanoTime() - start) / 1_000_000L;
+        if (!tpl.exists()) {
+            return new AdminConsoleService.ProviderTestResult(
+                    false, ms, "E2B API key valid, but template not found: " + templateId, 0);
+        }
+        if ("error".equalsIgnoreCase(tpl.buildStatus())) {
+            return new AdminConsoleService.ProviderTestResult(
+                    false, ms, "E2B template last build failed: " + templateId, 0);
+        }
+        return new AdminConsoleService.ProviderTestResult(
+                true, ms, "OK (template " + tpl.templateId() + ": " + tpl.buildStatus() + ")", 1);
     }
 
     private AdminConsoleService.ProviderTestResult probeSearchProvider(

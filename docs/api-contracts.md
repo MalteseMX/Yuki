@@ -115,7 +115,8 @@
 - `GET /api/v1/admin/runs?status=&minSteps=&limit=50&offset=0` / `GET /api/v1/admin/runs/{runId}/trace` — 运行记录检索与完整时间线追踪（含工具调用、子分身与审批记录）
 - `GET /api/v1/admin/tool-calls?status=&reviewDecision=&toolName=&limit=50&offset=0` / `GET /api/v1/admin/approvals?status=&limit=50&offset=0` — 工具调用审核与用户敏感审批单追踪
 - `GET /api/v1/admin/webhooks?q=&limit=50&offset=0` / `PATCH /api/v1/admin/webhooks/{webhookId}` — 全站入站 Webhook 列表与管理员禁用管控
-- `GET|POST /api/v1/admin/providers?category=` / `PATCH /api/v1/admin/providers/{providerId}` / `PATCH /api/v1/admin/providers/{providerId}/enabled` / `POST /api/v1/admin/providers/{providerId}/test` / `DELETE /api/v1/admin/providers/{providerId}` — 大模型（`category=llm`）与联网搜索（`category=search`，Tavily）服务商动态管理、密钥脱敏/轮换/清除、超时与缓存配置及一键连通性测试
+- `GET|POST /api/v1/admin/providers?category=` / `PATCH /api/v1/admin/providers/{providerId}` / `PATCH /api/v1/admin/providers/{providerId}/enabled` / `POST /api/v1/admin/providers/{providerId}/test` / `DELETE /api/v1/admin/providers/{providerId}` — 大模型（`category=llm`）、联网搜索（`category=search`，Tavily）与浏览器沙箱（`category=sandbox`，E2B）服务商动态管理、密钥脱敏/轮换/清除、超时与缓存配置及一键连通性测试
+- `GET /api/v1/admin/providers/{providerId}/sandbox-template` / `POST /api/v1/admin/providers/{providerId}/sandbox-template/build` / `GET /api/v1/admin/providers/{providerId}/sandbox-template/builds/{buildId}?templateId=` — E2B 沙箱模板存在性检测、触发 E2B Build System 2.0 云端模板构建（默认基于 `debian:bookworm-slim` + Release 静态二进制，零 GHCR 占用；支持可选自定义镜像）与构建状态/实时日志轮询
 - `GET|POST /api/v1/admin/models` / `PATCH|DELETE /api/v1/admin/models/{id}` / `GET|POST /api/v1/admin/prices` — 可用模型目录（`chat` / `embedding`、上下文窗口、向量维度、默认思考深度、支持 OpenRouter `provider` 路由分组与扩展配置的 `metadata` JSON 对象）与模型价格表管理（变更自动广播 Redis Pub/Sub 失效各节点 Caffeine 缓存）
 - `GET|PATCH /api/v1/admin/settings` — 全局系统运行参数配置（对话/审核/压缩/向量 4 类角色默认模型与思考深度、上下文容量/压缩阈值、步数保护与消息合并窗口；写 PG + Redis Pub/Sub 全集群热生效）
 - `GET|PUT /api/v1/admin/risk/policy` / `GET /api/v1/admin/risk/policy/history` — 读取/发布新版本风控 AVC 策略与历史版本回溯（写 PG + Redis Pub/Sub 全集群热生效）
@@ -124,7 +125,7 @@
 ---
 
 ## 9. 浏览器专属沙箱控制面与独立热点网关（按需开启）
-> 默认保持关闭（`yuki.browser.enabled=false` 时返回 `501 browser_disabled`）；开启后由 `api` 提供控制面、由独立无状态 `browser-gateway`（默认 `:8085`）承载高带宽浏览器实时画面 WebSocket 数据面，且响应绝不暴露 `dekWrapped` / `envdTokenEnc` / `trafficTokenEnc` 等加密凭据字段：
+> 当管理后台未启用有效 E2B 沙箱服务商且未开启本地 `local` 调试模式时返回 `501 browser_disabled`；在管理后台启用 E2B 服务商后 `api` / `worker` 自动热生效，由 `api` 提供控制面、由独立无状态 `browser-gateway`（默认 `:8085`）承载高带宽浏览器实时画面 WebSocket 数据面，且响应绝不暴露 `dekWrapped` / `envdTokenEnc` / `trafficTokenEnc` 等加密凭据字段：
 
 - `GET /api/v1/assistants/{id}/browser` — 查询该助手浏览器沙箱状态（`BrowserSandbox`）
 - `POST /api/v1/assistants/{id}/browser/start` — 唤醒或创建浏览器沙箱（支持 `e2b` / `local` 模式，按 `assistantId` 分布式加锁防并发孤儿 VM），签发短效票据写入 Redis Hash（`yuki:{env}:browser:ticket:{token}`），返回 `{ browser, viewer: { rfbWsUrl, controlWsUrl, vncPassword, expiresAt, runtimeRemainingSec }, pendingTakeover }`

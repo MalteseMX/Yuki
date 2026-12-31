@@ -13,14 +13,17 @@ import { adminApi } from '@/lib/api/admin'
 import { queryKeys } from '@/lib/api/query-keys'
 import { useAuth } from '@/stores/auth-context'
 
-type CatalogTab = 'llm' | 'models' | 'search' | 'prices'
+type CatalogTab = 'llm' | 'models' | 'search' | 'sandbox' | 'prices'
 const TAB_DEFAULTS = { tab: 'llm' }
 
 export function ProvidersPage() {
   const { isReadOnly } = useAuth()
   const { values, setFilters } = useUrlFilters(TAB_DEFAULTS)
   const activeTab: CatalogTab =
-    values.tab === 'models' || values.tab === 'search' || values.tab === 'prices'
+    values.tab === 'models' ||
+    values.tab === 'search' ||
+    values.tab === 'sandbox' ||
+    values.tab === 'prices'
       ? values.tab
       : 'llm'
 
@@ -38,8 +41,9 @@ export function ProvidersPage() {
   })
 
   const allProviders = providersQuery.data?.items ?? []
-  const llmProviders = allProviders.filter((p) => p.category !== 'search')
+  const llmProviders = allProviders.filter((p) => p.category === 'llm')
   const searchProviders = allProviders.filter((p) => p.category === 'search')
+  const sandboxProviders = allProviders.filter((p) => p.category === 'sandbox')
   const models = modelsQuery.data?.items ?? []
   const prices = pricesQuery.data?.items ?? []
 
@@ -65,6 +69,7 @@ export function ProvidersPage() {
                 { value: 'llm', label: '模型服务商', count: llmProviders.length },
                 { value: 'models', label: '模型目录', count: models.length },
                 { value: 'search', label: '搜索服务商', count: searchProviders.length },
+                { value: 'sandbox', label: '沙箱服务商', count: sandboxProviders.length },
                 { value: 'prices', label: '计费价格', count: prices.length },
               ]}
             />
@@ -107,6 +112,12 @@ export function ProvidersPage() {
         <ProviderListSection
           category="search"
           providers={searchProviders}
+          isLoading={providersQuery.isLoading}
+        />
+      ) : activeTab === 'sandbox' ? (
+        <ProviderListSection
+          category="sandbox"
+          providers={sandboxProviders}
           isLoading={providersQuery.isLoading}
         />
       ) : (

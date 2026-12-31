@@ -142,11 +142,6 @@ yuki:
     reaper-batch-limit: ${YUKI_BROWSER_REAPER_BATCH_LIMIT:50}
     proxy-url: ${YUKI_BROWSER_PROXY_URL:}
     allow-private-nav: ${YUKI_BROWSER_ALLOW_PRIVATE_NAV:false}
-    e2b:
-      api-base-url: ${YUKI_BROWSER_E2B_API_BASE_URL:https://api.e2b.app}
-      api-key: ${YUKI_BROWSER_E2B_API_KEY:}
-      template-id: ${YUKI_BROWSER_E2B_TEMPLATE_ID:yuki-browser-v1}
-      sandbox-domain: ${YUKI_BROWSER_E2B_SANDBOX_DOMAIN:e2b.app}
     local:
       daemon-base-url: ${YUKI_BROWSER_LOCAL_DAEMON_BASE_URL:http://127.0.0.1:6080}
       traffic-token: ${YUKI_BROWSER_LOCAL_TRAFFIC_TOKEN:}

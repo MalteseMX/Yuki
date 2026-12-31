@@ -10,7 +10,7 @@ import app.maltese.yuki.domain.llm.RateLimitPort;
 import app.maltese.yuki.domain.media.MediaStoragePort;
 import app.maltese.yuki.domain.workspace.ObjectStoragePort;
 import app.maltese.yuki.execution.browser.BrowserConfig;
-import app.maltese.yuki.execution.browser.DisabledBrowserProvider;
+import app.maltese.yuki.execution.browser.E2bBrowserProvider;
 import app.maltese.yuki.execution.media.InMemoryMediaStorage;
 import app.maltese.yuki.execution.workspace.InMemoryObjectStorage;
 import app.maltese.yuki.runtime.browser.RedisBrowserTicketStore;
@@ -87,7 +87,7 @@ class YukiRuntimeAutoConfigurationTest {
                     assertThat(browserConfig.restic().bucket()).isEqualTo("yuki-main");
                     assertThat(browserConfig.restic().accessKey()).isEqualTo("key1");
                     assertThat(context.getBean(BrowserProvider.class))
-                            .isInstanceOf(DisabledBrowserProvider.class);
+                            .isInstanceOf(E2bBrowserProvider.class);
                 });
     }
 

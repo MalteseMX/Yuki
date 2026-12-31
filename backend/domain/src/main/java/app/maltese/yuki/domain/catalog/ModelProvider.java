@@ -31,7 +31,7 @@ public record ModelProvider(
         DomainPreconditions.requireNonBlank(name, "name");
         category = (category == null || category.isBlank()) ? "llm" : category.trim();
         protocol = (protocol == null || protocol.isBlank())
-                ? ("search".equals(category) ? "tavily" : "openai_responses")
+                ? ("search".equals(category) ? "tavily" : ("sandbox".equals(category) ? "e2b" : "openai_responses"))
                 : protocol.trim();
         DomainPreconditions.requireNonBlank(baseUrl, "baseUrl");
         apiKeyEnc = apiKeyEnc == null ? "" : apiKeyEnc;

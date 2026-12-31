@@ -389,7 +389,15 @@ jobs:
           test -z "$(gofmt -l .)"
           go vet ./...
           go test -race -count=1 ./...
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o /tmp/yuki-daemon .
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o "${RUNNER_TEMP}/yuki-daemon-linux-amd64" .
+
+      - name: Upload yuki-daemon Linux binary for E2B cloud template builds
+        uses: actions/upload-artifact@v4
+        with:
+          name: yuki-sandbox-daemon
+          path: ${{ runner.temp }}/yuki-daemon-linux-amd64
+          retention-days: 30
+          if-no-files-found: error
 
   frontend-images:
     name: Frontend Web & Admin (lint, test, build & GHCR images)
@@ -1122,6 +1130,12 @@ jobs:
           path: ${{ runner.temp }}/release-assets
           merge-multiple: true
 
+      - name: Download built sandbox daemon binary
+        uses: actions/download-artifact@v4
+        with:
+          name: yuki-sandbox-daemon
+          path: ${{ runner.temp }}/release-assets
+
       - name: Generate SHA256SUMS.txt & structured Release notes
         env:
           TAG: ${{ github.ref_name }}
@@ -1130,7 +1144,7 @@ jobs:
           OWNER_LOWER="${OWNER,,}"
           IMAGE_TAG="${TAG#v}"
           cd "${RUNNER_TEMP}/release-assets"
-          sha256sum *.tar.gz *.zip *.apk *.ipa *.exe *.msi *.dmg *.AppImage *.deb 2>/dev/null > SHA256SUMS.txt || true
+          sha256sum yuki-daemon-linux-amd64 *.tar.gz *.zip *.apk *.ipa *.exe *.msi *.dmg *.AppImage *.deb 2>/dev/null > SHA256SUMS.txt || true
           ls -lh
 
           cat > "${RUNNER_TEMP}/release-body.md" <<EOF
@@ -1171,6 +1185,7 @@ jobs:
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-') }}
           files: |
+            ${{ runner.temp }}/release-assets/yuki-daemon-linux-amd64
             ${{ runner.temp }}/release-assets/*.tar.gz
             ${{ runner.temp }}/release-assets/*.zip
             ${{ runner.temp }}/release-assets/*.apk
