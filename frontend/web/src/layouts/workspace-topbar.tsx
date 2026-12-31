@@ -1,4 +1,4 @@
-import { ArrowLeft, Menu, PanelLeftOpen } from 'lucide-react';
+import { ArrowLeft, PanelLeftOpen } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button.tsx';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.tsx';
@@ -32,14 +32,12 @@ export function WorkspaceTopBar({
   const trailing = right ?? actions;
 
   const showExpandDesktop = Boolean(shell?.isRegular && shell.sidebarHidden);
-  const showMobileMenu = Boolean(shell && !shell.isRegular && !onBack);
 
   return (
     <header
       className={cn(
         'yuki-window-drag yuki-topbar-clearance flex h-13 shrink-0 items-center justify-between gap-3 bg-(--bg) px-4 select-none',
         !borderless && 'border-b border-(--separator)/70',
-        showExpandDesktop && 'yuki-macos-traffic-lights',
         className,
       )}
     >
@@ -62,19 +60,6 @@ export function WorkspaceTopBar({
             </TooltipTrigger>
             <TooltipContent>{t('common.toggleSidebar')} (⌘\)</TooltipContent>
           </Tooltip>
-        ) : null}
-
-        {showMobileMenu ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Menu"
-            onClick={shell?.openMobileSidebar}
-            className="-ml-1 shrink-0 text-muted-foreground hover:text-foreground"
-          >
-            <Menu className="size-4" strokeWidth={1.75} aria-hidden="true" />
-          </Button>
         ) : null}
 
         {onBack ? (

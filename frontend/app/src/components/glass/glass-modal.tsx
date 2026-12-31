@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, type ReactNode } from 'react';
-import { BackHandler, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { BackHandler, Modal, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   FadeIn,
@@ -44,10 +44,15 @@ interface GlassModalOverlayProps {
 function GlassModalOverlay({ onClose, position, dismissible, children }: GlassModalOverlayProps) {
   const { t } = useAppTranslation();
   const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
   const { palette } = useAppTheme();
   const { height: keyboardHeight } = useIme();
   const reducedMotion = useReducedMotion();
-  const restBottom = position === 'bottom' ? Math.max(insets.bottom, 16) + 8 : 0;
+  // On tablet displays, promote mobile bottom action sheets into centered iPadOS form sheets
+  const isTablet = windowWidth >= 768;
+  const effectivePosition: 'center' | 'bottom' =
+    position === 'bottom' && isTablet ? 'center' : position;
+  const restBottom = effectivePosition === 'bottom' ? Math.max(insets.bottom, 16) + 8 : 0;
   const dragY = useSharedValue(0);
 
   useEffect(() => {
@@ -65,7 +70,7 @@ function GlassModalOverlay({ onClose, position, dismissible, children }: GlassMo
     if (kb <= 0) {
       return { paddingBottom: restBottom };
     }
-    if (position === 'bottom') {
+    if (effectivePosition === 'bottom') {
       return { paddingBottom: Math.max(kb + 12, restBottom) };
     }
     return { paddingBottom: kb };
@@ -75,7 +80,7 @@ function GlassModalOverlay({ onClose, position, dismissible, children }: GlassMo
   const panDismiss = useMemo(
     () =>
       Gesture.Pan()
-        .enabled(position === 'bottom' && dismissible)
+        .enabled(effectivePosition === 'bottom' && dismissible)
         .activeOffsetY(10)
         .failOffsetY(-10)
         .onUpdate((e) => {
@@ -93,7 +98,7 @@ function GlassModalOverlay({ onClose, position, dismissible, children }: GlassMo
             dragY.set(withSpring(0, SPRING_JELLY_PRESS));
           }
         }),
-    [dismissible, dragY, onClose, position],
+    [dismissible, dragY, effectivePosition, onClose],
   );
 
   const dragStyle = useAnimatedStyle(() => ({
@@ -102,13 +107,13 @@ function GlassModalOverlay({ onClose, position, dismissible, children }: GlassMo
 
   const enteringAnim = reducedMotion
     ? FadeIn.duration(140)
-    : position === 'bottom'
+    : effectivePosition === 'bottom'
       ? SlideInDown.duration(220)
       : FadeIn.duration(160);
 
   const exitingAnim = reducedMotion
     ? FadeOut.duration(120)
-    : position === 'bottom'
+    : effectivePosition === 'bottom'
       ? SlideOutDown.duration(180)
       : FadeOut.duration(130);
 
@@ -118,7 +123,7 @@ function GlassModalOverlay({ onClose, position, dismissible, children }: GlassMo
       style={[
         styles.backdrop,
         { paddingTop: insets.top + 12 },
-        position === 'center' ? styles.alignCenter : styles.alignBottom,
+        effectivePosition === 'center' ? styles.alignCenter : styles.alignBottom,
         imeStyle,
       ]}
     >
@@ -140,7 +145,11 @@ function GlassModalOverlay({ onClose, position, dismissible, children }: GlassMo
           entering={enteringAnim}
           exiting={exitingAnim}
           style={[
-            position === 'center' ? styles.centerCardWrap : styles.bottomSheetWrap,
+            effectivePosition === 'center'
+              ? position === 'bottom'
+                ? styles.tabletFormSheetWrap
+                : styles.centerCardWrap
+              : styles.bottomSheetWrap,
             dragStyle,
           ]}
         >
@@ -150,7 +159,7 @@ function GlassModalOverlay({ onClose, position, dismissible, children }: GlassMo
             floating
             contentStyle={styles.sheetContent}
           >
-            {position === 'bottom' ? (
+            {effectivePosition === 'bottom' ? (
               <View style={styles.grabberRow} pointerEvents="none">
                 <View style={[styles.grabber, { backgroundColor: palette.fillSubtle }]} />
               </View>
@@ -306,6 +315,10 @@ const styles = StyleSheet.create({
   centerCardWrap: {
     width: '100%',
     maxWidth: 340,
+  },
+  tabletFormSheetWrap: {
+    width: '100%',
+    maxWidth: 460,
   },
   bottomSheetWrap: {
     width: '100%',

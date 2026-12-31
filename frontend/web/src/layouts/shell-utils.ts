@@ -2,13 +2,12 @@ import { createContext, useContext, useEffect, useState } from 'react';
 
 export const WEB_SPLIT_BREAKPOINT_PX = 768;
 
-export type MainNavKey = 'chats' | 'schedules' | 'credits' | 'settings';
+export type MainTabKey = 'chats' | 'schedules' | 'profile';
 
 export interface SplitShellContextValue {
   isRegular: boolean;
   sidebarHidden: boolean;
   toggleSidebar: () => void;
-  openMobileSidebar: () => void;
   openCommandPalette: () => void;
 }
 
@@ -35,16 +34,26 @@ export function useIsRegularWidth(): boolean {
   return isRegular;
 }
 
-export function resolveActiveNav(pathname: string): MainNavKey {
+export function resolveActiveTab(pathname: string): MainTabKey {
   if (pathname.startsWith('/schedules') || pathname.startsWith('/schedule/')) return 'schedules';
-  if (pathname.startsWith('/credits')) return 'credits';
   if (
     pathname.startsWith('/profile') ||
     pathname.startsWith('/settings') ||
     pathname.startsWith('/security') ||
-    pathname.startsWith('/mcp')
+    pathname.startsWith('/mcp') ||
+    pathname.startsWith('/credits')
   ) {
-    return 'settings';
+    return 'profile';
   }
   return 'chats';
+}
+
+export function isRootTabRoute(pathname: string): boolean {
+  return (
+    pathname === '/' ||
+    pathname === '/chats' ||
+    pathname === '/schedules' ||
+    pathname === '/profile' ||
+    pathname === '/settings'
+  );
 }

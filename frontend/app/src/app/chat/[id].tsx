@@ -6,6 +6,7 @@ import {
   FlatList,
   ScrollView,
   StyleSheet,
+  useWindowDimensions,
   View,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -50,7 +51,7 @@ import {
   useChatTimeline,
 } from '@/stores/chat-store';
 import { useAppTheme } from '@/theme/theme-provider';
-import { Radii, Typography } from '@/theme/tokens';
+import { Radii, Typography, YUKI_LAYOUT } from '@/theme/tokens';
 import { useAppTranslation } from '@/lib/i18n/provider';
 
 const QUICK_STARTERS = [
@@ -70,6 +71,8 @@ export default function ChatScreen() {
   }, [jumpSeq]);
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
+  const isRegular = windowWidth >= YUKI_LAYOUT.splitBreakpointPx;
   const { palette } = useAppTheme();
   const { height: keyboardHeight } = useIme();
   const restBottom = Math.max(insets.bottom, 10);
@@ -856,11 +859,14 @@ export default function ChatScreen() {
             }}
             onEndReached={() => void handleLoadOlder()}
             onEndReachedThreshold={0.25}
-            contentContainerStyle={{
-              paddingTop: bottomDockPadding + 8,
-              paddingBottom: topHeaderHeight + 16,
-              flexGrow: 1,
-            }}
+            contentContainerStyle={[
+              {
+                paddingTop: bottomDockPadding + 8,
+                paddingBottom: topHeaderHeight + 16,
+                flexGrow: 1,
+              },
+              isRegular ? styles.tabletListColumn : null,
+            ]}
             ListHeaderComponent={
               approvals.length > 0 && assistantId ? (
                 <View>
@@ -1238,5 +1244,10 @@ const styles = StyleSheet.create({
     height: 26,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  tabletListColumn: {
+    width: '100%',
+    maxWidth: YUKI_LAYOUT.detailMaxWidthPx,
+    alignSelf: 'center',
   },
 });

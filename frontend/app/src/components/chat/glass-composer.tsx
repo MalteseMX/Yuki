@@ -8,6 +8,7 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeOut, FadeOutDown, useReducedMotion } from 'react-native-reanimated';
@@ -27,7 +28,7 @@ import { prepareImageForUpload } from '@/lib/media/image-compress';
 import { cacheLocalFileForAsset } from '@/lib/storage/media-cache';
 import type { Message, MessagePart } from '@/lib/types/api';
 import { useAppTheme } from '@/theme/theme-provider';
-import { concentric, Radii } from '@/theme/tokens';
+import { concentric, Radii, YUKI_LAYOUT } from '@/theme/tokens';
 import { useAppTranslation } from '@/lib/i18n/provider';
 
 // 同心圆角几何推导（无边框悬浮岛）：
@@ -306,8 +307,17 @@ export function GlassComposer({
     }
   };
 
+  const { width: windowWidth } = useWindowDimensions();
+  const isRegular = windowWidth >= YUKI_LAYOUT.splitBreakpointPx;
+
   return (
-    <View style={[styles.wrapper, { paddingBottom: Math.max(bottomInset, 10) + 6 }]}>
+    <View
+      style={[
+        styles.wrapper,
+        isRegular ? styles.wrapperRegular : null,
+        { paddingBottom: Math.max(bottomInset, 10) + 6 },
+      ]}
+    >
       {menuOpen ? (
         <Animated.View
           entering={
@@ -611,6 +621,11 @@ const styles = StyleSheet.create({
   wrapper: {
     paddingHorizontal: 14,
     gap: 8,
+  },
+  wrapperRegular: {
+    width: '100%',
+    maxWidth: YUKI_LAYOUT.detailMaxWidthPx,
+    alignSelf: 'center',
   },
   trayWrap: {
     width: '100%',

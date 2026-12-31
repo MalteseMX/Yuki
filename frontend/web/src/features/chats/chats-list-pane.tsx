@@ -7,26 +7,18 @@ import {
   type MessageSearchHit,
 } from '@yuki/core';
 import {
-  CalendarClock,
-  Check,
-  ChevronDown,
-  LogOut,
-  Monitor,
-  Moon,
+  Clock,
+  Info,
   MoreHorizontal,
-  PanelLeftClose,
   Pencil,
   Pin,
   PinOff,
   Plus,
   Search,
-  Settings,
-  Sun,
   Trash2,
-  Wallet,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { yukiApi } from '@/adapters/api.ts';
@@ -36,23 +28,14 @@ import { Button } from '@/components/ui/button.tsx';
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuGroup,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu.tsx';
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet.tsx';
 import { Skeleton } from '@/components/ui/skeleton.tsx';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.tsx';
-import { CommandPalette } from '@/layouts/command-palette.tsx';
-import {
-  resolveActiveNav,
-  SplitShellContext,
-  useIsRegularWidth,
-} from '@/layouts/shell-utils.ts';
+import { useSplitShell } from '@/layouts/shell-utils.ts';
 import { cn } from '@/lib/cn.ts';
-import { useAuth } from '@/stores/auth-context.tsx';
 import {
   useChatActions,
   useChatAssistants,
@@ -60,94 +43,36 @@ import {
   useChatTimeline,
 } from '@/stores/chat-context.tsx';
 import { useAppTranslation } from '@/stores/i18n-context.tsx';
-import { useAppTheme } from '@/stores/theme-context.tsx';
 
-const SIDEBAR_STORAGE_KEY = 'yuki.web.sidebar.hidden';
-
-function readInitialHidden(): boolean {
-  try {
-    return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-interface WorkbenchShellProps {
-  children: ReactNode;
-}
-
-export function WorkbenchShell({ children }: WorkbenchShellProps) {
+export function ChatsListPane() {
   const { t, locale } = useAppTranslation();
-  const { preference, setPreference } = useAppTheme();
-  const { user, logout } = useAuth();
-  const isRegular = useIsRegularWidth();
-  const location = useLocation();
   const navigate = useNavigate();
+  const location = useLocation();
+  const shell = useSplitShell();
 
-  const { assistants, bootstrapping, totalUnread, wsState } = useChatAssistants();
+  const { assistants, bootstrapping, wsState } = useChatAssistants();
   const { activeRuns } = useChatTimeline();
   const { draftsByAssistant } = useChatDrafts();
   const { searchMessages, upsertAssistantLocal, removeAssistantLocal } = useChatActions();
 
-  const [sidebarHidden, setSidebarHidden] = useState<boolean>(readInitialHidden);
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const [commandOpen, setCommandOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [messageHits, setMessageHits] = useState<MessageSearchHit[]>([]);
   const [deleteTarget, setDeleteTarget] = useState<Assistant | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [logoutOpen, setLogoutOpen] = useState(false);
-  const [loggingOut, setLoggingOut] = useState(false);
 
-  const activeNav = resolveActiveNav(location.pathname);
   const selectedChatId = location.pathname.startsWith('/chat/')
     ? location.pathname.slice('/chat/'.length).split('/')[0]
     : location.pathname.startsWith('/assistant/') && location.pathname !== '/assistant/new'
       ? location.pathname.slice('/assistant/'.length).split('/')[0]
       : null;
 
-  const toggleSidebar = useCallback(() => {
-    setSidebarHidden((prev) => {
-      const next = !prev;
-      try {
-        window.localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? '1' : '0');
-      } catch {
-        // ignore
-      }
-      return next;
-    });
-  }, []);
-
-  const openMobileSidebar = useCallback(() => setMobileOpen(true), []);
-  const openCommandPalette = useCallback(() => setCommandOpen(true), []);
-
-  useEffect(() => {
-    void window.yukiDesktop?.setBadgeCount(totalUnread);
-  }, [totalUnread]);
-
-  useEffect(() => {
-    const onToggle = () => toggleSidebar();
-    window.addEventListener('yuki:toggle-sidebar', onToggle);
-    return () => window.removeEventListener('yuki:toggle-sidebar', onToggle);
-  }, [toggleSidebar]);
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === '\\') {
-        e.preventDefault();
-        toggleSidebar();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [toggleSidebar]);
-
   const trimmedQuery = query.trim();
+
   useEffect(() => {
     if (!trimmedQuery) return;
     let active = true;
     const timer = setTimeout(() => {
-      searchMessages(trimmedQuery, undefined, 25)
+      searchMessages(trimmedQuery, undefined, 30)
         .then((hits) => {
           if (active) setMessageHits(hits);
         })
@@ -218,92 +143,42 @@ export function WorkbenchShell({ children }: WorkbenchShellProps) {
     }
   };
 
-  const handleLogout = async () => {
-    setLoggingOut(true);
-    try {
-      await logout();
-      navigate('/login', { replace: true });
-    } finally {
-      setLoggingOut(false);
-      setLogoutOpen(false);
-    }
-  };
-
-  const userTitle = user?.displayName || user?.username || t('profile.defaultUser');
-
-  const navigateAndClose = (path: string) => {
-    navigate(path);
-    setMobileOpen(false);
-  };
-
-  const sidebarContent = (isSheet: boolean) => (
-    <div className="flex h-full flex-col bg-(--bg-sidebar) select-none">
-      {/* Sidebar Header */}
-      <div
-        className={cn(
-          'yuki-window-drag flex h-13 shrink-0 items-center justify-between gap-2 px-3.5',
-          !isSheet && 'yuki-macos-traffic-lights',
-        )}
-      >
-        <button
-          type="button"
-          onClick={() => navigateAndClose('/chats')}
-          className="flex min-w-0 items-center gap-2 border-0 bg-transparent p-0 text-left"
-        >
-          <img src="/icon.png" alt="Yuki" className="size-6 shrink-0 rounded-[7px] object-cover" />
-          <span className="truncate text-[14.5px] font-semibold tracking-[-0.015em] text-foreground">
-            Yuki
-          </span>
+  return (
+    <div className="flex h-full flex-col overflow-hidden select-none">
+      {/* Header */}
+      <header className="yuki-window-drag flex h-13 shrink-0 items-center justify-between gap-2 border-b border-(--separator)/60 px-3.5">
+        <div className="flex min-w-0 items-center gap-2">
+          <h1 className="m-0 truncate text-[15px] font-semibold tracking-[-0.015em] text-foreground">
+            {t('tabs.messages')}
+          </h1>
           {wsState === 'reconnecting' ? (
-            <span className="rounded-full bg-(--status-warning-bg) px-1.5 py-0.5 text-[10px] font-medium text-(--status-warning-fg)">
+            <span className="shrink-0 rounded-full bg-(--status-warning-bg) px-1.5 py-0.5 text-[10.5px] font-medium text-(--status-warning-fg)">
               {t('chats.reconnecting')}
             </span>
           ) : null}
-        </button>
-
-        <div className="flex items-center gap-0.5">
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={t('assistant.new')}
-                  onClick={() => navigateAndClose('/assistant/new')}
-                  className="text-muted-foreground hover:text-foreground"
-                />
-              }
-            >
-              <Plus className="size-4" strokeWidth={1.75} aria-hidden="true" />
-            </TooltipTrigger>
-            <TooltipContent>{t('assistant.new')}</TooltipContent>
-          </Tooltip>
-
-          {!isSheet ? (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={t('common.toggleSidebar')}
-                    onClick={toggleSidebar}
-                    className="text-muted-foreground hover:text-foreground"
-                  />
-                }
-              >
-                <PanelLeftClose className="size-4" strokeWidth={1.75} aria-hidden="true" />
-              </TooltipTrigger>
-              <TooltipContent>{t('common.toggleSidebar')} (⌘\)</TooltipContent>
-            </Tooltip>
-          ) : null}
         </div>
-      </div>
 
-      {/* Inline Search Input */}
-      <div className="px-3 pb-2.5">
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t('assistant.new')}
+                onClick={() => navigate('/assistant/new')}
+                className="text-muted-foreground hover:text-foreground"
+              />
+            }
+          >
+            <Plus className="size-4" strokeWidth={1.75} aria-hidden="true" />
+          </TooltipTrigger>
+          <TooltipContent>{t('assistant.new')}</TooltipContent>
+        </Tooltip>
+      </header>
+
+      {/* Search Bar */}
+      <div className="px-3 pt-2.5 pb-2">
         <div className="relative flex items-center">
           <Search
             className="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground"
@@ -330,7 +205,7 @@ export function WorkbenchShell({ children }: WorkbenchShellProps) {
           ) : (
             <button
               type="button"
-              onClick={openCommandPalette}
+              onClick={() => shell?.openCommandPalette()}
               title="⌘K"
               className="absolute right-1.5 rounded-md border-0 bg-(--bg-cell)/80 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground hover:text-foreground"
             >
@@ -341,26 +216,15 @@ export function WorkbenchShell({ children }: WorkbenchShellProps) {
       </div>
 
       {/* Assistant List */}
-      <div className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-3">
-        <div className="mb-1 flex items-center justify-between px-2 pt-0.5">
-          <span className="text-[11px] font-semibold tracking-wider text-muted-foreground/80 uppercase">
-            {t('tabs.messages')}
-          </span>
-          {totalUnread > 0 ? (
-            <span className="tabular-nums rounded-full bg-(--status-info-bg) px-1.5 py-0.2 text-[10.5px] font-semibold text-(--status-info-fg)">
-              {totalUnread > 99 ? '99+' : totalUnread}
-            </span>
-          ) : null}
-        </div>
-
+      <div className="yuki-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-4">
         {bootstrapping && assistants.length === 0 ? (
           <div className="space-y-1.5 px-1 pt-1">
-            <Skeleton className="h-12 w-full rounded-[10px]" />
-            <Skeleton className="h-12 w-full rounded-[10px]" />
-            <Skeleton className="h-12 w-full rounded-[10px]" />
+            <Skeleton className="h-13 w-full rounded-[10px]" />
+            <Skeleton className="h-13 w-full rounded-[10px]" />
+            <Skeleton className="h-13 w-full rounded-[10px]" />
           </div>
         ) : visibleAssistants.length === 0 ? (
-          <div className="px-2 py-8 text-center">
+          <div className="px-3 py-10 text-center">
             <p className="text-[12.5px] text-muted-foreground">
               {trimmedQuery ? t('chats.noMatches') : t('chats.empty')}
             </p>
@@ -369,7 +233,7 @@ export function WorkbenchShell({ children }: WorkbenchShellProps) {
                 type="button"
                 variant="secondary"
                 size="sm"
-                onClick={() => navigateAndClose('/assistant/new')}
+                onClick={() => navigate('/assistant/new')}
                 className="mt-3"
               >
                 <Plus className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
@@ -380,7 +244,7 @@ export function WorkbenchShell({ children }: WorkbenchShellProps) {
         ) : (
           <ul className="space-y-0.5" role="list">
             {visibleAssistants.map((a) => {
-              const selected = selectedChatId === a.id && activeNav === 'chats';
+              const selected = selectedChatId === a.id;
               const run = activeRuns[a.id];
               const liveStatus = run ? formatAssistantLiveStatus(a.status, run.toolName, t) : '';
               const draftText = draftsByAssistant[a.id]?.text?.trim() ?? '';
@@ -397,16 +261,16 @@ export function WorkbenchShell({ children }: WorkbenchShellProps) {
                 <li key={a.id} className="group relative">
                   <button
                     type="button"
-                    onClick={() => navigateAndClose(`/chat/${a.id}`)}
+                    onClick={() => navigate(`/chat/${a.id}`)}
                     className={cn(
-                      'flex w-full items-center gap-2.5 rounded-[10px] border-0 px-2.5 py-2 text-left transition-colors',
+                      'flex w-full items-center gap-2.5 rounded-[11px] border-0 px-2.5 py-2.5 text-left transition-colors',
                       selected
                         ? 'bg-(--bg-cell) text-foreground shadow-(--shadow-control)'
                         : 'bg-transparent text-foreground hover:bg-(--fill-2)',
                     )}
                   >
                     <div className="relative shrink-0">
-                      <AvatarBadge name={a.name} seed={a.id} assetId={a.avatarAssetId} size={34} />
+                      <AvatarBadge name={a.name} seed={a.id} assetId={a.avatarAssetId} size={38} />
                       {run ? (
                         <span
                           className="yuki-live-dot absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full bg-(--accent) ring-2 ring-(--bg-sidebar)"
@@ -456,8 +320,8 @@ export function WorkbenchShell({ children }: WorkbenchShellProps) {
                     </div>
                   </button>
 
-                  {/* Hover context menu trigger */}
-                  <div className="yuki-hover-reveal absolute top-1.5 right-1.5">
+                  {/* Hover / touch context menu */}
+                  <div className="yuki-hover-reveal absolute top-2 right-1.5">
                     <DropdownMenu>
                       <DropdownMenuTrigger
                         render={
@@ -482,7 +346,15 @@ export function WorkbenchShell({ children }: WorkbenchShellProps) {
                           )}
                           {a.pinned ? t('chats.unpin') : t('chats.pin')}
                         </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => navigateAndClose(`/assistant/${a.id}/edit`)}>
+                        <DropdownMenuItem onClick={() => navigate(`/assistant/${a.id}/schedules`)}>
+                          <Clock className="size-3.5" strokeWidth={1.75} />
+                          {t('schedule.title')}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => navigate(`/assistant/${a.id}`)}>
+                          <Info className="size-3.5" strokeWidth={1.75} />
+                          {t('assistant.details')}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => navigate(`/assistant/${a.id}/edit`)}>
                           <Pencil className="size-3.5" strokeWidth={1.75} />
                           {t('assistant.edit')}
                         </DropdownMenuItem>
@@ -516,9 +388,7 @@ export function WorkbenchShell({ children }: WorkbenchShellProps) {
                   <li key={`${hit.assistantId}:${hit.seq}`}>
                     <button
                       type="button"
-                      onClick={() =>
-                        navigateAndClose(`/chat/${hit.assistantId}?jumpSeq=${hit.seq}`)
-                      }
+                      onClick={() => navigate(`/chat/${hit.assistantId}?jumpSeq=${hit.seq}`)}
                       className="flex w-full flex-col gap-0.5 rounded-[9px] border-0 bg-transparent px-2.5 py-2 text-left transition-colors hover:bg-(--fill-2)"
                     >
                       <span className="truncate text-[12px] font-medium text-foreground">
@@ -536,159 +406,6 @@ export function WorkbenchShell({ children }: WorkbenchShellProps) {
         ) : null}
       </div>
 
-      {/* Bottom Workspace Nav & Account Footer */}
-      <div className="shrink-0 space-y-1 border-t border-(--separator)/70 px-2.5 py-2.5">
-        <nav aria-label="Workspace" className="grid grid-cols-3 gap-1">
-          {(
-            [
-              {
-                key: 'schedules',
-                label: t('tabs.schedules'),
-                path: '/schedules',
-                icon: CalendarClock,
-              },
-              {
-                key: 'credits',
-                label: t('credits.title'),
-                path: '/credits',
-                icon: Wallet,
-              },
-              {
-                key: 'settings',
-                label: t('tabs.profile'),
-                path: '/profile',
-                icon: Settings,
-              },
-            ] as const
-          ).map((item) => {
-            const active = activeNav === item.key;
-            const Icon = item.icon;
-            return (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => navigateAndClose(item.path)}
-                className={cn(
-                  'flex items-center justify-center gap-1.5 rounded-[9px] border-0 px-2 py-1.5 text-[12px] font-medium transition-colors',
-                  active
-                    ? 'bg-(--bg-cell) text-foreground shadow-(--shadow-control)'
-                    : 'bg-transparent text-muted-foreground hover:bg-(--fill-2) hover:text-foreground',
-                )}
-              >
-                <Icon className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                <span className="truncate">{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
-
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <button
-                type="button"
-                className="flex w-full items-center gap-2.5 rounded-[10px] border-0 bg-transparent px-2 py-1.5 text-left transition-colors hover:bg-(--fill-2)"
-              />
-            }
-          >
-            <AvatarBadge
-              name={userTitle}
-              seed={user?.id || 'me'}
-              assetId={user?.avatarAssetId}
-              size={26}
-            />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[12.5px] font-medium text-foreground">{userTitle}</p>
-            </div>
-            <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.75} />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" side="top" sideOffset={8} className="w-56">
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>{user?.email || userTitle}</DropdownMenuLabel>
-              <DropdownMenuItem onClick={() => navigateAndClose('/profile')}>
-                <Settings className="size-4" strokeWidth={1.75} />
-                {t('tabs.profile')}
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>{t('profile.appearance')}</DropdownMenuLabel>
-              {(
-                [
-                  { value: 'system', label: t('common.system'), icon: Monitor },
-                  { value: 'light', label: t('profile.light'), icon: Sun },
-                  { value: 'dark', label: t('profile.dark'), icon: Moon },
-                ] as const
-              ).map((opt) => {
-                const Icon = opt.icon;
-                return (
-                  <DropdownMenuItem key={opt.value} onClick={() => setPreference(opt.value)}>
-                    <Icon className="size-4" strokeWidth={1.75} />
-                    <span className="flex-1">{opt.label}</span>
-                    {preference === opt.value ? (
-                      <Check className="size-3.5 text-(--accent-text)" strokeWidth={2} />
-                    ) : null}
-                  </DropdownMenuItem>
-                );
-              })}
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" onClick={() => setLogoutOpen(true)}>
-              <LogOut className="size-4" strokeWidth={1.75} />
-              {t('profile.logout')}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
-    </div>
-  );
-
-  const shellCtx = useMemo(
-    () => ({
-      isRegular,
-      sidebarHidden,
-      toggleSidebar,
-      openMobileSidebar,
-      openCommandPalette,
-    }),
-    [isRegular, sidebarHidden, toggleSidebar, openMobileSidebar, openCommandPalette],
-  );
-
-  return (
-    <SplitShellContext.Provider value={shellCtx}>
-      <div className="yuki-app-shell flex w-full overflow-hidden bg-(--bg)">
-        {isRegular && !sidebarHidden ? (
-          <aside
-            aria-label="Sidebar"
-            className="h-full w-[272px] shrink-0 overflow-hidden border-r border-(--separator)/70"
-          >
-            {sidebarContent(false)}
-          </aside>
-        ) : null}
-
-        <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-(--bg)">
-          {children}
-        </main>
-      </div>
-
-      {/* Narrow-viewport navigation drawer */}
-      {!isRegular ? (
-        <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-          <SheetContent
-            side="left"
-            showCloseButton={false}
-            className="w-[292px] max-w-[85vw] p-0"
-          >
-            <SheetHeader className="sr-only">
-              <SheetTitle>Yuki</SheetTitle>
-            </SheetHeader>
-            {sidebarContent(true)}
-          </SheetContent>
-        </Sheet>
-      ) : null}
-
-      <CommandPalette open={commandOpen} onOpenChange={setCommandOpen} />
-
       <ConfirmDialog
         open={deleteTarget !== null}
         onOpenChange={(open) => {
@@ -705,17 +422,6 @@ export function WorkbenchShell({ children }: WorkbenchShellProps) {
         loading={deleting}
         onConfirm={handleConfirmDelete}
       />
-
-      <ConfirmDialog
-        open={logoutOpen}
-        onOpenChange={setLogoutOpen}
-        title={t('profile.logout')}
-        description={t('profile.logoutConfirm')}
-        confirmLabel={t('profile.logout')}
-        cancelLabel={t('common.cancel')}
-        loading={loggingOut}
-        onConfirm={handleLogout}
-      />
-    </SplitShellContext.Provider>
+    </div>
   );
 }

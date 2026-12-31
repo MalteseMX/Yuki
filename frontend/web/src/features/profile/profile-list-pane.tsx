@@ -14,18 +14,22 @@ import {
 import {
   Camera,
   Check,
+  ChevronRight,
+  Clock,
+  Contrast,
   Database,
+  Globe,
   Loader2,
   LogOut,
+  MessageSquare,
+  Pencil,
   Plug,
   Shield,
-  Sliders,
   Sparkles,
-  User,
   Wallet,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { clearSignedMediaCache, yukiApi } from '@/adapters/api.ts';
 import { clearLocalMessageCache, getWebCacheSizeBytes } from '@/adapters/chat-db.ts';
@@ -35,47 +39,91 @@ import { SegmentedControl } from '@/components/common/segmented-control.tsx';
 import { AppIcon } from '@/components/ui/app-icon.tsx';
 import { AvatarBadge } from '@/components/ui/avatar-badge.tsx';
 import { Button } from '@/components/ui/button.tsx';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card.tsx';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog.tsx';
 import { Input } from '@/components/ui/input.tsx';
 import { Switch } from '@/components/ui/switch.tsx';
-import { McpPage } from '@/features/profile/mcp-page.tsx';
-import { SecurityPage } from '@/features/profile/security-page.tsx';
-import { WorkspaceTopBar } from '@/layouts/workspace-topbar.tsx';
 import { cn } from '@/lib/cn.ts';
 import { useAuth } from '@/stores/auth-context.tsx';
+import { useChatAssistants } from '@/stores/chat-context.tsx';
 import { useAppTranslation, useLanguageSettings } from '@/stores/i18n-context.tsx';
 import { useAppTheme } from '@/stores/theme-context.tsx';
-
-type SettingsSection = 'account' | 'preferences' | 'mcp' | 'security';
 
 const LANGUAGE_OPTIONS: readonly LanguagePreference[] = [
   'system',
   ...(Object.keys(APP_LANGUAGES) as AppLanguage[]),
 ];
 
+function ListLinkRow({
+  icon,
+  title,
+  value,
+  active = false,
+  onClick,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  value?: string;
+  active?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        'flex min-h-10.5 w-full items-center gap-2.5 border-0 px-3 text-left transition-colors',
+        active
+          ? 'bg-(--accent-soft) text-foreground'
+          : 'bg-transparent text-foreground hover:bg-(--fill-1)',
+      )}
+    >
+      <span className="flex size-6 shrink-0 items-center justify-center text-muted-foreground">
+        {icon}
+      </span>
+      <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{title}</span>
+      {value ? (
+        <span className="tabular-nums max-w-[92px] shrink-0 truncate text-right text-[11.5px] text-muted-foreground">
+          {value}
+        </span>
+      ) : null}
+      <ChevronRight className="size-3.5 shrink-0 text-(--label-3)" />
+    </button>
+  );
+}
+
 export function ProfileListPane() {
-  const { t } = useAppTranslation();
+  const { t, locale } = useAppTranslation();
   const language = useLanguageSettings();
   const { palette, preference, setPreference } = useAppTheme();
   const navigate = useNavigate();
+  const location = useLocation();
   const { user, logout, updateProfile } = useAuth();
+  const { assistants } = useChatAssistants();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [section, setSection] = useState<SettingsSection>('account');
 
+  const [mcpEnabledCount, setMcpEnabledCount] = useState(0);
+  const [activeSchedulesCount, setActiveSchedulesCount] = useState(0);
   const [creditAccount, setCreditAccount] = useState<CreditAccount | null>(null);
+  const [languageOpen, setLanguageOpen] = useState(false);
   const [languageBusy, setLanguageBusy] = useState(false);
 
-  const [displayNameDraft, setDisplayNameDraft] = useState<string | null>(null);
-  const displayName = displayNameDraft ?? user?.displayName ?? user?.username ?? '';
+  const [editOpen, setEditOpen] = useState(false);
+  const [displayName, setDisplayName] = useState(user?.displayName ?? '');
   const [avatarLocalUri, setAvatarLocalUri] = useState<string | null>(null);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
 
   const [remoteInterests, setRemoteInterests] = useState<InterestTopic[]>([]);
   const interestTopics = getInterestCards(remoteInterests, t);
-  const [draftInterestsOverride, setDraftInterestsOverride] = useState<string[] | null>(null);
-  const draftInterests = draftInterestsOverride ?? user?.settings?.interests ?? [];
+  const [interestsOpen, setInterestsOpen] = useState(false);
+  const [draftInterests, setDraftInterests] = useState<string[]>([]);
   const [savingInterests, setSavingInterests] = useState(false);
   const [proactiveBusy, setProactiveBusy] = useState(false);
 
@@ -93,9 +141,13 @@ export function ProfileListPane() {
 
   const loadStats = useCallback(() => {
     Promise.all([
+      yukiApi.listMcpServers().catch(() => ({ items: [] })),
+      yukiApi.listAllSchedules().catch(() => ({ items: [] })),
       yukiApi.getCreditAccount().catch(() => null),
       getWebCacheSizeBytes().catch(() => 0),
-    ]).then(([creditRes, usageBytes]) => {
+    ]).then(([mcpRes, schedRes, creditRes, usageBytes]) => {
+      setMcpEnabledCount((mcpRes.items ?? []).filter((s) => s.enabled).length);
+      setActiveSchedulesCount((schedRes.items ?? []).filter((s) => s.enabled).length);
       if (creditRes) setCreditAccount(creditRes);
       setCacheBytes(usageBytes);
     });
@@ -116,6 +168,7 @@ export function ProfileListPane() {
     setLanguageBusy(true);
     try {
       await language.setPreference(next);
+      setLanguageOpen(false);
       if (user) {
         void updateProfile({
           settings: {
@@ -158,7 +211,7 @@ export function ProfileListPane() {
     setSavingProfile(true);
     try {
       await updateProfile({ displayName: trimmed });
-      setDisplayNameDraft(null);
+      setEditOpen(false);
       toast.success(t('common.save'));
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : t('common.saveFailed'));
@@ -178,7 +231,7 @@ export function ProfileListPane() {
           onboardingCompleted: true,
         },
       });
-      setDraftInterestsOverride(null);
+      setInterestsOpen(false);
       toast.success(t('common.save'));
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : t('common.saveFailed'));
@@ -233,36 +286,22 @@ export function ProfileListPane() {
     }
   };
 
+  const selectedInterestsCount = user?.settings?.interests?.length ?? 0;
   const proactiveEnabled = user?.settings?.proactiveEnabled ?? true;
+  const activeAssistantsCount = assistants.filter((a) => !a.archived).length;
   const userTitle = user?.displayName || user?.username || t('profile.defaultUser');
   const userHandle = [user?.username ? `@${user.username}` : '', user?.email || '']
     .filter(Boolean)
     .join(' · ');
 
-  const navItems: Array<{ id: SettingsSection; label: string; icon: typeof User }> = [
-    { id: 'account', label: t('tabs.profile'), icon: User },
-    { id: 'preferences', label: t('profile.preferences'), icon: Sliders },
-    { id: 'mcp', label: t('profile.customMcp'), icon: Plug },
-    { id: 'security', label: t('security.title'), icon: Shield },
-  ];
-
   return (
-    <div className="flex h-full flex-col bg-(--bg-grouped)">
-      <WorkspaceTopBar
-        title={t('tabs.profile')}
-        actions={
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            onClick={() => setLogoutOpen(true)}
-            className="text-(--status-danger-fg) hover:bg-(--status-danger-bg) hover:text-(--status-danger-fg)"
-          >
-            <LogOut className="size-3.5" />
-            {t('profile.logout')}
-          </Button>
-        }
-      />
+    <div className="flex h-full flex-col overflow-hidden select-none">
+      {/* Header */}
+      <header className="yuki-window-drag flex h-13 shrink-0 items-center justify-between gap-2 border-b border-(--separator)/60 px-3.5">
+        <h1 className="m-0 truncate text-[15px] font-semibold tracking-[-0.015em] text-foreground">
+          {t('tabs.profile')}
+        </h1>
+      </header>
 
       <input
         ref={fileInputRef}
@@ -276,282 +315,319 @@ export function ProfileListPane() {
         }}
       />
 
-      <div className="yuki-scroll min-h-0 flex-1 overflow-y-auto px-6 py-6">
-        <div className="mx-auto grid w-full max-w-5xl grid-cols-1 items-start gap-6 md:grid-cols-[200px_1fr]">
-          {/* Section Navigation */}
-          <nav
-            aria-label={t('tabs.profile')}
-            className="flex flex-row gap-1 overflow-x-auto pb-1 md:flex-col md:overflow-visible"
+      <div className="yuki-scroll flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 pt-4 pb-6">
+        {/* Compact Profile Hero */}
+        <div className="flex flex-col items-center gap-1.5 text-center">
+          <button
+            type="button"
+            disabled={uploadingAvatar}
+            onClick={() => fileInputRef.current?.click()}
+            aria-label={t('profile.changeAvatar')}
+            className="group relative rounded-full border-0 bg-transparent p-0"
           >
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const active = section === item.id;
+            <AvatarBadge
+              name={userTitle}
+              seed={user?.id || 'me'}
+              assetId={user?.avatarAssetId}
+              imageUrl={avatarLocalUri}
+              size={60}
+            />
+            <span className="absolute inset-0 flex items-center justify-center rounded-full bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">
+              {uploadingAvatar ? (
+                <Loader2 className="size-4 animate-spin text-white" />
+              ) : (
+                <Camera className="size-4 text-white" />
+              )}
+            </span>
+          </button>
+
+          <p className="mt-1 max-w-full truncate text-[15.5px] font-semibold text-foreground">
+            {userTitle}
+          </p>
+          {userHandle ? (
+            <p className="max-w-full truncate text-[12px] text-muted-foreground">{userHandle}</p>
+          ) : null}
+
+          <Button
+            type="button"
+            size="xs"
+            variant="secondary"
+            className="mt-1"
+            onClick={() => {
+              setDisplayName(user?.displayName ?? user?.username ?? '');
+              setEditOpen(true);
+            }}
+          >
+            <Pencil className="size-3" />
+            {t('profile.edit')}
+          </Button>
+        </div>
+
+        {/* Group 1: Features & Extensions (opens in right detail pane) */}
+        <div className="space-y-1.5">
+          <p className="px-1.5 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+            {t('profile.features')}
+          </p>
+          <div className="divide-y divide-(--border-subtle) overflow-hidden rounded-xl bg-(--bg-cell) shadow-(--shadow-control)">
+            {creditAccount ? (
+              <ListLinkRow
+                icon={<Wallet className="size-4 text-(--status-success-fg)" />}
+                title={t('profile.credits')}
+                value={
+                  creditAccount.status === 'frozen'
+                    ? t('profile.creditsFrozen')
+                    : formatUsdMicros(creditAccount.availableUsdMicros)
+                }
+                active={location.pathname.startsWith('/credits')}
+                onClick={() => navigate('/credits')}
+              />
+            ) : null}
+            <ListLinkRow
+              icon={<Plug className="size-4 text-(--purple)" />}
+              title={t('profile.customMcp')}
+              value={t('profile.mcpEnabled', { count: mcpEnabledCount })}
+              active={location.pathname.startsWith('/mcp')}
+              onClick={() => navigate('/mcp')}
+            />
+            <ListLinkRow
+              icon={<Clock className="size-4 text-(--status-warning-fg)" />}
+              title={t('schedule.title')}
+              value={t('profile.activeSchedules', { count: activeSchedulesCount })}
+              onClick={() => navigate('/schedules')}
+            />
+            <ListLinkRow
+              icon={<MessageSquare className="size-4 text-(--accent)" />}
+              title={t('profile.assistants')}
+              value={t('profile.assistantCount', { count: activeAssistantsCount })}
+              onClick={() => navigate('/chats')}
+            />
+            <ListLinkRow
+              icon={<Shield className="size-4 text-(--status-success-fg)" />}
+              title={t('security.title')}
+              value={user?.totpEnabled ? t('security.totpOn') : undefined}
+              active={location.pathname.startsWith('/security')}
+              onClick={() => navigate('/security')}
+            />
+          </div>
+        </div>
+
+        {/* Group 2: Preferences */}
+        <div className="space-y-1.5">
+          <p className="px-1.5 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+            {t('profile.preferences')}
+          </p>
+          <div className="divide-y divide-(--border-subtle) overflow-hidden rounded-xl bg-(--bg-cell) shadow-(--shadow-control)">
+            <ListLinkRow
+              icon={<Sparkles className="size-4 text-(--accent)" />}
+              title={t('profile.interests')}
+              value={
+                selectedInterestsCount > 0
+                  ? t('profile.selected', { count: selectedInterestsCount })
+                  : t('profile.pickInterests')
+              }
+              onClick={() => {
+                setDraftInterests(user?.settings?.interests ?? []);
+                setInterestsOpen(true);
+              }}
+            />
+
+            <div className="flex min-h-10.5 items-center gap-2.5 px-3">
+              <span className="flex size-6 shrink-0 items-center justify-center text-(--purple)">
+                <MessageSquare className="size-4" />
+              </span>
+              <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">
+                {t('profile.proactive')}
+              </span>
+              <Switch
+                checked={proactiveEnabled}
+                disabled={proactiveBusy}
+                onCheckedChange={(val) => void handleToggleProactive(val)}
+                aria-label={t('profile.proactive')}
+              />
+            </div>
+
+            <div className="space-y-2 px-3 py-2.5">
+              <div className="flex items-center gap-2.5">
+                <span className="flex size-6 shrink-0 items-center justify-center text-(--accent)">
+                  <Contrast className="size-4" />
+                </span>
+                <span className="text-[13px] font-medium text-foreground">
+                  {t('profile.appearance')}
+                </span>
+              </div>
+              <SegmentedControl
+                value={preference}
+                onValueChange={setPreference}
+                options={appearanceOptions}
+                ariaLabel={t('profile.appearance')}
+                className="w-full [&>button]:flex-1"
+              />
+            </div>
+
+            <ListLinkRow
+              icon={<Globe className="size-4 text-(--accent)" />}
+              title={t('profile.language')}
+              value={language.preference === 'system' ? t('common.system') : APP_LANGUAGES[locale]}
+              onClick={() => setLanguageOpen(true)}
+            />
+
+            <ListLinkRow
+              icon={<Database className="size-4 text-(--status-warning-fg)" />}
+              title={t('profile.storageCache')}
+              value={formatByteSize(cacheBytes)}
+              onClick={() => setClearCacheOpen(true)}
+            />
+          </div>
+        </div>
+
+        {/* Sign Out */}
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={() => setLogoutOpen(true)}
+          className="w-full justify-center rounded-xl bg-(--bg-cell) text-(--status-danger-fg) shadow-(--shadow-control) hover:bg-(--status-danger-bg) hover:text-(--status-danger-fg)"
+        >
+          <LogOut className="size-3.5" />
+          {t('profile.logout')}
+        </Button>
+      </div>
+
+      {/* Language Dialog */}
+      <Dialog open={languageOpen} onOpenChange={(open) => !languageBusy && setLanguageOpen(open)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{t('profile.language')}</DialogTitle>
+          </DialogHeader>
+          <div className="max-h-[340px] space-y-1 overflow-y-auto">
+            {LANGUAGE_OPTIONS.map((opt) => {
+              const selected = language.preference === opt;
               return (
                 <button
-                  key={item.id}
+                  key={opt}
                   type="button"
-                  onClick={() => setSection(item.id)}
+                  disabled={languageBusy}
+                  onClick={() => void handleSelectLanguage(opt)}
                   className={cn(
-                    'flex h-9 shrink-0 items-center gap-2.5 rounded-xl border-0 px-3 text-[13px] font-medium transition-colors',
-                    active
-                      ? 'bg-(--bg-cell) text-foreground shadow-[0_1px_2px_rgba(0,0,0,0.05)]'
-                      : 'bg-transparent text-muted-foreground hover:bg-(--fill-1) hover:text-foreground',
+                    'flex h-10 w-full items-center justify-between rounded-xl border-0 px-3 text-left text-[13.5px] font-medium transition-colors',
+                    selected
+                      ? 'bg-(--accent-soft) text-(--accent)'
+                      : 'bg-transparent text-foreground hover:bg-(--fill-2)',
                   )}
                 >
-                  <Icon
-                    className={cn('size-4 shrink-0', active ? 'text-(--accent)' : 'text-(--label-3)')}
-                  />
-                  <span>{item.label}</span>
+                  <span>{opt === 'system' ? t('common.system') : APP_LANGUAGES[opt]}</span>
+                  {selected ? <Check className="size-4 shrink-0" /> : null}
                 </button>
               );
             })}
-          </nav>
-
-          {/* Active Section Pane */}
-          <div className="min-w-0">
-            {section === 'account' ? (
-              <div className="space-y-5">
-                {/* Profile Card */}
-                <Card>
-                  <CardContent className="space-y-5">
-                    <div className="flex items-center gap-4">
-                      <button
-                        type="button"
-                        disabled={uploadingAvatar}
-                        onClick={() => fileInputRef.current?.click()}
-                        aria-label={t('profile.changeAvatar')}
-                        className="group relative rounded-full border-0 bg-transparent p-0"
-                      >
-                        <AvatarBadge
-                          name={userTitle}
-                          seed={user?.id || 'me'}
-                          assetId={user?.avatarAssetId}
-                          imageUrl={avatarLocalUri}
-                          size={68}
-                        />
-                        <span className="absolute inset-0 flex items-center justify-center rounded-full bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">
-                          {uploadingAvatar ? (
-                            <Loader2 className="size-5 animate-spin text-white" />
-                          ) : (
-                            <Camera className="size-5 text-white" />
-                          )}
-                        </span>
-                      </button>
-
-                      <div className="min-w-0 space-y-0.5">
-                        <h2 className="truncate text-[17px] font-bold text-foreground">
-                          {userTitle}
-                        </h2>
-                        {userHandle ? (
-                          <p className="truncate text-[12.5px] text-muted-foreground">
-                            {userHandle}
-                          </p>
-                        ) : null}
-                      </div>
-                    </div>
-
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        void handleSaveProfile();
-                      }}
-                      className="flex flex-wrap items-end gap-3"
-                    >
-                      <FormField
-                        htmlFor="profile-display-name"
-                        label={t('auth.nickname')}
-                        className="min-w-[220px] flex-1"
-                      >
-                        <Input
-                          id="profile-display-name"
-                          value={displayName}
-                          onChange={(e) => setDisplayNameDraft(e.target.value)}
-                          placeholder={t('profile.enterName')}
-                        />
-                      </FormField>
-                      <Button type="submit" disabled={savingProfile || !displayName.trim()}>
-                        {savingProfile ? t('common.saving') : t('common.save')}
-                      </Button>
-                    </form>
-                  </CardContent>
-                </Card>
-
-                {/* Credits Overview Shortcut */}
-                {creditAccount ? (
-                  <Card>
-                    <CardContent className="flex items-center justify-between gap-4 py-4">
-                      <div className="flex items-center gap-3">
-                        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-(--status-success-bg) text-(--status-success-fg)">
-                          <Wallet className="size-4.5" />
-                        </span>
-                        <div>
-                          <p className="text-[13.5px] font-medium text-foreground">
-                            {t('profile.credits')}
-                          </p>
-                          <p className="tabular-nums text-[12.5px] text-muted-foreground">
-                            {creditAccount.status === 'frozen'
-                              ? t('profile.creditsFrozen')
-                              : formatUsdMicros(creditAccount.availableUsdMicros)}
-                          </p>
-                        </div>
-                      </div>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => navigate('/credits')}
-                      >
-                        {t('credits.title')}
-                      </Button>
-                    </CardContent>
-                  </Card>
-                ) : null}
-
-                {/* Interests Card */}
-                <Card>
-                  <CardHeader className="flex flex-row items-center justify-between gap-3">
-                    <div className="flex items-center gap-2">
-                      <Sparkles className="size-4 text-(--accent)" />
-                      <CardTitle>{t('profile.interests')}</CardTitle>
-                    </div>
-                    <Button
-                      type="button"
-                      size="sm"
-                      disabled={savingInterests}
-                      onClick={() => void handleSaveInterests()}
-                    >
-                      {savingInterests ? t('common.saving') : t('common.save')}
-                    </Button>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="flex flex-wrap gap-2">
-                      {interestTopics.map((topic) => {
-                        const selected = draftInterests.includes(topic.id);
-                        const tone = resolveInterestColors(palette, topic.tone);
-                        return (
-                          <button
-                            key={topic.id}
-                            type="button"
-                            onClick={() =>
-                              setDraftInterestsOverride((prev) => {
-                                const current = prev ?? user?.settings?.interests ?? [];
-                                return current.includes(topic.id)
-                                  ? current.filter((x) => x !== topic.id)
-                                  : [...current, topic.id];
-                              })
-                            }
-                            className={cn(
-                              'inline-flex h-8.5 items-center gap-1.5 rounded-full border-0 px-3.5 text-[12.5px] font-medium transition-colors',
-                              selected
-                                ? 'bg-(--accent) text-white'
-                                : 'bg-(--fill-2) text-foreground hover:bg-(--fill-3)',
-                            )}
-                          >
-                            <AppIcon
-                              name={topic.icon}
-                              size={14}
-                              color={selected ? '#FFFFFF' : tone.solid}
-                            />
-                            <span>{topic.label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </CardContent>
-                </Card>
-              </div>
-            ) : null}
-
-            {section === 'preferences' ? (
-              <div className="space-y-5">
-                <Card>
-                  <CardHeader>
-                    <CardTitle>{t('profile.appearance')}</CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-5">
-                    <SegmentedControl
-                      value={preference}
-                      onValueChange={setPreference}
-                      options={appearanceOptions}
-                      ariaLabel={t('profile.appearance')}
-                      className="w-full [&>button]:flex-1"
-                    />
-
-                    <div className="flex items-center justify-between gap-4 border-t border-(--border-subtle) pt-4">
-                      <span className="text-[13.5px] font-medium text-foreground">
-                        {t('profile.proactive')}
-                      </span>
-                      <Switch
-                        checked={proactiveEnabled}
-                        disabled={proactiveBusy}
-                        onCheckedChange={(val) => void handleToggleProactive(val)}
-                        aria-label={t('profile.proactive')}
-                      />
-                    </div>
-                  </CardContent>
-                </Card>
-
-                <Card>
-                  <CardHeader>
-                    <CardTitle>{t('profile.language')}</CardTitle>
-                  </CardHeader>
-                  <CardContent className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                    {LANGUAGE_OPTIONS.map((opt) => {
-                      const selected = language.preference === opt;
-                      return (
-                        <button
-                          key={opt}
-                          type="button"
-                          disabled={languageBusy}
-                          onClick={() => void handleSelectLanguage(opt)}
-                          className={cn(
-                            'flex h-10 items-center justify-between rounded-xl border-0 px-3.5 text-left text-[13px] font-medium transition-colors',
-                            selected
-                              ? 'bg-(--accent-soft) text-(--accent)'
-                              : 'bg-(--fill-1) text-foreground hover:bg-(--fill-2)',
-                          )}
-                        >
-                          <span>{opt === 'system' ? t('common.system') : APP_LANGUAGES[opt]}</span>
-                          {selected ? <Check className="size-4 shrink-0" /> : null}
-                        </button>
-                      );
-                    })}
-                  </CardContent>
-                </Card>
-
-                <Card>
-                  <CardContent className="flex items-center justify-between gap-4 py-4">
-                    <div className="flex items-center gap-3">
-                      <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-(--status-warning-bg) text-(--status-warning-fg)">
-                        <Database className="size-4" />
-                      </span>
-                      <div>
-                        <p className="text-[13.5px] font-medium text-foreground">
-                          {t('profile.storageCache')}
-                        </p>
-                        <p className="tabular-nums text-[12px] text-muted-foreground">
-                          {formatByteSize(cacheBytes)}
-                        </p>
-                      </div>
-                    </div>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setClearCacheOpen(true)}
-                    >
-                      {t('profile.clearCacheConfirm')}
-                    </Button>
-                  </CardContent>
-                </Card>
-              </div>
-            ) : null}
-
-            {section === 'mcp' ? <McpPage embedded /> : null}
-            {section === 'security' ? <SecurityPage embedded /> : null}
           </div>
-        </div>
-      </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Profile Dialog */}
+      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{t('profile.edit')}</DialogTitle>
+          </DialogHeader>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleSaveProfile();
+            }}
+            className="space-y-4"
+          >
+            <div className="flex justify-center">
+              <button
+                type="button"
+                disabled={uploadingAvatar}
+                onClick={() => fileInputRef.current?.click()}
+                aria-label={t('profile.changeAvatar')}
+                className="group relative rounded-full border-0 bg-transparent p-0"
+              >
+                <AvatarBadge
+                  name={displayName.trim() || userTitle}
+                  seed={user?.id || 'me'}
+                  assetId={user?.avatarAssetId}
+                  imageUrl={avatarLocalUri}
+                  size={68}
+                />
+                <span className="absolute inset-0 flex items-center justify-center rounded-full bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">
+                  <Camera className="size-4 text-white" />
+                </span>
+              </button>
+            </div>
+            <FormField htmlFor="edit-profile-name" label={t('auth.nickname')} required>
+              <Input
+                id="edit-profile-name"
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                placeholder={t('profile.enterName')}
+              />
+            </FormField>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setEditOpen(false)}>
+                {t('common.cancel')}
+              </Button>
+              <Button type="submit" disabled={savingProfile || !displayName.trim()}>
+                {savingProfile ? t('common.saving') : t('common.save')}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Interests Dialog */}
+      <Dialog open={interestsOpen} onOpenChange={setInterestsOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t('profile.chooseInterests')}</DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-wrap gap-2 py-1">
+            {interestTopics.map((topic) => {
+              const selected = draftInterests.includes(topic.id);
+              const tone = resolveInterestColors(palette, topic.tone);
+              return (
+                <button
+                  key={topic.id}
+                  type="button"
+                  onClick={() =>
+                    setDraftInterests((prev) =>
+                      prev.includes(topic.id)
+                        ? prev.filter((x) => x !== topic.id)
+                        : [...prev, topic.id],
+                    )
+                  }
+                  className={cn(
+                    'inline-flex h-8.5 items-center gap-1.5 rounded-full border-0 px-3 text-[12.5px] font-medium transition-colors',
+                    selected
+                      ? 'bg-(--accent) text-white'
+                      : 'bg-(--fill-2) text-foreground hover:bg-(--fill-3)',
+                  )}
+                >
+                  <AppIcon
+                    name={topic.icon}
+                    size={14}
+                    color={selected ? '#FFFFFF' : tone.solid}
+                  />
+                  <span>{topic.label}</span>
+                </button>
+              );
+            })}
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setInterestsOpen(false)}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              type="button"
+              disabled={savingInterests}
+              onClick={() => void handleSaveInterests()}
+            >
+              {savingInterests ? t('common.saving') : t('common.save')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <ConfirmDialog
         open={clearCacheOpen}
