@@ -1,0 +1,218 @@
+name: Release iOS (Unsigned arm64 IPA)
+
+on:
+  push:
+    tags:
+      - "ios-v*"
+  workflow_dispatch:
+
+concurrency:
+  group: release-ios-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  ios-prepare:
+    name: Validate App Tests & Resolve iOS Version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      display_tag: ${{ steps.meta.outputs.display_tag }}
+      is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
+    defaults:
+      run:
+        working-directory: frontend/app
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve iOS release metadata
+        id: meta
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [[ "$REF_NAME" == ios-v* ]]; then
+            VER="${REF_NAME#ios-v}"
+            DISPLAY_TAG="v${VER}"
+            if [[ "$VER" == *-* ]]; then IS_PRE="true"; else IS_PRE="false"; fi
+          else
+            DISPLAY_TAG="${REF_NAME//\//-}"
+            IS_PRE="true"
+          fi
+          echo "display_tag=${DISPLAY_TAG}" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=${IS_PRE}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Setup Node.js with pnpm cache
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --prefer-offline
+
+      - name: TypeScript, ESLint & unit tests
+        run: |
+          pnpm exec tsc --noEmit
+          pnpm exec eslint src
+          node --test tests/*.test.mjs
+
+  ios-ipa:
+    name: Build iOS IPA (unsigned arm64)
+    needs: ios-prepare
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: frontend/app
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Setup Node.js with pnpm store cache
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Restore CocoaPods & Metro cache
+        id: ios-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods
+            frontend/app/.expo
+            /tmp/metro-cache
+          key: ios-pods-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/pnpm-lock.yaml', 'frontend/app/app.json', 'frontend/app/modules/**') }}
+          restore-keys: |
+            ios-pods-v1-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --prefer-offline
+
+      - name: Prebuild iOS project
+        env:
+          CI: "1"
+        run: pnpm exec expo prebuild --platform ios --clean --no-install
+
+      - name: Pin Node binary for Xcode bundle script & install CocoaPods
+        run: |
+          echo "export NODE_BINARY=$(command -v node)" > ios/.xcode.env.local
+          cd ios
+          pod install
+
+      - name: Archive unsigned iOS Release IPA
+        id: xcode
+        env:
+          CI: "1"
+          DISPLAY_TAG: ${{ needs.ios-prepare.outputs.display_tag }}
+        run: |
+          WORKSPACE="$(ls -d ios/*.xcworkspace | head -n 1)"
+          if [ -z "$WORKSPACE" ]; then
+            echo "No .xcworkspace found under ios/" >&2
+            exit 1
+          fi
+          SCHEME="$(basename "$WORKSPACE" .xcworkspace)"
+          ARCHIVE_PATH="${RUNNER_TEMP}/Yuki.xcarchive"
+
+          xcodebuild \
+            -workspace "$WORKSPACE" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -archivePath "$ARCHIVE_PATH" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            archive
+
+          APP_BUNDLE="$(ls -d "${ARCHIVE_PATH}/Products/Applications/"*.app | head -n 1)"
+          if [ -z "$APP_BUNDLE" ] || [ ! -d "$APP_BUNDLE" ]; then
+            echo "Expected .app bundle not found in ${ARCHIVE_PATH}/Products/Applications" >&2
+            exit 1
+          fi
+
+          PAYLOAD_DIR="${RUNNER_TEMP}/ipa-payload/Payload"
+          rm -rf "${RUNNER_TEMP}/ipa-payload"
+          mkdir -p "$PAYLOAD_DIR"
+          cp -R "$APP_BUNDLE" "$PAYLOAD_DIR/"
+
+          IPA_NAME="yuki-ios-${DISPLAY_TAG}-unsigned.ipa"
+          IPA_DEST="${RUNNER_TEMP}/${IPA_NAME}"
+          (cd "${RUNNER_TEMP}/ipa-payload" && zip -qry "$IPA_DEST" Payload)
+          ls -lh "$IPA_DEST"
+
+          echo "ipa_name=${IPA_NAME}" >> "$GITHUB_OUTPUT"
+          echo "ipa_path=${IPA_DEST}" >> "$GITHUB_OUTPUT"
+
+      - name: Save CocoaPods & Metro cache
+        if: steps.ios-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods
+            frontend/app/.expo
+            /tmp/metro-cache
+          key: ${{ steps.ios-cache.outputs.cache-primary-key }}
+
+      - name: Upload unsigned iOS IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.xcode.outputs.ipa_name }}
+          path: ${{ steps.xcode.outputs.ipa_path }}
+          retention-days: 30
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish iOS GitHub Release
+    if: startsWith(github.ref, 'refs/tags/ios-v')
+    needs: [ios-prepare, ios-ipa]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download built iOS IPA
+        uses: actions/download-artifact@v4
+        with:
+          pattern: yuki-ios-*
+          path: ${{ runner.temp }}/release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        run: |
+          cd "${RUNNER_TEMP}/release-assets"
+          sha256sum *.ipa > SHA256SUMS.txt
+          ls -lh
+
+      - name: Attach iOS IPA to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: iOS ${{ needs.ios-prepare.outputs.display_tag }}
+          body: |
+            ## Yuki iOS (\`${{ needs.ios-prepare.outputs.display_tag }}\`)
+
+            - **arm64 (unsigned)**: \`yuki-ios-${{ needs.ios-prepare.outputs.display_tag }}-unsigned.ipa\` (for AltStore / SideStore / Sideloadly / TrollStore)
+            - Checksums: \`SHA256SUMS.txt\`
+          generate_release_notes: true
+          prerelease: ${{ needs.ios-prepare.outputs.is_prerelease == 'true' }}
+          make_latest: false
+          files: |
+            ${{ runner.temp }}/release-assets/*.ipa
+            ${{ runner.temp }}/release-assets/SHA256SUMS.txt

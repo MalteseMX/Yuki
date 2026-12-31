@@ -205,6 +205,22 @@ go run .                               # 浏览器画面与控制流转发网关
 
 ---
 
+## 各端独立发版（CI / Release）
+
+各端按独立 Tag 前缀触发对应的 GitHub Actions Workflow 与独立 Release，互不阻塞：
+
+| 目标端 | Tag 前缀 | Workflow | 主要产物 |
+|---|---|---|---|
+| **后端服务端** | `server-v*` | `.github/workflows/release-server.yml` | `yuki-api` / `yuki-worker` / `yuki-js-runtime` / `yuki-browser-gateway` 镜像、服务端部署包、`yuki-daemon-linux-amd64`（并同步至 `sandbox-daemon` 滚动 Release） |
+| **Web 客户端** | `web-v*` | `.github/workflows/release-web.yml` | `ghcr.io/<owner>/yuki-web:<ver>` 镜像 |
+| **管理后台** | `admin-v*` | `.github/workflows/release-admin.yml` | `ghcr.io/<owner>/yuki-admin:<ver>` 镜像 |
+| **PostgreSQL 镜像** | 自动（修改 `infra/postgres/Dockerfile` 推送 `main`）或手动触发 | `.github/workflows/release-postgres.yml` | `ghcr.io/<owner>/yuki-postgres:17-bigm-<PG_BIGM_VERSION>`（按内容版本标签复用，未变更时服务端发版自动跳过编译） |
+| **Android** | `android-v*` | `.github/workflows/release-android.yml` | 64 位分架构 APK（`arm64-v8a`、`x86_64`） |
+| **iOS** | `ios-v*` | `.github/workflows/release-ios.yml` | 未签名 `arm64` `.ipa` |
+| **Desktop** | `desktop-v*` | `.github/workflows/release-desktop.yml` | Windows（`.exe`/`.msi`）、macOS（`arm64`/`x64` `.dmg`）、Linux（`.AppImage`/`.deb`） |
+
+---
+
 ## 技术文档
 
 - [系统架构与模块边界](docs/architecture.md)

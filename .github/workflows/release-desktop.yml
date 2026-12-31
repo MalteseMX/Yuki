@@ -1,0 +1,234 @@
+name: Release Desktop (Windows, macOS & Linux Installers)
+
+on:
+  push:
+    tags:
+      - "desktop-v*"
+  workflow_dispatch:
+
+concurrency:
+  group: release-desktop-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  desktop-meta:
+    name: Resolve Desktop Release Version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      display_tag: ${{ steps.meta.outputs.display_tag }}
+      is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
+    steps:
+      - name: Resolve desktop release metadata
+        id: meta
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [[ "$REF_NAME" == desktop-v* ]]; then
+            VER="${REF_NAME#desktop-v}"
+            DISPLAY_TAG="v${VER}"
+            if [[ "$VER" == *-* ]]; then IS_PRE="true"; else IS_PRE="false"; fi
+          else
+            DISPLAY_TAG="${REF_NAME//\//-}"
+            IS_PRE="true"
+          fi
+          echo "display_tag=${DISPLAY_TAG}" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=${IS_PRE}" >> "$GITHUB_OUTPUT"
+
+  desktop-release:
+    name: Desktop (${{ matrix.platform }}) Tauri v2 installer build
+    needs: desktop-meta
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-x64
+            os: windows-latest
+            rust_target: ""
+          - platform: macos-arm64
+            os: macos-latest
+            rust_target: aarch64-apple-darwin
+          - platform: macos-x64
+            os: macos-latest
+            rust_target: x86_64-apple-darwin
+          - platform: linux-x64
+            os: ubuntu-24.04
+            rust_target: ""
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux Tauri system dependencies
+        if: matrix.os == 'ubuntu-24.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_target }}
+
+      - name: Cache Cargo registry & desktop target
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: frontend/desktop/src-tauri
+          shared-key: tauri-desktop-release-${{ matrix.platform }}-v1
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Setup Node.js with pnpm cache
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install workspace dependencies
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile --prefer-offline --filter @yuki/desktop... --filter @yuki/web...
+
+      - name: Build Tauri v2 desktop bundle (${{ matrix.platform }})
+        working-directory: frontend
+        run: |
+          rm -rf desktop/src-tauri/target/release/bundle desktop/src-tauri/target/*/release/bundle
+          if [ -n "${{ matrix.rust_target }}" ]; then
+            pnpm --filter @yuki/desktop exec tauri build --target ${{ matrix.rust_target }}
+          else
+            pnpm --filter @yuki/desktop exec tauri build
+          fi
+        shell: bash
+
+      - name: Stage normalized desktop installers (${{ matrix.platform }})
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          RUST_TARGET: ${{ matrix.rust_target }}
+          OUT_DIR: ${{ runner.temp }}/desktop-assets
+          DISPLAY_TAG: ${{ needs.desktop-meta.outputs.display_tag }}
+        run: |
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+
+          const platform = process.env.PLATFORM;
+          const rustTarget = (process.env.RUST_TARGET || '').trim();
+          const outDir = process.env.OUT_DIR;
+          const displayTag = process.env.DISPLAY_TAG;
+          const bundleRoot = rustTarget
+            ? path.resolve('frontend/desktop/src-tauri/target', rustTarget, 'release/bundle')
+            : path.resolve('frontend/desktop/src-tauri/target/release/bundle');
+
+          fs.mkdirSync(outDir, { recursive: true });
+
+          const rules = [
+            { dir: 'nsis', ext: '.exe', suffix: '-setup.exe' },
+            { dir: 'msi', ext: '.msi', suffix: '.msi' },
+            { dir: 'dmg', ext: '.dmg', suffix: '.dmg' },
+            { dir: 'appimage', ext: '.AppImage', suffix: '.AppImage' },
+            { dir: 'deb', ext: '.deb', suffix: '.deb' },
+          ];
+
+          const productPrefixRe = /^yuki[\s_.-]/i;
+          let copied = 0;
+
+          for (const rule of rules) {
+            const ruleDir = path.join(bundleRoot, rule.dir);
+            if (!fs.existsSync(ruleDir)) continue;
+
+            const entries = fs
+              .readdirSync(ruleDir, { withFileTypes: true })
+              .filter(
+                (entry) =>
+                  entry.isFile() &&
+                  entry.name.endsWith(rule.ext) &&
+                  productPrefixRe.test(entry.name),
+              )
+              .map((entry) => path.join(ruleDir, entry.name))
+              .sort();
+
+            if (entries.length > 1) {
+              console.error(
+                `Unexpected multiple ${rule.ext} installers in ${ruleDir}: ${entries.join(', ')}`,
+              );
+              process.exit(1);
+            }
+
+            if (entries.length === 1) {
+              const src = entries[0];
+              const destName = `yuki-desktop-${platform}-${displayTag}${rule.suffix}`;
+              const dest = path.join(outDir, destName);
+              fs.copyFileSync(src, dest);
+              console.log(`Staged ${path.relative(process.cwd(), src)} -> ${destName}`);
+              copied++;
+            }
+          }
+
+          if (copied === 0) {
+            console.error(`No desktop installer artifacts found under ${bundleRoot}`);
+            process.exit(1);
+          }
+          NODE
+
+      - name: Upload desktop installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: yuki-desktop-${{ matrix.platform }}
+          path: ${{ runner.temp }}/desktop-assets/*
+          retention-days: 30
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish Desktop GitHub Release
+    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    needs: [desktop-meta, desktop-release]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download built desktop installers
+        uses: actions/download-artifact@v4
+        with:
+          pattern: yuki-desktop-*
+          path: ${{ runner.temp }}/release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        run: |
+          cd "${RUNNER_TEMP}/release-assets"
+          sha256sum *.exe *.msi *.dmg *.AppImage *.deb 2>/dev/null > SHA256SUMS.txt || true
+          ls -lh
+
+      - name: Attach desktop installers to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Desktop ${{ needs.desktop-meta.outputs.display_tag }}
+          body: |
+            ## Yuki Desktop (\`${{ needs.desktop-meta.outputs.display_tag }}\`)
+
+            - **Windows (x64)**: \`yuki-desktop-windows-x64-${{ needs.desktop-meta.outputs.display_tag }}-setup.exe\` · \`yuki-desktop-windows-x64-${{ needs.desktop-meta.outputs.display_tag }}.msi\`
+            - **macOS**: \`yuki-desktop-macos-arm64-${{ needs.desktop-meta.outputs.display_tag }}.dmg\` (Apple Silicon) · \`yuki-desktop-macos-x64-${{ needs.desktop-meta.outputs.display_tag }}.dmg\` (Intel)
+            - **Linux (x64)**: \`yuki-desktop-linux-x64-${{ needs.desktop-meta.outputs.display_tag }}.AppImage\` · \`yuki-desktop-linux-x64-${{ needs.desktop-meta.outputs.display_tag }}.deb\`
+            - Checksums: \`SHA256SUMS.txt\`
+          generate_release_notes: true
+          prerelease: ${{ needs.desktop-meta.outputs.is_prerelease == 'true' }}
+          make_latest: false
+          files: |
+            ${{ runner.temp }}/release-assets/*.exe
+            ${{ runner.temp }}/release-assets/*.msi
+            ${{ runner.temp }}/release-assets/*.dmg
+            ${{ runner.temp }}/release-assets/*.AppImage
+            ${{ runner.temp }}/release-assets/*.deb
+            ${{ runner.temp }}/release-assets/SHA256SUMS.txt

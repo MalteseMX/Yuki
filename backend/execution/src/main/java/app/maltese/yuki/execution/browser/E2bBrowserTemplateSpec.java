@@ -16,7 +16,7 @@ public final class E2bBrowserTemplateSpec {
 
     public static final String DEFAULT_BASE_IMAGE = "debian:bookworm-slim";
     public static final String DEFAULT_DAEMON_DOWNLOAD_URL =
-            "https://github.com/MalteseMX/Yuki/releases/latest/download/yuki-daemon-linux-amd64";
+            "https://github.com/MalteseMX/Yuki/releases/download/sandbox-daemon/yuki-daemon-linux-amd64";
     public static final String START_CMD = "/usr/local/bin/start-browser.sh";
     public static final String READY_CMD = "curl -sf http://127.0.0.1:6080/healthz";
     public static final int DEFAULT_CPU_COUNT = 2;

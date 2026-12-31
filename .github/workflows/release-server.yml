@@ -1,0 +1,545 @@
+name: Release Server (Backend Images, Deployment Bundle & Sandbox Daemon)
+
+on:
+  push:
+    tags:
+      - "server-v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Optional version override for manual runs (e.g. 1.0.0-rc.6; defaults to branch/sha)"
+        required: false
+        default: ""
+        type: string
+      web_tag:
+        description: "Web image tag to pin in server bundle (blank = auto-detect latest/edge)"
+        required: false
+        default: ""
+        type: string
+      admin_tag:
+        description: "Admin image tag to pin in server bundle (blank = auto-detect latest/edge)"
+        required: false
+        default: ""
+        type: string
+
+concurrency:
+  group: release-server-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  meta:
+    name: Resolve Server Version & Ensure PostgreSQL Base Image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      major_minor: ${{ steps.ver.outputs.major_minor }}
+      short_sha: ${{ steps.ver.outputs.short_sha }}
+      is_prerelease: ${{ steps.ver.outputs.is_prerelease }}
+      display_tag: ${{ steps.ver.outputs.display_tag }}
+      owner: ${{ steps.ver.outputs.owner }}
+      pg_tag: ${{ steps.pg.outputs.tag }}
+      pg_image: ${{ steps.pg.outputs.image }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve normalized server semver metadata
+        id: ver
+        env:
+          RAW_INPUT: ${{ inputs.version }}
+        run: |
+          SHORT_SHA="$(git rev-parse --short=7 HEAD)"
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          if [[ "${GITHUB_REF}" == refs/tags/server-v* ]]; then
+            VER="${GITHUB_REF_NAME#server-v}"
+          elif [[ -n "${RAW_INPUT}" ]]; then
+            VER="${RAW_INPUT#server-}"
+            VER="${VER#v}"
+          else
+            VER="0.0.0-dev.${SHORT_SHA}"
+          fi
+          MAJOR_MINOR="$(echo "$VER" | sed -E 's/^([0-9]+\.[0-9]+).*/\1/')"
+          if [[ "$VER" == *-* ]]; then
+            IS_PRE="true"
+          else
+            IS_PRE="false"
+          fi
+          {
+            echo "version=${VER}"
+            echo "major_minor=${MAJOR_MINOR}"
+            echo "short_sha=${SHORT_SHA}"
+            echo "is_prerelease=${IS_PRE}"
+            echo "display_tag=v${VER}"
+            echo "owner=${OWNER}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Resolve content-versioned PostgreSQL tag & ensure it exists on GHCR
+        id: pg
+        run: |
+          chmod +x scripts/resolve-postgres-tag.sh
+          PG_TAG="$(./scripts/resolve-postgres-tag.sh infra/postgres/Dockerfile)"
+          PG_MAJOR="${PG_TAG%%-*}"
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/yuki-postgres"
+          echo "tag=${PG_TAG}" >> "$GITHUB_OUTPUT"
+          echo "alias=${PG_MAJOR}-bigm" >> "$GITHUB_OUTPUT"
+          echo "image=${IMAGE}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Check if PostgreSQL content-versioned image already exists
+        id: pg-check
+        run: |
+          if docker buildx imagetools inspect "${{ steps.pg.outputs.image }}:${{ steps.pg.outputs.tag }}" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "Reusing existing ${{ steps.pg.outputs.image }}:${{ steps.pg.outputs.tag }} (0s skipped)."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "PostgreSQL tag ${{ steps.pg.outputs.tag }} missing on GHCR; building once."
+          fi
+
+      - name: Build and push missing PostgreSQL image
+        if: steps.pg-check.outputs.exists != 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: infra/postgres
+          file: infra/postgres/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ steps.pg.outputs.image }}:${{ steps.pg.outputs.tag }}
+            ${{ steps.pg.outputs.image }}:${{ steps.pg.outputs.alias }}
+          cache-from: type=gha,scope=postgres-bigm
+          cache-to: type=gha,mode=max,scope=postgres-bigm
+
+  js-runtime:
+    name: Rust js_runtime (test & GHCR image)
+    needs: meta
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain (rustfmt & clippy)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo registry & release target
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: sandbox/js_runtime
+          shared-key: js-runtime-release-v1
+
+      - name: Format check, clippy, test & build release binary
+        working-directory: sandbox/js_runtime
+        run: |
+          cargo fmt -- --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test --locked
+          cargo build --release --locked
+
+      - name: Upload prebuilt js_runtime binary for Java backend tests
+        uses: actions/upload-artifact@v4
+        with:
+          name: js-runtime-linux-amd64
+          path: sandbox/js_runtime/target/release/js_runtime
+          retention-days: 1
+
+      - name: Stage prebuilt js_runtime image context
+        run: |
+          STAGE_DIR="${GITHUB_WORKSPACE}/.js-runtime-build"
+          mkdir -p "$STAGE_DIR"
+          cp sandbox/js_runtime/Dockerfile "${STAGE_DIR}/Dockerfile"
+          cp sandbox/js_runtime/target/release/js_runtime "${STAGE_DIR}/js_runtime"
+          chmod 0755 "${STAGE_DIR}/js_runtime"
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute image tags
+        id: tags
+        run: |
+          IMG="ghcr.io/${{ needs.meta.outputs.owner }}/yuki-js-runtime"
+          TAGS="${IMG}:${{ needs.meta.outputs.version }},${IMG}:sha-${{ needs.meta.outputs.short_sha }},${IMG}:edge"
+          if [ "${{ needs.meta.outputs.is_prerelease }}" != "true" ]; then
+            TAGS="${TAGS},${IMG}:${{ needs.meta.outputs.major_minor }},${IMG}:latest"
+          fi
+          echo "tags=${TAGS}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push yuki-js-runtime image
+        uses: docker/build-push-action@v6
+        with:
+          context: .js-runtime-build
+          file: .js-runtime-build/Dockerfile
+          target: prebuilt
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
+          cache-from: type=gha,scope=js-runtime
+          cache-to: type=gha,mode=max,scope=js-runtime
+
+  java-backend:
+    name: Java api & worker (full test & GHCR images)
+    needs: [meta, js-runtime]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 21 with Maven repository cache
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+          cache: "maven"
+          cache-dependency-path: backend/**/pom.xml
+
+      - name: Download prebuilt js_runtime binary
+        uses: actions/download-artifact@v4
+        with:
+          name: js-runtime-linux-amd64
+          path: sandbox/js_runtime/target/debug
+
+      - name: Mark js_runtime executable
+        run: chmod 0755 sandbox/js_runtime/target/debug/js_runtime
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull prebuilt PostgreSQL + pg_bigm test image (no local compile)
+        run: docker pull "${{ needs.meta.outputs.pg_image }}:${{ needs.meta.outputs.pg_tag }}"
+
+      - name: Full Maven reactor test & package
+        working-directory: backend
+        env:
+          YUKI_TEST_POSTGRES_IMAGE: ${{ needs.meta.outputs.pg_image }}:${{ needs.meta.outputs.pg_tag }}
+        run: |
+          chmod +x mvnw
+          ./mvnw -version
+          ./mvnw -B -T 1C install
+
+      - name: Stage prebuilt executable JARs
+        run: |
+          STAGE_DIR="${GITHUB_WORKSPACE}/.backend-build"
+          mkdir -p "$STAGE_DIR"
+          cp backend/Dockerfile "${STAGE_DIR}/Dockerfile"
+          for svc in api worker; do
+            JAR_FILE="$(ls backend/${svc}/target/yuki-${svc}-*.jar | grep -v '\.original$' | head -n 1)"
+            if [ -z "$JAR_FILE" ] || [ ! -f "$JAR_FILE" ]; then
+              echo "Missing packaged JAR for ${svc}" >&2
+              exit 1
+            fi
+            cp "$JAR_FILE" "${STAGE_DIR}/yuki-${svc}.jar"
+          done
+
+      - name: Generate Docker Bake definition
+        env:
+          OWNER: ${{ needs.meta.outputs.owner }}
+          VERSION: ${{ needs.meta.outputs.version }}
+          MAJOR_MINOR: ${{ needs.meta.outputs.major_minor }}
+          SHORT_SHA: ${{ needs.meta.outputs.short_sha }}
+          IS_PRE: ${{ needs.meta.outputs.is_prerelease }}
+        run: |
+          python3 - <<'PYTHON'
+          import json
+          import os
+
+          owner = os.environ["OWNER"]
+          version = os.environ["VERSION"]
+          major_minor = os.environ["MAJOR_MINOR"]
+          short_sha = os.environ["SHORT_SHA"]
+          is_pre = os.environ["IS_PRE"] == "true"
+
+          targets = {}
+          for svc in ("api", "worker"):
+              base = f"ghcr.io/{owner}/yuki-{svc}"
+              tags = [f"{base}:{version}", f"{base}:sha-{short_sha}", f"{base}:edge"]
+              if not is_pre:
+                  tags.extend([f"{base}:{major_minor}", f"{base}:latest"])
+              targets[svc] = {
+                  "context": ".backend-build",
+                  "dockerfile": "Dockerfile",
+                  "target": "prebuilt",
+                  "args": {"SERVICE": svc},
+                  "platforms": ["linux/amd64"],
+                  "tags": tags,
+                  "cache-from": ["type=gha,scope=backend-runtime"],
+                  "cache-to": ["type=gha,mode=max,scope=backend-runtime"],
+                  "output": ["type=registry"],
+              }
+
+          bake = {"group": {"default": {"targets": ["api", "worker"]}}, "target": targets}
+          with open(".backend-build/docker-bake.json", "w", encoding="utf-8") as fh:
+              json.dump(bake, fh, indent=2)
+          PYTHON
+
+      - name: Build and push yuki-api & yuki-worker images
+        uses: docker/bake-action@v6
+        with:
+          source: .
+          files: .backend-build/docker-bake.json
+
+  browser-gateway:
+    name: Go browser-gateway (test & GHCR image)
+    needs: meta
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go with module & build cache
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/browser-gateway/go.mod
+          cache: true
+          cache-dependency-path: backend/browser-gateway/go.sum
+
+      - name: Format check, vet, test & build static Linux binary
+        working-directory: backend/browser-gateway
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test -race -count=1 ./...
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o "${GITHUB_WORKSPACE}/.gateway-build/yuki-browser-gateway" .
+
+      - name: Stage prebuilt image context
+        run: cp backend/browser-gateway/Dockerfile "${GITHUB_WORKSPACE}/.gateway-build/Dockerfile"
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute image tags
+        id: tags
+        run: |
+          IMG="ghcr.io/${{ needs.meta.outputs.owner }}/yuki-browser-gateway"
+          TAGS="${IMG}:${{ needs.meta.outputs.version }},${IMG}:sha-${{ needs.meta.outputs.short_sha }},${IMG}:edge"
+          if [ "${{ needs.meta.outputs.is_prerelease }}" != "true" ]; then
+            TAGS="${TAGS},${IMG}:${{ needs.meta.outputs.major_minor }},${IMG}:latest"
+          fi
+          echo "tags=${TAGS}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push yuki-browser-gateway image
+        uses: docker/build-push-action@v6
+        with:
+          context: .gateway-build
+          file: .gateway-build/Dockerfile
+          target: prebuilt
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
+          cache-from: type=gha,scope=browser-gateway
+          cache-to: type=gha,mode=max,scope=browser-gateway
+
+  sandbox-daemon:
+    name: Go sandbox/daemon (test & static Linux binary)
+    needs: meta
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go with build cache
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: sandbox/daemon/go.mod
+          cache: true
+          cache-dependency-path: sandbox/daemon/go.sum
+
+      - name: Format check, vet, test & cross-compile Linux binary
+        working-directory: sandbox/daemon
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test -race -count=1 ./...
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o "${RUNNER_TEMP}/yuki-daemon-linux-amd64" .
+
+      - name: Upload yuki-daemon Linux binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: yuki-sandbox-daemon
+          path: ${{ runner.temp }}/yuki-daemon-linux-amd64
+          retention-days: 30
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish Server GitHub Release & Rolling sandbox-daemon Asset
+    if: startsWith(github.ref, 'refs/tags/server-v')
+    needs:
+      - meta
+      - js-runtime
+      - java-backend
+      - browser-gateway
+      - sandbox-daemon
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log in to GHCR to resolve default web/admin tags
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Resolve web & admin default tags for server bundle
+        id: fe-tags
+        env:
+          OWNER: ${{ needs.meta.outputs.owner }}
+          WEB_INPUT: ${{ inputs.web_tag }}
+          ADMIN_INPUT: ${{ inputs.admin_tag }}
+        run: |
+          resolve_tag() {
+            local explicit="$1"
+            local image="$2"
+            if [[ -n "$explicit" ]]; then
+              echo "$explicit"
+              return
+            fi
+            if docker buildx imagetools inspect "${image}:latest" >/dev/null 2>&1; then
+              echo "latest"
+            elif docker buildx imagetools inspect "${image}:edge" >/dev/null 2>&1; then
+              echo "edge"
+            else
+              echo "latest"
+            fi
+          }
+          echo "web_tag=$(resolve_tag "$WEB_INPUT" "ghcr.io/${OWNER}/yuki-web")" >> "$GITHUB_OUTPUT"
+          echo "admin_tag=$(resolve_tag "$ADMIN_INPUT" "ghcr.io/${OWNER}/yuki-admin")" >> "$GITHUB_OUTPUT"
+
+      - name: Package pinned server deployment bundle (.tar.gz & .zip)
+        env:
+          TAG: ${{ github.ref_name }}
+          OWNER: ${{ needs.meta.outputs.owner }}
+          WEB_TAG: ${{ steps.fe-tags.outputs.web_tag }}
+          ADMIN_TAG: ${{ steps.fe-tags.outputs.admin_tag }}
+        run: |
+          mkdir -p "${RUNNER_TEMP}/release-assets"
+          chmod +x scripts/package-server-bundle.sh scripts/resolve-postgres-tag.sh
+          ./scripts/package-server-bundle.sh "$TAG" "${RUNNER_TEMP}/release-assets" "$OWNER" "$WEB_TAG" "$ADMIN_TAG"
+
+      - name: Download built sandbox daemon binary
+        uses: actions/download-artifact@v4
+        with:
+          name: yuki-sandbox-daemon
+          path: ${{ runner.temp }}/release-assets
+
+      - name: Generate SHA256SUMS.txt & Server Release notes
+        env:
+          VER: ${{ needs.meta.outputs.version }}
+          DISPLAY_TAG: ${{ needs.meta.outputs.display_tag }}
+          OWNER: ${{ needs.meta.outputs.owner }}
+          PG_TAG: ${{ needs.meta.outputs.pg_tag }}
+          WEB_TAG: ${{ steps.fe-tags.outputs.web_tag }}
+          ADMIN_TAG: ${{ steps.fe-tags.outputs.admin_tag }}
+        run: |
+          cd "${RUNNER_TEMP}/release-assets"
+          sha256sum yuki-daemon-linux-amd64 *.tar.gz *.zip 2>/dev/null > SHA256SUMS.txt || true
+          ls -lh
+
+          cat > "${RUNNER_TEMP}/release-body.md" <<EOF
+          ## Yuki Server Release (\`${DISPLAY_TAG}\`)
+
+          Download \`yuki-server-${DISPLAY_TAG}.tar.gz\` (or \`.zip\`), extract on your server, generate \`.env\`, and start the stack:
+
+          \`\`\`bash
+          tar -xzf yuki-server-${DISPLAY_TAG}.tar.gz && cd yuki-server-${DISPLAY_TAG}
+          ./scripts/init-env.sh --domain yuki.example.com --admin-email admin@example.com
+          docker compose up -d
+          \`\`\`
+
+          ### Container Images (GHCR)
+          | Component | Image |
+          | :--- | :--- |
+          | API | \`ghcr.io/${OWNER}/yuki-api:${VER}\` |
+          | Worker | \`ghcr.io/${OWNER}/yuki-worker:${VER}\` |
+          | Browser Gateway | \`ghcr.io/${OWNER}/yuki-browser-gateway:${VER}\` |
+          | JS Sandbox | \`ghcr.io/${OWNER}/yuki-js-runtime:${VER}\` |
+          | PostgreSQL (\`pg_bigm\`) | \`ghcr.io/${OWNER}/yuki-postgres:${PG_TAG}\` |
+          | Web (independent) | \`ghcr.io/${OWNER}/yuki-web:${WEB_TAG}\` |
+          | Admin (independent) | \`ghcr.io/${OWNER}/yuki-admin:${ADMIN_TAG}\` |
+
+          ### Sandbox Daemon Asset (Zero-GHCR E2B Template Build)
+          - \`yuki-daemon-linux-amd64\` (also synced to the rolling \`sandbox-daemon\` release)
+          - Checksums: \`SHA256SUMS.txt\`
+          EOF
+
+      - name: Attach assets to server GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Server ${{ needs.meta.outputs.display_tag }}
+          body_path: ${{ runner.temp }}/release-body.md
+          generate_release_notes: true
+          prerelease: ${{ needs.meta.outputs.is_prerelease == 'true' }}
+          make_latest: ${{ needs.meta.outputs.is_prerelease != 'true' && 'true' || 'false' }}
+          files: |
+            ${{ runner.temp }}/release-assets/yuki-daemon-linux-amd64
+            ${{ runner.temp }}/release-assets/*.tar.gz
+            ${{ runner.temp }}/release-assets/*.zip
+            ${{ runner.temp }}/release-assets/SHA256SUMS.txt
+
+      - name: Sync yuki-daemon-linux-amd64 to rolling sandbox-daemon release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: sandbox-daemon
+          target_commitish: ${{ github.sha }}
+          name: Sandbox Daemon (Rolling Binary for E2B Builds)
+          body: |
+            Rolling static Linux amd64 binary of `yuki-daemon` used by Yuki Admin Console's zero-GHCR E2B cloud template builder.
+            Last updated from `${{ github.ref_name }}` (`${{ github.sha }}`).
+          prerelease: true
+          make_latest: false
+          files: |
+            ${{ runner.temp }}/release-assets/yuki-daemon-linux-amd64

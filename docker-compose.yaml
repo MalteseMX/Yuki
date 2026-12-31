@@ -18,7 +18,7 @@ services:
     build:
       context: ./infra/postgres
       dockerfile: Dockerfile
-    image: ${POSTGRES_IMAGE:-ghcr.io/maltesemx/yuki-postgres:${YUKI_POSTGRES_TAG:-17-bigm}}
+    image: ${POSTGRES_IMAGE:-ghcr.io/maltesemx/yuki-postgres:${YUKI_POSTGRES_TAG:-17-bigm-v1.2-20261118}}
     restart: unless-stopped
     networks: [yuki-internal]
     mem_limit: 2g
@@ -433,7 +433,7 @@ services:
     build:
       context: .
       dockerfile: frontend/web/Dockerfile
-    image: ${YUKI_WEB_IMAGE:-ghcr.io/maltesemx/yuki-web:${YUKI_IMAGE_TAG:-latest}}
+    image: ${YUKI_WEB_IMAGE:-ghcr.io/maltesemx/yuki-web:${YUKI_WEB_TAG:-latest}}
     restart: unless-stopped
     networks: [yuki-internal]
     mem_limit: 128m
@@ -447,7 +447,7 @@ services:
     build:
       context: .
       dockerfile: frontend/admin/Dockerfile
-    image: ${YUKI_ADMIN_IMAGE:-ghcr.io/maltesemx/yuki-admin:${YUKI_IMAGE_TAG:-latest}}
+    image: ${YUKI_ADMIN_IMAGE:-ghcr.io/maltesemx/yuki-admin:${YUKI_ADMIN_TAG:-latest}}
     restart: unless-stopped
     networks: [yuki-internal]
     mem_limit: 128m

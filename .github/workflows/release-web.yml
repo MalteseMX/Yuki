@@ -1,0 +1,140 @@
+name: Release Web Client (GHCR Image)
+
+on:
+  push:
+    tags:
+      - "web-v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Optional version override for manual runs (e.g. 1.0.0-rc.6)"
+        required: false
+        default: ""
+        type: string
+
+concurrency:
+  group: release-web-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  web:
+    name: Build, Test & Push yuki-web Image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve normalized web version
+        id: ver
+        env:
+          RAW_INPUT: ${{ inputs.version }}
+        run: |
+          SHORT_SHA="$(git rev-parse --short=7 HEAD)"
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          if [[ "${GITHUB_REF}" == refs/tags/web-v* ]]; then
+            VER="${GITHUB_REF_NAME#web-v}"
+          elif [[ -n "${RAW_INPUT}" ]]; then
+            VER="${RAW_INPUT#web-}"
+            VER="${VER#v}"
+          else
+            VER="0.0.0-dev.${SHORT_SHA}"
+          fi
+          MAJOR_MINOR="$(echo "$VER" | sed -E 's/^([0-9]+\.[0-9]+).*/\1/')"
+          if [[ "$VER" == *-* ]]; then
+            IS_PRE="true"
+          else
+            IS_PRE="false"
+          fi
+          IMG="ghcr.io/${OWNER}/yuki-web"
+          TAGS="${IMG}:${VER},${IMG}:sha-${SHORT_SHA},${IMG}:edge"
+          if [ "$IS_PRE" != "true" ]; then
+            TAGS="${TAGS},${IMG}:${MAJOR_MINOR},${IMG}:latest"
+          fi
+          {
+            echo "version=${VER}"
+            echo "display_tag=v${VER}"
+            echo "is_prerelease=${IS_PRE}"
+            echo "owner=${OWNER}"
+            echo "image=${IMG}"
+            echo "tags=${TAGS}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Setup Node.js with pnpm cache
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install workspace dependencies
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile --prefer-offline --filter @yuki/core... --filter @yuki/web...
+
+      - name: Lint, test & build @yuki/core and @yuki/web
+        working-directory: frontend
+        env:
+          VITE_API_BASE_URL: ""
+        run: |
+          pnpm --filter @yuki/core typecheck
+          pnpm --filter @yuki/core lint
+          pnpm --filter @yuki/core test
+          pnpm --filter @yuki/web lint
+          pnpm --filter @yuki/web test
+          pnpm --filter @yuki/web build
+
+      - name: Stage prebuilt web image context
+        run: |
+          mkdir -p .web-build
+          cp frontend/web/Dockerfile .web-build/Dockerfile
+          cp frontend/web/nginx.conf .web-build/nginx.conf
+          cp -r frontend/web/dist .web-build/dist
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push yuki-web image
+        uses: docker/build-push-action@v6
+        with:
+          context: .web-build
+          file: .web-build/Dockerfile
+          target: prebuilt
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.ver.outputs.tags }}
+          cache-from: type=gha,scope=frontend-nginx
+          cache-to: type=gha,mode=max,scope=frontend-nginx
+
+      - name: Publish Web GitHub Release
+        if: startsWith(github.ref, 'refs/tags/web-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Web ${{ steps.ver.outputs.display_tag }}
+          body: |
+            ## Yuki Web Client (\`${{ steps.ver.outputs.display_tag }}\`)
+
+            - Image: \`${{ steps.ver.outputs.image }}:${{ steps.ver.outputs.version }}\`
+
+            Update only the Web container on your server:
+            \`\`\`bash
+            YUKI_WEB_TAG=${{ steps.ver.outputs.version }} docker compose up -d yuki-web
+            \`\`\`
+          generate_release_notes: true
+          prerelease: ${{ steps.ver.outputs.is_prerelease == 'true' }}
+          make_latest: false

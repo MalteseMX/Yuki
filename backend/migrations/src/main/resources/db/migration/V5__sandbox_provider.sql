@@ -58,7 +58,7 @@ SELECT
       "cpuCount": 2,
       "memoryMB": 2048,
       "sandboxTimeoutSeconds": 900,
-      "daemonDownloadUrl": "https://github.com/MalteseMX/Yuki/releases/latest/download/yuki-daemon-linux-amd64",
+      "daemonDownloadUrl": "https://github.com/MalteseMX/Yuki/releases/download/sandbox-daemon/yuki-daemon-linux-amd64",
       "sourceImage": "",
       "proxyUrl": "",
       "allowPrivateNav": false

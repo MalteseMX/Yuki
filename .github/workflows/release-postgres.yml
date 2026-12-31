@@ -1,0 +1,91 @@
+name: Release PostgreSQL Image (pg_bigm)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "infra/postgres/Dockerfile"
+      - "scripts/resolve-postgres-tag.sh"
+      - ".github/workflows/release-postgres.yml"
+  workflow_dispatch:
+    inputs:
+      force_rebuild:
+        description: "Force rebuild even if the content-versioned tag already exists (e.g. for postgres:17 security patch refresh)"
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: release-postgres
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  postgres-image:
+    name: Build & Push PostgreSQL + pg_bigm Image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve content-versioned PostgreSQL tag
+        id: pg
+        run: |
+          chmod +x scripts/resolve-postgres-tag.sh
+          PG_TAG="$(./scripts/resolve-postgres-tag.sh infra/postgres/Dockerfile)"
+          PG_MAJOR="${PG_TAG%%-*}"
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          IMAGE="ghcr.io/${OWNER}/yuki-postgres"
+          echo "tag=${PG_TAG}" >> "$GITHUB_OUTPUT"
+          echo "alias=${PG_MAJOR}-bigm" >> "$GITHUB_OUTPUT"
+          echo "image=${IMAGE}" >> "$GITHUB_OUTPUT"
+          echo "Resolved PostgreSQL image: ${IMAGE}:${PG_TAG} (alias: ${PG_MAJOR}-bigm)"
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Check if content-versioned tag already exists on GHCR
+        id: check
+        env:
+          IMAGE: ${{ steps.pg.outputs.image }}
+          PG_TAG: ${{ steps.pg.outputs.tag }}
+          FORCE: ${{ inputs.force_rebuild || false }}
+        run: |
+          if [ "$FORCE" = "true" ]; then
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "Force rebuild requested."
+            exit 0
+          fi
+          if docker buildx imagetools inspect "${IMAGE}:${PG_TAG}" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "Image ${IMAGE}:${PG_TAG} already exists on GHCR; skipping rebuild."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "Image ${IMAGE}:${PG_TAG} not found on GHCR; building now."
+          fi
+
+      - name: Build and push yuki-postgres image
+        if: steps.check.outputs.exists != 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: infra/postgres
+          file: infra/postgres/Dockerfile
+          platforms: linux/amd64
+          push: true
+          no-cache: ${{ inputs.force_rebuild || false }}
+          tags: |
+            ${{ steps.pg.outputs.image }}:${{ steps.pg.outputs.tag }}
+            ${{ steps.pg.outputs.image }}:${{ steps.pg.outputs.alias }}
+          cache-from: type=gha,scope=postgres-bigm
+          cache-to: type=gha,mode=max,scope=postgres-bigm

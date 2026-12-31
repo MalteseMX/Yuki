@@ -1,0 +1,137 @@
+name: Release Admin Console (GHCR Image)
+
+on:
+  push:
+    tags:
+      - "admin-v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Optional version override for manual runs (e.g. 1.0.0-rc.6)"
+        required: false
+        default: ""
+        type: string
+
+concurrency:
+  group: release-admin-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  admin:
+    name: Build, Test & Push yuki-admin Image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve normalized admin version
+        id: ver
+        env:
+          RAW_INPUT: ${{ inputs.version }}
+        run: |
+          SHORT_SHA="$(git rev-parse --short=7 HEAD)"
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          if [[ "${GITHUB_REF}" == refs/tags/admin-v* ]]; then
+            VER="${GITHUB_REF_NAME#admin-v}"
+          elif [[ -n "${RAW_INPUT}" ]]; then
+            VER="${RAW_INPUT#admin-}"
+            VER="${VER#v}"
+          else
+            VER="0.0.0-dev.${SHORT_SHA}"
+          fi
+          MAJOR_MINOR="$(echo "$VER" | sed -E 's/^([0-9]+\.[0-9]+).*/\1/')"
+          if [[ "$VER" == *-* ]]; then
+            IS_PRE="true"
+          else
+            IS_PRE="false"
+          fi
+          IMG="ghcr.io/${OWNER}/yuki-admin"
+          TAGS="${IMG}:${VER},${IMG}:sha-${SHORT_SHA},${IMG}:edge"
+          if [ "$IS_PRE" != "true" ]; then
+            TAGS="${TAGS},${IMG}:${MAJOR_MINOR},${IMG}:latest"
+          fi
+          {
+            echo "version=${VER}"
+            echo "display_tag=v${VER}"
+            echo "is_prerelease=${IS_PRE}"
+            echo "owner=${OWNER}"
+            echo "image=${IMG}"
+            echo "tags=${TAGS}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Setup Node.js with pnpm cache
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install workspace dependencies
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile --prefer-offline --filter admin...
+
+      - name: Lint, test & build admin
+        working-directory: frontend
+        env:
+          VITE_API_BASE_URL: ""
+        run: |
+          pnpm --filter admin lint
+          pnpm --filter admin test
+          pnpm --filter admin build
+
+      - name: Stage prebuilt admin image context
+        run: |
+          mkdir -p .admin-build
+          cp frontend/admin/Dockerfile .admin-build/Dockerfile
+          cp frontend/admin/nginx.conf .admin-build/nginx.conf
+          cp -r frontend/admin/dist .admin-build/dist
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push yuki-admin image
+        uses: docker/build-push-action@v6
+        with:
+          context: .admin-build
+          file: .admin-build/Dockerfile
+          target: prebuilt
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.ver.outputs.tags }}
+          cache-from: type=gha,scope=frontend-nginx
+          cache-to: type=gha,mode=max,scope=frontend-nginx
+
+      - name: Publish Admin GitHub Release
+        if: startsWith(github.ref, 'refs/tags/admin-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Admin ${{ steps.ver.outputs.display_tag }}
+          body: |
+            ## Yuki Admin Console (\`${{ steps.ver.outputs.display_tag }}\`)
+
+            - Image: \`${{ steps.ver.outputs.image }}:${{ steps.ver.outputs.version }}\`
+
+            Update only the Admin Console container on your server:
+            \`\`\`bash
+            YUKI_ADMIN_TAG=${{ steps.ver.outputs.version }} docker compose up -d yuki-admin
+            \`\`\`
+          generate_release_notes: true
+          prerelease: ${{ steps.ver.outputs.is_prerelease == 'true' }}
+          make_latest: false

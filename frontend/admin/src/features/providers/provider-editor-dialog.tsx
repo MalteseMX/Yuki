@@ -24,7 +24,7 @@ import { queryKeys } from '@/lib/api/query-keys'
 import type { ProviderCategory, ProviderView } from '@/lib/types/admin'
 
 const DEFAULT_DAEMON_DOWNLOAD_URL =
-  'https://github.com/MalteseMX/Yuki/releases/latest/download/yuki-daemon-linux-amd64'
+  'https://github.com/MalteseMX/Yuki/releases/download/sandbox-daemon/yuki-daemon-linux-amd64'
 
 const providerSchema = z.object({
   name: z.string().trim().min(1, '请填写服务商名称').max(80, '名称不能超过 80 字'),
