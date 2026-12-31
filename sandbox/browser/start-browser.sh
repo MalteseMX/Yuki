@@ -13,7 +13,12 @@ SCREEN_H="${YUKI_SCREEN_HEIGHT:-900}"
 PROFILE_DIR="${YUKI_CHROME_PROFILE_DIR:-${HOME}/.chrome-profile}"
 
 mkdir -p "${HOME}/.vnc" "${PROFILE_DIR}" /workspace /workspace/downloads
-printf '%s\n' "${VNC_PASS}" | vncpasswd -f > "${HOME}/.vnc/passwd"
+VNC_PASSWD_BIN="$(command -v vncpasswd || command -v tigervncpasswd || true)"
+if [[ -z "${VNC_PASSWD_BIN}" ]]; then
+  echo "missing vncpasswd/tigervncpasswd" >&2
+  exit 127
+fi
+printf '%s\n' "${VNC_PASS}" | "${VNC_PASSWD_BIN}" -f > "${HOME}/.vnc/passwd"
 chmod 600 "${HOME}/.vnc/passwd"
 
 # Start headless Xvnc framebuffer; no desktop environment or terminal window is launched.

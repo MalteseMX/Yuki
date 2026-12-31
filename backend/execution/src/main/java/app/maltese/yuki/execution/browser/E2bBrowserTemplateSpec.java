@@ -38,7 +38,12 @@ public final class E2bBrowserTemplateSpec {
             PROFILE_DIR="${YUKI_CHROME_PROFILE_DIR:-${HOME}/.chrome-profile}"
 
             mkdir -p "${HOME}/.vnc" "${PROFILE_DIR}" /workspace /workspace/downloads
-            printf '%s\\n' "${VNC_PASS}" | vncpasswd -f > "${HOME}/.vnc/passwd"
+            VNC_PASSWD_BIN="$(command -v vncpasswd || command -v tigervncpasswd || true)"
+            if [[ -z "${VNC_PASSWD_BIN}" ]]; then
+              echo "missing vncpasswd/tigervncpasswd" >&2
+              exit 127
+            fi
+            printf '%s\\n' "${VNC_PASS}" | "${VNC_PASSWD_BIN}" -f > "${HOME}/.vnc/passwd"
             chmod 600 "${HOME}/.vnc/passwd"
 
             Xvnc "${DISPLAY}" \\
@@ -96,7 +101,7 @@ public final class E2bBrowserTemplateSpec {
 
         String installPackagesCmd =
                 "apt-get update && apt-get install -y --no-install-recommends "
-                        + "tini chromium tigervnc-standalone-server tigervnc-common dbus-x11 "
+                        + "tini chromium tigervnc-standalone-server tigervnc-common tigervnc-tools dbus-x11 "
                         + "xdotool xclip restic python3 python3-pip jq curl ca-certificates "
                         + "fonts-noto-cjk fonts-noto-color-emoji "
                         + "&& rm -rf /var/lib/apt/lists/*";

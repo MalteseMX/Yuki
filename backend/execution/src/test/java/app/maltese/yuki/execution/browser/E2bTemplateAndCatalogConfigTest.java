@@ -125,6 +125,11 @@ class E2bTemplateAndCatalogConfigTest {
             assertThat(def.steps()).isNotEmpty();
             assertThat(def.steps().getFirst().type()).isEqualTo("USER");
             assertThat(def.steps().getFirst().args()).containsExactly("root");
+            assertThat(def.steps().stream()
+                    .filter(step -> "RUN".equals(step.type()))
+                    .flatMap(step -> step.args().stream())
+                    .anyMatch(cmd -> cmd.contains("tigervnc-tools")))
+                    .isTrue();
 
             E2bHttpClient.TemplateBuildRef created = client.createTemplateBuild("yuki-browser-v1", 2, 2048);
             assertThat(created.templateId()).isEqualTo("tpl_new_99");

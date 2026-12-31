@@ -14,6 +14,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     chromium \
     tigervnc-standalone-server \
     tigervnc-common \
+    tigervnc-tools \
     dbus-x11 \
     xdotool \
     xclip \
