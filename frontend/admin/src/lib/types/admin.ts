@@ -455,6 +455,19 @@ export interface ProviderTestResult {
   modelsFound: number
 }
 
+export interface UpstreamModelView {
+  modelId: string
+  displayName: string
+  modelType: ProviderModelType
+  maxInputTokens: number
+  maxOutputTokens: number
+  supportsReasoning: boolean
+  supportsVision: boolean
+  inputUsdPer1M: number | null
+  cachedInputUsdPer1M: number | null
+  outputUsdPer1M: number | null
+}
+
 export interface SandboxTemplateStatusView {
   exists: boolean
   templateId: string

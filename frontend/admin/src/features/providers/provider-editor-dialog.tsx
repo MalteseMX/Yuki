@@ -26,6 +26,13 @@ import type { ProviderCategory, ProviderView } from '@/lib/types/admin'
 const DEFAULT_DAEMON_DOWNLOAD_URL =
   'https://github.com/MalteseMX/Yuki/releases/download/sandbox-daemon/yuki-daemon-linux-amd64'
 
+const LLM_PROVIDER_PRESETS = [
+  { id: 'openrouter', label: 'OpenRouter', name: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1' },
+  { id: 'openai', label: 'OpenAI', name: 'OpenAI', baseUrl: 'https://api.openai.com/v1' },
+  { id: 'deepseek', label: 'DeepSeek', name: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1' },
+  { id: 'custom', label: '自定义', name: '', baseUrl: '' },
+] as const
+
 const providerSchema = z.object({
   name: z.string().trim().min(1, '请填写服务商名称').max(80, '名称不能超过 80 字'),
   baseUrl: z
@@ -154,6 +161,7 @@ export function ProviderEditorDialog({
 }: ProviderEditorDialogProps) {
   const queryClient = useQueryClient()
   const [showKey, setShowKey] = useState(false)
+  const [showRoutingAdvanced, setShowRoutingAdvanced] = useState(false)
   const [showSandboxAdvanced, setShowSandboxAdvanced] = useState(false)
 
   const form = useForm<ProviderFormInput, unknown, ProviderFormValues>({
@@ -170,6 +178,7 @@ export function ProviderEditorDialog({
   const handleDialogOpenChange = (nextOpen: boolean) => {
     if (!nextOpen) {
       setShowKey(false)
+      setShowRoutingAdvanced(false)
       setShowSandboxAdvanced(false)
     }
     onOpenChange(nextOpen)
@@ -268,6 +277,32 @@ export function ProviderEditorDialog({
           className="flex-1 space-y-4 overflow-y-auto px-6 py-4"
           noValidate
         >
+          {isLlm && !editing ? (
+            <div className="space-y-1.5">
+              <p className="text-xs font-medium text-muted-foreground">快捷预设</p>
+              <div className="flex flex-wrap gap-1.5">
+                {LLM_PROVIDER_PRESETS.map((preset) => (
+                  <Button
+                    key={preset.id}
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    onClick={() => {
+                      if (preset.name) {
+                        form.setValue('name', preset.name, { shouldDirty: true })
+                      }
+                      if (preset.baseUrl) {
+                        form.setValue('baseUrl', preset.baseUrl, { shouldDirty: true })
+                      }
+                    }}
+                  >
+                    {preset.label}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
           <FormField
             htmlFor="provider-name"
             label="服务商名称"
@@ -357,53 +392,7 @@ export function ProviderEditorDialog({
             </div>
           ) : null}
 
-          <div className="grid grid-cols-2 gap-3">
-            <FormField
-              htmlFor="provider-priority"
-              label="优先级（越小越先）"
-              error={form.formState.errors.priority?.message}
-            >
-              <Input id="provider-priority" type="number" min={0} {...form.register('priority')} />
-            </FormField>
-            <FormField
-              htmlFor="provider-weight"
-              label="流量权重"
-              error={form.formState.errors.weight?.message}
-            >
-              <Input id="provider-weight" type="number" min={1} {...form.register('weight')} />
-            </FormField>
-          </div>
-
-          {isLlm ? (
-            <div className="grid grid-cols-3 gap-3">
-              <FormField
-                htmlFor="provider-rpm"
-                label="RPM 上限（0=不限）"
-                error={form.formState.errors.rpmLimit?.message}
-              >
-                <Input id="provider-rpm" type="number" min={0} {...form.register('rpmLimit')} />
-              </FormField>
-              <FormField
-                htmlFor="provider-tpm"
-                label="TPM 上限（0=不限）"
-                error={form.formState.errors.tpmLimit?.message}
-              >
-                <Input id="provider-tpm" type="number" min={0} {...form.register('tpmLimit')} />
-              </FormField>
-              <FormField
-                htmlFor="provider-timeout"
-                label="超时（秒）"
-                error={form.formState.errors.timeoutSeconds?.message}
-              >
-                <Input
-                  id="provider-timeout"
-                  type="number"
-                  min={5}
-                  {...form.register('timeoutSeconds')}
-                />
-              </FormField>
-            </div>
-          ) : isSandbox ? (
+          {isSandbox ? (
             <div className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <FormField
@@ -556,34 +545,100 @@ export function ProviderEditorDialog({
                 />
               </div>
             </div>
-          ) : (
-            <div className="grid grid-cols-2 gap-3">
-              <FormField
-                htmlFor="provider-timeout"
-                label="请求超时（秒）"
-                error={form.formState.errors.timeoutSeconds?.message}
-              >
-                <Input
-                  id="provider-timeout"
-                  type="number"
-                  min={5}
-                  {...form.register('timeoutSeconds')}
-                />
-              </FormField>
-              <FormField
-                htmlFor="provider-cache-ttl"
-                label="结果缓存（秒）"
-                error={form.formState.errors.cacheTtlSeconds?.message}
-              >
-                <Input
-                  id="provider-cache-ttl"
-                  type="number"
-                  min={0}
-                  {...form.register('cacheTtlSeconds')}
-                />
-              </FormField>
-            </div>
-          )}
+          ) : null}
+
+          <div className="rounded-[14px] border border-(--separator)/70">
+            <button
+              type="button"
+              onClick={() => setShowRoutingAdvanced((v) => !v)}
+              className="flex w-full items-center justify-between px-3.5 py-2.5 text-left text-xs font-medium text-foreground"
+            >
+              <span>高级路由与限流（优先级 / 权重 / 超时）</span>
+              {showRoutingAdvanced ? (
+                <ChevronDown className="size-4 text-muted-foreground" />
+              ) : (
+                <ChevronRight className="size-4 text-muted-foreground" />
+              )}
+            </button>
+            {showRoutingAdvanced ? (
+              <div className="space-y-3 border-t border-(--separator)/70 px-3.5 py-3">
+                <div className="grid grid-cols-2 gap-3">
+                  <FormField
+                    htmlFor="provider-priority"
+                    label="优先级（越小越先）"
+                    error={form.formState.errors.priority?.message}
+                  >
+                    <Input id="provider-priority" type="number" min={0} {...form.register('priority')} />
+                  </FormField>
+                  <FormField
+                    htmlFor="provider-weight"
+                    label="流量权重"
+                    error={form.formState.errors.weight?.message}
+                  >
+                    <Input id="provider-weight" type="number" min={1} {...form.register('weight')} />
+                  </FormField>
+                </div>
+
+                {isLlm ? (
+                  <div className="grid grid-cols-3 gap-3">
+                    <FormField
+                      htmlFor="provider-rpm"
+                      label="RPM 上限"
+                      error={form.formState.errors.rpmLimit?.message}
+                    >
+                      <Input id="provider-rpm" type="number" min={0} {...form.register('rpmLimit')} />
+                    </FormField>
+                    <FormField
+                      htmlFor="provider-tpm"
+                      label="TPM 上限"
+                      error={form.formState.errors.tpmLimit?.message}
+                    >
+                      <Input id="provider-tpm" type="number" min={0} {...form.register('tpmLimit')} />
+                    </FormField>
+                    <FormField
+                      htmlFor="provider-timeout"
+                      label="超时（秒）"
+                      error={form.formState.errors.timeoutSeconds?.message}
+                    >
+                      <Input
+                        id="provider-timeout"
+                        type="number"
+                        min={5}
+                        {...form.register('timeoutSeconds')}
+                      />
+                    </FormField>
+                  </div>
+                ) : !isSandbox ? (
+                  <div className="grid grid-cols-2 gap-3">
+                    <FormField
+                      htmlFor="provider-timeout"
+                      label="请求超时（秒）"
+                      error={form.formState.errors.timeoutSeconds?.message}
+                    >
+                      <Input
+                        id="provider-timeout"
+                        type="number"
+                        min={5}
+                        {...form.register('timeoutSeconds')}
+                      />
+                    </FormField>
+                    <FormField
+                      htmlFor="provider-cache-ttl"
+                      label="结果缓存（秒）"
+                      error={form.formState.errors.cacheTtlSeconds?.message}
+                    >
+                      <Input
+                        id="provider-cache-ttl"
+                        type="number"
+                        min={0}
+                        {...form.register('cacheTtlSeconds')}
+                      />
+                    </FormField>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
 
           <div className="divide-y divide-(--separator)/70 overflow-hidden rounded-[14px] bg-(--bg-grouped)">
             <div className="flex items-center justify-between px-3.5 py-2.5">

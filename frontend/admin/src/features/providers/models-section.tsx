@@ -1,8 +1,20 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, ChevronRight, Loader2, Pencil, Plus, Route, Sparkles, Trash2 } from 'lucide-react'
+import {
+  ChevronDown,
+  ChevronRight,
+  CloudDownload,
+  DollarSign,
+  Loader2,
+  Pencil,
+  Plus,
+  Route,
+  Search,
+  Sparkles,
+  Trash2,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/common/confirm-dialog'
 import { EmptyState } from '@/components/common/empty-state'
@@ -47,12 +59,14 @@ import {
   REASONING_EFFORT_OPTIONS,
   formatCompactNumber,
   formatModelType,
-  formatReasoningEffort,
+  formatUsdPer1M,
 } from '@/lib/formatters/labels'
 import type {
+  ModelPriceView,
   ProviderModelType,
   ProviderModelView,
   ProviderView,
+  UpstreamModelView,
   UpsertModelPayload,
 } from '@/lib/types/admin'
 import { useAuth } from '@/stores/auth-context'
@@ -69,6 +83,7 @@ import {
 interface ModelsSectionProps {
   models: ProviderModelView[]
   llmProviders: ProviderView[]
+  prices: ModelPriceView[]
   isLoading: boolean
 }
 
@@ -79,7 +94,16 @@ const PROVIDER_SORT_OPTIONS = [
   { value: 'latency', label: '延迟优先 (latency)' },
 ] as const
 
-function defaultsFor(editing: ProviderModelView | null, defaultProviderId: string): ModelFormInput {
+function microsToInputString(micros: number | undefined): string {
+  if (micros === undefined) return ''
+  return String(Number((micros / 1_000_000).toFixed(4)))
+}
+
+function defaultsFor(
+  editing: ProviderModelView | null,
+  defaultProviderId: string,
+  latestPrice?: ModelPriceView,
+): ModelFormInput {
   if (editing) {
     return {
       providerId: editing.providerId,
@@ -96,6 +120,9 @@ function defaultsFor(editing: ProviderModelView | null, defaultProviderId: strin
       isDefault: editing.isDefault,
       enabled: editing.enabled,
       sortOrder: editing.sortOrder,
+      inputUsdPer1M: latestPrice ? microsToInputString(latestPrice.inputMicrosPer1M) : '',
+      cachedInputUsdPer1M: latestPrice ? microsToInputString(latestPrice.cachedInputMicrosPer1M) : '',
+      outputUsdPer1M: latestPrice ? microsToInputString(latestPrice.outputMicrosPer1M) : '',
       ...extractRoutingFields(editing.metadata),
     }
   }
@@ -113,11 +140,14 @@ function defaultsFor(editing: ProviderModelView | null, defaultProviderId: strin
     isDefault: false,
     enabled: true,
     sortOrder: 50,
+    inputUsdPer1M: '',
+    cachedInputUsdPer1M: '',
+    outputUsdPer1M: '',
     ...extractRoutingFields(undefined),
   }
 }
 
-export function ModelsSection({ models, llmProviders, isLoading }: ModelsSectionProps) {
+export function ModelsSection({ models, llmProviders, prices, isLoading }: ModelsSectionProps) {
   const queryClient = useQueryClient()
   const { canWrite } = useAuth()
   const [typeFilter, setTypeFilter] = useState<'all' | ProviderModelType>('all')
@@ -126,8 +156,23 @@ export function ModelsSection({ models, llmProviders, isLoading }: ModelsSection
   const [deleteTarget, setDeleteTarget] = useState<ProviderModelView | null>(null)
   const [routingOpen, setRoutingOpen] = useState(false)
   const [advancedMetaOpen, setAdvancedMetaOpen] = useState(false)
+  const [upstreamModels, setUpstreamModels] = useState<UpstreamModelView[]>([])
+  const [upstreamPickerOpen, setUpstreamPickerOpen] = useState(false)
+  const [upstreamQuery, setUpstreamQuery] = useState('')
+  const [fetchingUpstream, setFetchingUpstream] = useState(false)
 
   const defaultProviderId = llmProviders[0]?.id ?? ''
+
+  const latestPriceByModel = useMemo(() => {
+    const map = new Map<string, ModelPriceView>()
+    for (const p of prices) {
+      const existing = map.get(p.modelName)
+      if (!existing || Date.parse(p.effectiveFrom) > Date.parse(existing.effectiveFrom)) {
+        map.set(p.modelName, p)
+      }
+    }
+    return map
+  }, [prices])
 
   const form = useForm<ModelFormInput, unknown, ModelFormValues>({
     resolver: zodResolver(modelSchema),
@@ -144,7 +189,8 @@ export function ModelsSection({ models, llmProviders, isLoading }: ModelsSection
   )
 
   function openModelDialog(target: ProviderModelView | null) {
-    const defaults = defaultsFor(target, defaultProviderId)
+    const latestPrice = target ? latestPriceByModel.get(target.modelId) : undefined
+    const defaults = defaultsFor(target, defaultProviderId, latestPrice)
     const prov = llmProviders.find((p) => p.id === defaults.providerId)
     const provIsOpenRouter = Boolean(
       prov &&
@@ -163,18 +209,84 @@ export function ModelsSection({ models, llmProviders, isLoading }: ModelsSection
     )
     setEditing(target)
     form.reset(defaults)
+    setUpstreamModels([])
+    setUpstreamPickerOpen(false)
+    setUpstreamQuery('')
     setRoutingOpen(provIsOpenRouter || hasRouting)
     setAdvancedMetaOpen(Boolean(defaults.extraMetadataJson))
     setDialogOpen(true)
   }
 
+  async function handleFetchUpstreamModels() {
+    const pid = form.getValues('providerId')
+    if (!pid) {
+      toast.error('请先选择所属服务商')
+      return
+    }
+    setFetchingUpstream(true)
+    try {
+      const res = await adminApi.listProviderUpstreamModels(pid)
+      const list = res.items ?? []
+      setUpstreamModels(list)
+      setUpstreamPickerOpen(true)
+      setUpstreamQuery('')
+      if (list.length === 0) {
+        toast.info('该服务商未返回可用模型列表')
+      } else {
+        toast.success(`已拉取 ${list.length} 个上游模型`)
+      }
+    } catch (err) {
+      toast.error(getErrorMessage(err))
+    } finally {
+      setFetchingUpstream(false)
+    }
+  }
+
+  function applyUpstreamModel(m: UpstreamModelView) {
+    form.setValue('modelId', m.modelId, { shouldDirty: true })
+    form.setValue('displayName', m.displayName || m.modelId, { shouldDirty: true })
+    form.setValue('modelType', m.modelType, { shouldDirty: true })
+    if (m.modelType === 'chat') {
+      if (m.maxInputTokens >= 1024) {
+        form.setValue('maxInputTokens', m.maxInputTokens, { shouldDirty: true })
+      }
+      if (m.maxOutputTokens >= 256) {
+        form.setValue('maxOutputTokens', m.maxOutputTokens, { shouldDirty: true })
+      }
+      form.setValue('supportsVision', m.supportsVision, { shouldDirty: true })
+      form.setValue('supportsReasoning', m.supportsReasoning, { shouldDirty: true })
+    }
+    if (m.inputUsdPer1M !== null) {
+      form.setValue('inputUsdPer1M', String(m.inputUsdPer1M), { shouldDirty: true })
+    }
+    if (m.cachedInputUsdPer1M !== null) {
+      form.setValue('cachedInputUsdPer1M', String(m.cachedInputUsdPer1M), { shouldDirty: true })
+    }
+    if (m.outputUsdPer1M !== null) {
+      form.setValue('outputUsdPer1M', String(m.outputUsdPer1M), { shouldDirty: true })
+    }
+    setUpstreamPickerOpen(false)
+  }
+
+  const filteredUpstream = useMemo(() => {
+    const q = upstreamQuery.trim().toLowerCase()
+    const base = q
+      ? upstreamModels.filter(
+          (m) =>
+            m.modelId.toLowerCase().includes(q) || m.displayName.toLowerCase().includes(q),
+        )
+      : upstreamModels
+    return base.slice(0, 60)
+  }, [upstreamModels, upstreamQuery])
+
   const saveMutation = useMutation({
-    mutationFn: (values: ModelFormValues) => {
+    mutationFn: async (values: ModelFormValues) => {
       const metadata = buildModelMetadata(values)
+      const effectiveDisplayName = values.displayName?.trim() || values.modelId
       const base: UpsertModelPayload = {
         providerId: values.providerId,
         modelId: values.modelId,
-        displayName: values.displayName,
+        displayName: effectiveDisplayName,
         modelType: values.modelType,
         isDefault: values.isDefault,
         enabled: values.enabled,
@@ -201,12 +313,41 @@ export function ModelsSection({ models, llmProviders, isLoading }: ModelsSection
               supportsVision: values.supportsVision,
               defaultReasoningEffort: values.defaultReasoningEffort,
             }
-      return editing ? adminApi.updateModel(editing.id, payload) : adminApi.createModel(payload)
+      const savedModel = editing
+        ? await adminApi.updateModel(editing.id, payload)
+        : await adminApi.createModel(payload)
+
+      const hasAnyPriceInput =
+        Boolean(values.inputUsdPer1M?.trim()) ||
+        Boolean(values.cachedInputUsdPer1M?.trim()) ||
+        Boolean(values.outputUsdPer1M?.trim())
+      if (hasAnyPriceInput) {
+        const nextIn = Math.round(Number(values.inputUsdPer1M?.trim() || '0') * 1_000_000)
+        const nextCached = Math.round(Number(values.cachedInputUsdPer1M?.trim() || '0') * 1_000_000)
+        const nextOut = Math.round(Number(values.outputUsdPer1M?.trim() || '0') * 1_000_000)
+        const prev = latestPriceByModel.get(values.modelId)
+        const changed =
+          !prev ||
+          prev.inputMicrosPer1M !== nextIn ||
+          prev.cachedInputMicrosPer1M !== nextCached ||
+          prev.outputMicrosPer1M !== nextOut
+        if (changed) {
+          await adminApi.createPrice({
+            modelName: values.modelId,
+            inputMicrosPer1M: nextIn,
+            cachedInputMicrosPer1M: nextCached,
+            outputMicrosPer1M: nextOut,
+          })
+        }
+      }
+      return savedModel
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.catalog.models })
       void queryClient.invalidateQueries({ queryKey: queryKeys.catalog.providers })
-      toast.success(editing ? '已更新模型配置' : '已添加模型')
+      void queryClient.invalidateQueries({ queryKey: queryKeys.catalog.prices })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.settings.all })
+      toast.success(editing ? '已更新模型与计费配置' : '已添加模型配置')
       setDialogOpen(false)
     },
     onError: (err) => toast.error(getErrorMessage(err)),
@@ -289,7 +430,7 @@ export function ModelsSection({ models, llmProviders, isLoading }: ModelsSection
                   <TableHead>所属服务商</TableHead>
                   <TableHead>类型</TableHead>
                   <TableHead>规格与路由</TableHead>
-                  <TableHead>默认思考深度</TableHead>
+                  <TableHead>计费单价（/1M）</TableHead>
                   <TableHead>状态</TableHead>
                   <TableHead className="text-right">操作</TableHead>
                 </TableRow>
@@ -298,13 +439,13 @@ export function ModelsSection({ models, llmProviders, isLoading }: ModelsSection
                 {filtered.map((m) => {
                   const typeMeta = formatModelType(m.modelType)
                   const routingBadges = formatRoutingSummary(m.metadata)
+                  const latestPrice = latestPriceByModel.get(m.modelId)
                   return (
                     <TableRow key={m.id}>
                       <TableCell>
                         <div className="flex flex-col">
                           <span className="flex items-center gap-1.5 font-medium text-foreground">
                             {m.displayName}
-                            {m.isDefault ? <StatusBadge label="默认" tone="default" /> : null}
                           </span>
                           <span className="font-mono text-[11px] text-muted-foreground">
                             {m.modelId}
@@ -338,10 +479,17 @@ export function ModelsSection({ models, llmProviders, isLoading }: ModelsSection
                           ))}
                         </div>
                       </TableCell>
-                      <TableCell className="text-xs text-muted-foreground">
-                        {m.modelType === 'chat'
-                          ? formatReasoningEffort(m.defaultReasoningEffort)
-                          : '—'}
+                      <TableCell className="text-xs tabular-nums">
+                        {latestPrice ? (
+                          <span className="text-foreground">
+                            {formatUsdPer1M(latestPrice.inputMicrosPer1M)}
+                            {m.modelType === 'chat'
+                              ? ` / ${formatUsdPer1M(latestPrice.outputMicrosPer1M)}`
+                              : ''}
+                          </span>
+                        ) : (
+                          <StatusBadge label="未定价" tone="outline" />
+                        )}
                       </TableCell>
                       <TableCell>
                         <Switch
@@ -455,30 +603,158 @@ export function ModelsSection({ models, llmProviders, isLoading }: ModelsSection
               </FormField>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
-              <FormField
-                htmlFor="model-id"
-                label="上游模型 ID"
-                error={form.formState.errors.modelId?.message}
-                required
-              >
-                <Input
-                  id="model-id"
-                  spellCheck={false}
-                  placeholder="例如 anthropic/claude-sonnet-4"
-                  className="font-mono"
-                  {...form.register('modelId')}
-                />
-              </FormField>
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="model-id" className="text-[13px] font-medium">
+                  上游模型 ID <span className="text-(--status-danger-fg)">*</span>
+                </Label>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  disabled={!watchProviderId || fetchingUpstream}
+                  onClick={() => void handleFetchUpstreamModels()}
+                >
+                  {fetchingUpstream ? (
+                    <Loader2 className="size-3.5 animate-spin" />
+                  ) : (
+                    <CloudDownload className="size-3.5" strokeWidth={1.75} />
+                  )}
+                  从服务商拉取并自动回填
+                </Button>
+              </div>
 
-              <FormField
-                htmlFor="model-display"
-                label="展示名称"
-                error={form.formState.errors.displayName?.message}
-                required
-              >
-                <Input id="model-display" placeholder="例如 Claude Sonnet 4" {...form.register('displayName')} />
-              </FormField>
+              {upstreamPickerOpen ? (
+                <div className="space-y-2 rounded-[12px] border border-(--separator)/80 bg-(--bg-grouped) p-2.5">
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      value={upstreamQuery}
+                      onChange={(e) => setUpstreamQuery(e.target.value)}
+                      placeholder="搜索模型 ID 或名称，点击自动填入规格与单价…"
+                      className="h-8 pl-8 text-xs"
+                    />
+                  </div>
+                  <div className="max-h-48 space-y-1 overflow-y-auto">
+                    {filteredUpstream.length === 0 ? (
+                      <p className="py-4 text-center text-xs text-muted-foreground">无匹配模型</p>
+                    ) : (
+                      filteredUpstream.map((um) => (
+                        <button
+                          key={um.modelId}
+                          type="button"
+                          onClick={() => applyUpstreamModel(um)}
+                          className="flex w-full items-center justify-between gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-(--fill-2)"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate font-mono font-medium text-foreground">
+                              {um.modelId}
+                            </p>
+                            {um.displayName !== um.modelId ? (
+                              <p className="truncate text-[11px] text-muted-foreground">
+                                {um.displayName}
+                              </p>
+                            ) : null}
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1.5 text-[11px] text-muted-foreground tabular-nums">
+                            {um.maxInputTokens > 0 ? (
+                              <span>{formatCompactNumber(um.maxInputTokens)}</span>
+                            ) : null}
+                            {um.inputUsdPer1M !== null ? (
+                              <Badge variant="secondary" className="font-mono text-[10px]">
+                                ${um.inputUsdPer1M}
+                                {um.outputUsdPer1M !== null ? `/${um.outputUsdPer1M}` : ''}
+                              </Badge>
+                            ) : null}
+                          </div>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </div>
+              ) : null}
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <FormField
+                  htmlFor="model-id"
+                  label="模型 ID"
+                  error={form.formState.errors.modelId?.message}
+                >
+                  <Input
+                    id="model-id"
+                    spellCheck={false}
+                    placeholder="例如 anthropic/claude-sonnet-4"
+                    className="font-mono"
+                    {...form.register('modelId')}
+                  />
+                </FormField>
+
+                <FormField
+                  htmlFor="model-display"
+                  label="展示名称（可选）"
+                  error={form.formState.errors.displayName?.message}
+                >
+                  <Input
+                    id="model-display"
+                    placeholder="留空默认与模型 ID 相同"
+                    {...form.register('displayName')}
+                  />
+                </FormField>
+              </div>
+            </div>
+
+            <div className="space-y-2.5 rounded-[14px] border border-(--separator)/70 bg-(--bg-grouped)/50 p-3.5">
+              <p className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+                <DollarSign className="size-3.5 text-(--accent-text)" strokeWidth={1.75} />
+                计费价格（每百万 Token / USD，可选，保存时自动同步生效）
+              </p>
+              <div className="grid grid-cols-3 gap-2.5">
+                <FormField
+                  htmlFor="model-price-in"
+                  label="输入（$/1M）"
+                  error={form.formState.errors.inputUsdPer1M?.message}
+                >
+                  <Input
+                    id="model-price-in"
+                    type="number"
+                    step="0.0001"
+                    min={0}
+                    placeholder="0"
+                    className="font-mono text-xs"
+                    {...form.register('inputUsdPer1M')}
+                  />
+                </FormField>
+                <FormField
+                  htmlFor="model-price-cached"
+                  label="缓存（$/1M）"
+                  error={form.formState.errors.cachedInputUsdPer1M?.message}
+                >
+                  <Input
+                    id="model-price-cached"
+                    type="number"
+                    step="0.0001"
+                    min={0}
+                    placeholder="0"
+                    className="font-mono text-xs"
+                    {...form.register('cachedInputUsdPer1M')}
+                  />
+                </FormField>
+                <FormField
+                  htmlFor="model-price-out"
+                  label="输出（$/1M）"
+                  error={form.formState.errors.outputUsdPer1M?.message}
+                >
+                  <Input
+                    id="model-price-out"
+                    type="number"
+                    step="0.0001"
+                    min={0}
+                    placeholder="0"
+                    className="font-mono text-xs"
+                    {...form.register('outputUsdPer1M')}
+                  />
+                </FormField>
+              </div>
             </div>
 
             {watchType === 'embedding' ? (

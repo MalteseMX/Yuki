@@ -185,6 +185,20 @@ public final class ProviderAdminController {
     ) {
     }
 
+    public record UpstreamModelView(
+            String modelId,
+            String displayName,
+            String modelType,
+            int maxInputTokens,
+            int maxOutputTokens,
+            boolean supportsReasoning,
+            boolean supportsVision,
+            Double inputUsdPer1M,
+            Double cachedInputUsdPer1M,
+            Double outputUsdPer1M
+    ) {
+    }
+
     public record CreatePriceRequest(
             @NotBlank String modelName,
             @Min(0) long inputMicrosPer1M,
@@ -271,6 +285,12 @@ public final class ProviderAdminController {
     @RequireAuth(AccessLevel.ADMIN_WRITE)
     public AdminConsoleService.ProviderTestResult testProvider(@PathVariable UUID providerId) {
         return catalogAdminService.testProvider(providerId);
+    }
+
+    @GetMapping("/admin/providers/{providerId}/upstream-models")
+    @RequireAuth(AccessLevel.ADMIN_READ)
+    public Map<String, List<UpstreamModelView>> listUpstreamModels(@PathVariable UUID providerId) {
+        return Map.of("items", catalogAdminService.listUpstreamModels(providerId));
     }
 
     @GetMapping("/admin/providers/{providerId}/sandbox-template")

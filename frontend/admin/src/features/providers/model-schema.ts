@@ -5,7 +5,7 @@ export const modelSchema = z
   .object({
     providerId: z.string().min(1, '请选择所属服务商'),
     modelId: z.string().trim().min(1, '请填写上游模型 ID'),
-    displayName: z.string().trim().min(1, '请填写展示名称'),
+    displayName: z.string().trim().optional().default(''),
     modelType: z.enum(['chat', 'embedding']),
     maxInputTokens: z.coerce.number().int().min(0),
     maxOutputTokens: z.coerce.number().int().min(0),
@@ -16,6 +16,9 @@ export const modelSchema = z
     isDefault: z.boolean(),
     enabled: z.boolean(),
     sortOrder: z.coerce.number().int(),
+    inputUsdPer1M: z.string().optional().default(''),
+    cachedInputUsdPer1M: z.string().optional().default(''),
+    outputUsdPer1M: z.string().optional().default(''),
     providerOnly: z.string().optional().default(''),
     providerOrder: z.string().optional().default(''),
     providerIgnore: z.string().optional().default(''),
@@ -48,6 +51,24 @@ export const modelSchema = z
         path: ['embeddingDimensions'],
         message: '向量维度须在 64 至 8192 之间',
       })
+    }
+
+    for (const [field, label] of [
+      ['inputUsdPer1M', '输入单价'],
+      ['cachedInputUsdPer1M', '缓存单价'],
+      ['outputUsdPer1M', '输出单价'],
+    ] as const) {
+      const raw = val[field]?.trim()
+      if (raw) {
+        const parsed = Number(raw)
+        if (!Number.isFinite(parsed) || parsed < 0) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [field],
+            message: `${label}须为 ≥ 0 的数字`,
+          })
+        }
+      }
     }
 
     const rawMeta = val.extraMetadataJson?.trim()

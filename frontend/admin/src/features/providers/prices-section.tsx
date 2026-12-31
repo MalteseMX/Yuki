@@ -31,7 +31,7 @@ import { adminApi } from '@/lib/api/admin'
 import { getErrorMessage } from '@/lib/api/error-map'
 import { queryKeys } from '@/lib/api/query-keys'
 import { formatDateTime, formatUsdPer1M } from '@/lib/formatters/labels'
-import type { ModelPriceView } from '@/lib/types/admin'
+import type { ModelPriceView, ProviderModelView } from '@/lib/types/admin'
 import { useAuth } from '@/stores/auth-context'
 
 const priceSchema = z.object({
@@ -46,10 +46,11 @@ type PriceFormValues = z.output<typeof priceSchema>
 
 interface PricesSectionProps {
   prices: ModelPriceView[]
+  models?: ProviderModelView[]
   isLoading: boolean
 }
 
-export function PricesSection({ prices, isLoading }: PricesSectionProps) {
+export function PricesSection({ prices, models = [], isLoading }: PricesSectionProps) {
   const queryClient = useQueryClient()
   const { canWrite } = useAuth()
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -161,10 +162,26 @@ export function PricesSection({ prices, isLoading }: PricesSectionProps) {
               error={form.formState.errors.modelName?.message}
               required
             >
+              {models.length > 0 ? (
+                <div className="mb-2 flex flex-wrap gap-1.5">
+                  {Array.from(new Set(models.map((m) => m.modelId))).map((mid) => (
+                    <Button
+                      key={mid}
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      className="font-mono text-[11px]"
+                      onClick={() => form.setValue('modelName', mid, { shouldDirty: true })}
+                    >
+                      {mid}
+                    </Button>
+                  ))}
+                </div>
+              ) : null}
               <Input
                 id="price-model"
                 spellCheck={false}
-                placeholder="例如 gpt-6.3-astra"
+                placeholder="选择上方已配模型或手动输入模型 ID"
                 className="font-mono"
                 {...form.register('modelName')}
               />

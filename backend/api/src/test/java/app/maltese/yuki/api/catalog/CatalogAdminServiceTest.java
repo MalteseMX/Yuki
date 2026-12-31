@@ -197,4 +197,50 @@ class CatalogAdminServiceTest {
             server.stop(0);
         }
     }
+
+    @Test
+    void parsesOpenRouterAndOpenAiUpstreamModelsWithCapabilitiesAndPricing() {
+        ObjectMapper mapper = new ObjectMapper();
+        String json = """
+                {
+                  "data": [
+                    {
+                      "id": "anthropic/claude-sonnet-4",
+                      "name": "Anthropic: Claude Sonnet 4",
+                      "context_length": 200000,
+                      "top_provider": { "max_completion_tokens": 64000 },
+                      "architecture": { "input_modalities": ["text", "image"], "output_modalities": ["text"] },
+                      "supported_parameters": ["temperature", "reasoning"],
+                      "pricing": { "prompt": "0.000003", "input_cache_read": "0.0000003", "completion": "0.000015" }
+                    },
+                    {
+                      "id": "qwen/qwen3-embedding-8b",
+                      "context_length": 32768,
+                      "architecture": { "input_modalities": ["text"], "output_modalities": ["embeddings"] },
+                      "pricing": { "prompt": "0.00000005", "completion": "0" }
+                    }
+                  ]
+                }
+                """;
+        List<ProviderAdminController.UpstreamModelView> parsed =
+                CatalogAdminService.parseUpstreamModelsJson(json, mapper);
+        assertThat(parsed).hasSize(2);
+        var claude = parsed.get(0);
+        assertThat(claude.modelId()).isEqualTo("anthropic/claude-sonnet-4");
+        assertThat(claude.displayName()).isEqualTo("Anthropic: Claude Sonnet 4");
+        assertThat(claude.modelType()).isEqualTo("chat");
+        assertThat(claude.maxInputTokens()).isEqualTo(200_000);
+        assertThat(claude.maxOutputTokens()).isEqualTo(64_000);
+        assertThat(claude.supportsVision()).isTrue();
+        assertThat(claude.supportsReasoning()).isTrue();
+        assertThat(claude.inputUsdPer1M()).isEqualTo(3.0);
+        assertThat(claude.cachedInputUsdPer1M()).isEqualTo(0.3);
+        assertThat(claude.outputUsdPer1M()).isEqualTo(15.0);
+
+        var emb = parsed.get(1);
+        assertThat(emb.modelId()).isEqualTo("qwen/qwen3-embedding-8b");
+        assertThat(emb.displayName()).isEqualTo("qwen/qwen3-embedding-8b");
+        assertThat(emb.modelType()).isEqualTo("embedding");
+        assertThat(emb.inputUsdPer1M()).isEqualTo(0.05);
+    }
 }

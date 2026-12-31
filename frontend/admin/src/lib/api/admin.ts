@@ -41,6 +41,7 @@ import type {
   UpdateCreditStatusPayload,
   UpdateProviderPayload,
   UpdateUserPayload,
+  UpstreamModelView,
   UpsertModelPayload,
   UpsertTemplatePayload,
 } from '@/lib/types/admin'
@@ -359,6 +360,12 @@ export const adminApi = {
     return apiRequest<ProviderTestResult>(`/admin/providers/${encodeURIComponent(providerId)}/test`, {
       method: 'POST',
     })
+  },
+
+  listProviderUpstreamModels(providerId: string): Promise<{ items: UpstreamModelView[] }> {
+    return apiRequest<{ items: UpstreamModelView[] }>(
+      `/admin/providers/${encodeURIComponent(providerId)}/upstream-models`,
+    )
   },
 
   checkSandboxTemplate(providerId: string): Promise<SandboxTemplateStatusView> {

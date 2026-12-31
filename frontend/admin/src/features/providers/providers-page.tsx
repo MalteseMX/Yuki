@@ -106,6 +106,7 @@ export function ProvidersPage() {
         <ModelsSection
           models={models}
           llmProviders={llmProviders}
+          prices={prices}
           isLoading={modelsQuery.isLoading}
         />
       ) : activeTab === 'search' ? (
@@ -121,7 +122,7 @@ export function ProvidersPage() {
           isLoading={providersQuery.isLoading}
         />
       ) : (
-        <PricesSection prices={prices} isLoading={pricesQuery.isLoading} />
+        <PricesSection prices={prices} models={models} isLoading={pricesQuery.isLoading} />
       )}
     </div>
   )

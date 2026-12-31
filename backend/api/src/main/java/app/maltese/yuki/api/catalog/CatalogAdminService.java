@@ -26,6 +26,13 @@ import org.slf4j.LoggerFactory;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -155,6 +162,167 @@ public final class CatalogAdminService {
 
     public AdminConsoleService.ProviderTestResult testProvider(UUID providerId) {
         return adminConsoleService.testProvider(providerId);
+    }
+
+    public List<ProviderAdminController.UpstreamModelView> listUpstreamModels(UUID providerId) {
+        ModelProvider provider = catalog.findProviderById(providerId)
+                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "provider not found"));
+        if (!"llm".equalsIgnoreCase(provider.category())) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "only LLM providers support upstream model listing");
+        }
+        String endpoint = provider.baseUrl().replaceAll("/+$", "");
+        if (!endpoint.endsWith("/models")) {
+            endpoint = endpoint + "/models";
+        }
+        URI uri;
+        try {
+            uri = OutboundUrlGuard.validateHttpUri(endpoint, true);
+        } catch (IllegalArgumentException ex) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, ex.getMessage());
+        }
+
+        HttpRequest.Builder reqBuilder = HttpRequest.newBuilder(uri)
+                .timeout(Duration.ofSeconds(15))
+                .header("Accept", "application/json")
+                .GET();
+        if (provider.hasApiKey()) {
+            try {
+                String rawKey = cipher.decrypt(new EncryptedSecret(provider.apiKeyEnc(), provider.keyVersion()));
+                if (!rawKey.isBlank()) {
+                    reqBuilder.header("Authorization", "Bearer " + rawKey);
+                }
+            } catch (RuntimeException ex) {
+                throw new ApiException(ErrorCode.INTERNAL_ERROR, "Failed to decrypt provider API key");
+            }
+        }
+
+        try {
+            HttpClient http = HttpClient.newBuilder()
+                    .connectTimeout(Duration.ofSeconds(10))
+                    .followRedirects(HttpClient.Redirect.NEVER)
+                    .build();
+            HttpResponse<String> resp = http.send(reqBuilder.build(), HttpResponse.BodyHandlers.ofString());
+            if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
+                throw new ApiException(ErrorCode.VALIDATION_ERROR,
+                        "上游服务商返回 HTTP " + resp.statusCode() + "，无法拉取模型列表");
+            }
+            return parseUpstreamModelsJson(resp.body(), mapper);
+        } catch (ApiException ex) {
+            throw ex;
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new ApiException(ErrorCode.INTERNAL_ERROR, "拉取上游模型列表超时");
+        } catch (Exception ex) {
+            throw new ApiException(ErrorCode.INTERNAL_ERROR,
+                    "拉取上游模型列表失败: " + (ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage()));
+        }
+    }
+
+    static List<ProviderAdminController.UpstreamModelView> parseUpstreamModelsJson(String body, ObjectMapper mapper) {
+        if (body == null || body.isBlank()) {
+            return List.of();
+        }
+        JsonNode root;
+        try {
+            root = mapper.readTree(body);
+        } catch (RuntimeException ex) {
+            return List.of();
+        }
+        JsonNode arr = root != null && root.isObject() && root.has("data") ? root.get("data") : root;
+        if (arr == null || !arr.isArray()) {
+            return List.of();
+        }
+
+        List<ProviderAdminController.UpstreamModelView> out = new ArrayList<>();
+        for (JsonNode item : arr) {
+            if (item == null || !item.isObject()) {
+                continue;
+            }
+            String id = textField(item, "id");
+            if (id.isBlank()) {
+                continue;
+            }
+            String name = textField(item, "name");
+            String displayName = name.isBlank() ? id : name;
+
+            JsonNode arch = item.get("architecture");
+            boolean isEmbedding = id.toLowerCase(Locale.ROOT).contains("embed")
+                    || arrayContains(arch == null ? null : arch.get("output_modalities"), "embeddings");
+            String modelType = isEmbedding ? "embedding" : "chat";
+
+            int maxInput = intField(item, "context_length", 0);
+            int maxOutput = intField(item, "max_output_tokens", 0);
+            JsonNode topProvider = item.get("top_provider");
+            if (topProvider != null && topProvider.isObject()) {
+                if (maxInput <= 0) {
+                    maxInput = intField(topProvider, "context_length", 0);
+                }
+                if (maxOutput <= 0) {
+                    maxOutput = intField(topProvider, "max_completion_tokens", 0);
+                }
+            }
+
+            boolean supportsVision = arrayContains(arch == null ? null : arch.get("input_modalities"), "image");
+            JsonNode supportedParams = item.get("supported_parameters");
+            boolean supportsReasoning = arrayContains(supportedParams, "reasoning")
+                    || arrayContains(supportedParams, "include_reasoning");
+
+            JsonNode pricing = item.get("pricing");
+            Double inputPer1M = parsePerTokenUsdToPer1M(pricing == null ? null : pricing.get("prompt"));
+            Double cachedPer1M = parsePerTokenUsdToPer1M(pricing == null ? null : pricing.get("input_cache_read"));
+            Double outputPer1M = parsePerTokenUsdToPer1M(pricing == null ? null : pricing.get("completion"));
+
+            out.add(new ProviderAdminController.UpstreamModelView(
+                    id,
+                    displayName,
+                    modelType,
+                    Math.max(0, maxInput),
+                    Math.max(0, maxOutput),
+                    supportsReasoning,
+                    supportsVision,
+                    inputPer1M,
+                    cachedPer1M,
+                    outputPer1M));
+        }
+        out.sort(Comparator.comparing(ProviderAdminController.UpstreamModelView::modelId));
+        return List.copyOf(out);
+    }
+
+    private static int intField(JsonNode obj, String key, int fallback) {
+        if (obj == null || !obj.has(key)) {
+            return fallback;
+        }
+        JsonNode n = obj.get(key);
+        return (n != null && n.isNumber()) ? n.asInt() : fallback;
+    }
+
+    private static boolean arrayContains(JsonNode arr, String target) {
+        if (arr == null || !arr.isArray()) {
+            return false;
+        }
+        for (JsonNode el : arr) {
+            if (el != null && el.isString() && target.equalsIgnoreCase(el.asString().trim())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Double parsePerTokenUsdToPer1M(JsonNode node) {
+        if (node == null || node.isNull()) {
+            return null;
+        }
+        try {
+            double perToken = node.isNumber()
+                    ? node.asDouble()
+                    : Double.parseDouble(node.asString().trim());
+            if (!Double.isFinite(perToken) || perToken < 0) {
+                return null;
+            }
+            return Math.round(perToken * 1_000_000d * 10_000d) / 10_000d;
+        } catch (RuntimeException ex) {
+            return null;
+        }
     }
 
     public void deleteProvider(UUID adminId, UUID providerId) {
