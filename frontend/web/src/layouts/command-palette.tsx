@@ -1,6 +1,5 @@
 import {
   CalendarClock,
-  Globe,
   MessageSquare,
   Moon,
   Plus,
@@ -136,14 +135,6 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
         keywords: 'security password sessions 安全 密码 设备',
         icon: <ShieldCheck className="size-4 text-muted-foreground" strokeWidth={1.75} />,
         onSelect: () => go('/security'),
-      },
-      {
-        id: 'nav-server',
-        group: t('profile.features'),
-        label: t('auth.serverAddress'),
-        keywords: 'server api url host 服务器 地址',
-        icon: <Globe className="size-4 text-muted-foreground" strokeWidth={1.75} />,
-        onSelect: () => go('/server'),
       },
       {
         id: 'toggle-theme',

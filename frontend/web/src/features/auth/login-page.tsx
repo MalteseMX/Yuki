@@ -1,18 +1,13 @@
 import { ApiError } from '@yuki/core';
-import { Eye, EyeOff, Globe, Loader2, Lock, Mail, Moon, Sun } from 'lucide-react';
-import { useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
+import { Eye, EyeOff, Loader2, Lock, Mail, Moon, Sun } from 'lucide-react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
-import { getDisplayApiBaseUrl, subscribeApiBaseUrl } from '@/adapters/api.ts';
 import { FormField } from '@/components/common/form-field.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { Input } from '@/components/ui/input.tsx';
 import { useAuth } from '@/stores/auth-context.tsx';
 import { useAppTranslation } from '@/stores/i18n-context.tsx';
 import { useAppTheme } from '@/stores/theme-context.tsx';
-
-function formatServerDisplay(url: string): string {
-  return url.replace(/^https?:\/\//i, '');
-}
 
 export function LoginPage() {
   const { t } = useAppTranslation();
@@ -28,11 +23,6 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const serverUrl = useSyncExternalStore(
-    subscribeApiBaseUrl,
-    getDisplayApiBaseUrl,
-    getDisplayApiBaseUrl,
-  );
 
   const toggleScheme = () => {
     setPreference(mode === 'dark' ? 'light' : 'dark');
@@ -68,16 +58,6 @@ export function LoginPage() {
     <main className="relative flex min-h-dvh items-center justify-center bg-(--bg-grouped) px-4 py-12">
       <div className="yuki-window-drag fixed inset-x-0 top-0 h-12" aria-hidden="true" />
       <div className="yuki-topbar-clearance fixed top-3 right-3 z-20 flex items-center gap-1.5">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() => navigate('/server')}
-          className="h-8 gap-1.5 rounded-full px-3 text-xs font-normal text-muted-foreground hover:text-foreground"
-        >
-          <Globe className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
-          <span className="max-w-[160px] truncate">{formatServerDisplay(serverUrl)}</span>
-        </Button>
         <Button
           type="button"
           variant="ghost"

@@ -15,7 +15,6 @@ import {
   Camera,
   Check,
   Database,
-  Globe,
   Loader2,
   LogOut,
   Plug,
@@ -39,7 +38,6 @@ import { Button } from '@/components/ui/button.tsx';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card.tsx';
 import { Input } from '@/components/ui/input.tsx';
 import { Switch } from '@/components/ui/switch.tsx';
-import { ServerConfigPage } from '@/features/auth/server-page.tsx';
 import { McpPage } from '@/features/profile/mcp-page.tsx';
 import { SecurityPage } from '@/features/profile/security-page.tsx';
 import { WorkspaceTopBar } from '@/layouts/workspace-topbar.tsx';
@@ -48,7 +46,7 @@ import { useAuth } from '@/stores/auth-context.tsx';
 import { useAppTranslation, useLanguageSettings } from '@/stores/i18n-context.tsx';
 import { useAppTheme } from '@/stores/theme-context.tsx';
 
-type SettingsSection = 'account' | 'preferences' | 'mcp' | 'security' | 'server';
+type SettingsSection = 'account' | 'preferences' | 'mcp' | 'security';
 
 const LANGUAGE_OPTIONS: readonly LanguagePreference[] = [
   'system',
@@ -246,7 +244,6 @@ export function ProfileListPane() {
     { id: 'preferences', label: t('profile.preferences'), icon: Sliders },
     { id: 'mcp', label: t('profile.customMcp'), icon: Plug },
     { id: 'security', label: t('security.title'), icon: Shield },
-    { id: 'server', label: t('auth.serverAddress'), icon: Globe },
   ];
 
   return (
@@ -552,7 +549,6 @@ export function ProfileListPane() {
 
             {section === 'mcp' ? <McpPage embedded /> : null}
             {section === 'security' ? <SecurityPage embedded /> : null}
-            {section === 'server' ? <ServerConfigPage embedded /> : null}
           </div>
         </div>
       </div>

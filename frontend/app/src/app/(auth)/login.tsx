@@ -1,27 +1,21 @@
 import { useRouter } from 'expo-router';
-import { useRef, useState, useSyncExternalStore } from 'react';
+import { useRef, useState } from 'react';
 import { Image, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BentoCard } from '@/components/glass/bento-card';
-import { GlassModal, MODAL_INNER_RADIUS } from '@/components/glass/glass-modal';
 import { GlassStage } from '@/components/glass/glass-stage';
 import { JellyPressable } from '@/components/glass/jelly-pressable';
-import { LiquidGlassSurface } from '@/components/glass/liquid-glass-surface';
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText as Text, type AppTextInputHandle } from '@/components/ui/app-text';
 import { GroupedInputRow } from '@/components/ui/glass-input';
 import { ImeAwareView } from '@/components/ui/ime-provider';
-import { ApiError, getApiBaseUrl, subscribeApiBaseUrl } from '@/lib/api/client';
+import { ApiError } from '@/lib/api/client';
 import { useAppTranslation } from '@/lib/i18n/provider';
 import { useAuth } from '@/stores/auth-store';
 import { useAppTheme } from '@/theme/theme-provider';
 import { Radii } from '@/theme/tokens';
 
 const YUKI_LOGO = require('../../../assets/images/icon.png');
-
-function formatServerDisplay(url: string): string {
-  return url.replace(/^https?:\/\//i, '');
-}
 
 export default function LoginScreen() {
   const { t } = useAppTranslation();
@@ -35,9 +29,7 @@ export default function LoginScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
   const passwordInputRef = useRef<AppTextInputHandle>(null);
-  const serverUrl = useSyncExternalStore(subscribeApiBaseUrl, getApiBaseUrl, getApiBaseUrl);
 
   const handleLogin = async () => {
     const idTrim = identifier.trim();
@@ -56,29 +48,8 @@ export default function LoginScreen() {
     }
   };
 
-  const handleOpenServerConfig = () => {
-    setMenuOpen(false);
-    router.push('/(auth)/server');
-  };
-
-  const topOverlay = (
-    <View style={[styles.topBar, { paddingTop: insets.top + 8 }]} pointerEvents="box-none">
-      <View style={styles.topSpacer} />
-      <JellyPressable compact onPress={() => setMenuOpen(true)}>
-        <LiquidGlassSurface
-          variant="island"
-          radius={Radii.pill}
-          floating
-          contentStyle={styles.navCircle}
-        >
-          <AppIcon name="more" size={20} color={palette.text} />
-        </LiquidGlassSurface>
-      </JellyPressable>
-    </View>
-  );
-
   return (
-    <GlassStage overlay={topOverlay}>
+    <GlassStage>
       <ImeAwareView style={styles.flex}>
         <ScrollView
           keyboardShouldPersistTaps="handled"
@@ -163,62 +134,12 @@ export default function LoginScreen() {
           </JellyPressable>
         </ScrollView>
       </ImeAwareView>
-
-      <GlassModal visible={menuOpen} onClose={() => setMenuOpen(false)}>
-        <View style={styles.menuSheet}>
-          <JellyPressable onPress={handleOpenServerConfig}>
-            <View style={styles.menuRow}>
-              <View style={[styles.menuIconWrap, { backgroundColor: palette.accentSoft }]}>
-                <AppIcon name="globe" size={18} color={palette.accent} />
-              </View>
-              <View style={styles.menuTextCol}>
-                <Text style={[styles.menuTitle, { color: palette.text }]}>
-                  {t('auth.serverAddress')}
-                </Text>
-                <Text
-                  numberOfLines={1}
-                  style={[styles.menuSubtitle, { color: palette.textSecondary }]}
-                >
-                  {formatServerDisplay(serverUrl)}
-                </Text>
-              </View>
-              <AppIcon name="chevron-right" size={18} color={palette.textTertiary} />
-            </View>
-          </JellyPressable>
-
-          <JellyPressable onPress={() => setMenuOpen(false)}>
-            <View style={[styles.cancelRow, { backgroundColor: palette.fillSubtle }]}>
-              <Text style={[styles.cancelText, { color: palette.text }]}>{t('common.cancel')}</Text>
-            </View>
-          </JellyPressable>
-        </View>
-      </GlassModal>
     </GlassStage>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  topBar: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-  },
-  topSpacer: {
-    width: 42,
-    height: 42,
-  },
-  navCircle: {
-    width: 42,
-    height: 42,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   scrollContent: {
     flexGrow: 1,
     justifyContent: 'center',
@@ -267,44 +188,5 @@ const styles = StyleSheet.create({
   },
   switchText: {
     fontSize: 14,
-  },
-  menuSheet: {
-    gap: 10,
-  },
-  menuRow: {
-    minHeight: 54,
-    paddingHorizontal: 4,
-    paddingVertical: 8,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  menuIconWrap: {
-    width: 34,
-    height: 34,
-    borderRadius: MODAL_INNER_RADIUS,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  menuTextCol: {
-    flex: 1,
-    gap: 2,
-  },
-  menuTitle: {
-    fontSize: 15.5,
-    fontWeight: '600',
-  },
-  menuSubtitle: {
-    fontSize: 12.5,
-  },
-  cancelRow: {
-    height: 48,
-    borderRadius: MODAL_INNER_RADIUS,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cancelText: {
-    fontSize: 15.5,
-    fontWeight: '600',
   },
 });

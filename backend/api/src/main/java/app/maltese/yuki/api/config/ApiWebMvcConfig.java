@@ -10,19 +10,23 @@ import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.List;
 
 @Configuration
 public class ApiWebMvcConfig implements WebMvcConfigurer {
 
-    private static final String[] DEV_DEFAULT_ORIGIN_PATTERNS = {
-        "http://localhost:*",
-        "http://127.0.0.1:*",
-        "http://192.168.*:*",
-        "http://10.*:*",
-        "http://172.*:*"
-    };
+    private static final List<String> DEV_DEFAULT_ORIGIN_PATTERNS = List.of(
+            "http://localhost:*",
+            "http://127.0.0.1:*",
+            "http://192.168.*:*",
+            "http://10.*:*",
+            "http://172.*:*");
+
+    private static final List<String> DESKTOP_ORIGIN_PATTERNS = List.of(
+            "tauri://localhost",
+            "http://tauri.localhost",
+            "https://tauri.localhost");
 
     private final AuthService authService;
     private final String appEnv;
@@ -64,16 +68,26 @@ public class ApiWebMvcConfig implements WebMvcConfigurer {
         }
     }
 
-    private String[] resolveAllowedOriginPatterns() {
+    String[] resolveAllowedOriginPatterns() {
+        List<String> patterns = new ArrayList<>();
         if (!corsAllowedOrigins.isEmpty()) {
-            return Arrays.stream(corsAllowedOrigins.split(","))
-                    .map(String::trim)
-                    .filter(s -> !s.isEmpty())
-                    .toArray(String[]::new);
+            for (String raw : corsAllowedOrigins.split(",")) {
+                String trimmed = raw.trim();
+                if (!trimmed.isEmpty()) {
+                    patterns.add(trimmed);
+                }
+            }
+            patterns.addAll(DESKTOP_ORIGIN_PATTERNS);
+            return patterns.toArray(String[]::new);
         }
-        if ("development".equalsIgnoreCase(appEnv)) {
-            return DEV_DEFAULT_ORIGIN_PATTERNS;
+        if ("development".equalsIgnoreCase(appEnv)
+                || "dev".equalsIgnoreCase(appEnv)
+                || "local".equalsIgnoreCase(appEnv)
+                || "test".equalsIgnoreCase(appEnv)) {
+            patterns.addAll(DEV_DEFAULT_ORIGIN_PATTERNS);
+            patterns.addAll(DESKTOP_ORIGIN_PATTERNS);
+            return patterns.toArray(String[]::new);
         }
-        return new String[0];
+        return DESKTOP_ORIGIN_PATTERNS.toArray(String[]::new);
     }
 }

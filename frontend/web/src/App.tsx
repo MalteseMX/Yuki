@@ -13,7 +13,6 @@ import { LoginPage } from '@/features/auth/login-page.tsx';
 import { OAuthCallbackPage } from '@/features/auth/oauth-callback-page.tsx';
 import { OnboardingPage } from '@/features/auth/onboarding-page.tsx';
 import { RegisterPage } from '@/features/auth/register-page.tsx';
-import { ServerConfigPage } from '@/features/auth/server-page.tsx';
 import { ChatRoomPage } from '@/features/chats/chat-room-page.tsx';
 import { CreditsPage } from '@/features/profile/credits-page.tsx';
 import { McpPage } from '@/features/profile/mcp-page.tsx';
@@ -40,7 +39,6 @@ function DocumentTitleSync() {
     let section = '';
     if (pathname === '/login') section = t('auth.login');
     else if (pathname === '/register') section = t('auth.join');
-    else if (pathname === '/server') section = t('auth.serverAddress');
     else if (pathname === '/onboarding') section = t('onboarding.title');
     else if (pathname.startsWith('/chat/')) section = t('chat.conversation');
     else if (pathname === '/assistant/new') section = t('assistant.new');
@@ -135,7 +133,6 @@ function AuthenticatedShell() {
         <Route path="/settings" element={<ProfileListPane />} />
         <Route path="/security" element={<SecurityPage />} />
         <Route path="/mcp" element={<McpPage />} />
-        <Route path="/server" element={<ServerConfigPage />} />
         <Route path="*" element={<EmptyChatStage />} />
       </Routes>
     </WorkbenchShell>
@@ -207,7 +204,6 @@ export default function App() {
           <>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
-            <Route path="/server" element={<ServerConfigPage />} />
             <Route path="*" element={<Navigate to="/login" replace />} />
           </>
         ) : (

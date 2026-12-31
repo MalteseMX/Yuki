@@ -10,7 +10,6 @@ import {
   CalendarClock,
   Check,
   ChevronDown,
-  Globe,
   LogOut,
   Monitor,
   Moon,
@@ -609,10 +608,6 @@ export function WorkbenchShell({ children }: WorkbenchShellProps) {
               <DropdownMenuItem onClick={() => navigateAndClose('/profile')}>
                 <Settings className="size-4" strokeWidth={1.75} />
                 {t('tabs.profile')}
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => navigateAndClose('/server')}>
-                <Globe className="size-4" strokeWidth={1.75} />
-                {t('auth.serverAddress')}
               </DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />

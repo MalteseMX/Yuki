@@ -42,8 +42,7 @@ export function resolveActiveNav(pathname: string): MainNavKey {
     pathname.startsWith('/profile') ||
     pathname.startsWith('/settings') ||
     pathname.startsWith('/security') ||
-    pathname.startsWith('/mcp') ||
-    pathname.startsWith('/server')
+    pathname.startsWith('/mcp')
   ) {
     return 'settings';
   }

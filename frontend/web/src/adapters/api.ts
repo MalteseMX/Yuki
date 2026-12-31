@@ -2,7 +2,6 @@ import {
   createYukiApi,
   DEFAULT_API_BASE_URL,
   normalizeApiBaseUrl,
-  testApiConnection as coreTestApiConnection,
   YukiHttpClient,
   type DeviceInfoProvider,
 } from '@yuki/core';
@@ -11,32 +10,6 @@ import { webAuthStorage } from './auth-storage.ts';
 function desktopAwareFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const impl = typeof window !== 'undefined' ? window.yukiDesktop?.fetch : undefined;
   return impl ? impl(input, init) : globalThis.fetch(input, init);
-}
-
-const KEY_API_BASE_URL = 'yuki_client_api_base_url';
-
-function readStoredCustomUrl(): string | null {
-  try {
-    const raw = window.localStorage.getItem(KEY_API_BASE_URL)?.trim();
-    if (!raw) return null;
-    const normalized = normalizeApiBaseUrl(raw);
-    return normalized.ok ? normalized.url : null;
-  } catch {
-    return null;
-  }
-}
-
-let customApiBaseUrlMem: string | null =
-  typeof window !== 'undefined' ? readStoredCustomUrl() : null;
-
-const apiBaseUrlListeners = new Set<(url: string) => void>();
-
-function notifyApiBaseUrlListeners(): void {
-  const current = getDisplayApiBaseUrl();
-  void window.yukiDesktop?.setApiOrigin(current);
-  for (const listener of apiBaseUrlListeners) {
-    listener(current);
-  }
 }
 
 function isBrowserHttpOrigin(): boolean {
@@ -69,74 +42,20 @@ export function getDefaultDisplayApiBaseUrl(): string {
   return DEFAULT_API_BASE_URL;
 }
 
-export function getStoredCustomApiBaseUrl(): string | null {
-  return customApiBaseUrlMem;
-}
-
-/** Returns '' when using same-origin proxy (Vite/Nginx), or full custom URL when overridden. */
+/** Returns '' when using same-origin proxy (Vite/Nginx), or fixed DEFAULT_API_BASE_URL in Desktop. */
 export function getApiBaseUrl(): string {
-  return customApiBaseUrlMem ?? getDefaultApiBaseUrl();
+  return getDefaultApiBaseUrl();
 }
 
-/** Returns a concrete URL suitable for display, webhook URLs, and server-config input. */
+/** Returns a concrete URL suitable for display and webhook URLs. */
 export function getDisplayApiBaseUrl(): string {
-  return customApiBaseUrlMem ?? getDefaultDisplayApiBaseUrl();
-}
-
-export function subscribeApiBaseUrl(cb: (url: string) => void): () => void {
-  apiBaseUrlListeners.add(cb);
-  return () => {
-    apiBaseUrlListeners.delete(cb);
-  };
-}
-
-export function saveCustomApiBaseUrl(raw: string | null): string {
-  const defaultDisplay = getDefaultDisplayApiBaseUrl();
-  if (raw === null || !raw.trim()) {
-    customApiBaseUrlMem = null;
-    try {
-      window.localStorage.removeItem(KEY_API_BASE_URL);
-    } catch {
-      // ignore
-    }
-    notifyApiBaseUrlListeners();
-    return getDisplayApiBaseUrl();
-  }
-
-  const normalized = normalizeApiBaseUrl(raw);
-  if (!normalized.ok) {
-    throw new Error(normalized.error);
-  }
-
-  if (normalized.url === defaultDisplay || normalized.url === getDefaultApiBaseUrl()) {
-    customApiBaseUrlMem = null;
-    try {
-      window.localStorage.removeItem(KEY_API_BASE_URL);
-    } catch {
-      // ignore
-    }
-  } else {
-    customApiBaseUrlMem = normalized.url;
-    try {
-      window.localStorage.setItem(KEY_API_BASE_URL, normalized.url);
-    } catch {
-      // ignore
-    }
-  }
-  notifyApiBaseUrlListeners();
-  return getDisplayApiBaseUrl();
-}
-
-export { normalizeApiBaseUrl };
-
-export function testApiConnection(rawUrl: string) {
-  return coreTestApiConnection(rawUrl, desktopAwareFetch);
+  return getDefaultDisplayApiBaseUrl();
 }
 
 /**
  * Rewrites backend-issued loopback gateway URLs (ws://127.0.0.1:8085/ws/...)
  * to the browser's current origin so LAN devices reach browser-gateway cleanly
- * through Vite/Nginx proxy (or the custom API host if configured).
+ * through Vite/Nginx proxy (or the fixed API host in Desktop).
  */
 export function resolveGatewayWsUrl(rawUrl: string): string {
   if (typeof window === 'undefined' || !rawUrl) return rawUrl;
@@ -190,10 +109,6 @@ function resolveBrowserDeviceName(): string {
   if (ua.includes('Firefox/')) return 'Yuki Web (Firefox)';
   if (ua.includes('Safari/')) return 'Yuki Web (Safari)';
   return 'Yuki Web';
-}
-
-if (typeof window !== 'undefined' && window.yukiDesktop) {
-  void window.yukiDesktop.setApiOrigin(getDisplayApiBaseUrl());
 }
 
 const webDeviceInfo: DeviceInfoProvider = {

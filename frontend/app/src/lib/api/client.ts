@@ -10,7 +10,6 @@ const KEY_REFRESH = 'yuki_client_refresh_token';
 const KEY_LOCAL_DB_KEY = 'yuki_client_local_db_key';
 const KEY_USER = 'yuki_client_user_profile';
 const KEY_DEVICE = 'yuki_client_device_id';
-const KEY_API_BASE_URL = 'yuki_client_api_base_url';
 
 const HEX_64_RE = /^[0-9a-fA-F]{64}$/;
 
@@ -27,123 +26,8 @@ export class ApiError extends Error {
   }
 }
 
-let customApiBaseUrlMem: string | null = null;
-const apiBaseUrlListeners = new Set<(url: string) => void>();
-
-function notifyApiBaseUrlListeners(): void {
-  const current = getApiBaseUrl();
-  for (const listener of apiBaseUrlListeners) {
-    listener(current);
-  }
-}
-
-export function normalizeApiBaseUrl(
-  raw: string,
-): { ok: true; url: string } | { ok: false; error: string } {
-  const trimmed = raw.trim();
-  if (!trimmed) {
-    return { ok: false, error: t('error.serverRequired') };
-  }
-  if (!/^https?:\/\//i.test(trimmed)) {
-    return { ok: false, error: t('error.serverScheme') };
-  }
-  try {
-    const parsed = new URL(trimmed);
-    if (!parsed.hostname) {
-      return { ok: false, error: t('error.serverInvalid') };
-    }
-    const cleanPath = parsed.pathname
-      .replace(/\/+$/, '')
-      .replace(/\/api\/v1$/i, '');
-    return { ok: true, url: `${parsed.origin}${cleanPath}` };
-  } catch {
-    return { ok: false, error: t('error.serverInvalid') };
-  }
-}
-
-export function getDefaultApiBaseUrl(): string {
-  const configured = process.env.EXPO_PUBLIC_API_URL?.trim();
-  if (configured) {
-    const normalized = normalizeApiBaseUrl(configured);
-    if (normalized.ok) {
-      return normalized.url;
-    }
-    return configured.replace(/\/+$/, '');
-  }
-  return DEFAULT_API_BASE_URL;
-}
-
-export function getStoredCustomApiBaseUrl(): string | null {
-  return customApiBaseUrlMem;
-}
-
 export function getApiBaseUrl(): string {
-  return customApiBaseUrlMem ?? getDefaultApiBaseUrl();
-}
-
-export function subscribeApiBaseUrl(cb: (url: string) => void): () => void {
-  apiBaseUrlListeners.add(cb);
-  return () => {
-    apiBaseUrlListeners.delete(cb);
-  };
-}
-
-export async function saveCustomApiBaseUrl(raw: string | null): Promise<string> {
-  if (raw === null || !raw.trim()) {
-    customApiBaseUrlMem = null;
-    await AsyncStorage.removeItem(KEY_API_BASE_URL);
-    notifyApiBaseUrlListeners();
-    return getApiBaseUrl();
-  }
-
-  const normalized = normalizeApiBaseUrl(raw);
-  if (!normalized.ok) {
-    throw new Error(normalized.error);
-  }
-
-  if (normalized.url === getDefaultApiBaseUrl()) {
-    customApiBaseUrlMem = null;
-    await AsyncStorage.removeItem(KEY_API_BASE_URL);
-  } else {
-    customApiBaseUrlMem = normalized.url;
-    await AsyncStorage.setItem(KEY_API_BASE_URL, normalized.url);
-  }
-  notifyApiBaseUrlListeners();
-  return getApiBaseUrl();
-}
-
-export async function testApiConnection(
-  rawUrl: string,
-): Promise<{ ok: true; latencyMs: number; url: string } | { ok: false; error: string }> {
-  const normalized = normalizeApiBaseUrl(rawUrl);
-  if (!normalized.ok) {
-    return normalized;
-  }
-
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 6000);
-  const startedAt = Date.now();
-  try {
-    const res = await fetch(`${normalized.url}/healthz`, {
-      method: 'GET',
-      signal: controller.signal,
-    });
-    if (!res.ok) {
-      return { ok: false, error: t('error.serverUnexpected') };
-    }
-    return {
-      ok: true,
-      latencyMs: Math.max(1, Date.now() - startedAt),
-      url: normalized.url,
-    };
-  } catch (err) {
-    if (err instanceof Error && err.name === 'AbortError') {
-      return { ok: false, error: t('error.serverTimeout') };
-    }
-    return { ok: false, error: t('error.serverUnreachable') };
-  } finally {
-    clearTimeout(timer);
-  }
+  return DEFAULT_API_BASE_URL;
 }
 
 export function getWsBaseUrl(): string {
@@ -247,20 +131,12 @@ export async function loadStoredSession(): Promise<{
   localDbKey: string | null;
   user: User | null;
 }> {
-  const [access, refresh, localKeyRaw, userRaw, storedApiUrl] = await Promise.all([
+  const [access, refresh, localKeyRaw, userRaw] = await Promise.all([
     secureGet(KEY_ACCESS),
     secureGet(KEY_REFRESH),
     secureGet(KEY_LOCAL_DB_KEY),
     AsyncStorage.getItem(KEY_USER),
-    AsyncStorage.getItem(KEY_API_BASE_URL),
   ]);
-  if (storedApiUrl) {
-    const normalized = normalizeApiBaseUrl(storedApiUrl);
-    customApiBaseUrlMem = normalized.ok ? normalized.url : null;
-  } else {
-    customApiBaseUrlMem = null;
-  }
-  notifyApiBaseUrlListeners();
   accessTokenMem = access;
   refreshTokenMem = refresh;
   const validLocalKey = localKeyRaw && HEX_64_RE.test(localKeyRaw.trim()) ? localKeyRaw.trim() : null;
