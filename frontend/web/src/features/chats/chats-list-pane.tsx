@@ -144,7 +144,7 @@ export function ChatsListPane() {
   };
 
   return (
-    <div className="flex h-full flex-col overflow-hidden select-none">
+    <div className="flex h-full flex-col overflow-hidden bg-(--bg-sidebar) select-none">
       {/* Header */}
       <header className="yuki-window-drag flex h-13 shrink-0 items-center justify-between gap-2 border-b border-(--separator)/60 px-3.5">
         <div className="flex min-w-0 items-center gap-2">

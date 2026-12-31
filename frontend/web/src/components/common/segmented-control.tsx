@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { cn } from '@/lib/cn.ts'
 
 export interface SegmentedOption<T extends string> {
@@ -16,6 +17,7 @@ interface SegmentedControlProps<T extends string> {
 
 /**
  * Apple-style Segmented Control for 2-5 mutually exclusive choices (Apple HIG segmented-controls.md).
+ * Scrolls horizontally on narrow viewports so tabs remain on a single row without overflowing the page.
  */
 export function SegmentedControl<T extends string>({
   value,
@@ -24,12 +26,21 @@ export function SegmentedControl<T extends string>({
   ariaLabel,
   className,
 }: SegmentedControlProps<T>) {
+  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({})
+
+  useEffect(() => {
+    const selectedEl = tabRefs.current[value]
+    if (selectedEl && typeof selectedEl.scrollIntoView === 'function') {
+      selectedEl.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    }
+  }, [value])
+
   return (
     <div
       role="tablist"
       aria-label={ariaLabel}
       className={cn(
-        'inline-flex items-center rounded-[10px] bg-(--segment-track) p-[3px]',
+        'inline-flex max-w-full min-w-0 flex-nowrap items-center overflow-x-auto overscroll-x-contain rounded-[10px] bg-(--segment-track) p-[3px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
         className,
       )}
     >
@@ -38,12 +49,15 @@ export function SegmentedControl<T extends string>({
         return (
           <button
             key={option.value}
+            ref={(el) => {
+              tabRefs.current[option.value] = el
+            }}
             type="button"
             role="tab"
             aria-selected={selected}
             onClick={() => onValueChange(option.value)}
             className={cn(
-              'inline-flex min-h-[30px] items-center justify-center gap-1.5 rounded-[8px] px-3 py-1 text-[13px] font-medium whitespace-nowrap transition-all duration-150',
+              'inline-flex min-h-[30px] shrink-0 items-center justify-center gap-1.5 rounded-[8px] px-3 py-1 text-[13px] font-medium whitespace-nowrap transition-all duration-150',
               selected
                 ? 'bg-(--segment-selected) text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.10),0_1px_1px_rgba(0,0,0,0.06)] dark:shadow-none'
                 : 'text-muted-foreground hover:text-foreground',

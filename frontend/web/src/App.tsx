@@ -279,7 +279,7 @@ export default function App() {
 
   if (loading) {
     return (
-      <main className="relative flex min-h-dvh items-center justify-center bg-(--bg)">
+      <main className="relative flex min-h-dvh items-center justify-center bg-(--bg-grouped)">
         <div className="yuki-window-drag absolute inset-x-0 top-0 h-13" aria-hidden="true" />
         <DesktopWindowControls />
         <Loader2 className="size-7 animate-spin text-(--accent)" aria-hidden="true" />

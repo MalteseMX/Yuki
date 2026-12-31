@@ -353,7 +353,7 @@ export function GlassComposer({
 
       <div
         className={cn(
-          'rounded-[16px] bg-(--bg-2) transition-shadow focus-within:ring-2 focus-within:ring-ring/35',
+          'rounded-[16px] bg-(--bg-cell) shadow-(--shadow-control) transition-shadow focus-within:ring-2 focus-within:ring-ring/35',
           dragging && 'ring-2 ring-(--accent)',
         )}
       >
@@ -419,7 +419,7 @@ export function GlassComposer({
             {attachments.map((att) => (
               <div
                 key={att.assetId}
-                className="flex items-center gap-1.5 rounded-[10px] bg-(--bg-cell) py-1 pr-1.5 pl-1.5 text-[12px] shadow-(--shadow-control)"
+                className="flex items-center gap-1.5 rounded-[10px] bg-(--bg-2) py-1 pr-1.5 pl-1.5 text-[12px]"
               >
                 {att.localUri ? (
                   <img

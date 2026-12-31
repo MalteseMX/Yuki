@@ -36,7 +36,7 @@ export function WorkspaceTopBar({
   return (
     <header
       className={cn(
-        'yuki-window-drag yuki-topbar-clearance flex h-13 shrink-0 items-center justify-between gap-3 bg-(--bg) px-4 select-none',
+        'yuki-window-drag yuki-topbar-clearance flex h-13 shrink-0 items-center justify-between gap-3 bg-(--topbar-bg) px-4 backdrop-blur-xl select-none',
         !borderless && 'border-b border-(--separator)/70',
         className,
       )}

@@ -395,7 +395,7 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
           : t('chat.online');
 
   return (
-    <div className="flex h-full w-full overflow-hidden bg-(--bg)">
+    <div className="flex h-full w-full overflow-hidden bg-(--bg-grouped)">
       {/* Main Chat Column */}
       <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
         <WorkspaceTopBar
@@ -496,13 +496,13 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
                   {pendingBrowserTakeover ? (
                     <span
                       aria-hidden="true"
-                      className="yuki-live-dot absolute top-1 right-1 size-2 rounded-full bg-(--orange) ring-2 ring-(--bg)"
+                      className="yuki-live-dot absolute top-1 right-1 size-2 rounded-full bg-(--orange) ring-2 ring-(--bg-grouped)"
                     />
                   ) : browserRunning || isBrowserToolActive ? (
                     <span
                       aria-hidden="true"
                       className={cn(
-                        'absolute top-1 right-1 size-2 rounded-full bg-emerald-500 ring-2 ring-(--bg)',
+                        'absolute top-1 right-1 size-2 rounded-full bg-emerald-500 ring-2 ring-(--bg-grouped)',
                         isBrowserToolActive && 'yuki-live-dot',
                       )}
                     />
@@ -563,7 +563,7 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
 
         {/* Inline In-Chat Search Strip */}
         {searchOpen ? (
-          <div className="flex shrink-0 items-center justify-center border-b border-(--separator)/60 bg-(--bg) px-4 py-2">
+          <div className="flex shrink-0 items-center justify-center border-b border-(--separator)/60 bg-(--bg-grouped) px-4 py-2">
             <div className="flex h-8 w-full max-w-[540px] items-center gap-2 rounded-[9px] bg-(--fill-2) px-3">
               <Search className="size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.75} />
               <input
@@ -660,7 +660,7 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
                         const content = t(starter);
                         void handleSend(content, [{ type: 'text', text: content }]);
                       }}
-                      className="flex flex-col justify-between gap-2 rounded-[14px] border-0 bg-(--bg-2) p-3.5 text-left transition-colors hover:bg-(--fill)"
+                      className="flex flex-col justify-between gap-2 rounded-[14px] border-0 bg-(--bg-cell) p-3.5 text-left shadow-(--shadow-control) transition-colors hover:bg-(--fill-2)"
                     >
                       <span className="text-[12.5px] leading-snug font-medium text-foreground">
                         {t(starter)}
@@ -767,7 +767,7 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
         </div>
 
         {/* Minimalist Integrated Composer */}
-        <div className="shrink-0 bg-(--bg)">
+        <div className="shrink-0 bg-(--bg-grouped)">
           <div className="mx-auto w-full max-w-[740px]">
             <GlassComposer
               key={assistantId}

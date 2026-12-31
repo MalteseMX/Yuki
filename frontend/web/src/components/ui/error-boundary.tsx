@@ -23,7 +23,7 @@ export class ErrorBoundary extends Component<Props, State> {
   render() {
     if (this.state.hasError) {
       return (
-        <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-(--bg) px-6 text-center">
+        <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-(--bg-grouped) px-6 text-center">
           <h1 className="text-[16px] font-semibold text-foreground">
             {translate('error.requestFailed')}
           </h1>

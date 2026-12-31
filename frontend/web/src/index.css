@@ -25,13 +25,16 @@
     color-scheme: light;
   }
 
-  /* Semantic surfaces: elevation via luminance, not box borders */
+  /* Semantic surfaces: Apple IM tonal stepping (Rail -> Sidebar -> Grouped Canvas -> Elevated Cell) */
   --bg: light-dark(#ffffff, #000000);
   --bg-2: light-dark(#f2f2f7, #1c1c1e);
   --bg-grouped: light-dark(#f2f2f7, #000000);
   --bg-cell: light-dark(#ffffff, #1c1c1e);
   --bg-elevated: light-dark(#ffffff, #2c2c2e);
-  --bg-sidebar: light-dark(#ebebf0, #141416);
+  --bg-rail: light-dark(#e8e8ee, #0b0b0d);
+  --bg-sidebar: light-dark(#f7f7fa, #141416);
+  --topbar-bg: light-dark(rgba(242, 242, 247, 0.86), rgba(0, 0, 0, 0.84));
+  --sidebar-topbar-bg: light-dark(rgba(247, 247, 250, 0.88), rgba(20, 20, 22, 0.88));
 
   /* Text & subtle internal dividers (WCAG AA >= 4.5:1) */
   --label: light-dark(#000000, #ffffff);
@@ -116,7 +119,7 @@
   /* Chat bubble tokens */
   --bubble-mine-bg: var(--accent-fill);
   --bubble-mine-text: #ffffff;
-  --bubble-peer-bg: var(--bg-2);
+  --bubble-peer-bg: var(--bg-cell);
   --bubble-peer-text: var(--label);
 
   /* Semantic compatibility aliases for shared components */

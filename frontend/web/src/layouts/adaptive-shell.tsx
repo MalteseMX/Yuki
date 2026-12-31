@@ -115,11 +115,11 @@ export function AdaptiveSplitShell({ primaryPane, detailPane }: AdaptiveSplitShe
   if (isRegular) {
     return (
       <SplitShellContext.Provider value={shellCtx}>
-        <div className="yuki-app-shell flex w-full overflow-hidden bg-(--bg)">
+        <div className="yuki-app-shell flex w-full overflow-hidden bg-(--bg-grouped)">
           {/* Far-left 56px Minimalist Navigation Rail */}
           <nav
             aria-label="Primary navigation"
-            className="flex h-full w-14 shrink-0 flex-col items-center justify-between border-r border-(--separator)/70 bg-(--bg-sidebar) py-2.5 select-none"
+            className="flex h-full w-14 shrink-0 flex-col items-center justify-between border-r border-(--separator)/70 bg-(--bg-rail) py-2.5 select-none"
           >
             <div className="flex flex-col items-center gap-2">
               <div className="yuki-window-drag flex h-9 w-14 items-center justify-center">
@@ -225,7 +225,7 @@ export function AdaptiveSplitShell({ primaryPane, detailPane }: AdaptiveSplitShe
           ) : null}
 
           {/* Right Main Detail Stage */}
-          <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-(--bg)">
+          <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-(--bg-grouped)">
             {detailPane}
           </main>
         </div>
@@ -238,13 +238,13 @@ export function AdaptiveSplitShell({ primaryPane, detailPane }: AdaptiveSplitShe
   if (atRoot) {
     return (
       <SplitShellContext.Provider value={shellCtx}>
-        <div className="yuki-app-shell relative flex w-full flex-col overflow-hidden bg-(--bg)">
+        <div className="yuki-app-shell relative flex w-full flex-col overflow-hidden bg-(--bg-grouped)">
           <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
             {primaryPane}
           </main>
           <nav
             aria-label="Primary navigation"
-            className="flex h-14 shrink-0 items-center justify-around border-t border-(--separator)/70 bg-(--bg-sidebar) px-2 select-none"
+            className="flex h-14 shrink-0 items-center justify-around border-t border-(--separator)/70 bg-(--sidebar-topbar-bg) px-2 backdrop-blur-xl select-none"
             style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
           >
             {navItems.map((item) => {
@@ -284,7 +284,7 @@ export function AdaptiveSplitShell({ primaryPane, detailPane }: AdaptiveSplitShe
 
   return (
     <SplitShellContext.Provider value={shellCtx}>
-      <main className="yuki-app-shell relative flex w-full flex-col overflow-hidden bg-(--bg)">
+      <main className="yuki-app-shell relative flex w-full flex-col overflow-hidden bg-(--bg-grouped)">
         {detailPane}
       </main>
       <CommandPalette open={commandOpen} onOpenChange={setCommandOpen} />
