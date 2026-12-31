@@ -1,10 +1,12 @@
-import { ApiError } from '@yuki/core';
+import { ApiError, type PublicAuthConfig } from '@yuki/core';
 import { Eye, EyeOff, Loader2, Lock, Mail, Moon, Sparkles, Sun, User } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
+import { yukiApi } from '@/adapters/api.ts';
 import { FormField } from '@/components/common/form-field.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { Input } from '@/components/ui/input.tsx';
+import { TurnstileWidget } from '@/features/auth/turnstile-widget.tsx';
 import { useAuth } from '@/stores/auth-context.tsx';
 import { useAppTranslation } from '@/stores/i18n-context.tsx';
 import { useAppTheme } from '@/stores/theme-context.tsx';
@@ -15,16 +17,43 @@ export function RegisterPage() {
   const { register } = useAuth();
   const navigate = useNavigate();
 
+  const [authConfig, setAuthConfig] = useState<PublicAuthConfig>({
+    registrationEnabled: true,
+    turnstileEnabled: false,
+    turnstileSiteKey: '',
+    emailVerificationRequired: false,
+  });
   const [email, setEmail] = useState('');
   const [username, setUsername] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
   const [errorMsg, setErrorMsg] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  useEffect(() => {
+    let active = true;
+    void yukiApi
+      .getAuthConfig()
+      .then((cfg) => {
+        if (active) setAuthConfig(cfg);
+      })
+      .catch(() => {
+        // fallback to defaults
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const handleRegister = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (!authConfig.registrationEnabled) {
+      setErrorMsg('当前已暂停公开注册');
+      return;
+    }
     const cleanEmail = email.trim();
     const cleanUsername = username.trim();
     if (!cleanEmail || !cleanUsername || !password) {
@@ -43,6 +72,10 @@ export function RegisterPage() {
       setErrorMsg(t('error.passwordLength'));
       return;
     }
+    if (authConfig.turnstileEnabled && !turnstileToken) {
+      setErrorMsg('请先完成人机安全验证');
+      return;
+    }
     setErrorMsg('');
     setSubmitting(true);
     try {
@@ -51,10 +84,15 @@ export function RegisterPage() {
         username: cleanUsername,
         displayName: displayName.trim() || undefined,
         password,
+        turnstileToken: authConfig.turnstileEnabled ? turnstileToken : undefined,
       });
       navigate('/onboarding', { replace: true });
     } catch (err) {
       setErrorMsg(err instanceof ApiError ? err.message : t('auth.registrationFailed'));
+      if (authConfig.turnstileEnabled) {
+        setTurnstileToken('');
+        setTurnstileResetKey((k) => k + 1);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -210,6 +248,30 @@ export function RegisterPage() {
             </div>
           </FormField>
 
+          {!authConfig.registrationEnabled ? (
+            <p
+              role="status"
+              className="rounded-[10px] bg-(--status-warning-bg) px-3 py-2 text-[12.5px] text-(--status-warning-fg)"
+            >
+              当前站点已暂停公开注册，如需账号请联系管理员。
+            </p>
+          ) : null}
+
+          {authConfig.turnstileEnabled && authConfig.turnstileSiteKey ? (
+            <TurnstileWidget
+              siteKey={authConfig.turnstileSiteKey}
+              action="register"
+              theme={mode === 'dark' ? 'dark' : 'light'}
+              resetKey={turnstileResetKey}
+              onToken={(tok) => {
+                setTurnstileToken(tok);
+                if (tok && errorMsg) setErrorMsg('');
+              }}
+              onExpire={() => setTurnstileToken('')}
+              onError={(msg) => setErrorMsg(msg)}
+            />
+          ) : null}
+
           {errorMsg ? (
             <p
               role="alert"
@@ -219,7 +281,11 @@ export function RegisterPage() {
             </p>
           ) : null}
 
-          <Button type="submit" disabled={submitting} className="mt-1 h-10 w-full">
+          <Button
+            type="submit"
+            disabled={submitting || !authConfig.registrationEnabled}
+            className="mt-1 h-10 w-full"
+          >
             {submitting ? (
               <>
                 <Loader2 className="size-4 animate-spin" aria-hidden="true" />

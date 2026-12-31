@@ -16,6 +16,10 @@ import java.util.Locale;
 final class AuthRateLimiter {
 
     private static final int REGISTER_IP_RPM = 5;
+    private static final long REGISTER_IP_PER_HOUR = 15L;
+    private static final long REGISTER_IP_PER_DAY = 30L;
+    private static final long REGISTER_SUBNET_PER_HOUR = 30L;
+    private static final long REGISTER_EMAIL_PER_HOUR = 3L;
     private static final int LOGIN_IP_RPM = 15;
     private static final int LOGIN_ACCOUNT_RPM = 10;
     private static final int REFRESH_IP_RPM = 30;
@@ -36,7 +40,39 @@ final class AuthRateLimiter {
     }
 
     void checkRegister(String clientIp) {
+        checkRegister(clientIp, "");
+    }
+
+    void checkRegister(String clientIp, String normalizedEmail) {
         acquireIfPresent("auth_register_ip", clientIp, REGISTER_IP_RPM, "too many registration attempts, try again later");
+        if (clientIp != null && !clientIp.isBlank()) {
+            String ipHash = Hashing.sha256Hex(clientIp.trim());
+            incrementWindowOrThrow(
+                    "auth_register_ip_1h:" + ipHash,
+                    REGISTER_IP_PER_HOUR,
+                    Duration.ofHours(1),
+                    "too many registration attempts from this IP, try again later");
+            incrementWindowOrThrow(
+                    "auth_register_ip_24h:" + ipHash,
+                    REGISTER_IP_PER_DAY,
+                    Duration.ofHours(24),
+                    "daily registration limit reached for this IP, try again tomorrow");
+            String subnet = extractSubnetPrefix(clientIp.trim());
+            if (!subnet.isBlank()) {
+                incrementWindowOrThrow(
+                        "auth_register_subnet_1h:" + Hashing.sha256Hex(subnet),
+                        REGISTER_SUBNET_PER_HOUR,
+                        Duration.ofHours(1),
+                        "too many registration attempts from this network, try again later");
+            }
+        }
+        if (normalizedEmail != null && !normalizedEmail.isBlank()) {
+            incrementWindowOrThrow(
+                    "auth_register_email_1h:" + Hashing.sha256Hex(normalizedEmail.trim()),
+                    REGISTER_EMAIL_PER_HOUR,
+                    Duration.ofHours(1),
+                    "too many registration attempts for this email address, try again later");
+        }
     }
 
     void checkUserLogin(String clientIp, String identifier) {
@@ -99,6 +135,51 @@ final class AuthRateLimiter {
         if (!decision.allowed()) {
             throw new ApiException(ErrorCode.RATE_LIMITED, message);
         }
+    }
+
+    private void incrementWindowOrThrow(String suffix, long limit, Duration window, String message) {
+        if (redis == null || redisKeys == null || limit <= 0) {
+            return;
+        }
+        String key = redisKeys.prefix() + "rl:" + suffix;
+        try {
+            Long count = redis.opsForValue().increment(key);
+            if (count != null && count == 1L) {
+                redis.expire(key, window);
+            }
+            if (count != null && count > limit) {
+                throw new ApiException(ErrorCode.RATE_LIMITED, message);
+            }
+        } catch (ApiException ex) {
+            throw ex;
+        } catch (RuntimeException ignored) {
+            // Fail open on transient Redis outage so legitimate registrations are not blocked by cache blips.
+        }
+    }
+
+    static String extractSubnetPrefix(String rawIp) {
+        if (rawIp == null || rawIp.isBlank()) {
+            return "";
+        }
+        String ip = rawIp.trim();
+        // Strip IPv6 zone ID if present (e.g., fe80::1%eth0)
+        int pct = ip.indexOf('%');
+        if (pct > 0) {
+            ip = ip.substring(0, pct);
+        }
+        // IPv4 /24 prefix
+        String[] v4 = ip.split("\\.");
+        if (v4.length == 4) {
+            return v4[0] + "." + v4[1] + "." + v4[2] + ".0/24";
+        }
+        // IPv6 /64 prefix (first 4 hextets when expanded/canonical)
+        if (ip.contains(":")) {
+            String[] parts = ip.split(":");
+            if (parts.length >= 4) {
+                return parts[0] + ":" + parts[1] + ":" + parts[2] + ":" + parts[3] + "::/64";
+            }
+        }
+        return "";
     }
 
     private static String normalizeKey(String raw) {

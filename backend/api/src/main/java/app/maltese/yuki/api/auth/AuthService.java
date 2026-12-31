@@ -171,6 +171,8 @@ public final class AuthService {
     private final Clock clock;
     private final AdminAccountManager adminManager;
     private final AuthRateLimiter authRateLimiter;
+    private final AuthSecuritySettingsService securitySettings;
+    private final TurnstileVerifier turnstileVerifier;
     private final boolean registrationEnabled;
 
     public AuthService(
@@ -222,6 +224,28 @@ public final class AuthService {
             Clock clock,
             RateLimitPort rateLimitPort,
             boolean registrationEnabled) {
+        this(users, sessions, devices, admins, adminSessions, credits, passwordHasher, jwtService,
+                cipher, redis, redisKeys, mapper, clock, rateLimitPort, registrationEnabled, null, null);
+    }
+
+    public AuthService(
+            UserAccountRepository users,
+            UserSessionRepository sessions,
+            UserDeviceRepository devices,
+            AdminAccountRepository admins,
+            AdminSessionRepository adminSessions,
+            CreditRepository credits,
+            PasswordHasher passwordHasher,
+            JwtService jwtService,
+            CredentialCipher cipher,
+            StringRedisTemplate redis,
+            RedisKeys redisKeys,
+            ObjectMapper mapper,
+            Clock clock,
+            RateLimitPort rateLimitPort,
+            boolean registrationEnabled,
+            AuthSecuritySettingsService securitySettings,
+            TurnstileVerifier turnstileVerifier) {
         this.users = users;
         this.sessions = sessions;
         this.devices = devices;
@@ -238,7 +262,16 @@ public final class AuthService {
         this.adminManager = new AdminAccountManager(
                 admins, adminSessions, passwordHasher, jwtService, cipher, this.clock);
         this.authRateLimiter = new AuthRateLimiter(rateLimitPort, redis, redisKeys);
+        this.securitySettings = securitySettings;
+        this.turnstileVerifier = turnstileVerifier == null ? new TurnstileVerifier(this.mapper) : turnstileVerifier;
         this.registrationEnabled = registrationEnabled;
+    }
+
+    public AuthSecuritySettingsService.PublicAuthConfigView getPublicAuthConfig() {
+        if (securitySettings != null) {
+            return securitySettings.getPublicConfig();
+        }
+        return new AuthSecuritySettingsService.PublicAuthConfigView(registrationEnabled, false, "", false);
     }
 
     public AuthTokensView register(
@@ -263,11 +296,36 @@ public final class AuthService {
             String deviceName,
             String platform,
             String clientIp) {
-        if (!registrationEnabled) {
+        return register(email, username, password, displayName, timezone, deviceId, deviceName, platform, clientIp, null);
+    }
+
+    public AuthTokensView register(
+            String email,
+            String username,
+            String password,
+            String displayName,
+            String timezone,
+            String deviceId,
+            String deviceName,
+            String platform,
+            String clientIp,
+            String turnstileToken) {
+        AuthSecuritySettingsService.AuthSecuritySettings sec = securitySettings != null
+                ? securitySettings.load()
+                : new AuthSecuritySettingsService.AuthSecuritySettings(
+                registrationEnabled, false, "", "", "v1", "", List.of(), false);
+        if (!sec.registrationEnabled()) {
             throw new ApiException(ErrorCode.FORBIDDEN, "public registration is disabled");
         }
-        authRateLimiter.checkRegister(clientIp);
         String normalizedEmail = normalizeEmail(email);
+        if (sec.blockDisposableEmails() && EmailHygiene.isDisposableEmail(normalizedEmail)) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "disposable email addresses are not allowed");
+        }
+        authRateLimiter.checkRegister(clientIp, EmailHygiene.normalizeForRateLimit(normalizedEmail));
+        if (sec.turnstileEnabled()) {
+            String secret = securitySettings.decryptTurnstileSecret(sec);
+            turnstileVerifier.verify(secret, turnstileToken, clientIp, "register", sec.turnstileAllowedHostnames());
+        }
         String normalizedUsername = normalizeUsername(username, normalizedEmail);
         if (password == null || password.length() < 8) {
             throw new ApiException(ErrorCode.VALIDATION_ERROR, "password must be at least 8 characters");

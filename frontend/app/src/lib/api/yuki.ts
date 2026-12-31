@@ -26,6 +26,7 @@ import type {
   Message,
   MessagePart,
   ModelConfig,
+  PublicAuthConfig,
   ToolApproval,
   ToolConfig,
   ToolSpec,
@@ -57,11 +58,15 @@ export const yukiApi = {
     });
   },
 
+  getAuthConfig: () =>
+    apiRequest<PublicAuthConfig>('/auth/config', { auth: false }),
+
   async register(input: {
     email: string;
     username: string;
     displayName?: string;
     password: string;
+    turnstileToken?: string;
   }): Promise<AuthTokens> {
     const deviceId = await getOrCreateDeviceId();
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Shanghai';

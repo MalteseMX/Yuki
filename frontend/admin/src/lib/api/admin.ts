@@ -15,6 +15,8 @@ import type {
   AssistantTemplateView,
   AuditEventView,
   AuditLogSearchParams,
+  AuthSecuritySettingsView,
+  UpdateAuthSecurityPayload,
   CreatePricePayload,
   CreateProviderPayload,
   CreditLedgerView,
@@ -448,6 +450,19 @@ export const adminApi = {
 
   updateSettings(payload: Partial<SystemSettingsMap>): Promise<{ settings: SystemSettingsMap }> {
     return apiRequest<{ settings: SystemSettingsMap }>('/admin/settings', {
+      method: 'PATCH',
+      body: payload,
+    })
+  },
+
+  getAuthSecuritySettings(): Promise<AuthSecuritySettingsView> {
+    return apiRequest<AuthSecuritySettingsView>('/admin/settings/auth-security')
+  },
+
+  updateAuthSecuritySettings(
+    payload: UpdateAuthSecurityPayload,
+  ): Promise<AuthSecuritySettingsView> {
+    return apiRequest<AuthSecuritySettingsView>('/admin/settings/auth-security', {
       method: 'PATCH',
       body: payload,
     })

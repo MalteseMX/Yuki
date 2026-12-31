@@ -13,6 +13,7 @@ import { LoginPage } from '@/features/auth/login-page.tsx';
 import { OAuthCallbackPage } from '@/features/auth/oauth-callback-page.tsx';
 import { OnboardingPage } from '@/features/auth/onboarding-page.tsx';
 import { RegisterPage } from '@/features/auth/register-page.tsx';
+import { TurnstileChallengePage } from '@/features/auth/turnstile-challenge-page.tsx';
 import { ChatRoomPage } from '@/features/chats/chat-room-page.tsx';
 import { ChatsListPane } from '@/features/chats/chats-list-pane.tsx';
 import { CreditsPage } from '@/features/profile/credits-page.tsx';
@@ -292,6 +293,7 @@ export default function App() {
       <DesktopWindowControls />
       <Routes>
         <Route path="/auth/oauth-callback" element={<OAuthCallbackPage />} />
+        <Route path="/auth/challenge" element={<TurnstileChallengePage />} />
         {!user ? (
           <>
             <Route path="/login" element={<LoginPage />} />

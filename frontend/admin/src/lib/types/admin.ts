@@ -570,6 +570,26 @@ export interface SystemSettingsMap {
   coalesceMs: number
 }
 
+export interface AuthSecuritySettingsView {
+  registrationEnabled: boolean
+  turnstileEnabled: boolean
+  turnstileSiteKey: string
+  hasTurnstileSecretKey: boolean
+  turnstileSecretKeyHint: string
+  turnstileAllowedHostnames: string[]
+  blockDisposableEmails: boolean
+}
+
+export interface UpdateAuthSecurityPayload {
+  registrationEnabled?: boolean
+  turnstileEnabled?: boolean
+  turnstileSiteKey?: string
+  turnstileSecretKey?: string
+  clearTurnstileSecretKey?: boolean
+  turnstileAllowedHostnames?: string[]
+  blockDisposableEmails?: boolean
+}
+
 export interface CreatePricePayload {
   modelName: string
   inputMicrosPer1M: number

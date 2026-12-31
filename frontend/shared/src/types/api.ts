@@ -194,6 +194,13 @@ export interface CreditMonthlySummary {
 
 export type CreditLedgerCategory = '' | 'llm' | 'sandbox' | 'search' | 'adjustment';
 
+export interface PublicAuthConfig {
+  registrationEnabled: boolean;
+  turnstileEnabled: boolean;
+  turnstileSiteKey: string;
+  emailVerificationRequired: boolean;
+}
+
 export interface AuthTokens {
   accessToken: string;
   refreshToken: string;

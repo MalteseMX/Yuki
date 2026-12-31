@@ -1,8 +1,10 @@
 package app.maltese.yuki.api.config;
 
+import app.maltese.yuki.api.auth.AuthSecuritySettingsService;
 import app.maltese.yuki.api.auth.AuthService;
 import app.maltese.yuki.api.auth.JwtService;
 import app.maltese.yuki.api.auth.PasswordHasher;
+import app.maltese.yuki.api.auth.TurnstileVerifier;
 import app.maltese.yuki.common.crypto.CredentialCipher;
 import app.maltese.yuki.common.redis.RedisKeys;
 import app.maltese.yuki.domain.account.AdminAccountRepository;
@@ -10,8 +12,10 @@ import app.maltese.yuki.domain.account.AdminSessionRepository;
 import app.maltese.yuki.domain.account.UserAccountRepository;
 import app.maltese.yuki.domain.account.UserDeviceRepository;
 import app.maltese.yuki.domain.account.UserSessionRepository;
+import app.maltese.yuki.domain.audit.AuditEventRepository;
 import app.maltese.yuki.domain.billing.CreditRepository;
 import app.maltese.yuki.domain.llm.RateLimitPort;
+import app.maltese.yuki.domain.settings.SystemSettingsRepository;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationRunner;
@@ -29,6 +33,26 @@ public class ApiAuthConfig {
     @Bean
     public PasswordHasher passwordHasher() {
         return new PasswordHasher();
+    }
+
+    @Bean
+    public TurnstileVerifier turnstileVerifier(ObjectMapper mapper) {
+        return new TurnstileVerifier(mapper);
+    }
+
+    @Bean
+    public AuthSecuritySettingsService authSecuritySettingsService(
+            ObjectProvider<SystemSettingsRepository> systemSettingsProvider,
+            CredentialCipher cipher,
+            ObjectProvider<AuditEventRepository> auditProvider,
+            ObjectMapper mapper,
+            @Value("${yuki.auth.registration-enabled:true}") boolean registrationEnabled) {
+        return new AuthSecuritySettingsService(
+                systemSettingsProvider.getIfAvailable(),
+                cipher,
+                auditProvider.getIfAvailable(),
+                mapper,
+                registrationEnabled);
     }
 
     @Bean
@@ -62,12 +86,16 @@ public class ApiAuthConfig {
             ObjectMapper mapper,
             Clock clock,
             ObjectProvider<RateLimitPort> rateLimitPortProvider,
-            @Value("${yuki.auth.registration-enabled:true}") boolean registrationEnabled) {
+            @Value("${yuki.auth.registration-enabled:true}") boolean registrationEnabled,
+            AuthSecuritySettingsService authSecuritySettingsService,
+            TurnstileVerifier turnstileVerifier) {
         return new AuthService(
                 users, sessions, devices, admins, adminSessions, credits, passwordHasher,
                 jwtService, cipher, redis, redisKeys, mapper, clock,
                 rateLimitPortProvider.getIfAvailable(),
-                registrationEnabled);
+                registrationEnabled,
+                authSecuritySettingsService,
+                turnstileVerifier);
     }
 
     @Bean

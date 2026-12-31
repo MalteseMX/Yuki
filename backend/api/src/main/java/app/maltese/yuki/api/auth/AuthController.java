@@ -40,8 +40,20 @@ public final class AuthController {
             String timezone,
             String deviceId,
             String deviceName,
-            String platform
+            String platform,
+            String turnstileToken
     ) {
+        public RegisterRequest(
+                String email,
+                String username,
+                String displayName,
+                String password,
+                String timezone,
+                String deviceId,
+                String deviceName,
+                String platform) {
+            this(email, username, displayName, password, timezone, deviceId, deviceName, platform, null);
+        }
     }
 
     public record LoginRequest(
@@ -101,6 +113,12 @@ public final class AuthController {
             new InterestTopic("writing", "Writing & Editing", "Drafts, emails, and polished documents", "pen"),
             new InterestTopic("finance", "Personal Finance", "Budgets, tracking, and market briefs", "chart"));
 
+    @GetMapping("/auth/config")
+    @RequireAuth(AccessLevel.PUBLIC)
+    public AuthSecuritySettingsService.PublicAuthConfigView authConfig() {
+        return authService.getPublicAuthConfig();
+    }
+
     @PostMapping("/auth/register")
     @RequireAuth(AccessLevel.PUBLIC)
     public AuthService.AuthTokensView register(
@@ -116,7 +134,8 @@ public final class AuthController {
                 body.deviceId(),
                 body.deviceName(),
                 body.platform(),
-                ip);
+                ip,
+                body.turnstileToken());
     }
 
     @PostMapping("/auth/login")

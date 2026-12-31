@@ -1,7 +1,8 @@
 import { useRouter } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { TurnstileWebView } from '@/components/auth/turnstile-webview';
 import { BentoCard } from '@/components/glass/bento-card';
 import { GlassStage } from '@/components/glass/glass-stage';
 import { JellyPressable } from '@/components/glass/jelly-pressable';
@@ -10,6 +11,8 @@ import { AppText as Text, type AppTextInputHandle } from '@/components/ui/app-te
 import { GroupedInputRow } from '@/components/ui/glass-input';
 import { ImeAwareView } from '@/components/ui/ime-provider';
 import { ApiError } from '@/lib/api/client';
+import { yukiApi } from '@/lib/api/yuki';
+import type { PublicAuthConfig } from '@/lib/types/api';
 import { useAuth } from '@/stores/auth-store';
 import { useAppTheme } from '@/theme/theme-provider';
 import { Radii } from '@/theme/tokens';
@@ -17,23 +20,50 @@ import { useAppTranslation } from '@/lib/i18n/provider';
 
 export default function RegisterScreen() {
   const { t } = useAppTranslation();
-  const { palette } = useAppTheme();
+  const { palette, mode } = useAppTheme();
   const { register } = useAuth();
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
+  const [authConfig, setAuthConfig] = useState<PublicAuthConfig>({
+    registrationEnabled: true,
+    turnstileEnabled: false,
+    turnstileSiteKey: '',
+    emailVerificationRequired: false,
+  });
   const [email, setEmail] = useState('');
   const [username, setUsername] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
   const [errorMsg, setErrorMsg] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const usernameRef = useRef<AppTextInputHandle>(null);
   const displayNameRef = useRef<AppTextInputHandle>(null);
   const passwordRef = useRef<AppTextInputHandle>(null);
 
+  useEffect(() => {
+    let active = true;
+    void yukiApi
+      .getAuthConfig()
+      .then((cfg) => {
+        if (active) setAuthConfig(cfg);
+      })
+      .catch(() => {
+        // fallback to defaults
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const handleRegister = async () => {
+    if (!authConfig.registrationEnabled) {
+      setErrorMsg('当前已暂停公开注册');
+      return;
+    }
     const cleanEmail = email.trim();
     const cleanUsername = username.trim();
     if (!cleanEmail || !cleanUsername || !password) {
@@ -52,6 +82,10 @@ export default function RegisterScreen() {
       setErrorMsg(t('error.passwordLength'));
       return;
     }
+    if (authConfig.turnstileEnabled && !turnstileToken) {
+      setErrorMsg('请先完成人机安全验证');
+      return;
+    }
     setErrorMsg('');
     setSubmitting(true);
     try {
@@ -60,9 +94,14 @@ export default function RegisterScreen() {
         username: cleanUsername,
         displayName: displayName.trim() || undefined,
         password,
+        turnstileToken: authConfig.turnstileEnabled ? turnstileToken : undefined,
       });
     } catch (err) {
       setErrorMsg(err instanceof ApiError ? err.message : t('auth.registrationFailed'));
+      if (authConfig.turnstileEnabled) {
+        setTurnstileToken('');
+        setTurnstileResetKey((k) => k + 1);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -144,13 +183,34 @@ export default function RegisterScreen() {
               />
             </BentoCard>
 
+            {!authConfig.registrationEnabled ? (
+              <Text style={[styles.errorText, { color: palette.warning }]}>
+                当前站点已暂停公开注册，如需账号请联系管理员。
+              </Text>
+            ) : null}
+
+            {authConfig.turnstileEnabled && authConfig.turnstileSiteKey ? (
+              <TurnstileWebView
+                siteKey={authConfig.turnstileSiteKey}
+                action="register"
+                theme={mode === 'dark' ? 'dark' : 'light'}
+                resetKey={turnstileResetKey}
+                onToken={(tok) => {
+                  setTurnstileToken(tok);
+                  if (tok && errorMsg) setErrorMsg('');
+                }}
+                onExpire={() => setTurnstileToken('')}
+                onError={(msg) => setErrorMsg(msg)}
+              />
+            ) : null}
+
             {errorMsg ? (
               <Text style={[styles.errorText, { color: palette.danger }]}>{errorMsg}</Text>
             ) : null}
 
             <JellyPressable
               onPress={() => void handleRegister()}
-              disabled={submitting}
+              disabled={submitting || !authConfig.registrationEnabled}
               haptic="medium"
             >
               <View style={[styles.submitBtn, { backgroundColor: palette.accentFill }]}>

@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useUnsavedGuard } from '@/hooks/use-unsaved-guard'
+import { AuthSecurityCard } from '@/features/settings/auth-security-card'
 import { adminApi } from '@/lib/api/admin'
 import { getErrorMessage } from '@/lib/api/error-map'
 import { queryKeys } from '@/lib/api/query-keys'
@@ -539,6 +540,8 @@ export function SettingsPage() {
           </Card>
         </form>
       )}
+
+      <AuthSecurityCard />
 
       <UnsavedChangesDialog blocker={blocker} />
     </div>

@@ -16,10 +16,12 @@ import java.util.UUID;
 public final class CachedSystemSettingsRepository implements SystemSettingsRepository {
 
     private static final String KEY = "settings";
+    private static final String RAW_KEY = "raw";
 
     private final SystemSettingsRepository delegate;
     private final CacheInvalidationPublisher invalidationPublisher;
     private final Cache<String, SystemSettings> cache;
+    private final Cache<String, Map<String, String>> rawCache;
 
     public CachedSystemSettingsRepository(
             SystemSettingsRepository delegate,
@@ -27,19 +29,26 @@ public final class CachedSystemSettingsRepository implements SystemSettingsRepos
             Duration ttl) {
         this.delegate = DomainPreconditions.requireNonNull(delegate, "delegate");
         this.invalidationPublisher = invalidationPublisher;
+        Duration effectiveTtl = ttl == null ? Duration.ofSeconds(60) : ttl;
         this.cache = Caffeine.newBuilder()
                 .maximumSize(2)
-                .expireAfterWrite(ttl == null ? Duration.ofSeconds(60) : ttl)
+                .expireAfterWrite(effectiveTtl)
+                .build();
+        this.rawCache = Caffeine.newBuilder()
+                .maximumSize(2)
+                .expireAfterWrite(effectiveTtl)
                 .build();
     }
 
     public void invalidateLocal() {
         cache.invalidateAll();
+        rawCache.invalidateAll();
     }
 
     @Override
     public Map<String, String> loadRaw() {
-        return delegate.loadRaw();
+        Map<String, String> loaded = rawCache.get(RAW_KEY, k -> Map.copyOf(delegate.loadRaw()));
+        return loaded == null ? Map.of() : loaded;
     }
 
     @Override
@@ -52,6 +61,7 @@ public final class CachedSystemSettingsRepository implements SystemSettingsRepos
     public SystemSettings upsert(Map<String, String> jsonValuesByKey, UUID updatedBy) {
         SystemSettings updated = delegate.upsert(jsonValuesByKey, updatedBy);
         cache.put(KEY, updated);
+        rawCache.invalidateAll();
         if (invalidationPublisher != null) {
             invalidationPublisher.publish(CacheInvalidationPublisher.SCOPE_SYSTEM_SETTINGS);
         }
