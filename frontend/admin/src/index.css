@@ -289,6 +289,66 @@
   background-color: var(--status-info-bg);
 }
 
+/* Container-adaptive stacked card layout for narrow screens (Modern Web Guidance responsive-table) */
+.apple-table-wrap[data-responsive="stack"] {
+  container-type: inline-size;
+}
+
+@container (width < 600px) {
+  .apple-table[data-responsive="stack"],
+  .apple-table[data-responsive="stack"] tbody,
+  .apple-table[data-responsive="stack"] tr {
+    display: block;
+    width: 100%;
+  }
+
+  .apple-table[data-responsive="stack"] thead {
+    display: none;
+  }
+
+  .apple-table[data-responsive="stack"] tbody tr {
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid color-mix(in oklab, var(--separator) 70%, transparent);
+  }
+
+  .apple-table[data-responsive="stack"] tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .apple-table[data-responsive="stack"] tbody td:not([colspan]) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    width: 100%;
+    padding: 0.375rem 0;
+    white-space: normal;
+    text-align: right;
+  }
+
+  .apple-table[data-responsive="stack"] tbody td:not([colspan]):first-child {
+    justify-content: flex-start;
+    text-align: left;
+    padding-top: 0.125rem;
+    padding-bottom: 0.625rem;
+    margin-bottom: 0.25rem;
+    border-bottom: 1px solid color-mix(in oklab, var(--separator) 45%, transparent);
+  }
+
+  .apple-table[data-responsive="stack"] tbody td:not([colspan]):not(:first-child)[data-label]:not([data-label=""])::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--muted-foreground);
+    text-align: left;
+  }
+
+  .apple-table[data-responsive="stack"] tbody td:not([colspan]):not(:first-child) > * {
+    min-width: 0;
+  }
+}
+
 /* Skip link for keyboard navigation */
 .skip-link {
   position: fixed;

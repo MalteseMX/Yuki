@@ -201,7 +201,7 @@ export function AdminShell() {
   }
 
   return (
-    <div className="flex min-h-dvh w-full bg-(--bg-grouped) text-foreground">
+    <div className="flex min-h-dvh w-full overflow-x-clip bg-(--bg-grouped) text-foreground">
       <a href="#main-content" className="skip-link">
         跳至主内容
       </a>
@@ -426,7 +426,7 @@ export function AdminShell() {
         <main
           id="main-content"
           tabIndex={-1}
-          className="flex-1 px-4 pt-1 pb-10 outline-none sm:px-7"
+          className="min-w-0 flex-1 px-4 pt-1 pb-10 outline-none sm:px-7"
         >
           <Outlet />
         </main>

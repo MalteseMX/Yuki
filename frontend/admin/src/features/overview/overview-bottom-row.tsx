@@ -73,7 +73,7 @@ export function AssistantLeaderboardCard({
         ) : assistants.length === 0 ? (
           <EmptyState icon={<Activity className="size-5" />} title="当前时间段暂无助手消耗记录" />
         ) : (
-          <Table caption="助手成本消耗排行">
+          <Table caption="助手成本消耗排行" responsive="scroll">
             <TableHeader>
               <TableRow>
                 <TableHead>助手与所属用户</TableHead>

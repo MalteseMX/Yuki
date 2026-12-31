@@ -80,7 +80,7 @@ export function FilterBar({
     <search aria-label="列表筛选与搜索">
       <form onSubmit={handleSubmit} className="flex flex-wrap items-center gap-2.5">
         {showSearch ? (
-          <div className="relative min-w-56 flex-1 sm:max-w-sm">
+          <div className="relative w-full min-w-0 sm:w-auto sm:min-w-56 sm:flex-1 sm:max-w-sm">
             <Search
               className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
               strokeWidth={1.75}

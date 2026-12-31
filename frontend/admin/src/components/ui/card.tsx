@@ -10,7 +10,7 @@ function Card({
     <div
       data-slot="card"
       className={cn(
-        'apple-surface group/card flex flex-col overflow-hidden rounded-[18px] text-sm text-card-foreground',
+        'apple-surface group/card flex min-w-0 flex-col overflow-hidden rounded-[18px] text-sm text-card-foreground',
         flush ? 'gap-0 py-0' : 'gap-4 py-5 [--card-px:1.25rem]',
         className,
       )}
@@ -63,7 +63,7 @@ function CardAction({ className, ...props }: React.ComponentProps<'div'>) {
 }
 
 function CardContent({ className, ...props }: React.ComponentProps<'div'>) {
-  return <div data-slot="card-content" className={cn('px-5', className)} {...props} />
+  return <div data-slot="card-content" className={cn('min-w-0 px-5', className)} {...props} />
 }
 
 function CardFooter({ className, ...props }: React.ComponentProps<'div'>) {

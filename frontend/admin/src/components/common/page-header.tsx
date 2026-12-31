@@ -12,7 +12,7 @@ interface PageHeaderProps {
  */
 export function PageHeader({ title, subtitle, badge, actions }: PageHeaderProps) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-4">
+    <div className="flex min-w-0 flex-wrap items-end justify-between gap-4">
       <div className="min-w-0 space-y-1">
         <div className="flex flex-wrap items-center gap-2.5">
           <h1
@@ -28,7 +28,9 @@ export function PageHeader({ title, subtitle, badge, actions }: PageHeaderProps)
           <p className="text-[13.5px] leading-5 text-muted-foreground">{subtitle}</p>
         ) : null}
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+      {actions ? (
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{actions}</div>
+      ) : null}
     </div>
   )
 }

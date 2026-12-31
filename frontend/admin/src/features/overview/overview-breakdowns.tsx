@@ -81,7 +81,7 @@ export function ModelEfficiencyCard({
         ) : sorted.length === 0 ? (
           <EmptyState icon={<Cpu className="size-5" />} title="暂无模型调用记录" />
         ) : (
-          <Table caption="模型调用效能与成本矩阵">
+          <Table caption="模型调用效能与成本矩阵" responsive="scroll">
             <TableHeader>
               <TableRow>
                 <TableHead>模型</TableHead>
@@ -254,7 +254,7 @@ export function ToolSecurityCard({
 
             {/* Top Tools Dense Table */}
             <div className="-mx-5">
-              <Table caption="热点工具调用频次与耗时">
+              <Table caption="热点工具调用频次与耗时" responsive="scroll">
                 <TableHeader>
                   <TableRow>
                     <TableHead>工具能力</TableHead>
