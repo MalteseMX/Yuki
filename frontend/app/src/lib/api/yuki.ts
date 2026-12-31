@@ -68,6 +68,20 @@ export const yukiApi = {
       body: input,
     }),
 
+  requestPasswordReset: (input: { email: string; turnstileToken?: string }) =>
+    apiRequest<{ cooldownSeconds: number; expiresInSeconds: number }>('/auth/password/forgot', {
+      method: 'POST',
+      auth: false,
+      body: input,
+    }),
+
+  resetPassword: (input: { email: string; code: string; newPassword: string }) =>
+    apiRequest<void>('/auth/password/reset', {
+      method: 'POST',
+      auth: false,
+      body: input,
+    }),
+
   async register(input: {
     email: string;
     username: string;

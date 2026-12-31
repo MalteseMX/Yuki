@@ -57,8 +57,16 @@ public final class AuthSecuritySettingsService {
             boolean registrationEnabled,
             boolean turnstileEnabled,
             String turnstileSiteKey,
-            boolean emailVerificationRequired
+            boolean emailVerificationRequired,
+            boolean passwordResetEnabled
     ) {
+        public PublicAuthConfigView(
+                boolean registrationEnabled,
+                boolean turnstileEnabled,
+                String turnstileSiteKey,
+                boolean emailVerificationRequired) {
+            this(registrationEnabled, turnstileEnabled, turnstileSiteKey, emailVerificationRequired, false);
+        }
     }
 
     public record AdminAuthSecurityView(

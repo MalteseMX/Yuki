@@ -276,4 +276,70 @@ class EmailVerificationAndSmtpTest {
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("过期");
     }
+
+    @Test
+    void resetsPasswordViaEmailCodeAndRevokesAllSessionsWithoutEnumeratingMissingAccounts() {
+        Map<String, String> store = new LinkedHashMap<>();
+        SystemSettingsRepository settingsRepo = inMemorySettings(store);
+        AtomicReference<String> lastBody = new AtomicReference<>();
+
+        SmtpSettingsService smtp = new SmtpSettingsService(
+                settingsRepo, CIPHER, mock(AuditEventRepository.class), MAPPER,
+                (s, pw, to, sub, txt, html) -> lastBody.set(txt));
+        smtp.update(UUID.randomUUID(), new SmtpSettingsService.UpdateSmtpSettingsRequest(
+                false, "smtp.example.com", 465, "ssl", "mailer", "pw123456", false, "noreply@example.com", "Yuki"));
+
+        AuthSecuritySettingsService sec = new AuthSecuritySettingsService(
+                settingsRepo, CIPHER, mock(AuditEventRepository.class), MAPPER, true);
+
+        Map<String, String> kv = new ConcurrentHashMap<>();
+        StringRedisTemplate redis = fakeRedis(kv);
+        RedisKeys keys = RedisKeys.of("test");
+
+        UUID userId = UUID.randomUUID();
+        Instant fixedNow = Instant.parse("2026-12-31T10:30:00Z");
+        UserAccountRepository users = mock(UserAccountRepository.class);
+        when(users.findByEmail("missing@example.com")).thenReturn(Optional.empty());
+        when(users.findByEmail("alice@example.com")).thenReturn(Optional.of(new UserAccount(
+                userId, "alice@example.com", "alice", "old-hash", "Alice", null,
+                AccountStatus.ACTIVE, null, "", false, "", RawJson.EMPTY_OBJECT,
+                fixedNow, fixedNow, null)));
+
+        UserSessionRepository sessions = mock(UserSessionRepository.class);
+        EmailVerificationService emailSvc = new EmailVerificationService(
+                redis, keys, smtp, sec, new TurnstileVerifier(MAPPER), users);
+
+        AuthService authService = new AuthService(
+                users, sessions, mock(UserDeviceRepository.class), mock(AdminAccountRepository.class),
+                null, mock(CreditRepository.class), new PasswordHasher(),
+                new JwtService("test-jwt-secret-at-least-32-bytes-long-123456",
+                        Duration.ofHours(1), Duration.ofDays(30), MAPPER, Clock.fixed(fixedNow, ZoneOffset.UTC)),
+                CIPHER, redis, keys, MAPPER, Clock.fixed(fixedNow, ZoneOffset.UTC),
+                null, true, sec, new TurnstileVerifier(MAPPER), smtp, emailSvc);
+
+        assertThat(authService.getPublicAuthConfig().passwordResetEnabled()).isTrue();
+
+        // Unknown email still succeeds silently without sending email (anti-enumeration)
+        EmailVerificationService.SendEmailCodeResult unknownRes = authService.requestPasswordReset(
+                "missing@example.com", "203.0.113.8", null);
+        assertThat(unknownRes.cooldownSeconds()).isEqualTo(60);
+        assertThat(lastBody.get()).isNull();
+
+        // Registered email receives 6-digit code
+        authService.requestPasswordReset("alice@example.com", "203.0.113.8", null);
+        assertThat(lastBody.get()).isNotNull();
+        Matcher m = SIX_DIGITS.matcher(lastBody.get());
+        assertThat(m.find()).isTrue();
+        String code = m.group(1);
+
+        authService.resetPassword("alice@example.com", code, "NewStrongPass99!");
+        verify(users).updatePasswordHash(org.mockito.ArgumentMatchers.eq(userId), anyString());
+        verify(users).markEmailVerified(userId, fixedNow);
+        verify(sessions).revokeAllForUser(userId, fixedNow);
+
+        // Replaying the consumed code fails
+        assertThatThrownBy(() -> authService.resetPassword("alice@example.com", code, "AnotherPass99!"))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("过期");
+    }
 }

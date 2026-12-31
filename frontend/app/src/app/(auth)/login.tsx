@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Image, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BentoCard } from '@/components/glass/bento-card';
@@ -10,6 +10,7 @@ import { AppText as Text, type AppTextInputHandle } from '@/components/ui/app-te
 import { GroupedInputRow } from '@/components/ui/glass-input';
 import { ImeAwareView } from '@/components/ui/ime-provider';
 import { ApiError } from '@/lib/api/client';
+import { yukiApi } from '@/lib/api/yuki';
 import { useAppTranslation } from '@/lib/i18n/provider';
 import { useAuth } from '@/stores/auth-store';
 import { useAppTheme } from '@/theme/theme-provider';
@@ -29,7 +30,21 @@ export default function LoginScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [passwordResetEnabled, setPasswordResetEnabled] = useState(false);
   const passwordInputRef = useRef<AppTextInputHandle>(null);
+
+  useEffect(() => {
+    let active = true;
+    void yukiApi
+      .getAuthConfig()
+      .then((cfg) => {
+        if (active) setPasswordResetEnabled(Boolean(cfg.passwordResetEnabled));
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleLogin = async () => {
     const idTrim = identifier.trim();
@@ -121,17 +136,28 @@ export default function LoginScreen() {
             </JellyPressable>
           </View>
 
-          <JellyPressable
-            onPress={() => router.replace('/(auth)/register')}
-            style={styles.switchBtn}
-          >
-            <Text style={[styles.switchText, { color: palette.textSecondary }]}>
-              {t('auth.noAccount')}{' '}
-              <Text style={{ color: palette.accent, fontWeight: '600' }}>
-                {t('auth.createAccount')}
+          <View style={styles.footerLinks}>
+            {passwordResetEnabled ? (
+              <JellyPressable
+                onPress={() => router.push('/(auth)/forgot-password')}
+                style={styles.forgotBtn}
+              >
+                <Text style={[styles.forgotText, { color: palette.textSecondary }]}>忘记密码？</Text>
+              </JellyPressable>
+            ) : null}
+
+            <JellyPressable
+              onPress={() => router.replace('/(auth)/register')}
+              style={styles.switchBtn}
+            >
+              <Text style={[styles.switchText, { color: palette.textSecondary }]}>
+                {t('auth.noAccount')}{' '}
+                <Text style={{ color: palette.accent, fontWeight: '600' }}>
+                  {t('auth.createAccount')}
+                </Text>
               </Text>
-            </Text>
-          </JellyPressable>
+            </JellyPressable>
+          </View>
         </ScrollView>
       </ImeAwareView>
     </GlassStage>
@@ -181,8 +207,18 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
   },
+  footerLinks: {
+    marginTop: 18,
+    alignItems: 'center',
+    gap: 4,
+  },
+  forgotBtn: {
+    padding: 6,
+  },
+  forgotText: {
+    fontSize: 13.5,
+  },
   switchBtn: {
-    marginTop: 22,
     alignSelf: 'center',
     padding: 8,
   },

@@ -298,16 +298,18 @@ public final class AuthService {
 
     public AuthSecuritySettingsService.PublicAuthConfigView getPublicAuthConfig() {
         boolean emailVerificationRequired = smtpSettings != null && smtpSettings.isEmailVerificationEffective();
+        boolean passwordResetEnabled = smtpSettings != null && smtpSettings.load().isSmtpConfigured();
         if (securitySettings != null) {
             AuthSecuritySettingsService.PublicAuthConfigView base = securitySettings.getPublicConfig();
             return new AuthSecuritySettingsService.PublicAuthConfigView(
                     base.registrationEnabled(),
                     base.turnstileEnabled(),
                     base.turnstileSiteKey(),
-                    emailVerificationRequired);
+                    emailVerificationRequired,
+                    passwordResetEnabled);
         }
         return new AuthSecuritySettingsService.PublicAuthConfigView(
-                registrationEnabled, false, "", emailVerificationRequired);
+                registrationEnabled, false, "", emailVerificationRequired, passwordResetEnabled);
     }
 
     public EmailVerificationService.SendEmailCodeResult sendRegistrationEmailCode(
@@ -318,6 +320,36 @@ public final class AuthService {
             throw new ApiException(ErrorCode.VALIDATION_ERROR, "当前未开启邮箱验证码注册");
         }
         return emailVerificationService.sendRegistrationCode(email, clientIp, turnstileToken);
+    }
+
+    public EmailVerificationService.SendEmailCodeResult requestPasswordReset(
+            String email,
+            String clientIp,
+            String turnstileToken) {
+        if (emailVerificationService == null) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "当前站点未配置邮件服务，请联系管理员重置密码");
+        }
+        return emailVerificationService.sendPasswordResetCode(email, clientIp, turnstileToken);
+    }
+
+    public void resetPassword(String email, String code, String newPassword) {
+        if (emailVerificationService == null) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "当前站点未配置邮件服务，请联系管理员重置密码");
+        }
+        if (newPassword == null || newPassword.length() < 8 || newPassword.length() > 128) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "password must be at least 8 characters");
+        }
+        String normalizedEmail = normalizeEmail(email);
+        emailVerificationService.verifyAndConsumePasswordResetCode(normalizedEmail, code);
+        UserAccount user = users.findByEmail(normalizedEmail)
+                .filter(u -> u.deletedAt() == null)
+                .orElseThrow(() -> new ApiException(ErrorCode.VALIDATION_ERROR, "邮箱验证码不存在或已过期，请重新获取"));
+        Instant now = clock.instant();
+        users.updatePasswordHash(user.id(), passwordHasher.hash(newPassword));
+        if (!user.isEmailVerified()) {
+            users.markEmailVerified(user.id(), now);
+        }
+        sessions.revokeAllForUser(user.id(), now);
     }
 
     public AuthTokensView register(

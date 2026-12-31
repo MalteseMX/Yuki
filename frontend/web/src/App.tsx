@@ -10,6 +10,7 @@ import { AssistantNewPage } from '@/features/assistant/assistant-new-page.tsx';
 import { AssistantSchedulesPage } from '@/features/assistant/assistant-schedules-page.tsx';
 import { AssistantWebhooksPage } from '@/features/assistant/assistant-webhooks-page.tsx';
 import { LoginPage } from '@/features/auth/login-page.tsx';
+import { ForgotPasswordPage } from '@/features/auth/forgot-password-page.tsx';
 import { OAuthCallbackPage } from '@/features/auth/oauth-callback-page.tsx';
 import { OnboardingPage } from '@/features/auth/onboarding-page.tsx';
 import { RegisterPage } from '@/features/auth/register-page.tsx';
@@ -298,6 +299,7 @@ export default function App() {
           <>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
             <Route path="*" element={<Navigate to="/login" replace />} />
           </>
         ) : (

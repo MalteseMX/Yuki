@@ -62,6 +62,23 @@ export function createYukiApi(client: YukiHttpClient, device: DeviceInfoProvider
         },
       ),
 
+    requestPasswordReset: (input: { email: string; turnstileToken?: string }) =>
+      client.request<{ cooldownSeconds: number; expiresInSeconds: number }>(
+        '/auth/password/forgot',
+        {
+          method: 'POST',
+          auth: false,
+          body: input,
+        },
+      ),
+
+    resetPassword: (input: { email: string; code: string; newPassword: string }) =>
+      client.request<void>('/auth/password/reset', {
+        method: 'POST',
+        auth: false,
+        body: input,
+      }),
+
     async register(input: {
       email: string;
       username: string;

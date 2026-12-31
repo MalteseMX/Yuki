@@ -76,6 +76,19 @@ public final class AuthController {
     ) {
     }
 
+    public record ForgotPasswordRequest(
+            @NotBlank @Email String email,
+            String turnstileToken
+    ) {
+    }
+
+    public record ResetPasswordRequest(
+            @NotBlank @Email String email,
+            @NotBlank String code,
+            @NotBlank @Size(min = 8, max = 128) String newPassword
+    ) {
+    }
+
     public record LoginRequest(
             String identifier,
             String email,
@@ -146,6 +159,22 @@ public final class AuthController {
             HttpServletRequest request) {
         String ip = request == null ? "" : request.getRemoteAddr();
         return authService.sendRegistrationEmailCode(body.email(), ip, body.turnstileToken());
+    }
+
+    @PostMapping("/auth/password/forgot")
+    @RequireAuth(AccessLevel.PUBLIC)
+    public EmailVerificationService.SendEmailCodeResult forgotPassword(
+            @Valid @RequestBody ForgotPasswordRequest body,
+            HttpServletRequest request) {
+        String ip = request == null ? "" : request.getRemoteAddr();
+        return authService.requestPasswordReset(body.email(), ip, body.turnstileToken());
+    }
+
+    @PostMapping("/auth/password/reset")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @RequireAuth(AccessLevel.PUBLIC)
+    public void resetPassword(@Valid @RequestBody ResetPasswordRequest body) {
+        authService.resetPassword(body.email(), body.code(), body.newPassword());
     }
 
     @PostMapping("/auth/register")

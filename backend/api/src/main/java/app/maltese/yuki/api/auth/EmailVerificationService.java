@@ -138,7 +138,90 @@ public final class EmailVerificationService {
         return new SendEmailCodeResult((int) COOLDOWN_TTL.toSeconds(), (int) CODE_TTL.toSeconds());
     }
 
+    public SendEmailCodeResult sendPasswordResetCode(String rawEmail, String clientIp, String turnstileToken) {
+        if (smtpSettings == null || !smtpSettings.load().isSmtpConfigured()) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "当前站点未配置邮件服务，请联系管理员重置密码");
+        }
+        if (redis == null || redisKeys == null) {
+            throw new ApiException(ErrorCode.INTERNAL_ERROR, "verification code store unavailable");
+        }
+
+        String normalizedEmail = normalizeEmail(rawEmail);
+        String emailHash = Hashing.sha256Hex(normalizedEmail);
+        String cooldownKey = redisKeys.prefix() + "email_code:pwd_cd:" + emailHash;
+        if (Boolean.TRUE.equals(redis.hasKey(cooldownKey))) {
+            throw new ApiException(ErrorCode.RATE_LIMITED, "验证码发送过于频繁，请 60 秒后重试");
+        }
+
+        enforceHourlySendLimits(clientIp, EmailHygiene.normalizeForRateLimit(normalizedEmail));
+
+        AuthSecuritySettingsService.AuthSecuritySettings sec = securitySettings != null
+                ? securitySettings.load()
+                : new AuthSecuritySettingsService.AuthSecuritySettings(
+                true, false, "", "", "v1", "", java.util.List.of(), true);
+        if (sec.turnstileEnabled() && turnstileVerifier != null && securitySettings != null) {
+            String secret = securitySettings.decryptTurnstileSecret(sec);
+            turnstileVerifier.verify(secret, turnstileToken, clientIp, "password_reset", sec.turnstileAllowedHostnames());
+        }
+
+        // Set cooldown regardless of account existence to avoid account enumeration.
+        redis.opsForValue().set(cooldownKey, "1", COOLDOWN_TTL);
+
+        var existingUser = users == null ? java.util.Optional.<app.maltese.yuki.domain.account.UserAccount>empty()
+                : users.findByEmail(normalizedEmail).filter(u -> u.deletedAt() == null);
+        if (existingUser.isEmpty()) {
+            return new SendEmailCodeResult((int) COOLDOWN_TTL.toSeconds(), (int) CODE_TTL.toSeconds());
+        }
+
+        String code = String.format(Locale.ROOT, "%06d", RNG.nextInt(1_000_000));
+        String codeHash = Hashing.sha256Hex(normalizedEmail + ":" + code);
+        String codeKey = resetCodeKey(emailHash);
+        String attemptsKey = resetAttemptsKey(emailHash);
+
+        redis.opsForValue().set(codeKey, codeHash, CODE_TTL);
+        redis.delete(attemptsKey);
+
+        String plainText = "您的 Yuki 密码重置验证码为：" + code + "（10 分钟内有效，请勿泄露给他人）。如非本人操作请立即忽略。";
+        String htmlBody = """
+                <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#111827;">
+                  <h2 style="margin:0 0 12px;font-size:18px;">Yuki 密码重置验证码</h2>
+                  <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#4b5563;">
+                    您正在申请重置 Yuki 账号密码，请在 10 分钟内输入以下 6 位验证码：
+                  </p>
+                  <div style="display:inline-block;padding:12px 24px;border-radius:12px;background:#f3f4f6;font-size:28px;font-weight:700;letter-spacing:6px;color:#111827;">
+                    %s
+                  </div>
+                  <p style="margin:16px 0 0;font-size:12px;color:#6b7280;">
+                    验证码 10 分钟内有效且仅可使用一次。重置密码后所有既有设备登录将会自动失效。如非本人操作，请忽略此邮件。
+                  </p>
+                </div>
+                """.formatted(code);
+
+        try {
+            smtpSettings.sendMail(normalizedEmail, "Yuki 密码重置验证码：" + code, plainText, htmlBody);
+        } catch (RuntimeException ex) {
+            try {
+                redis.delete(codeKey);
+                redis.delete(cooldownKey);
+            } catch (RuntimeException ignored) {
+                // best effort
+            }
+            log.warn("Failed to deliver password reset code to {}: {}", emailHash, ex.getMessage());
+            throw new ApiException(ErrorCode.INTERNAL_ERROR, "验证码邮件发送失败，请稍后重试或联系管理员检查 SMTP 配置");
+        }
+
+        return new SendEmailCodeResult((int) COOLDOWN_TTL.toSeconds(), (int) CODE_TTL.toSeconds());
+    }
+
+    public void verifyAndConsumePasswordResetCode(String normalizedEmail, String rawCode) {
+        verifyAndConsumeCode(normalizedEmail, rawCode, true);
+    }
+
     public void verifyAndConsumeRegistrationCode(String normalizedEmail, String rawCode) {
+        verifyAndConsumeCode(normalizedEmail, rawCode, false);
+    }
+
+    private void verifyAndConsumeCode(String normalizedEmail, String rawCode, boolean isPasswordReset) {
         String code = rawCode == null ? "" : rawCode.trim();
         if (!code.matches("\\d{6}")) {
             throw new ApiException(ErrorCode.VALIDATION_ERROR, "请输入 6 位数字邮箱验证码");
@@ -149,8 +232,8 @@ public final class EmailVerificationService {
 
         String email = normalizeEmail(normalizedEmail);
         String emailHash = Hashing.sha256Hex(email);
-        String codeKey = codeKey(emailHash);
-        String attemptsKey = attemptsKey(emailHash);
+        String codeKey = isPasswordReset ? resetCodeKey(emailHash) : codeKey(emailHash);
+        String attemptsKey = isPasswordReset ? resetAttemptsKey(emailHash) : attemptsKey(emailHash);
 
         String storedHash = redis.opsForValue().get(codeKey);
         if (storedHash == null || storedHash.isBlank()) {
@@ -213,6 +296,14 @@ public final class EmailVerificationService {
 
     private String attemptsKey(String emailHash) {
         return redisKeys.prefix() + "email_code:reg_attempts:" + emailHash;
+    }
+
+    private String resetCodeKey(String emailHash) {
+        return redisKeys.prefix() + "email_code:pwd:" + emailHash;
+    }
+
+    private String resetAttemptsKey(String emailHash) {
+        return redisKeys.prefix() + "email_code:pwd_attempts:" + emailHash;
     }
 
     private static String normalizeEmail(String raw) {

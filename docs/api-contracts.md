@@ -18,8 +18,10 @@
 ## 1. 认证、安全与设备（`/api/v1/auth`, `/api/v1/me`, `/api/v1/devices`）
 
 ### 已实现接口
-- `GET /api/v1/auth/config` — 公开读取注册安全策略 `{ registrationEnabled, turnstileEnabled, turnstileSiteKey, emailVerificationRequired }`（供 Web / Desktop / App 动态渲染注册防刷与验证组件）
+- `GET /api/v1/auth/config` — 公开读取注册与找回安全策略 `{ registrationEnabled, turnstileEnabled, turnstileSiteKey, emailVerificationRequired, passwordResetEnabled }`（供 Web / Desktop / App 动态渲染注册防刷、邮箱验证与忘记密码入口）
 - `POST /api/v1/auth/register/email-code` — 发送注册 6 位数字邮箱验证码（`{ email, turnstileToken? }`；60 秒冷却、单 IP 15 次/小时、单邮箱 5 次/小时，若同时开启 Turnstile 则在发信前强制校验人机令牌以防 SMTP 邮件轰炸），返回 `{ cooldownSeconds, expiresInSeconds }`
+- `POST /api/v1/auth/password/forgot` — 申请密码重置 6 位邮箱验证码（`{ email, turnstileToken? }`；防邮箱枚举统一响应、60 秒冷却与小时限流，若开启 Turnstile 则在发信前强制校验 `action=password_reset`），返回 `{ cooldownSeconds, expiresInSeconds }`
+- `POST /api/v1/auth/password/reset` — 使用 6 位邮箱验证码重置密码（`{ email, code, newPassword }`；原子消费一次性验证码、更新密码哈希并吊销全部既有设备会话），返回 `204 No Content`
 - `POST /api/v1/auth/register` — 邮箱 + 用户名注册（含 `displayName`, `deviceId`, `deviceName`, `platform`, `timezone`, 可选 `turnstileToken`, 可选 `emailVerificationCode`，密码至少 8 位；支持管理后台热开关公开注册、Cloudflare Turnstile 人机校验、一次性临时邮箱拦截、单 IP 分/时/天 + 网段 + 邮箱别名归一化限流及注册 6 位邮箱验证码单次校验并自动标记 `emailVerifiedAt`），返回 `AuthTokens`（含 `accessToken`, `refreshToken`, `expiresAt`, `user`, `localDbKey`）
 - `POST /api/v1/auth/login` — 邮箱或用户名登录（`identifier`, `password`, 设备信息；按 IP 与账号维度防爆破限流），返回 `AuthTokens`
 - `POST /api/v1/auth/refresh` — 轮换 Refresh Token（`{ refreshToken }`；按 IP 限流）并签发新 `AuthTokens`
@@ -35,8 +37,7 @@
 
 ### 规划中接口（暂未在普通用户侧开放，客户端当前不调用）
 - `POST /api/v1/auth/mfa/verify` — 用户侧两步验证登录校验
-- `POST /api/v1/auth/password/forgot` / `POST /api/v1/auth/password/reset` — 邮箱验证码找回与重置密码
-- `POST /api/v1/auth/email/resend` / `POST /api/v1/auth/email/verify` — 邮箱验证
+- `POST /api/v1/auth/email/resend` / `POST /api/v1/auth/email/verify` — 已登录用户的邮箱验证补发与校验
 - `GET /api/v1/auth/oauth/{provider}/start?redirectUri=` / `POST /api/v1/auth/oauth/exchange` — 第三方 OAuth 登录
 - `POST /api/v1/me/totp/setup` / `enable` / `disable` — 普通用户 TOTP 两步验证管理（管理员 TOTP 已在 `/api/v1/admin/me/totp/*` 开放）
 - `GET /api/v1/me/identities` / `GET /api/v1/me/identities/{provider}/start?redirectUri=` / `DELETE /api/v1/me/identities/{provider}` — 第三方账号绑定管理

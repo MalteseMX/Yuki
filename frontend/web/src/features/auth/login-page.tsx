@@ -1,7 +1,8 @@
 import { ApiError } from '@yuki/core';
 import { Eye, EyeOff, Loader2, Lock, Mail, Moon, Sun } from 'lucide-react';
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
+import { yukiApi } from '@/adapters/api.ts';
 import { FormField } from '@/components/common/form-field.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { Input } from '@/components/ui/input.tsx';
@@ -23,6 +24,20 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [passwordResetEnabled, setPasswordResetEnabled] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void yukiApi
+      .getAuthConfig()
+      .then((cfg) => {
+        if (active) setPasswordResetEnabled(Boolean(cfg.passwordResetEnabled));
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const toggleScheme = () => {
     setPreference(mode === 'dark' ? 'light' : 'dark');
@@ -179,7 +194,16 @@ export function LoginPage() {
           </Button>
         </form>
 
-        <div className="mt-5 text-center">
+        <div className="mt-5 flex flex-col items-center gap-1.5 text-center">
+          {passwordResetEnabled ? (
+            <button
+              type="button"
+              onClick={() => navigate('/forgot-password')}
+              className="border-0 bg-transparent p-1 text-[12.5px] text-muted-foreground transition-colors hover:text-foreground"
+            >
+              忘记密码？
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={() => navigate('/register', { replace: true })}

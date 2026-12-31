@@ -199,6 +199,7 @@ export interface PublicAuthConfig {
   turnstileEnabled: boolean;
   turnstileSiteKey: string;
   emailVerificationRequired: boolean;
+  passwordResetEnabled?: boolean;
 }
 
 export interface AuthTokens {
