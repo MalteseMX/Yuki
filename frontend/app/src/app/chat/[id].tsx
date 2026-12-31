@@ -42,7 +42,7 @@ import {
   shouldShowChatTimestamp,
 } from '@/lib/formatters/chat';
 import { hapticSuccess } from '@/lib/haptics';
-import type { Assistant, Message, MessagePart } from '@/lib/types/api';
+import type { Assistant, BrowserTakeover, Message, MessagePart } from '@/lib/types/api';
 import type { MessageSearchHit } from '@/lib/storage/chat-db';
 import {
   useChatActions,
@@ -125,6 +125,8 @@ export default function ChatScreen() {
   const [highlightedSeq, setHighlightedSeq] = useState<number | null>(null);
   const [measuredTopHeight, setMeasuredTopHeight] = useState<number>(insets.top + 68);
   const [measuredBottomHeight, setMeasuredBottomHeight] = useState<number>(insets.bottom + 92);
+  const [browserRunning, setBrowserRunning] = useState(false);
+  const [pendingBrowserTakeover, setPendingBrowserTakeover] = useState<BrowserTakeover | null>(null);
 
   const listRef = useRef<FlatList<Message>>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -160,6 +162,46 @@ export default function ChatScreen() {
     () => (assistantId ? (approvalsByAssistant[assistantId] ?? []) : []),
     [assistantId, approvalsByAssistant],
   );
+  const currentActiveRun = assistantId ? activeRuns[assistantId] : undefined;
+  const isBrowserToolActive = Boolean(currentActiveRun?.toolName?.startsWith('browser_'));
+
+  useEffect(() => {
+    if (!assistantId) return;
+    let active = true;
+    const refresh = () => {
+      void Promise.all([
+        yukiApi.getBrowser(assistantId).catch(() => null),
+        yukiApi.getPendingBrowserTakeover(assistantId).catch(() => ({ takeover: null })),
+      ]).then(([browser, takeoverRes]) => {
+        if (!active) return;
+        setBrowserRunning(
+          browser?.status === 'running' ||
+            browser?.status === 'creating' ||
+            browser?.status === 'initializing' ||
+            browser?.status === 'resuming',
+        );
+        setPendingBrowserTakeover(takeoverRes?.takeover ?? null);
+      });
+    };
+    refresh();
+    if (!isBrowserToolActive && !browserRunning && !pendingBrowserTakeover && !currentActiveRun) {
+      return () => {
+        active = false;
+      };
+    }
+    const timer = setInterval(refresh, 8000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [
+    assistantId,
+    currentActiveRun,
+    isBrowserToolActive,
+    browserRunning,
+    pendingBrowserTakeover,
+    messages.length,
+  ]);
 
   const messageBySeq = useMemo(() => {
     const map = new Map<number, Message>();
@@ -683,6 +725,57 @@ export default function ChatScreen() {
                 </View>
               ) : null}
             </LiquidGlassSurface>
+          </View>
+        ) : null}
+
+        {pendingBrowserTakeover || browserRunning || isBrowserToolActive ? (
+          <View style={styles.browserBannerWrap}>
+            <JellyPressable
+              onPress={() => {
+                if (assistantId) {
+                  router.push({
+                    pathname: '/assistant/[id]/browser',
+                    params: { id: assistantId },
+                  });
+                }
+              }}
+            >
+              <LiquidGlassSurface
+                variant="chip"
+                radius={Radii.pill}
+                floating
+                contentStyle={styles.browserBannerInner}
+              >
+                <View
+                  style={[
+                    styles.browserBannerDot,
+                    {
+                      backgroundColor: pendingBrowserTakeover
+                        ? palette.warning
+                        : palette.success,
+                    },
+                  ]}
+                />
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    styles.browserBannerText,
+                    {
+                      color: pendingBrowserTakeover ? palette.warning : palette.text,
+                    },
+                  ]}
+                >
+                  {pendingBrowserTakeover
+                    ? `浏览器等待你的操作${pendingBrowserTakeover.instructions ? `：${pendingBrowserTakeover.instructions}` : ''}`
+                    : '浏览器运行中 · 点击查看'}
+                </Text>
+                <AppIcon
+                  name="chevron-right"
+                  size={15}
+                  color={pendingBrowserTakeover ? palette.warning : palette.textTertiary}
+                />
+              </LiquidGlassSurface>
+            </JellyPressable>
           </View>
         ) : null}
 
@@ -1249,5 +1342,27 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: YUKI_LAYOUT.detailMaxWidthPx,
     alignSelf: 'center',
+  },
+  browserBannerWrap: {
+    alignItems: 'center',
+    paddingTop: 6,
+  },
+  browserBannerInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    maxWidth: '94%',
+  },
+  browserBannerDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  browserBannerText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    flexShrink: 1,
   },
 });

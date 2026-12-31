@@ -3,6 +3,7 @@ import {
   formatChatTimestamp,
   shouldShowChatTimestamp,
   type Assistant,
+  type BrowserTakeover,
   type DraftAttachment,
   type Message,
   type MessagePart,
@@ -14,6 +15,7 @@ import {
   ChevronDown,
   ChevronUp,
   Globe,
+  Hand,
   Loader2,
   PanelRight,
   Search,
@@ -91,6 +93,8 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
   const [highlightedSeq, setHighlightedSeq] = useState<number | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [browserSplitOpen, setBrowserSplitOpen] = useState(false);
+  const [browserRunning, setBrowserRunning] = useState(false);
+  const [pendingBrowserTakeover, setPendingBrowserTakeover] = useState<BrowserTakeover | null>(null);
 
   const scrollerRef = useRef<HTMLDivElement>(null);
   const bottomSentinelRef = useRef<HTMLDivElement>(null);
@@ -121,6 +125,46 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
   );
   const currentDraft = draftsByAssistant[assistantId];
   const activeRun = activeRuns[assistantId];
+  const isBrowserToolActive = Boolean(activeRun?.toolName?.startsWith('browser_'));
+
+  useEffect(() => {
+    let active = true;
+    const refreshBrowserStatus = () => {
+      void Promise.all([
+        yukiApi.getBrowser(assistantId).catch(() => null),
+        yukiApi.getPendingBrowserTakeover(assistantId).catch(() => ({ takeover: null })),
+      ]).then(([browser, takeoverRes]) => {
+        if (!active) return;
+        setBrowserRunning(
+          browser?.status === 'running' ||
+            browser?.status === 'creating' ||
+            browser?.status === 'initializing' ||
+            browser?.status === 'resuming',
+        );
+        setPendingBrowserTakeover(takeoverRes?.takeover ?? null);
+      });
+    };
+    refreshBrowserStatus();
+    // Poll lightly while browser is active or a run is in progress so takeover prompts appear promptly.
+    if (!isBrowserToolActive && !browserRunning && !pendingBrowserTakeover && !activeRun) {
+      return () => {
+        active = false;
+      };
+    }
+    const timer = window.setInterval(refreshBrowserStatus, 8000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [
+    assistantId,
+    activeRun,
+    isBrowserToolActive,
+    browserRunning,
+    pendingBrowserTakeover,
+    messages.length,
+    browserSplitOpen,
+  ]);
 
   const messageBySeq = useMemo(() => {
     const map = new Map<number, Message>();
@@ -444,12 +488,33 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
                           navigate(`/assistant/${assistantId}/browser`);
                         }
                       }}
+                      className="relative"
                     />
                   }
                 >
                   <Globe className="size-4" strokeWidth={1.75} />
+                  {pendingBrowserTakeover ? (
+                    <span
+                      aria-hidden="true"
+                      className="yuki-live-dot absolute top-1 right-1 size-2 rounded-full bg-(--orange) ring-2 ring-(--bg)"
+                    />
+                  ) : browserRunning || isBrowserToolActive ? (
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        'absolute top-1 right-1 size-2 rounded-full bg-emerald-500 ring-2 ring-(--bg)',
+                        isBrowserToolActive && 'yuki-live-dot',
+                      )}
+                    />
+                  ) : null}
                 </TooltipTrigger>
-                <TooltipContent>{t('assistant.browser')}</TooltipContent>
+                <TooltipContent>
+                  {pendingBrowserTakeover
+                    ? '浏览器等待人工接管'
+                    : browserRunning || isBrowserToolActive
+                      ? `${t('assistant.browser')}（运行中）`
+                      : t('assistant.browser')}
+                </TooltipContent>
               </Tooltip>
 
               <Tooltip>
@@ -471,6 +536,30 @@ function ChatRoomInner({ assistantId }: { assistantId: string }) {
             </div>
           }
         />
+
+        {/* Pending Browser Takeover Banner */}
+        {pendingBrowserTakeover && !browserSplitOpen ? (
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-(--separator)/60 bg-(--status-warning-bg) px-4 py-2 text-(--status-warning-fg)">
+            <div className="flex min-w-0 items-center gap-2 text-[12.5px] font-medium">
+              <Hand className="size-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+              <span className="truncate">
+                浏览器等待你的操作
+                {pendingBrowserTakeover.instructions
+                  ? `：${pendingBrowserTakeover.instructions}`
+                  : ''}
+              </span>
+            </div>
+            <Button
+              type="button"
+              size="xs"
+              variant="secondary"
+              onClick={() => handleOpenBrowser(assistantId)}
+              className="shrink-0"
+            >
+              立即接管
+            </Button>
+          </div>
+        ) : null}
 
         {/* Inline In-Chat Search Strip */}
         {searchOpen ? (
